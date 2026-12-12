@@ -230,7 +230,16 @@ eine Webseite. Ihr Abschnitt **Host commands** listet die gängigen, zum Kopiere
   wartet jedes Mal länger. Einer, dem die Versuche ausgehen, steht mit seinem letzten Fehler unter
   **Failed jobs** und wird nach einer Woche gelöscht.
 - **Server:** das Datenbankschema (die neueste angewendete Migration), wann die statischen
-  EVE-Daten zuletzt geprüft wurden, und der Wartungsmodus.
+  EVE-Daten zuletzt geprüft wurden, der Wartungsmodus und der Build: seine Version, der Commit,
+  aus dem er gebaut wurde, und ob es das signierte Release-Image oder ein auf dem Server gebautes
+  Image ist. Mit einem Cloudflare-Tunnel außerdem, ob der Connector mit Cloudflare verbunden ist,
+  mit wie vielen Verbindungen, und wie oft er seit dem Start von Sovrel neu gestartet ist.
+- **Recent IT actions:** die letzten zehn Verwendungen der Aktionen unten und des Wartungsmodus
+  unter Admin → Emergency, mit wem und wann. Nur sichtbar für alle, die auch das Audit-Log lesen
+  dürfen (`admin.audit.view`).
+- **Datenbank-Backups:** neben dem letzten Backup der freie Platz auf der Backup-Festplatte zum
+  Zeitpunkt des Laufs. Die Seite warnt, wenn das unter 10 % der Festplatte liegt oder für weniger
+  als fünf weitere Backups reicht.
 
 Einige Aktionen bleiben auf der Seite. Jede hat ihre eigene Berechtigung, du kannst also eine
 vergeben, ohne die anderen; ein Superadmin hat alle. Jede Nutzung steht im Audit-Log.

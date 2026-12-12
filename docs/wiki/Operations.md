@@ -227,7 +227,15 @@ section lists the common ones, ready to copy.
   running and failed. A job that fails tries again, waiting longer each time. One that runs out of
   attempts is listed under **Failed jobs** with its last error, and deleted after a week.
 - **Server:** the database schema (the newest migration applied), when the EVE static data was
-  last checked, and maintenance mode.
+  last checked, maintenance mode, and the build: its version, the commit it came from, and whether
+  it's the signed release image or an image built on the server. With a Cloudflare tunnel, also
+  whether the connector is connected to Cloudflare, with how many connections, and how often it
+  has restarted since Sovrel started.
+- **Recent IT actions:** the last ten uses of the actions below, and of maintenance mode on Admin →
+  Emergency, with who and when. Shown only to those who can also read the audit log
+  (`admin.audit.view`).
+- **Database backups:** besides the last backup, the free space on the backup disk when it ran.
+  The page warns when that's under 10% of the disk, or room for fewer than five more backups.
 
 A few actions stay on the page. Each has its own permission, so you can hand one out without the
 others; a superadmin has them all. Every use is in the audit log.

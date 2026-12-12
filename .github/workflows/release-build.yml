@@ -71,6 +71,9 @@ jobs:
         with:
           context: .
           platforms: ${{ inputs.platform }}
+          build-args: |
+            SOVREL_COMMIT=${{ github.sha }}
+            SOVREL_BUILD=release
           outputs: type=image,name=${{ steps.image.outputs.name }},push-by-digest=true,name-canonical=true,push=true
           sbom: true
           provenance: mode=max

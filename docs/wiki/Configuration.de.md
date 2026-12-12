@@ -18,8 +18,8 @@ weiter, die in `docker-compose.yml` unter `sovrel: environment:` stehen. Also:
   `OIDC_*_PER_MINUTE`, `TELEMETRY_URL`, `UPDATE_CHECK` und `RUST_LOG`.
 - **Von der Compose-Datei gebaut oder festgelegt:** `DATABASE_URL` und `DATABASE_MIGRATE_URL`
   (aus `POSTGRES_APP_PASSWORD` und `POSTGRES_PASSWORD`), `BIND_ADDR`, `TRUSTED_PROXIES` (plus
-  `TRUSTED_PROXIES_EXTRA`), `CF_HEADER_PEERS`, `TUNNEL_ORIGIN` und `TUNNEL_CONNECTOR` (gesetzt,
-  wenn `CLOUDFLARE_TUNNEL_TOKEN` gesetzt ist). Werte dafür in `.env` werden ignoriert.
+  `TRUSTED_PROXIES_EXTRA`), `CF_HEADER_PEERS`, `TUNNEL_ORIGIN` sowie `TUNNEL_CONNECTOR` und
+  `TUNNEL_METRICS_URL` (beide gesetzt, wenn `CLOUDFLARE_TUNNEL_TOKEN` gesetzt ist). Werte dafür in `.env` werden ignoriert.
 
 Der Rest von `.env` konfiguriert Compose und die anderen Dienste: `SOVREL_IMAGE`, die
 Datenbankpasswörter, `SOVREL_DOMAIN` für Caddy, `CLOUDFLARE_TUNNEL_TOKEN` für den Connector,

@@ -134,7 +134,7 @@ pub async fn fetch(
 }
 
 /// Fills in actor and target names with one query per kind of target.
-async fn label(db: &sqlx::PgPool, rows: &mut [Entry]) -> Result<(), AdminError> {
+pub(crate) async fn label(db: &sqlx::PgPool, rows: &mut [Entry]) -> Result<(), AdminError> {
     let mut accounts: Vec<Uuid> = rows.iter().filter_map(|r| r.actor_account_id).collect();
     let mut by_type: HashMap<&'static str, Vec<String>> = HashMap::new();
     for r in rows.iter() {

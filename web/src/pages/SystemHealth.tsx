@@ -39,6 +39,9 @@ interface AdminHealth {
     last_ok_bytes: number | null;
     keep_days: number | null;
     hour_utc: number | null;
+    disk_total_bytes: number | null;
+    disk_free_bytes: number | null;
+    disk_low: boolean;
   };
 }
 
@@ -139,6 +142,13 @@ function HealthView({ data }: { data: AdminHealth }) {
           <Row label="Last run" value={`failed ${when(data.backup.last_run_at)}: ${data.backup.reason ?? "no reason given"}`} good={false} />
         )}
         <Row label="Schedule" value={scheduleText(data.backup)} />
+        {data.backup.disk_free_bytes !== null && data.backup.disk_total_bytes !== null && (
+          <Row
+            label="Backup disk"
+            value={`${bytes(data.backup.disk_free_bytes)} free of ${bytes(data.backup.disk_total_bytes)}, at the last backup`}
+            good={!data.backup.disk_low}
+          />
+        )}
       </Section>
 
       <Section title="Network edge (this request)">
@@ -150,6 +160,11 @@ function HealthView({ data }: { data: AdminHealth }) {
       </Section>
     </>
   );
+}
+
+function bytes(n: number): string {
+  const gb = n / 1024 ** 3;
+  return gb >= 1 ? `${gb.toFixed(1)} GB` : `${Math.round(n / 1024 ** 2)} MB`;
 }
 
 function latestText(update: AdminHealth["update"]): string {

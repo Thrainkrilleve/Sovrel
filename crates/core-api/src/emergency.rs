@@ -1511,6 +1511,7 @@ pub(crate) mod tests {
             affiliation_interval_mins: 60,
             tunnel_external: false,
             tunnel_origin: None,
+            tunnel_metrics_url: None,
             oidc_authorize_per_minute: 30,
             oidc_token_per_minute: 30,
             oidc_token_ip_per_minute: 30,

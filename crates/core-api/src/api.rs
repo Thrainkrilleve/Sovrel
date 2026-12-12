@@ -101,6 +101,17 @@ struct EdgeDiagnostics {
     warnings: Vec<String>,
 }
 
+/// Bytes as GB or MB, for warnings.
+fn human_bytes(b: i64) -> String {
+    const GB: f64 = 1024.0 * 1024.0 * 1024.0;
+    let b = b as f64;
+    if b >= GB {
+        format!("{:.1} GB", b / GB)
+    } else {
+        format!("{:.0} MB", b / (1024.0 * 1024.0))
+    }
+}
+
 pub async fn admin_health(
     State(state): State<AppState>,
     account: CurrentAccount,
@@ -160,6 +171,12 @@ pub async fn admin_health(
             "No good database backup in the last 36 hours. Check that the backup service is running: docker compose ps backup.".into(),
         ),
         _ => {}
+    }
+    if backup.disk_low {
+        warnings.push(format!(
+            "The backup disk is nearly full: {} free. Free up space on the server before backups start failing (an old Postgres copy kept by scripts/upgrade-postgres.sh can be removed with forget-old).",
+            backup.disk_free_bytes.map(human_bytes).unwrap_or_default()
+        ));
     }
 
     Ok(Json(AdminHealthResponse {
