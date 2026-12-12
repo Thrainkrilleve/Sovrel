@@ -15,7 +15,7 @@ Then check out the new release, so the compose file matches the image:
 ```bash
 cd Sovrel
 git fetch --tags
-git checkout v0.5.0          # the release you're moving to
+git checkout v0.5.1          # the release you're moving to
 ```
 
 Verify the new tag with `cosign verify` as in

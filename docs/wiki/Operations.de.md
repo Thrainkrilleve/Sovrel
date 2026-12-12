@@ -17,7 +17,7 @@ Dann checke das neue Release aus, damit die Compose-Datei zum Image passt:
 ```bash
 cd Sovrel
 git fetch --tags
-git checkout v0.5.0          # the release you're moving to
+git checkout v0.5.1          # the release you're moving to
 ```
 
 Prüfe das neue Tag mit `cosign verify` wie in

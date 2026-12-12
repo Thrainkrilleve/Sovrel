@@ -4,11 +4,14 @@ Working roadmap for the repository.
 
 ## Where things stand (2026-12-12)
 
-- **Released:** [v0.5.0](https://github.com/Thrainkrilleve/Sovrel/releases/tag/v0.5.0): add-ons
+- **Released:** [v0.5.1](https://github.com/Thrainkrilleve/Sovrel/releases/tag/v0.5.1): the same
+  code as v0.5.0, released again with the upgrade steps in its release notes (v0.5.0's left them
+  out). [v0.5.0](https://github.com/Thrainkrilleve/Sovrel/releases/tag/v0.5.0): add-ons
   slices 3 to 5 (background jobs and the network; reading Sovrel, ESI loans and Discord posts;
   the `sovrel-addon` author kit and the Kill feed add-on), a hardening pass on add-ons, the
   Alliance Auth exporter relicensed to MIT, Buyback Programs (a page per program, run only by
-  holders of *Run buyback programs*, station and structure search) and Buyback fixes. Docker
+  holders of *Run buyback programs*, station and structure search), Buyback fixes and the first
+  slice of the IT page (Admin → IT: job queue, retry, static data check, maintenance). Docker
   Compose with the signed GHCR image is the only supported install, and the Cloudflare API token
   for **Admin → Tunnel** is kept sealed with the vault key. **PostgreSQL moves from 17 to 18:**
   every existing install runs `scripts/upgrade-postgres.sh` once (dump and restore, the 17 data
@@ -61,6 +64,7 @@ Working roadmap for the repository.
 | v0.3.0: Phase 4 operations, holding corporations, ESI token loan, recruitment and the HR snapshot (scope model slices 2 and 3), local admin account, automatic backups, languages | Done |
 | v0.4.0: add-ons (slices 1 and 2: runtime, install, pages), custom menus, apps in the menu, app manifests, scopes follow features, smart groups, Alliance Auth import (slice 1: identity, and smart groups), Guest lockdown | Done |
 | v0.5.0: add-ons slices 3 to 5 (jobs and network; reading Sovrel, ESI loans, Discord; author kit and Kill feed), add-on hardening, Alliance Auth exporter relicensed to MIT, Buyback Programs and fixes, Docker Compose with the signed image as the only install, the tunnel API token sealed, PostgreSQL 18 with `scripts/upgrade-postgres.sh` | Done |
+| v0.5.1: v0.5.0 released again with its upgrade steps in the release notes; no code changes | Done |
 | v0.6.0: IT and admin screens (host commands, read-only IT page), tested and polished | Next |
 | Documentation site built from `docs/` with Starlight, published on Cloudflare Pages at docs.thrainkrill.space (moved from MkDocs and Read the Docs on 2026-12-11) | Done |
 | OpenSSF Best Practices: passing badge | Done |

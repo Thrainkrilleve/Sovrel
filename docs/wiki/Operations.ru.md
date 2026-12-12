@@ -17,7 +17,7 @@
 ```bash
 cd Sovrel
 git fetch --tags
-git checkout v0.5.0          # the release you're moving to
+git checkout v0.5.1          # the release you're moving to
 ```
 
 Проверь новый тег через `cosign verify`, как в
