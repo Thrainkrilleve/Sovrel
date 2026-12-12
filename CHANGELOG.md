@@ -3,6 +3,34 @@
 
 # Changelog
 
+## v0.5.1 (2026-12-12)
+
+Same code as v0.5.0. v0.5.0's GitHub release went out with only the generated list of pull
+requests, so it left out the upgrade steps, including the **manual PostgreSQL 17 to 18 step**.
+This release carries them. If you already run v0.5.0 and Sovrel is healthy, you can stay on it.
+
+### Upgrading from v0.5.0
+
+No database changes and no new settings.
+
+1. Back up: `docker compose exec backup backup.sh now`.
+2. `git fetch --tags && git checkout v0.5.1`, verify the image with `cosign verify` and put the
+   new digest in `SOVREL_IMAGE` in `.env` (Installation, step 2).
+3. `docker compose pull && docker compose up -d` (add `--profile caddy` to both if you use it).
+
+### Upgrading from v0.4.0
+
+Follow **Upgrading from v0.4.0** under v0.5.0 below, checking out `v0.5.1` in step 2. In short:
+back up, check out `v0.5.1` and set `SOVREL_IMAGE`, then run `scripts/upgrade-postgres.sh run`
+**before** `docker compose up -d`. The PostgreSQL 18 image refuses to start on 17's data, so
+starting first loses nothing; run the script then. Also add `esi-search.search_structures.v1`
+to your EVE application, and grant *Run buyback programs* (`ops.buyback.manage`) to whoever runs
+buyback programs, since page leaders no longer can without it.
+
+### Fixed
+
+- **v0.5.0 upgrade notes:** they now list migration 0053 (IT page actions) beside 0051 and 0052.
+
 ## v0.5.0 (2026-12-12)
 
 ### Upgrading from v0.4.0
@@ -10,8 +38,8 @@
 This release moves PostgreSQL from 17 to 18 and switches Compose to the signed release image, so
 follow these steps in order. Operations → Upgrading has the details.
 
-1. **Back up first:** `docker compose exec backup backup.sh now`. Two migrations (0051 add-on
-   jobs, 0052 add-on reads) run automatically at start.
+1. **Back up first:** `docker compose exec backup backup.sh now`. Three migrations (0051 add-on
+   jobs, 0052 add-on reads, 0053 IT page actions) run automatically at start.
 2. **Check out `v0.5.0`** (`git fetch --tags && git checkout v0.5.0`). Its `docker-compose.yml`
    pulls the signed image instead of building Sovrel: verify it with `cosign verify` and put the
    digest in `SOVREL_IMAGE` in `.env` (Installation, step 2). If you made a

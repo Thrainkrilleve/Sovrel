@@ -16,7 +16,7 @@
 ```bash
 cd Sovrel
 git fetch --tags
-git checkout v0.5.0          # the release you're moving to
+git checkout v0.5.1          # the release you're moving to
 ```
 
 按照[安装，第 2 步](Installation.md#2-get-sovrel-and-check-the-image)用 `cosign verify` 验证新标签，把新的摘要写入
