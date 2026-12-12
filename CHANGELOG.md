@@ -13,7 +13,7 @@ This release carries them. If you already run v0.5.0 and Sovrel is healthy, you 
 
 No database changes and no new settings.
 
-1. Back up: `docker compose exec backup backup.sh now`.
+1. Back up: `docker compose exec backup sh /usr/local/bin/backup.sh now`.
 2. `git fetch --tags && git checkout v0.5.1`, verify the image with `cosign verify` and put the
    new digest in `SOVREL_IMAGE` in `.env` (Installation, step 2).
 3. `docker compose pull && docker compose up -d` (add `--profile caddy` to both if you use it).
@@ -38,7 +38,7 @@ buyback programs, since page leaders no longer can without it.
 This release moves PostgreSQL from 17 to 18 and switches Compose to the signed release image, so
 follow these steps in order. Operations → Upgrading has the details.
 
-1. **Back up first:** `docker compose exec backup backup.sh now`. Three migrations (0051 add-on
+1. **Back up first:** `docker compose exec backup sh /usr/local/bin/backup.sh now`. Three migrations (0051 add-on
    jobs, 0052 add-on reads, 0053 IT page actions) run automatically at start.
 2. **Check out `v0.5.0`** (`git fetch --tags && git checkout v0.5.0`). Its `docker-compose.yml`
    pulls the signed image instead of building Sovrel: verify it with `cosign verify` and put the

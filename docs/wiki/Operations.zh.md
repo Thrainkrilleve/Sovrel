@@ -9,7 +9,7 @@
 每次升级之前：
 
 1. 阅读[版本发布页面](https://github.com/Thrainkrilleve/Sovrel/releases)上的发布说明，留意新的设置。
-2. 备份数据库：`docker compose exec backup backup.sh now`。
+2. 备份数据库：`docker compose exec backup sh /usr/local/bin/backup.sh now`。
 
 然后检出新版本，让 compose 文件与镜像一致：
 
@@ -108,7 +108,7 @@ docker compose up -d
 - **IT 运维**会显示最近一次成功的备份，并在最近一次运行失败或 36 小时内没有成功备份时发出警告。详细信息见该服务的日志：
   `docker compose logs backup`。
 - **备份和数据库在同一台服务器上**。还要把这个文件夹复制到别处，例如在 03:00 之后用每晚的 `rsync` 或 `rclone`。这些文件只有 root 能读取。
-- **升级之前**，手动做一份：`docker compose exec backup backup.sh now`。
+- **升级之前**，手动做一份：`docker compose exec backup sh /usr/local/bin/backup.sh now`。
 
 升级现有安装时，`docker compose up -d` 会启动新服务；第一次备份会在一分钟内运行。
 

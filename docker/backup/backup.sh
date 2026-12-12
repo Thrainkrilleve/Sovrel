@@ -6,7 +6,7 @@
 #
 #   backup.sh          run forever: back up at BACKUP_HOUR (UTC) every day, and once at start
 #                      if the newest backup is more than a day old
-#   backup.sh now      one backup now, then exit (docker compose exec backup backup.sh now)
+#   backup.sh now      one backup now, then exit (docker compose exec backup sh /usr/local/bin/backup.sh now)
 #
 # A failed backup is tried again every hour until one works.
 #

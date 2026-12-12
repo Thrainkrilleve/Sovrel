@@ -10,7 +10,7 @@
 
 1. Прочитай описание релиза на [странице релизов](https://github.com/Thrainkrilleve/Sovrel/releases)
    на предмет новых настроек.
-2. Сделай резервную копию базы: `docker compose exec backup backup.sh now`.
+2. Сделай резервную копию базы: `docker compose exec backup sh /usr/local/bin/backup.sh now`.
 
 Затем переключись на новый релиз, чтобы compose-файл совпадал с образом:
 
@@ -131,7 +131,7 @@ docker compose up -d
 - **Резервные копии лежат на том же сервере, что и база.** Копируй папку ещё куда-нибудь,
   например ночным `rsync` или `rclone` после 03:00. Файлы доступны для чтения
   только root.
-- **Перед обновлением** сделай копию вручную: `docker compose exec backup backup.sh now`.
+- **Перед обновлением** сделай копию вручную: `docker compose exec backup sh /usr/local/bin/backup.sh now`.
 
 При обновлении существующей установки `docker compose up -d` запускает новую службу; первая
 копия делается в течение минуты.
