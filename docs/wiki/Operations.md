@@ -8,7 +8,7 @@ Before every upgrade:
 
 1. Read the release notes on the [releases page](https://github.com/Thrainkrilleve/Sovrel/releases)
    for new settings.
-2. Take a database backup: `docker compose exec backup backup.sh now`.
+2. Take a database backup: `docker compose exec backup sh /usr/local/bin/backup.sh now`.
 
 Then check out the new release, so the compose file matches the image:
 
@@ -129,7 +129,7 @@ hour and days with `BACKUP_DIR`, `BACKUP_HOUR` and `BACKUP_KEEP_DAYS` in `.env`.
 - **The backups are on the same server as the database.** Copy the folder somewhere else as
   well, for example with a nightly `rsync` or `rclone` after 03:00. The files are readable by
   root only.
-- **Before an upgrade,** take one by hand: `docker compose exec backup backup.sh now`.
+- **Before an upgrade,** take one by hand: `docker compose exec backup sh /usr/local/bin/backup.sh now`.
 
 Upgrading an existing install: `docker compose up -d` starts the new service; the first
 backup runs within a minute.

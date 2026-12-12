@@ -69,7 +69,7 @@ the same subcommands that need the database run in-process. The host tool calls 
 | `sovrel update [--check] [<version>]` | One update, as below. `--check` only says what would happen | Planned |
 | `sovrel update policy <off\|patch\|all> [--window 03:00-05:00]` | Sets automatic updates | Planned |
 | `sovrel rollback` | Back to the image and the backup from before the last update | Planned |
-| `sovrel backup now` | A backup now, and its offsite copy | Planned (today: `docker compose exec backup backup.sh now`) |
+| `sovrel backup now` | A backup now, and its offsite copy | Planned (today: `docker compose exec backup sh /usr/local/bin/backup.sh now`) |
 | `sovrel backup list` | Local and offsite backups, with size and whether each was verified | Planned |
 | `sovrel backup export <name> <path>` | Copies one backup out, still encrypted | Planned |
 | `sovrel restore <name>` | Restore, as below | Planned (today: `pg_restore` by hand, in Operations) |
