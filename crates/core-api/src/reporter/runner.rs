@@ -57,7 +57,7 @@ pub async fn save_findings(db: &PgPool, findings: &[Finding]) -> Result<(u64, u6
         )
         .bind(f.account_id)
         .bind(f.character_id)
-        .bind(f.check_name)
+        .bind(&f.check_name)
         .bind(f.subject_id)
         .bind(f.severity)
         .bind(&f.evidence)
@@ -101,20 +101,38 @@ async fn checkpoint(db: &PgPool, character: i64) -> Result<Checkpoint, sqlx::Err
     })
 }
 
-/// Every check for one account: character checks per character, then account checks.
+fn tally(findings: &[Finding], counts: &mut HashMap<Uuid, i64>) {
+    for finding in findings {
+        if let Some(id) = super::rules::rule_id_from_check(&finding.check_name) {
+            *counts.entry(id).or_default() += 1;
+        }
+    }
+}
+
+/// Every check for one account: saved rules per character, then account checks.
 pub async fn run_account(
     db: &PgPool,
-    resolver: &NameResolver,
+    _resolver: &NameResolver,
     config: &Config,
     lists: &EntityLists,
     account: Uuid,
 ) -> Result<(u64, u64), sqlx::Error> {
-    let mut ctx = Ctx::new(db, resolver, config, lists, account).await?;
+    let mut ctx = Ctx::new(db, config, lists, account).await?;
     let (mut created, mut updated) = (0, 0);
+    let withheld = super::rules::withheld_categories(db, account).await?;
+    let rules: Vec<super::rules::StoredRule> = super::rules::enabled(db)
+        .await?
+        .into_iter()
+        .filter(|rule| !super::rules::blocked(rule, &withheld))
+        .collect();
+    let mut keep: Vec<String> = Vec::new();
+    let mut matched: std::collections::HashMap<Uuid, i64> = std::collections::HashMap::new();
     let characters: Vec<i64> = ctx.own.keys().copied().collect();
     for character in characters {
         let cp = checkpoint(db, character).await?;
-        let findings = checks::character_checks(&mut ctx, &cp).await?;
+        let findings = checks::character_checks(&mut ctx, &cp, &rules).await?;
+        tally(&findings, &mut matched);
+        keep.extend(findings.iter().map(|f| f.dedup_key.clone()));
         let (c, u) = save_findings(db, &findings).await?;
         created += c;
         updated += u;
@@ -133,10 +151,13 @@ pub async fn run_account(
         .await?;
     }
 
-    let findings = checks::account_checks(&mut ctx).await?;
+    let findings = checks::account_checks(&mut ctx, &rules).await?;
+    tally(&findings, &mut matched);
+    keep.extend(findings.iter().map(|f| f.dedup_key.clone()));
     let (c, u) = save_findings(db, &findings).await?;
     created += c;
     updated += u;
+    super::rules::touch_matches(db, &matched).await?;
     // Findings from data the pilot no longer shares can't be re-produced; keep them until
     // retention instead of deleting them as stale.
     let frozen = super::purge::withdrawn_checks(db, account).await?;
@@ -153,14 +174,18 @@ pub async fn run_account(
         .await?;
     }
     // Current-state checks: untouched findings not produced this run are stale.
-    let keys: Vec<&str> = findings.iter().map(|f| f.dedup_key.as_str()).collect();
+    let mut current: Vec<String> = checks::CURRENT_ONLY
+        .iter()
+        .map(|s| (*s).to_string())
+        .collect();
+    current.extend(rules.iter().map(|rule| rule.check_name()));
     sqlx::query(
         "DELETE FROM reporter_findings WHERE account_id = $1 AND check_name = ANY($2)
          AND status = 'new' AND NOT (dedup_key = ANY($3)) AND NOT (check_name = ANY($4))",
     )
     .bind(account)
-    .bind(checks::CURRENT_ONLY)
-    .bind(&keys)
+    .bind(&current)
+    .bind(&keep)
     .bind(&frozen)
     .execute(&mut *tx)
     .await?;
@@ -171,7 +196,7 @@ pub async fn run_account(
          AND status = 'new' AND NOT (dedup_key = ANY($2)) AND NOT (check_name = ANY($3))",
     )
     .bind(account)
-    .bind(&keys)
+    .bind(&keep)
     .bind(&frozen)
     .execute(&mut *tx)
     .await?;

@@ -141,53 +141,40 @@ IDs are turned into names on the server.
 
 ## Background-check checks
 
-The public build's Reporter checks return no findings (`crates/core-api/src/reporter/checks.rs`).
-Lists, reports, alerts and the blacklist still run. To compile your own checks, point
-`SOVREL_REPORTER_CHECKS` at a Rust file that is **not** in this repository and rebuild:
+Build rules under Admin → Background Checks → Rules. No code needed.
 
-```bash
-SOVREL_REPORTER_CHECKS=/path/outside/this/repo/reporter_checks.rs cargo build -p core-api
-```
+A rule has a name, a description, a severity (low, medium or high), a scope (applicant, member
+or both) and an enabled flag. It matches when its conditions match. Combine conditions with
+AND or OR. You can group them once. Pick a condition type and fill in the fields. An amount
+or a window can be a number, with its unit, or one of the thresholds on the same page.
 
-The file is included inside the `checks` module. It must define `private_checks`, returning
-a `CheckProvider`. It can use `Ctx`, `Finding`, `Checkpoint`, `CheckFuture` and the helpers
-in that file. Read windows and amounts with `Config::threshold` (a value saved on Admin →
-Background Checks, then an environment variable, then a JSON file, then the starting value).
-A finding needs a stable `dedup_key` and a matching
-`reporter_patterns` row to show up on a report. This is trusted server code, compiled into
-the binary, not a sandboxed add-on.
+The condition types are: an ISK transfer, mail, corporation hops, time in a listed corporation
+or alliance, a contact standing, characters clustered in one outside corporation, membership
+of a blacklisted or hostile group, a contract, asset value when asset rows exist, character
+age when a birthday is stored, skill points when skills are stored, a watched contact, and a
+killmail.
 
-Checks that need numbers of their own declare them in `CheckProvider::thresholds` as
-`(key, default, description)`. Those keys are listed on Admin → Background Checks and can be
-set there like the public ones. `REPORTER_THRESHOLDS_FILE` or `REPORTER_THRESHOLD_<KEY>` can
-set them too, and their defaults stay in your file. To build the Docker image with your
-checks, copy the file into `crates/core-api/private/` (ignored by git) and pass the build argument
-`SOVREL_REPORTER_CHECKS=/src/crates/core-api/private/reporter_checks.rs`.
+Save stores the rule. The enabled toggle turns it on. Test runs it against one character and
+does not write a finding. Export downloads a versioned JSON pack. Import checks the whole
+file first. An unknown condition type or a value out of range rejects the file, and nothing
+from that file is saved.
 
-```rust
-struct PrivateChecks;
+The page can add a starter pack. The rules are generic, not written for one alliance, and they
+stay off until you enable them.
 
-impl CheckProvider for PrivateChecks {
-    fn character_checks<'a>(
-        &'a self,
-        _ctx: &'a mut Ctx<'_>,
-        _cp: &'a Checkpoint,
-    ) -> CheckFuture<'a> {
-        Box::pin(async { Ok(Vec::new()) })
-    }
+Rules are stored as data in your database. They are not compiled into the binary, and you
+never need to publish them. An export is a file you keep. Importing it on another install is
+optional.
 
-    fn account_checks<'a>(&'a self, _ctx: &'a mut Ctx<'_>) -> CheckFuture<'a> {
-        Box::pin(async { Ok(Vec::new()) })
-    }
-}
+`SOVREL_REPORTER_CHECKS` is no longer compiled in. If that variable is still set, the build
+prints a warning and Sovrel logs an error at startup, then continues. Remove it when you can.
+Set the threshold numbers on the same page:
+[Configuration](Configuration.md#background-check-thresholds).
 
-fn private_checks() -> Box<dyn CheckProvider> {
-    Box::new(PrivateChecks)
-}
-```
-
-Leave the variable unset for the public build. Set the threshold numbers on Admin → Background
-Checks: [Configuration](Configuration.md#background-check-thresholds).
+A run reads data Sovrel has already stored. It does not call ESI, so it does not spend the
+ESI error budget. The separate lookup of public corporation history still stops when that
+budget is low. The API requires `reporter.manage`. Without a session it answers 401. Without
+the permission it answers 403.
 
 ## Conventions
 

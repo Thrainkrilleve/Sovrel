@@ -149,56 +149,41 @@ IDs werden auf dem Server in Namen umgewandelt.
 
 ## Prüfungen der Hintergrundkontrolle
 
-Die Reporter-Prüfungen des öffentlichen Builds liefern keine Befunde
-(`crates/core-api/src/reporter/checks.rs`). Listen, Berichte, Alarme und die Blacklist laufen
-weiter. Um eigene Prüfungen einzukompilieren, zeige mit `SOVREL_REPORTER_CHECKS` auf eine
-Rust-Datei, die **nicht** in diesem Repository liegt, und baue neu:
+Baue Regeln unter Admin → Hintergrundprüfungen → Regeln. Es ist kein Code nötig.
 
-```bash
-SOVREL_REPORTER_CHECKS=/path/outside/this/repo/reporter_checks.rs cargo build -p core-api
-```
+Eine Regel hat einen Namen, eine Beschreibung, einen Schweregrad (low, medium oder high),
+einen Bereich (applicant, member oder both) und ein Flag, ob sie an ist. Sie trifft zu, wenn
+ihre Bedingungen zutreffen. Bedingungen verbindest du mit UND oder ODER. Eine Gruppe ist
+möglich. Wähle den Bedingungstyp und fülle die Felder aus. Ein Betrag oder ein Fenster ist
+eine Zahl mit Einheit oder eine der Schwellen auf derselben Seite.
 
-Die Datei wird in das Modul `checks` eingefügt. Sie muss `private_checks` definieren und einen
-`CheckProvider` zurückgeben. Sie kann `Ctx`, `Finding`, `Checkpoint`, `CheckFuture` und die
-Helfer in dieser Datei benutzen. Fenster und Beträge liest du mit `Config::threshold` (ein auf
-Admin → Hintergrundprüfungen gespeicherter Wert, dann eine Umgebungsvariable, dann eine
-JSON-Datei, dann der Startwert). Ein Befund braucht einen stabilen
-`dedup_key` und eine passende Zeile in `reporter_patterns`, damit er im Bericht erscheint. Das
-ist vertrauenswürdiger Server-Code, in das Binary kompiliert, kein abgeschottetes Add-on.
+Die Bedingungstypen sind: eine ISK-Überweisung, Mail, Corporationsprünge, Zeit in einer
+gelisteten Corporation oder Allianz, ein Kontakt-Standing, Charaktere in einer fremden
+Corporation, Mitgliedschaft in einer geblacklisteten oder feindlichen Gruppe, ein Vertrag,
+Vermögenswert wenn Vermögenszeilen da sind, Charakteralter wenn ein Geburtstag gespeichert
+ist, Skillpunkte wenn Skills gespeichert sind, ein beobachteter Kontakt und ein Killmail.
 
-Prüfungen, die eigene Zahlen brauchen, deklarieren sie in `CheckProvider::thresholds` als
-`(key, default, description)`. Diese Schlüssel stehen unter Admin → Background Checks und lassen
-sich dort wie die öffentlichen setzen. `REPORTER_THRESHOLDS_FILE` oder
-`REPORTER_THRESHOLD_<KEY>` können sie zusätzlich setzen; ihre Standardwerte bleiben in deiner
-Datei. Um das Docker-Image mit
-deinen Prüfungen zu bauen, kopiere die Datei nach `crates/core-api/private/` (von git ignoriert)
-und übergib das Build-Argument
-`SOVREL_REPORTER_CHECKS=/src/crates/core-api/private/reporter_checks.rs`.
+Speichern legt die Regel ab. Der Schalter schaltet sie ein. Testen prüft sie an einem
+Charakter und schreibt keinen Befund. Export lädt ein versioniertes JSON-Paket. Import prüft
+die ganze Datei zuerst. Ein unbekannter Bedingungstyp oder ein Wert außerhalb des Bereichs
+lehnt die Datei ab, und nichts daraus wird gespeichert.
 
-```rust
-struct PrivateChecks;
+Die Seite kann ein Startpaket hinzufügen. Die Regeln sind allgemein, nicht für eine Allianz
+geschrieben, und bleiben aus, bis du sie einschaltest.
 
-impl CheckProvider for PrivateChecks {
-    fn character_checks<'a>(
-        &'a self,
-        _ctx: &'a mut Ctx<'_>,
-        _cp: &'a Checkpoint,
-    ) -> CheckFuture<'a> {
-        Box::pin(async { Ok(Vec::new()) })
-    }
+Regeln liegen als Daten in deiner Datenbank. Sie werden nicht ins Binary kompiliert, und du
+musst sie nicht veröffentlichen. Ein Export ist eine Datei, die du behältst. Sie auf einer
+anderen Installation zu importieren ist freiwillig.
 
-    fn account_checks<'a>(&'a self, _ctx: &'a mut Ctx<'_>) -> CheckFuture<'a> {
-        Box::pin(async { Ok(Vec::new()) })
-    }
-}
+`SOVREL_REPORTER_CHECKS` wird nicht mehr einkompiliert. Ist die Variable noch gesetzt, warnt
+der Build und Sovrel schreibt beim Start einen Fehler ins Log und läuft weiter. Nimm sie weg,
+wenn du kannst. Die Schwellen setzt du auf derselben Seite:
+[Konfiguration](Configuration.md#background-check-thresholds).
 
-fn private_checks() -> Box<dyn CheckProvider> {
-    Box::new(PrivateChecks)
-}
-```
-
-Für den öffentlichen Build bleibt die Variable ungesetzt. Die Schwellen setzt du unter
-Admin → Hintergrundprüfungen: [Konfiguration](Configuration.md#background-check-thresholds).
+Ein Lauf liest Daten, die Sovrel schon gespeichert hat. Er ruft ESI nicht auf und verbraucht
+daher das ESI-Fehlerbudget nicht. Die separate Abfrage der öffentlichen Corporationsgeschichte
+stoppt weiterhin, wenn das Budget niedrig ist. Die API verlangt `reporter.manage`. Ohne Sitzung
+antwortet sie 401. Ohne die Berechtigung antwortet sie 403.
 
 ## Konventionen
 

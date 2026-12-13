@@ -239,6 +239,7 @@ async fn async_main(
     let config = Arc::new(AppConfig::from_env()?);
     reporter::load_deployment_thresholds()
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
+    reporter::warn_retired_checks_hook();
     tracing::info!(
         client_id = %config.eve_client_id,
         "EVE SSO configured"

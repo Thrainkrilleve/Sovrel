@@ -6,6 +6,7 @@ import { Link } from "react-router-dom";
 import { Ban, Loader2, Play, Plus, Send, Trash2 } from "lucide-react";
 import { apiGet, apiSend, errorMessage } from "../lib/api";
 import { evePortrait } from "../lib/eveImages";
+import { RulesTab } from "./CheckRules";
 
 /* Types: mirror crates/core-api/src/reporter/api.rs */
 
@@ -137,19 +138,36 @@ function Page({ title, lead, children }: { title: string; lead: string; children
 
 export function ChecksSettings() {
   const { data, error, reload } = useLoad<Settings>("/api/v1/reporter/settings");
+  const [tab, setTab] = useState<"settings" | "rules">("settings");
   if (error) return <p className="text-sm text-red-300">{error}</p>;
   if (!data) return <Loader2 className="mx-auto mt-16 h-5 w-5 animate-spin text-slate-500" />;
+  const tabClass = (on: boolean) =>
+    on ? `${button} border-accent text-accent` : button;
   return (
     <Page
       title="Background checks"
-      lead="Set background checks on this page. No files needed. Sovrel reads members' wallets, contracts, contacts, mail headers, kills and corporation history, and writes a report per account. These settings decide what counts and who is told. Reports stay empty until detection rules are added at build time."
+      lead="Set background checks on this page. No files needed. Build detection rules under Rules. They are stored in your database."
     >
-      <RunCard data={data} reload={reload} />
-      <AlertsCard data={data} reload={reload} />
-      <ListsCard />
-      <SheetCard data={data} reload={reload} />
-      <ThresholdsCard data={data} reload={reload} />
-      <PatternsCard data={data} reload={reload} />
+      <div className="flex gap-2">
+        <button type="button" className={tabClass(tab === "settings")} onClick={() => setTab("settings")}>
+          Settings
+        </button>
+        <button type="button" className={tabClass(tab === "rules")} onClick={() => setTab("rules")}>
+          Rules
+        </button>
+      </div>
+      {tab === "rules" ? (
+        <RulesTab />
+      ) : (
+        <>
+          <RunCard data={data} reload={reload} />
+          <AlertsCard data={data} reload={reload} />
+          <ListsCard />
+          <SheetCard data={data} reload={reload} />
+          <ThresholdsCard data={data} reload={reload} />
+          <PatternsCard data={data} reload={reload} />
+        </>
+      )}
     </Page>
   );
 }

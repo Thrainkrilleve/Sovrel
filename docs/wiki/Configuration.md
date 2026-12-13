@@ -87,8 +87,9 @@ Set these under Admin → Background Checks. No files needed.
 The page starts with values a typical corporation can run with. Change any of them there and
 save. The next check run uses what you saved.
 
-Reports stay empty until detection rules are added at build time. The public build does not
-include those rules. See [Development](Development.md#background-check-checks).
+Build detection rules under Admin → Background Checks → Rules. No code needed. They are stored
+as data in your database, and you never need to publish them. See
+[Development](Development.md#background-check-checks).
 
 These are starting values, meant to be tuned. They are not a finished setup for every corporation.
 

@@ -64,6 +64,7 @@ pub fn router() -> Router<AppState> {
         .route("/blacklist/{id}", delete(remove_blacklist_entry))
         .route("/hr/applicants", get(applicants))
         .route("/hr/applicants/{id}", post(review_applicant))
+        .merge(super::rules::router())
 }
 
 fn require(viewer: &CurrentAccount, code: &str) -> Result<(), AdminError> {
