@@ -7,7 +7,7 @@ import { apiGet, apiSend, ApiError, errorMessage } from "../lib/api";
 
 /** Mirrors crates/core-api/src/tunnel.rs `StatusView`. */
 interface Connector {
-  state: "off" | "external" | "not_installed" | "starting" | "connected" | "reconnecting" | "waiting";
+  state: "off" | "external" | "not_installed" | "starting" | "connected" | "reconnecting" | "waiting" | "down" | "unreachable";
   connections: number;
   since: string | null;
   restarts: number;
@@ -15,6 +15,8 @@ interface Connector {
   binary: string | null;
   version: string | null;
   log: string[];
+  requests: number | null;
+  request_errors: number | null;
 }
 interface TunnelStatus {
   mode: "none" | "api" | "env";
@@ -33,6 +35,8 @@ const STATE_TEXT: Record<Connector["state"], [string, string]> = {
   not_installed: ["cloudflared isn't installed", "text-crit"],
   starting: ["Starting…", "text-warn"],
   connected: ["Connected", "text-ok"],
+  down: ["cloudflared is up, but it has no connection to Cloudflare", "text-warn"],
+  unreachable: ["Connector metrics are not reachable", "text-crit"],
   reconnecting: ["Reconnecting…", "text-warn"],
   waiting: ["Stopped, retrying", "text-crit"],
 };
@@ -168,7 +172,7 @@ export function Tunnel() {
       </div>
     );
 
-  const [stateText, stateColor] = STATE_TEXT[s.connector.state];
+  const [stateText, stateColor] = STATE_TEXT[s.connector.state] ?? ["Connector status is unknown", "text-slate-400"];
   const c = s.connector;
 
   return (
@@ -205,7 +209,9 @@ export function Tunnel() {
               <p className={`flex items-center gap-1.5 text-sm font-semibold ${stateColor}`}>
                 {c.state === "connected" ? <CheckCircle2 className="h-4 w-4" /> : c.state === "starting" || c.state === "reconnecting" ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                 {stateText}
-                {c.state === "connected" && <span className="font-normal text-slate-400">· {c.connections} edge connections</span>}
+                {(c.state === "connected" || c.state === "down") && (
+                  <span className="font-normal text-slate-400">· {c.connections} edge connection{c.connections === 1 ? "" : "s"}</span>
+                )}
               </p>
               {s.setup && (
                 <p className="mt-1 text-sm text-slate-200">
@@ -219,8 +225,10 @@ export function Tunnel() {
                 sends traffic to {s.origin}
                 {c.version && ` · cloudflared ${c.version}`}
                 {c.restarts > 0 && ` · restarted ${c.restarts}×`}
+                {c.requests != null && ` · ${c.requests} request${c.requests === 1 ? "" : "s"} proxied`}
+                {c.request_errors != null && c.request_errors > 0 && ` · ${c.request_errors} failed`}
               </p>
-              {c.last_error && c.state !== "connected" && <p className="mt-2 break-all text-xs text-crit">{c.last_error}</p>}
+              {c.last_error && c.state !== "connected" && <p className="mt-2 text-xs text-crit">{c.last_error}</p>}
             </div>
             <div className="flex flex-wrap gap-2">
               <p className="text-[13px] text-slate-400">

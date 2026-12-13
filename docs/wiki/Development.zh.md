@@ -122,9 +122,12 @@ ID 在服务器上转换成名称。
   全新安装在首次导入完成前显示原始 ID，大约需要 10 秒。
 - **来自 ESI `/universe/names`**：角色、军团、联盟。它们在 `eve_entity_names` 中缓存 7 天。
 - **空间站**：`GET /universe/stations/{id}/`（公开）。同样方式缓存。
-- **玩家建筑**：使用该角色的令牌调用 `GET /universe/structures/{id}/`。登录时会连同 Skills & clones 一起请求
-  `esi-universe.read_structures.v1`。名称缓存 7 天。403（角色无法停靠）会为该角色缓存一天，如果知道所在星系，
-  就显示为星系名称加“structure”。如果令牌没有这个权限范围，页面会请飞行员授予，而不会调用 ESI。
+- **玩家建筑**：先用军团建筑扫描里已经存下的名称，否则调用 `GET /universe/structures/{id}/`。
+  首次登录不请求 `esi-universe.read_structures.v1`（只请求身份）。授予 Skills & clones、Location & ship、
+  Assets、Contracts、Market orders 或 Find stations and structures 时才会请求它。旧令牌仍能打开页面。
+  用该角色再登录一次、CCP 加上这个范围之后才会出现名称。先用资产所有者的令牌，再试最多三名已授予该范围、
+  可能可以停靠的成员。名称缓存 7 天，所有人共用。403 只为该角色缓存一天。谁都查不到时，如果知道星系，
+  页面显示“&lt;星系&gt; 中的未知建筑”，ID 在提示里。
 - **供网页应用使用**：已登录的客户端可以调用 `GET /api/v1/universe/names?ids=…` 和
   `GET /api/v1/universe/types?ids=…`，每次最多 1000 个 ID。
 

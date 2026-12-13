@@ -166,10 +166,16 @@ CCP's static data hasn't been imported. The IT page shows "not imported yet". Ch
   more. If it stays, look under **Failed jobs** on Admin → IT.
 
 ### Player structures (citadels, Fortizars…) have no names
-Structure names need `esi-universe.read_structures.v1` on that character, and the character
-has to be allowed to dock. Sign in with the character again and grant it when the page says
-so. A structure the character cannot dock at is shown as the solar system name plus
-"structure". NPC stations are named from ESI without that permission.
+Sovrel uses a name it already stored from a corporation's structure list, then asks ESI.
+Structure names need `esi-universe.read_structures.v1`. The first sign-in does not ask for
+it. Granting Skills & clones, Location & ship, Assets, Contracts, Market orders, or Find
+stations and structures does. A token from before that change still opens the page, but the
+names stay unknown until that character signs in once more and CCP adds the scope. The
+character also has to be allowed to dock, or another member who granted the scope and can
+dock is asked. A structure nobody can name is shown as "Unknown structure in &lt;system&gt;"
+when the system is known, with the ID in a tooltip. NPC stations are named without that
+permission. If the EVE application at developers.eveonline.com does not list
+`esi-universe.read_structures.v1`, add it there before the new sign-in.
 
 ### `ESI /universe/names failed; showing raw IDs` in the log
 ESI was down or rate-limited for a moment. Pages fall back to IDs and retry later. If it

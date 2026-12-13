@@ -484,11 +484,11 @@ fn with_security_headers<S: Clone + Send + Sync + 'static>(
             header::CONTENT_SECURITY_POLICY,
             // script-src is 'self' only: the embedded UI loads its script from this origin.
             // style-src allows inline styles because the pages set widths and CSS variables
-            // in attributes. Images come from this origin and CCP's image server.
+            // in attributes. Images come from this origin, CCP's image server, and Discord's
+            // CDN (linked-account avatars). Discord is not a script or connect source.
             // form-action stays an allowlist: the disclosure form (same origin), then the
             // redirect to EVE's login, and the redirect from POST /discord/link to Discord.
-            // script-src and connect-src stay 'self'. Discord is a navigation target only.
-            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https://images.evetech.net data:; connect-src 'self'; font-src 'self'; form-action 'self' https://login.eveonline.com https://discord.com; frame-ancestors 'none'; base-uri 'self'; object-src 'none'",
+            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https://images.evetech.net https://cdn.discordapp.com data:; connect-src 'self'; font-src 'self'; form-action 'self' https://login.eveonline.com https://discord.com; frame-ancestors 'none'; base-uri 'self'; object-src 'none'",
         ))
         .layer(set(header::X_FRAME_OPTIONS, "DENY"))
         .layer(set(header::X_CONTENT_TYPE_OPTIONS, "nosniff"))
@@ -771,6 +771,12 @@ mod tests {
         );
         assert!(csp.contains("frame-ancestors 'none'"));
         assert!(csp.contains("script-src 'self'"));
+        assert!(
+            csp.contains(
+                "img-src 'self' https://images.evetech.net https://cdn.discordapp.com data:"
+            ),
+            "Discord avatars load from cdn.discordapp.com: {csp}"
+        );
         assert!(!csp.contains("script-src 'self' 'unsafe-inline'"));
         for directive in csp.split(';').map(str::trim) {
             if directive.starts_with("script-src")

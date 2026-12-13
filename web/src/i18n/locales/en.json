@@ -343,5 +343,13 @@
   "audit.hideDetails": "Hide details",
   "audit.aboutAccount": "About one account",
   "audit.byAccount": "By one account",
-  "audit.clearAccount": "Clear account filter"
+  "audit.clearAccount": "Clear account filter",
+
+  "place.unknownStructure": "Unknown structure",
+  "place.unknownStructureIn": "Unknown structure in {{system}}",
+  "place.structureId": "Structure {{id}}",
+  "place.systemId": "System #{{id}}",
+  "discord.nickOwner": "Discord doesn't let bots rename the server owner.",
+  "discord.nickHierarchy": "Move the bot's role above this member's roles.",
+  "discord.nickRefused": "Discord didn't allow a nickname change. If this account owns the server, bots can't rename it. Otherwise move the bot's role above this member's roles."
 }

@@ -1711,8 +1711,10 @@ struct Profile {
     characters: Vec<CharacterRow>,
     sections: Vec<SectionView>,
     names: HashMap<i64, String>,
+    /// Solar system of a player structure that could not be named.
+    structure_systems: HashMap<i64, String>,
     types: HashMap<i32, TypeView>,
-    /// A player structure is on this page and the character has not granted structure names.
+    /// A player structure is on this page and nobody we could ask has granted structure names.
     structure_scope_missing: bool,
 }
 
@@ -1832,7 +1834,7 @@ async fn profile(
         .map(|(k, v)| (k, v.name))
         .collect();
     let places = structure_places(id, &sections);
-    let structure_scope_missing =
+    let (structure_scope_missing, structure_systems) =
         crate::account::resolve_structure_names(&state, &mut names, &places).await?;
     let type_ids: Vec<i32> = type_ids.into_iter().collect();
     let types = state
@@ -1860,6 +1862,7 @@ async fn profile(
         characters,
         sections,
         names,
+        structure_systems,
         types,
         structure_scope_missing,
     }))

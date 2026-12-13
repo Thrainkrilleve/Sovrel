@@ -297,6 +297,67 @@ struct MyOrg {
     chain: Vec<UnitSummary>,
     /// Units the pilot leads (and everything below them).
     leads: Vec<UnitSummary>,
+    /// The corporation a page selector should open on: the executor corp of an alliance they
+    /// lead, otherwise the non-holding corporation they lead with the most registered mains.
+    main_unit_id: Option<Uuid>,
+}
+
+/// One corporation the account leads, for [`choose_main_corp`].
+#[derive(Clone)]
+struct CorpCandidate {
+    id: Uuid,
+    is_holding: bool,
+    registered: i64,
+    is_executor: bool,
+}
+
+/// The main corporation among the ones a leader can open.
+///
+/// An alliance's executor corporation wins when they lead it and it is not a holding corp.
+/// Otherwise the non-holding corporation with the most registered mains. A holding corp is
+/// used only when every corporation they lead is a holding corp.
+fn choose_main_corp(rows: &[CorpCandidate]) -> Option<Uuid> {
+    let pool: Vec<&CorpCandidate> = if rows.iter().any(|c| c.is_executor && !c.is_holding) {
+        rows.iter()
+            .filter(|c| c.is_executor && !c.is_holding)
+            .collect()
+    } else if rows.iter().any(|c| !c.is_holding) {
+        rows.iter().filter(|c| !c.is_holding).collect()
+    } else {
+        rows.iter().collect()
+    };
+    pool.into_iter()
+        .max_by_key(|c| (c.registered, c.id))
+        .map(|c| c.id)
+}
+
+async fn main_unit(db: &PgPool, led: &[Uuid]) -> Result<Option<Uuid>, sqlx::Error> {
+    let rows: Vec<(Uuid, bool, i64, bool)> = sqlx::query_as(
+        "SELECT u.id, u.is_holding,
+                (SELECT COUNT(*) FROM characters c
+                  WHERE c.corporation_id = u.eve_id AND c.is_main) AS registered,
+                EXISTS (
+                    SELECT 1 FROM eve_alliance_info a
+                    JOIN org_units au ON au.kind = 'alliance' AND au.eve_id = a.alliance_id
+                    WHERE a.executor_corporation_id = u.eve_id AND au.id = ANY($1)
+                ) AS is_executor
+         FROM org_units u
+         WHERE u.id = ANY($1) AND u.kind = 'corporation' AND u.eve_id IS NOT NULL",
+    )
+    .bind(led)
+    .fetch_all(db)
+    .await?;
+    Ok(choose_main_corp(
+        &rows
+            .into_iter()
+            .map(|(id, is_holding, registered, is_executor)| CorpCandidate {
+                id,
+                is_holding,
+                registered,
+                is_executor,
+            })
+            .collect::<Vec<_>>(),
+    ))
 }
 
 async fn my_org(
@@ -317,10 +378,12 @@ async fn my_org(
         .await
         .map_err(internal)?;
     let leads = summaries(db, &led).await.map_err(internal)?;
+    let main_unit_id = main_unit(db, &led).await.map_err(internal)?;
     Ok(Json(MyOrg {
         configured,
         chain,
         leads,
+        main_unit_id,
     }))
 }
 
@@ -1514,6 +1577,44 @@ mod tests {
         assert_eq!(slug_for("alliance", Some(7)), "alliance-7");
         assert_eq!(slug_for("corporation", Some(7)), "corp-7");
         assert_eq!(slug_for("coalition", None), "coalition");
+    }
+
+    fn corp(id: u128, holding: bool, registered: i64, executor: bool) -> CorpCandidate {
+        CorpCandidate {
+            id: Uuid::from_u128(id),
+            is_holding: holding,
+            registered,
+            is_executor: executor,
+        }
+    }
+
+    #[test]
+    fn the_main_corp_is_the_executor_then_the_most_members() {
+        let holding = corp(1, true, 50, false);
+        let small = corp(2, false, 3, false);
+        let large = corp(3, false, 9, false);
+        // A holding corp with more members does not win over a member corporation.
+        assert_eq!(
+            choose_main_corp(&[holding.clone(), small.clone(), large.clone()]),
+            Some(large.id)
+        );
+        let executor = corp(4, false, 1, true);
+        assert_eq!(
+            choose_main_corp(&[holding.clone(), large.clone(), executor.clone()]),
+            Some(executor.id)
+        );
+        // An executor that is itself a holding corp is not the main corp.
+        let holding_exec = corp(5, true, 1, true);
+        assert_eq!(
+            choose_main_corp(&[holding.clone(), holding_exec, small.clone()]),
+            Some(small.id)
+        );
+        // Only holding corps: the one with the most registered mains.
+        assert_eq!(
+            choose_main_corp(std::slice::from_ref(&holding)),
+            Some(holding.id)
+        );
+        assert_eq!(choose_main_corp(&[]), None);
     }
 }
 

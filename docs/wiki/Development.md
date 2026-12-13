@@ -131,11 +131,18 @@ IDs are turned into names on the server.
 - **From ESI `/universe/names`:** characters, corporations, alliances. These are cached in
   `eve_entity_names` for 7 days.
 - **Stations:** `GET /universe/stations/{id}/` (public). Cached the same way.
-- **Player structures:** `GET /universe/structures/{id}/` with that character's token. The
-  sign-in asks for `esi-universe.read_structures.v1` together with Skills & clones. A name is
-  cached for 7 days. A 403 (the character cannot dock) is cached for that character for a day
-  and shown as the solar system name plus "structure" when the system is known. If the token
-  does not have the scope, the page asks the pilot to grant it and does not call ESI.
+- **Player structures:** a name already stored by the corporation structures sweep is used
+  first. Otherwise `GET /universe/structures/{id}/`. The first sign-in does not ask for
+  `esi-universe.read_structures.v1` (it asks only for identity). The scope is requested when
+  a pilot grants Skills & clones, Location & ship, Assets, Contracts, Market orders, or Find
+  stations and structures. It is not required for that category to count as granted, so an
+  older token still opens the page. Names appear after the pilot signs in once more with that
+  character, so CCP adds the scope. Sovrel tries the character who owns the asset first, then
+  up to three other members of this install who granted the scope and might be allowed to
+  dock. A name is cached for 7 days and reused for everyone. A 403 (that character cannot
+  dock) is cached for that character for a day and is not asked again until then. When nobody
+  can name it, the page shows "Unknown structure in &lt;system&gt;" when the system is known,
+  with the structure ID in a tooltip.
 - **For the web app:** signed-in clients can call `GET /api/v1/universe/names?ids=…` and
   `GET /api/v1/universe/types?ids=…`, up to 1000 IDs at a time.
 

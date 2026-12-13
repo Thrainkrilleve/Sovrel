@@ -470,6 +470,8 @@ pub struct ConnectorStatus {
     pub binary: Option<String>,
     pub version: Option<String>,
     pub log: Vec<String>,
+    pub requests: Option<u64>,
+    pub request_errors: Option<u64>,
 }
 
 impl ConnectorStatus {
@@ -483,6 +485,8 @@ impl ConnectorStatus {
             binary: None,
             version: None,
             log: Vec::new(),
+            requests: None,
+            request_errors: None,
         }
     }
 
@@ -496,7 +500,23 @@ impl ConnectorStatus {
             binary: None,
             version: None,
             log: Vec::new(),
+            requests: None,
+            request_errors: None,
         }
+    }
+
+    fn apply_probe(&mut self, p: &TunnelProbe) {
+        self.state = match p.state {
+            "connected" => "connected",
+            "down" => "down",
+            _ => "unreachable",
+        };
+        self.connections = p.connections;
+        self.since = p.since;
+        self.restarts = p.restarts;
+        self.last_error = p.error.clone();
+        self.requests = p.requests;
+        self.request_errors = p.request_errors;
     }
 }
 
@@ -516,6 +536,38 @@ pub struct TunnelProbe {
     /// Connector restarts this Sovrel process has seen (a new connector ID each time).
     pub restarts: u32,
     pub error: Option<String>,
+    /// Requests proxied, from cloudflared's `/metrics`, when that page answered.
+    pub requests: Option<u64>,
+    /// Proxied requests that failed, from the same page.
+    pub request_errors: Option<u64>,
+}
+
+/// Sums one Prometheus counter, including series that carry labels.
+pub fn prometheus_counter(body: &str, name: &str) -> Option<u64> {
+    let mut sum = 0.0_f64;
+    let mut seen = false;
+    for line in body.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let (metric, value) = if let Some((metric, rest)) = line.split_once('{') {
+            let value = rest.split_once('}').map(|(_, v)| v.trim()).unwrap_or("");
+            (metric, value)
+        } else {
+            let mut parts = line.split_whitespace();
+            (parts.next().unwrap_or(""), parts.next().unwrap_or(""))
+        };
+        if metric == name
+            && let Ok(n) = value.parse::<f64>()
+            && n.is_finite()
+            && n >= 0.0
+        {
+            sum += n;
+            seen = true;
+        }
+    }
+    seen.then_some(sum as u64)
 }
 
 /// The body of cloudflared's `/ready`.
@@ -566,8 +618,17 @@ fn read_ready(status: u16, body: &[u8]) -> Result<Ready, String> {
     }
 }
 
-/// Asks the connector at `base` (TUNNEL_METRICS_URL) whether it's connected. Takes at most a
-/// few seconds; never fails, an error is part of the answer.
+fn probe_error(err: &reqwest::Error) -> String {
+    if err.is_timeout() {
+        "The connector didn't answer on its metrics port within 3 seconds. Check that the cloudflared service is running.".into()
+    } else {
+        "Sovrel can't reach the connector's metrics port. cloudflared must listen on 0.0.0.0:20241 (TUNNEL_METRICS) and share the edge network with Sovrel.".into()
+    }
+}
+
+/// Asks the connector at `base` (TUNNEL_METRICS_URL) whether it's connected, and reads a few
+/// counters from `/metrics`. Takes at most a few seconds; never fails, an error is part of
+/// the answer.
 pub async fn probe(http: &reqwest::Client, base: &str) -> TunnelProbe {
     let answer = async {
         let res = http
@@ -575,24 +636,29 @@ pub async fn probe(http: &reqwest::Client, base: &str) -> TunnelProbe {
             .timeout(std::time::Duration::from_secs(3))
             .send()
             .await
-            .map_err(|e| {
-                if e.is_timeout() {
-                    "no answer within 3 seconds".to_string()
-                } else {
-                    "can't reach its metrics address".to_string()
-                }
-            })?;
+            .map_err(|e| probe_error(&e))?;
         let status = res.status().as_u16();
         let body = res
             .bytes()
             .await
-            .map_err(|_| "the answer was cut off".to_string())?;
-        read_ready(status, &body)
+            .map_err(|_| "The connector's answer was cut off.".to_string())?;
+        let ready = read_ready(status, &body)?;
+        let metrics = http
+            .get(format!("{base}/metrics"))
+            .timeout(std::time::Duration::from_secs(3))
+            .send()
+            .await
+            .ok();
+        let text = match metrics {
+            Some(res) if res.status().is_success() => res.text().await.unwrap_or_default(),
+            _ => String::new(),
+        };
+        Ok((ready, text))
     }
     .await;
     let mut seen = seen().lock().unwrap_or_else(|e| e.into_inner());
     match answer {
-        Ok(ready) => {
+        Ok((ready, metrics)) => {
             note_connector(&mut seen, ready.connector_id, Utc::now());
             TunnelProbe {
                 state: if ready.ready_connections > 0 {
@@ -604,6 +670,8 @@ pub async fn probe(http: &reqwest::Client, base: &str) -> TunnelProbe {
                 since: seen.since,
                 restarts: seen.restarts,
                 error: None,
+                requests: prometheus_counter(&metrics, "cloudflared_tunnel_total_requests"),
+                request_errors: prometheus_counter(&metrics, "cloudflared_tunnel_request_errors"),
             }
         }
         Err(e) => TunnelProbe {
@@ -612,7 +680,24 @@ pub async fn probe(http: &reqwest::Client, base: &str) -> TunnelProbe {
             since: None,
             restarts: seen.restarts,
             error: Some(e),
+            requests: None,
+            request_errors: None,
         },
+    }
+}
+
+/// Shown when a separate connector is configured but Sovrel was not told where its metrics are.
+pub fn metrics_unset() -> TunnelProbe {
+    TunnelProbe {
+        state: "unreachable",
+        connections: 0,
+        since: None,
+        restarts: 0,
+        error: Some(
+            "TUNNEL_METRICS_URL is not set, so Sovrel cannot ask the connector. With the Compose cloudflared service it is http://cloudflared:20241. Recreate the sovrel service after CLOUDFLARE_TUNNEL_TOKEN is set.".into(),
+        ),
+        requests: None,
+        request_errors: None,
     }
 }
 
@@ -824,12 +909,23 @@ async fn status(
             ConnectorStatus::off()
         } else {
             let mut connector = ConnectorStatus::external(None);
-            if let Some(url) = &state.config.tunnel_metrics_url {
-                let p = probe(&state.http, url).await;
-                connector.connections = p.connections;
-                connector.since = p.since;
-                connector.restarts = p.restarts;
-                connector.last_error = p.error;
+            let probed = if let Some(url) = &state.config.tunnel_metrics_url {
+                probe(&state.http, url).await
+            } else if mode == "env" {
+                metrics_unset()
+            } else {
+                TunnelProbe {
+                    state: "external",
+                    connections: 0,
+                    since: None,
+                    restarts: 0,
+                    error: None,
+                    requests: None,
+                    request_errors: None,
+                }
+            };
+            if probed.state != "external" {
+                connector.apply_probe(&probed);
             }
             connector
         },
@@ -1090,6 +1186,21 @@ mod tests {
         .unwrap();
         assert_eq!(r.ready_connections, 0);
         assert!(read_ready(200, b"OK").is_err());
+        let body = "\
+# HELP cloudflared_tunnel_total_requests Requests proxied\n\
+cloudflared_tunnel_total_requests 12\n\
+cloudflared_tunnel_request_errors{edge_location=\"example\"} 1\n\
+cloudflared_tunnel_request_errors{edge_location=\"other\"} 2\n\
+cloudflared_tunnel_ha_connections 4\n";
+        assert_eq!(
+            prometheus_counter(body, "cloudflared_tunnel_total_requests"),
+            Some(12)
+        );
+        assert_eq!(
+            prometheus_counter(body, "cloudflared_tunnel_request_errors"),
+            Some(3)
+        );
+        assert_eq!(prometheus_counter(body, "missing"), None);
         assert_eq!(
             read_ready(404, b"not found").err().as_deref(),
             Some("cloudflared answered 404")

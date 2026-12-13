@@ -9,6 +9,7 @@ import { evePortrait, typeRender } from "../lib/eveImages";
 import { Disclosure, type GrantTarget, type ScopeCategory } from "../components/Disclosure";
 import { StructureHint } from "../components/StructureHint";
 import { TrainingQueue, queueProgress } from "../components/TrainingQueue";
+import { useT } from "../i18n";
 
 /** Mirrors `Profile` in crates/core-api/src/pilot.rs. */
 interface CharacterRow {
@@ -36,6 +37,7 @@ interface Profile {
   characters: CharacterRow[];
   sections: SectionView[];
   names: Record<string, string>;
+  structure_systems?: Record<string, string>;
   types: Record<string, { name: string; group: string | null }>;
   structure_scope_missing: boolean;
 }
@@ -304,12 +306,17 @@ function Stat({ label, value }: { label: string; value: React.ReactNode }) {
 function SectionBody({ s, profile }: { s: SectionView; profile: Profile }) {
   const d = s.data;
   const name = (n: number | null | undefined) => (n == null ? "—" : (profile.names[n] ?? `#${n}`));
+  const { t } = useT();
   const place = (n: number | null | undefined) => {
     if (n == null) return "—";
     const known = profile.names[n];
     if (known) return known;
-    if (n > 1e12) return `Player structure #${n}`;
-    if (n >= 30_000_000 && n < 33_000_000) return `System #${n}`;
+    if (n > 1e12) {
+      const system = profile.structure_systems?.[n];
+      const label = system ? t("place.unknownStructureIn", { system }) : t("place.unknownStructure");
+      return <span title={t("place.structureId", { id: String(n) })}>{label}</span>;
+    }
+    if (n >= 30_000_000 && n < 33_000_000) return t("place.systemId", { id: String(n) });
     return `#${n}`;
   };
   const type = (n: number | null | undefined) => (n == null ? "—" : (profile.types[n]?.name ?? `#${n}`));

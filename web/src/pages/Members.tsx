@@ -11,6 +11,7 @@ import { evePortrait } from "../lib/eveImages";
 import { OrgLogo } from "../components/OrgLogo";
 import { ListSearch, Pager, usePaged } from "../components/Pager";
 import { ListSkeleton } from "../components/Skeleton";
+import { preferredUnit, rememberUnit } from "../lib/defaultUnit";
 
 /** Mirrors crates/core-api/src/leadership.rs. */
 interface UnitSummary {
@@ -97,6 +98,7 @@ interface MembersPage {
   /** Memorials tied to a corporation on this page. Left out of the counts. */
   ascended: number;
   names: Record<string, string>;
+  structure_systems?: Record<string, string>;
   types: Record<string, { name: string; group: string | null }>;
 }
 
@@ -204,13 +206,13 @@ export function Members() {
   const set = (k: keyof Filters) => (v: string | boolean) => setFilters((f) => ({ ...f, [k]: v }));
 
   useEffect(() => {
-    apiGet<{ leads: UnitSummary[] }>("/api/v1/org")
+    apiGet<{ leads: UnitSummary[]; main_unit_id: string | null }>("/api/v1/org")
       .then((o) => {
         // Highest units first: coalition, then alliances, then corporations.
         const order = { coalition: 0, alliance: 1, corporation: 2 };
         const sorted = [...o.leads].sort((a, b) => order[a.kind] - order[b.kind] || a.name.localeCompare(b.name));
         setLeads(sorted);
-        setUnitId((u) => u ?? sorted[0]?.id ?? null);
+        setUnitId((u) => u ?? preferredUnit(sorted, "members", o.main_unit_id, null));
       })
       .catch((e) => setError(errorMessage(e)));
   }, []);
@@ -275,7 +277,15 @@ export function Members() {
     );
 
   const name = (id: number | null) => (id == null ? "" : (page?.names[id] ?? `#${id}`));
-  const place = (id: number) => page?.names[id] ?? (id > 1e12 ? `Structure #${id}` : `#${id}`);
+  const place = (id: number) => {
+    const known = page?.names[id];
+    if (known) return known;
+    if (id > 1e12) {
+      const system = page?.structure_systems?.[id];
+      return system ? t("place.unknownStructureIn", { system }) : t("place.unknownStructure");
+    }
+    return `#${id}`;
+  };
   const shipName = (id: number) => page?.types[id]?.name ?? `Type #${id}`;
   const sorted = (list: [number, number][], label: (id: number) => string) =>
     list.map(([id, n]) => [id, `${label(id)} (${n})`] as const).sort((a, b) => a[1].localeCompare(b[1]));
@@ -295,7 +305,10 @@ export function Members() {
         {leads && leads.length > 1 && (
           <select
             value={unitId ?? ""}
-            onChange={(e) => setUnitId(e.target.value)}
+            onChange={(e) => {
+              rememberUnit("members", e.target.value);
+              setUnitId(e.target.value);
+            }}
             className="rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-slate-200"
             aria-label="Page"
           >

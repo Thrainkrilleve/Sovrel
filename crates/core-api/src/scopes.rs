@@ -37,9 +37,20 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub const CONFIG_KEY: &str = "org.scope_categories";
 
-/// Names of player structures the character can dock at. Requested with Skills & clones,
-/// but a token may omit it: skills and clones still load, and the page asks the pilot to grant it.
+/// Names of player structures the character can dock at. Asked together with every category
+/// that shows a structure (skills, location, assets, contracts, market, places). It is not
+/// part of the first sign-in, and a token may omit it: the category still counts as granted.
 pub const STRUCTURE_NAMES_SCOPE: &str = "esi-universe.read_structures.v1";
+
+/// Categories whose grant also asks for [`STRUCTURE_NAMES_SCOPE`].
+const STRUCTURE_NAME_KEYS: &[&str] = &[
+    "skills",
+    "location",
+    "assets",
+    "contracts",
+    "market",
+    "places",
+];
 
 /// Searching stations and structures by name (`/characters/{id}/search`). The Find stations and
 /// structures category; structure names ride along with it, so results can be named.
@@ -375,9 +386,9 @@ pub fn scopes_of(keys: &[&str]) -> Vec<String> {
             out.extend(c.scopes.iter().map(|s| (*s).to_string()));
         }
     }
-    // Structure names ride along with skills. They are not in that category's required
-    // list: an older token without them still shows skills and clones.
-    if keys.contains(&"skills") || keys.contains(&"places") {
+    // Structure names ride along with every category that shows a structure. They are not
+    // in those categories' required lists: an older token without them still opens the page.
+    if keys.iter().any(|k| STRUCTURE_NAME_KEYS.contains(k)) {
         out.insert(STRUCTURE_NAMES_SCOPE.to_string());
     }
     out.into_iter().collect()
@@ -461,7 +472,12 @@ pub fn usable(ccp_scopes: &[String], restricted: &[String]) -> Vec<String> {
         .filter_map(|k| category(k))
         .flat_map(|c| c.scopes.iter().copied())
         .collect();
-    if restricted.iter().any(|k| k == "skills") {
+    // Drop the scope only when every category that asks for it is switched off.
+    // Assets still needs the name if Skills was switched off.
+    if STRUCTURE_NAME_KEYS
+        .iter()
+        .all(|k| restricted.iter().any(|r| r == k))
+    {
         blocked.insert(STRUCTURE_NAMES_SCOPE);
     }
     let mut out: Vec<String> = ccp_scopes
@@ -1129,7 +1145,17 @@ mod tests {
         .to_vec();
         let switched_off = usable(&with_structures, &["skills".into()]);
         assert!(switched_off.iter().any(|s| s == "publicData"));
-        assert!(!switched_off.iter().any(|s| s == STRUCTURE_NAMES_SCOPE));
+        // Skills is off, but Assets and the other structure pages are not, so the scope stays.
+        assert!(switched_off.iter().any(|s| s == STRUCTURE_NAMES_SCOPE));
+        let all_off: Vec<String> = STRUCTURE_NAME_KEYS
+            .iter()
+            .map(|k| (*k).to_string())
+            .collect();
+        assert!(
+            !usable(&with_structures, &all_off)
+                .iter()
+                .any(|s| s == STRUCTURE_NAMES_SCOPE)
+        );
         assert!(
             usable(&with_structures, &[])
                 .iter()
@@ -1246,6 +1272,9 @@ mod tests {
         }
         assert!(asked.iter().any(|s| s == STRUCTURE_NAMES_SCOPE));
         assert!(!category_granted("assets", &asked));
+        let assets = grant_scope_list(&now, &["assets"]);
+        assert!(assets.iter().any(|s| s == STRUCTURE_NAMES_SCOPE));
+        assert!(category_granted("assets", &assets));
         // Sorted and without repeats: it goes straight into CCP's scope parameter.
         let mut sorted = asked.clone();
         sorted.sort();

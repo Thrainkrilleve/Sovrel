@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { useCallback, useEffect, useState } from "react";
-import { Check, Download, ExternalLink, X } from "lucide-react";
+import { Check, Download, X } from "lucide-react";
 import { apiGet, apiSend, errorMessage } from "../lib/api";
 import { Loading, Note, card, input, td, th, typeIcon } from "./Account";
 
@@ -118,17 +118,14 @@ function Ship({
   return (
     <span className="inline-flex items-center gap-2">
       <img src={typeIcon(c.ship_type_id)} alt="" className="h-6 w-6 rounded" />
-      <span className="text-slate-200">
-        {c.ship_name ?? `Type ${c.ship_type_id}`}
-      </span>
       <a
         href={`https://zkillboard.com/kill/${c.killmail_id}/`}
         target="_blank"
-        rel="noreferrer noopener"
-        className="text-slate-400 hover:text-slate-200"
+        rel="noopener noreferrer"
+        className="text-slate-200 hover:text-accent"
         title="Open on zKillboard"
       >
-        <ExternalLink className="h-3.5 w-3.5" />
+        {c.ship_name ?? `Type ${c.ship_type_id}`}
       </a>
     </span>
   );
