@@ -68,7 +68,8 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-需要 PostgreSQL 的测试在未设置 `DATABASE_URL` 时会被跳过。请把它指向一个**一次性**数据库：测试会自行应用迁移，
+需要 PostgreSQL 的测试在未设置 `DATABASE_URL` 时会被跳过。MFA 的数据库测试在 CI 中是例外：
+当 `CI=true` 且未设置 `DATABASE_URL` 时，它们会失败，而不是跳过。请把它指向一个**一次性**数据库：测试会自行应用迁移，
 队列测试会清空 `background_jobs`。`SDE_LIVE=1` 还会对 CCP 当前的 SDE 运行一次实际导入。
 
 Linux：
@@ -124,6 +125,47 @@ ID 在服务器上转换成名称。
   就显示为星系名称加“structure”。如果令牌没有这个权限范围，页面会请飞行员授予，而不会调用 ESI。
 - **供网页应用使用**：已登录的客户端可以调用 `GET /api/v1/universe/names?ids=…` 和
   `GET /api/v1/universe/types?ids=…`，每次最多 1000 个 ID。
+
+## 背景审查的检查
+
+公开发布的构建里，Reporter 的检查不返回任何发现
+（`crates/core-api/src/reporter/checks.rs`）。列表、报告、警报和黑名单仍照常运行。要编译进自己的检查，
+把 `SOVREL_REPORTER_CHECKS` 指向一个**不在**本仓库里的 Rust 文件，然后重新构建：
+
+```bash
+SOVREL_REPORTER_CHECKS=/path/outside/this/repo/reporter_checks.rs cargo build -p core-api
+```
+
+这个文件会被包含进 `checks` 模块。它必须定义 `private_checks`，并返回一个 `CheckProvider`。
+它可以使用 `Ctx`、`Finding`、`Checkpoint`、`CheckFuture` 以及该文件里的辅助函数。时间窗口和金额通过
+`Config::threshold` 读取（先用这次安装的私有值，再用占位值）。一条发现需要稳定的 `dedup_key`，
+以及 `reporter_patterns` 里对应的一行，才会出现在报告中。这是编译进二进制的受信任服务器代码，
+不是隔离运行的插件。
+
+```rust
+struct PrivateChecks;
+
+impl CheckProvider for PrivateChecks {
+    fn character_checks<'a>(
+        &'a self,
+        _ctx: &'a mut Ctx<'_>,
+        _cp: &'a Checkpoint,
+    ) -> CheckFuture<'a> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    fn account_checks<'a>(&'a self, _ctx: &'a mut Ctx<'_>) -> CheckFuture<'a> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+}
+
+fn private_checks() -> Box<dyn CheckProvider> {
+    Box::new(PrivateChecks)
+}
+```
+
+公开发布的构建不要设置这个变量。阈值本身在运行时设置：
+[配置](Configuration.md#background-check-thresholds)。
 
 ## 约定
 
