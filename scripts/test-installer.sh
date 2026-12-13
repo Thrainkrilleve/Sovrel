@@ -18,13 +18,20 @@ REPO=$(git rev-parse --show-toplevel)
 VERSION=$(sed -n 's|.*ghcr\.io/thrainkrilleve/sovrel:\(v[^@}]*\).*|\1|p' "$REPO/docker-compose.yml" | head -n 1)
 BACKUP_IMAGE=ghcr.io/thrainkrilleve/sovrel-backup:$VERSION
 INSTALLER=sovrel-installer:test
-WORK=$(mktemp -d)
+# Under $HOME, not /tmp: Docker Desktop shares only some host folders, and /home is one.
+WORK=$(mktemp -d "${SOVREL_TEST_TMP:-$HOME}/.sovrel-test.XXXXXX")
 OUT="$WORK/init.log"
 
 step() { printf '\n=== %s\n' "$*"; }
 fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 
-compose() { (cd "$WORK/install" && docker compose "$@"); }
+# Its own project name and network ranges, so it can never touch a real install on the same
+# Docker (whose project is "sovrel"): `down -v` at the end deletes the project's volumes.
+PROJECT=sovrel-installer-test
+compose() {
+    (cd "$WORK/install" && COMPOSE_PROJECT_NAME=$PROJECT SOVREL_EDGE_NET=172.31.240 \
+        SOVREL_INTERNAL_NET=172.31.241 docker compose "$@")
+}
 
 cleanup() {
     local rc=$?
@@ -38,8 +45,15 @@ cleanup() {
     docker run --rm -v "$WORK:/w" --entrypoint sh "$BACKUP_IMAGE" -c 'rm -rf /w/install/backups' \
         >/dev/null 2>&1 || true
     rm -rf "$WORK" "$REPO/docker/installer/release-compose.yml"
+    # The trap's own commands must not decide the exit code.
+    exit "$rc"
 }
 trap cleanup EXIT
+
+if [ -n "$(docker ps -aq --filter "label=com.docker.compose.project=$PROJECT")" ]; then
+    WORK=/nonexistent
+    fail "containers of project $PROJECT already exist; remove them first"
+fi
 
 command -v docker >/dev/null || fail "docker is required"
 docker compose version
@@ -51,14 +65,19 @@ python3 "$REPO/scripts/release_compose.py" write "$VERSION" "$REPO/docker/instal
 
 step "build the backup and installer images"
 docker build -q -t "$BACKUP_IMAGE" "$REPO/docker/backup" >/dev/null
-# The release passes the backup image as docker-image://…; here it is the one file the
-# installer takes from it, copied out of the image just built.
-mkdir -p "$WORK/backup-ctx/usr/bin"
+docker build -q -t sovrel-installer-tool:test -f "$REPO/docker/installer/tool.Dockerfile" "$REPO" >/dev/null
+# The release passes the backup image and the installer program as docker-image://…; here
+# they are the files the installer takes from them, copied out of the images just built.
+mkdir -p "$WORK/backup-ctx/usr/bin" "$WORK/tool-ctx"
 cid=$(docker create "$BACKUP_IMAGE")
+docker cp -L "$cid:/usr/bin/age" "$WORK/backup-ctx/usr/bin/age"
 docker cp -L "$cid:/usr/bin/age-keygen" "$WORK/backup-ctx/usr/bin/age-keygen"
 docker rm "$cid" >/dev/null
+cid=$(docker create sovrel-installer-tool:test true)
+docker cp "$cid:/sovrel-installer" "$WORK/tool-ctx/sovrel-installer"
+docker rm "$cid" >/dev/null
 docker buildx build -q --load -t "$INSTALLER" --build-context "backup=$WORK/backup-ctx" \
-    -f "$REPO/docker/installer/Dockerfile" "$REPO" >/dev/null
+    --build-context "tool=$WORK/tool-ctx" -f "$REPO/docker/installer/Dockerfile" "$REPO" >/dev/null
 
 step "init refuses a run with nothing mounted"
 if docker run --rm "$INSTALLER" init >/dev/null 2>&1; then fail "init ran without /work"; fi

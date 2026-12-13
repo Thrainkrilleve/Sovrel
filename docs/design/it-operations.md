@@ -64,17 +64,17 @@ the same subcommands that need the database run in-process. The host tool calls 
 | Command | What it does | Status |
 |---|---|---|
 | `sovrel install` | Dropped. The installer image's `init` does the guided install: it writes `.env` (random passwords, the vault key, the backup key pair, the setup link) and the release's compose file. Picking the update policy and registering schedules moves to `sovrel update policy` | Replaced by the installer |
-| `sovrel status` | What the IT page shows, in the terminal | Planned |
+| `sovrel status` | What the IT page shows, in the terminal | Partly built: the installer's `status` lists the services and the newest backup |
 | `sovrel doctor` | Checks `.env` (required settings, the vault key's format, `PUBLIC_URL`), the EVE callback, the tunnel, disk space, the backup target being reachable and writable, the clock, and the image signature. Runs before start and on demand. Exit code 0 means all good | Planned |
-| `sovrel update [--check] [<version>]` | One update, as below. `--check` only says what would happen | Planned |
+| `sovrel update [--check] [<version>]` | One update, as below. `--check` only says what would happen | Built in the installer image, as `update [--check] [--yes]` to that image's release ([Installer](installer.md)) |
 | `sovrel update policy <off\|patch\|all> [--window 03:00-05:00]` | Sets automatic updates | Planned |
 | `sovrel rollback` | Back to the image and the backup from before the last update | Planned |
-| `sovrel backup now` | A backup now, and its offsite copy | Planned (today: `docker compose exec backup backup.sh now`) |
+| `sovrel backup now` | A backup now, and its offsite copy | Built in the installer image, as `backup` |
 | `sovrel backup list` | Local and offsite backups, with size and whether each was verified | Planned |
 | `sovrel backup export <name> <path>` | Copies one backup out, still encrypted | Planned |
 | `sovrel restore <name>` | Restore, as below | Planned (today: `pg_restore` by hand, in Operations) |
 | `sovrel upgrade postgres` | A future Postgres major by dump and restore, with the old data kept for rollback. See [Keeping every component current](upgrades.md) | Planned |
-| `sovrel logs [--since 1h]` | Sovrel's log, from `docker compose logs` | Planned |
+| `sovrel logs [--since 1h]` | Sovrel's log, from `docker compose logs` | Built in the installer image, as `logs [--tail N]` |
 | `sovrel jobs [failed]`, `sovrel jobs retry <id>` | The job queue | Planned |
 | `sovrel maintenance <on\|off>` | Maintenance mode, for when the site is unreachable | Planned |
 | `sovrel admin …` | The local admin account | Built, as `core-api admin <init\|status\|disable\|enable\|password\|reset-mfa\|recovery-codes>` |
@@ -84,18 +84,14 @@ the same subcommands that need the database run in-process. The host tool calls 
 Every command that changes something writes the audit log with no actor and `"via": "cli"`, as
 `core-api admin` does today.
 
-## The installer and today's update (a stopgap)
+## The installer
 
 Each release publishes a signed `sovrel-installer` image, built last from the release's own
 `docker-compose.yml`, which pins the Sovrel, backup and connector images by digest and is
-signed with `cosign sign-blob`. `init` writes a new install into the mounted folder. `upgrade`
-writes the next release's compose file, reports new settings, and refuses a git checkout.
-Updating is three commands: a backup, the installer's `upgrade`, then `docker compose pull` and
-`up -d` ([Upgrading](../wiki/Upgrading.md)).
-
-That is a stopgap. Nothing backs up on its own before the update, checks health afterwards, or
-rolls back. Those are the job of `sovrel update` below, which runs the same three steps for the
-operator and adds the checks. It is the next piece after the installer.
+signed with `cosign sign-blob`. With the Docker socket mounted, it is also the first host tool:
+menus in a terminal, a page in the browser, or plain commands, for install, start, status,
+backup, the backup key, logs and a one-off update with signature checks and rollback. How it
+works, and what it leaves to the host tool, is in [Installer](installer.md).
 
 ## Updates
 
@@ -136,9 +132,8 @@ by hand on that install.
    digest, then the backup from step 3. A Postgres minor can go back within its major.
 9. **Report** the outcome, with the services it recreated, to the IT page and to Discord.
 
-Until `sovrel update` exists, the update in [Operations](../wiki/Operations.md#upgrading) is
-`docker compose pull` and `docker compose up -d`, which already recreates every service whose
-image changed. It just doesn't back up, check or roll back first.
+The installer's `update` does this today, one release at a time, run by hand
+([Installer](installer.md)). Automatic updates and the schedule are still to come.
 
 There's no source build on the server. Building from source stays possible for developers, not
 for this path.

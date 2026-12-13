@@ -5,6 +5,7 @@ members = [
     "crates/core-api",
     "crates/esi-engine",
     "crates/addon-kit",
+    "crates/installer",
 ]
 
 [workspace.package]

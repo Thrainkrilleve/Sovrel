@@ -14,6 +14,24 @@
   public half and a setup token) and `backups/`, and shows the backup secret key and the vault
   key once. The same line with `upgrade` moves an install to that release and reports new
   settings. No clone, no key commands. See Installation and Upgrading.
+- **The installer as a page, menus or commands.** One `docker run` line with `:latest` opens
+  menus in the terminal, or a page in the browser on the same computer (through an SSH tunnel
+  on a server without a screen). Both install, start, show status, back up, set up a missing
+  backup key, show the log, and update. The same image takes plain commands (`init`, `start`,
+  `status`, `update`, `backup`, `backup-key`, `logs`) for scripts. Images are built for amd64
+  (Intel and AMD) and arm64.
+- **Updates check and roll back.** `update` verifies every new image's signature before
+  anything changes, takes a backup and an encrypted rollback copy of the database, writes the
+  new compose file and settings, starts the new release and waits for every service to be
+  healthy. If anything fails it puts the old files back, restores the database when new
+  migrations ran, and starts the old release. Each result goes to `updates.log` and the
+  operations Discord webhook. It stops before changing anything for a manual step in the
+  release notes, a PostgreSQL major upgrade, a missing backup key or a git checkout.
+- **Test installs next to a real one.** An install name gives an install its own containers,
+  database, port and network range. The compose file's two network ranges are now settings
+  (`SOVREL_EDGE_NET`, `SOVREL_INTERNAL_NET`) with the old values as defaults. The installer
+  picks a free port for one, and refuses to run Compose in a folder whose project's containers
+  were started from another folder, so a second install can't take over the first.
 - **Signed backup and connector images.** The release workflow builds and signs
   `sovrel-backup` and `sovrel-cloudflared` like Sovrel. The release attaches a
   `docker-compose.yml` that pins all three by digest, signed with `cosign sign-blob`. The

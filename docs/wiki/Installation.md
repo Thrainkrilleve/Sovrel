@@ -52,28 +52,40 @@ same page and update `EVE_CLIENT_SECRET`.
 
 ## 2. Run the installer
 
-Make an empty folder for Sovrel and run the installer in it. Pick the newest `v*` release from
-the [releases page](https://github.com/Thrainkrilleve/Sovrel/releases). The same line works
-in bash and PowerShell:
+Make an empty folder for Sovrel and start the installer in it. It's one line, the same in bash
+and PowerShell:
 
 ```bash
 mkdir sovrel && cd sovrel
-docker run --rm -it -v "${PWD}:/work" ghcr.io/thrainkrilleve/sovrel-installer:<release> init
+docker run --rm -it --pull always -p 127.0.0.1:9000:9000 -v "${PWD}:/work" -v /var/run/docker.sock:/var/run/docker.sock ghcr.io/thrainkrilleve/sovrel-installer:latest
 ```
 
-It asks for:
+On Linux, put `sudo` in front if your account isn't in the `docker` group.
+
+It opens a menu in the terminal (arrow keys and Enter). Pick what suits you:
+
+- **Use the browser page instead.** The installer prints a link. Open it in a browser on this
+  computer, on Windows or a Linux desktop. On a server without a screen, run
+  `ssh -L 9000:localhost:9000 you@server` on your PC first, then open the link there. The page
+  works only from this computer and only with that link. If something else already uses port
+  9000, change the first number in `-p 127.0.0.1:9000:9000` (for example `9009:9000`); the
+  printed link follows it.
+- **Install Sovrel in this folder,** right there in the terminal.
+
+Either way it asks for:
 
 - the EVE application's **Client ID** and **Secret Key** (step 1),
 - the address pilots will use (`PUBLIC_URL`),
-- how HTTPS is provided: `tunnel`, `caddy`, `proxy`, or `none` for a test on this PC,
-- with `tunnel`, the connector token if you already have one (leave it empty to create the
+- how HTTPS is provided: Cloudflare Tunnel, the built-in Caddy, your own proxy, or none for a
+  test on this PC,
+- with the tunnel, the connector token if you already have one (leave it empty to create the
   tunnel from Sovrel later).
 
 It writes three things into the folder: `docker-compose.yml`, `.env` and an empty `backups/`.
 `.env` gets random database passwords, the vault key, the public half of a new backup key,
-and a one-time setup token. With `caddy`, it also sets `SOVREL_DOMAIN` and
-`COMPOSE_PROFILES=caddy`. With `tunnel`, it sets `TRUST_CLOUDFLARE_IPS=true`. The files belong
-to you, not root, and `.env` can only be read by you.
+and a one-time setup token. With Caddy, it also sets `SOVREL_DOMAIN` and
+`COMPOSE_PROFILES=caddy`. With the tunnel, it sets `TRUST_CLOUDFLARE_IPS=true`. The files
+belong to you, not root, and `.env` can only be read by you.
 
 Then it shows two secrets **once**:
 
@@ -82,22 +94,50 @@ Then it shows two secrets **once**:
 - the **vault key** (`VAULT_MASTER_KEYS`, also in `.env`). If it's lost, every pilot has to sign
   in again.
 
-Put both in a password manager, away from this server, then type `saved`. They are different
-keys, and a restore needs both ([Backups](Backups.md)). The installer ends with the setup link
-for step 5.
+Put both in a password manager, away from this server, and confirm. They are different keys,
+and a restore needs both ([Backups](Backups.md)).
+
+**A second, test install on the same computer** (the page's "Test install next to another
+one", or `-e INSTALL_NAME=test` with `init`) gets its own containers, database, port and
+network range, so it can't touch the first one. Use a separate folder. The installer picks a
+free port from 8091 up unless you give one (`-e INSTALL_PORT=8093`), refuses a port another
+container already uses, and moves a `http://localhost` address to that port. If another
+install already runs on this Docker, an install without a name is refused, and the terminal
+menu asks for a name and a port instead.
+
+**Without the menus or the page,** the same image takes commands. Add `-e` answers for a run
+without questions:
+
+| Command | What it does |
+|---|---|
+| `init` | New install in this folder (asks, or reads `-e EVE_CLIENT_ID=… -e EVE_CLIENT_SECRET=… -e PUBLIC_URL=… -e HTTPS=…`) |
+| `start` | Downloads the images and starts Sovrel, then waits until it's healthy |
+| `status` | What's running, and the newest backup |
+| `update [--check] [--yes]` | Update to this installer's release ([Upgrading](Upgrading.md)) |
+| `backup` | A backup now, with its offsite copy |
+| `backup-key` | A backup key pair for an install that has none |
+| `logs [--tail N]` | Sovrel's log |
+| `ui` | The browser page |
+| `menu` | The menus |
+
+For example: `docker run --rm -v "${PWD}:/work" -v /var/run/docker.sock:/var/run/docker.sock ghcr.io/thrainkrilleve/sovrel-installer:latest status`.
 
 `.env` is the place for every later change. [Configuration](Configuration.md) explains each
 setting.
 
 ## 3. First start
 
+The installer offers to start Sovrel when the install is written (**Start Sovrel** on the page,
+or the menu's question). It downloads the signed images, starts them, and waits until every
+service reports healthy. By hand, it's:
+
 ```bash
 docker compose up -d
 docker compose logs -f sovrel
 ```
 
-Compose pulls the signed images and starts them. Sovrel waits for PostgreSQL to report healthy
-and creates its tables. A healthy first start logs, in order:
+Sovrel waits for PostgreSQL to report healthy and creates its tables. A healthy first start
+logs, in order:
 
 ```text
 EVE SSO configured client_id=…
@@ -112,7 +152,9 @@ The static data import takes 10–60 seconds. Until it finishes, items and syste
 numbers. Sovrel is now on `http://localhost:8080`, on this machine only. The backup service
 takes its first backup right away. `docker compose ps` shows it as `healthy` once it's running.
 
-If it stops with an error instead, look it up in [Troubleshooting](Troubleshooting.md#server-wont-start).
+If it stops with an error instead, the installer shows the error. Look it up in
+[Troubleshooting](Troubleshooting.md#server-wont-start). A port that's already in use is the
+most common one: set `SOVREL_PORT` in `.env` and start again.
 
 ## 4. Put it behind HTTPS
 

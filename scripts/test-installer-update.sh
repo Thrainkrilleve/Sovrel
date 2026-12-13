@@ -1,0 +1,181 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Thrainkrilleve
+# SPDX-License-Identifier: AGPL-3.0-only
+
+# The installer's update and rollback, end to end, as a pull request can run it. It needs real
+# signed images, so it makes its own: a local registry, a throwaway cosign key, and three fake
+# releases built from this tree.
+#
+#   v0.0.1  the install it starts from
+#   v0.0.2  a good update
+#   v0.0.3  a broken update: its "Sovrel" adds a migration row and a table, then never turns
+#           healthy, so the installer must roll back the images and the database
+#   v0.0.4  an update whose Sovrel image is not signed: the installer must refuse it before
+#           anything changes
+#
+# The Sovrel image is the published release named in docker-compose.yml: this test is about the
+# installer, not the app. The installer runs with --network host so it reaches the registry,
+# and with the test-signing feature, which accepts the throwaway key.
+#
+#   scripts/test-installer-update.sh
+#
+# Needs Linux, Docker with Compose 2.23.1 or newer, and Python 3.
+
+set -euo pipefail
+
+REPO=$(git rev-parse --show-toplevel)
+APP_TAG=$(sed -n 's|.*ghcr\.io/thrainkrilleve/sovrel:\(v[^@}]*\).*|\1|p' "$REPO/docker-compose.yml" | head -n 1)
+REG_PORT=5555
+REG=localhost:$REG_PORT
+COSIGN=ghcr.io/sigstore/cosign/cosign:v3.1.6@sha256:7d08ec40d6f6fd9ced81a498c367ee6d4dd90d73218f58a791f78661bdbef769
+# Under $HOME, not /tmp: Docker Desktop shares only some host folders, and /home is one.
+WORK=$(mktemp -d "${SOVREL_TEST_TMP:-$HOME}/.sovrel-test.XXXXXX")
+INSTALL=$WORK/install
+PROJECT=ci-update
+
+step() { printf '\n=== %s\n' "$*"; }
+fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
+compose() { (cd "$INSTALL" && docker compose "$@"); }
+
+cleanup() {
+    local rc=$?
+    if [ "$rc" -ne 0 ] && [ -f "$INSTALL/docker-compose.yml" ]; then
+        compose ps -a >&2 || true
+        compose logs --tail 30 >&2 || true
+    fi
+    if [ -f "$INSTALL/docker-compose.yml" ]; then
+        compose down -v >/dev/null 2>&1 || true
+    fi
+    docker rm -f sovrel-test-registry >/dev/null 2>&1 || true
+    docker run --rm -v "$WORK:/w" --entrypoint sh alpine:3.25 -c 'rm -rf /w/install/backups' >/dev/null 2>&1 || true
+    rm -rf "$WORK" "$REPO/docker/installer/release-compose.yml"
+    # The trap's own commands must not decide the exit code.
+    exit "$rc"
+}
+trap cleanup EXIT
+
+# The install below is named, so it can't touch a real one, but `down -v` at the end deletes its
+# project's volumes: refuse to start if that project is already there.
+if [ -n "$(docker ps -aq --filter "label=com.docker.compose.project=$PROJECT")" ]; then
+    INSTALL=/nonexistent
+    fail "containers of project $PROJECT already exist; remove them first"
+fi
+
+installer() {
+    local tag=$1
+    shift
+    docker run --rm --network host \
+        -v "$INSTALL:/work" -v /var/run/docker.sock:/var/run/docker.sock -v "$WORK/keys:/keys:ro" \
+        -e SOVREL_DIR="$INSTALL" -e SOVREL_TEST_COSIGN_KEY=/keys/cosign.pub -e SOVREL_TEST_REGISTRY="$REG/" \
+        "sovrel-installer:$tag" "$@"
+}
+
+sql() { compose exec -T postgres sh -c "psql -X -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\" -tAc \"$1\""; }
+
+step "local registry and a throwaway signing key"
+docker run -d --name sovrel-test-registry -p 127.0.0.1:$REG_PORT:5000 registry:3@sha256:478f5cb50b0be69cec368703677c25cfc92f69b47dc35ad0d79f797f461f00d2 >/dev/null
+mkdir -p "$WORK/keys"
+# The cosign image runs as a user of its own, so it runs as this one to write and read the keys.
+docker run --rm --user "$(id -u):$(id -g)" -v "$WORK/keys:/k" -w /k -e COSIGN_PASSWORD= "$COSIGN" generate-key-pair >/dev/null
+
+push() { # push SOURCE NAME TAG -> prints the pushed digest
+    docker tag "$1" "$REG/$2:$3"
+    docker push -q "$REG/$2:$3" >/dev/null
+    docker buildx imagetools inspect "$REG/$2:$3" --format '{{.Manifest.Digest}}'
+}
+sign() {
+    docker run --rm --network host --user "$(id -u):$(id -g)" -v "$WORK/keys:/k:ro" -e COSIGN_PASSWORD= "$COSIGN" \
+        sign --yes --key /k/cosign.key --use-signing-config=false --tlog-upload=false --allow-insecure-registry "$1" >/dev/null
+}
+
+step "images"
+docker pull -q "ghcr.io/thrainkrilleve/sovrel:$APP_TAG" >/dev/null
+docker build -q -t sovrel-test-backup "$REPO/docker/backup" >/dev/null
+docker build -q -t sovrel-test-cloudflared -f "$REPO/docker/cloudflared/Dockerfile" "$REPO" >/dev/null
+docker build -q -t sovrel-test-broken - >/dev/null <<'EOF'
+FROM postgres:18.7-alpine
+HEALTHCHECK --interval=2s --timeout=2s --start-period=0s --retries=2 CMD ["false"]
+CMD ["sh", "-c", "psql \"$DATABASE_MIGRATE_URL\" -c \"CREATE TABLE rollback_probe (x int); INSERT INTO _sqlx_migrations (version, description, success, checksum, execution_time) VALUES (999999, 'probe', true, '\\\\x00', 0)\" && sleep 3600"]
+EOF
+docker build -q -f "$REPO/docker/installer/tool.Dockerfile" --build-arg INSTALLER_FEATURES=test-signing \
+    -t sovrel-test-installer-tool "$REPO" >/dev/null
+mkdir -p "$WORK/ctx-backup/usr/bin" "$WORK/ctx-tool"
+cid=$(docker create sovrel-test-backup)
+docker cp -L "$cid:/usr/bin/age" "$WORK/ctx-backup/usr/bin/age"
+docker cp -L "$cid:/usr/bin/age-keygen" "$WORK/ctx-backup/usr/bin/age-keygen"
+docker rm "$cid" >/dev/null
+cid=$(docker create sovrel-test-installer-tool true)
+docker cp "$cid:/sovrel-installer" "$WORK/ctx-tool/sovrel-installer"
+docker rm "$cid" >/dev/null
+
+# release VERSION SOVREL_SOURCE SIGN_SOVREL: pushes the three images under VERSION, signs them,
+# writes that release's compose file and builds its installer image.
+release() {
+    local v=$1 app_src=$2 sign_app=$3 app backup cf
+    app=$(push "$app_src" sovrel "$v")
+    backup=$(push sovrel-test-backup sovrel-backup "$v")
+    cf=$(push sovrel-test-cloudflared sovrel-cloudflared "$v")
+    [ "$sign_app" = yes ] && sign "$REG/sovrel@$app"
+    sign "$REG/sovrel-backup@$backup"
+    sign "$REG/sovrel-cloudflared@$cf"
+    python3 "$REPO/scripts/release_compose.py" write "$APP_TAG" "$WORK/release.yml" \
+        --sovrel "$app" --backup "$backup" --cloudflared "$cf"
+    sed -e "s|ghcr.io/thrainkrilleve/|$REG/|g" -e "s|:$APP_TAG@|:$v@|g" \
+        "$WORK/release.yml" >"$REPO/docker/installer/release-compose.yml"
+    docker buildx build -q --load -t "sovrel-installer:$v" \
+        --build-context "backup=$WORK/ctx-backup" --build-context "tool=$WORK/ctx-tool" \
+        -f "$REPO/docker/installer/Dockerfile" "$REPO" >/dev/null
+}
+release v0.0.1 "ghcr.io/thrainkrilleve/sovrel:$APP_TAG" yes
+release v0.0.2 "ghcr.io/thrainkrilleve/sovrel:$APP_TAG" yes
+release v0.0.3 sovrel-test-broken yes
+# A different digest from the signed one, so no earlier signature applies to it.
+printf 'FROM ghcr.io/thrainkrilleve/sovrel:%s\nLABEL org.sovrel.test=unsigned\n' "$APP_TAG" |
+    docker build -q -t sovrel-test-unsigned - >/dev/null
+release v0.0.4 sovrel-test-unsigned no
+
+step "install v0.0.1 and start it"
+mkdir -p "$INSTALL"
+docker run --rm -v "$INSTALL:/work" \
+    -e EVE_CLIENT_ID=ci-client -e EVE_CLIENT_SECRET=ci-secret -e PUBLIC_URL=http://localhost:8099 \
+    -e HTTPS=none -e INSTALL_NAME=$PROJECT -e INSTALL_PORT=8099 \
+    sovrel-installer:v0.0.1 init >"$WORK/init.log"
+grep -q "^COMPOSE_PROJECT_NAME=$PROJECT$" "$INSTALL/.env" || fail "init did not name the test install"
+installer v0.0.1 start
+compose ps --format '{{.Service}} {{.State}} {{.Health}}'
+[ "$(compose ps -q sovrel | wc -l)" = 1 ] || fail "the test install's project is not $PROJECT"
+sql "CREATE TABLE keep_me (x int); INSERT INTO keep_me VALUES (42)"
+
+step "status and backup commands"
+installer v0.0.1 status >"$WORK/status.json"
+grep -q '"version": "v0.0.1"' "$WORK/status.json" || fail "status does not show v0.0.1"
+installer v0.0.1 backup
+
+step "update --check changes nothing"
+installer v0.0.2 update --check
+grep -q "sovrel:v0.0.1@" "$INSTALL/docker-compose.yml" || fail "--check changed the compose file"
+
+step "a good update"
+installer v0.0.2 update --yes
+grep -q "sovrel:v0.0.2@" "$INSTALL/docker-compose.yml" || fail "the update did not move to v0.0.2"
+grep -q "v0.0.1 -> v0.0.2: updated" "$INSTALL/updates.log" || fail "updates.log has no entry"
+[ "$(sql 'SELECT x FROM keep_me')" = 42 ] || fail "data was lost in the update"
+
+step "a broken update rolls back"
+if installer v0.0.3 update --yes; then fail "the broken update reported success"; fi
+grep -q "sovrel:v0.0.2@" "$INSTALL/docker-compose.yml" || fail "the compose file was not put back"
+grep -q "v0.0.2 -> v0.0.3: rolled back" "$INSTALL/updates.log" || fail "updates.log has no rollback"
+[ -z "$(sql "SELECT 1 FROM pg_tables WHERE tablename = 'rollback_probe'")" ] || fail "the database was not put back"
+[ -z "$(sql 'SELECT 1 FROM _sqlx_migrations WHERE version = 999999')" ] || fail "the broken migration row is still there"
+[ "$(sql 'SELECT x FROM keep_me')" = 42 ] || fail "data from before the update was lost"
+compose ps --format '{{.Service}} {{.State}} {{.Health}}' | tee "$WORK/ps.txt"
+grep -q '^sovrel running healthy' "$WORK/ps.txt" || fail "Sovrel is not healthy after the rollback"
+if ls /dev/shm/sovrel-rollback-* >/dev/null 2>&1; then fail "a rollback key was left behind"; fi
+
+step "an unsigned image is refused before anything changes"
+if installer v0.0.4 update --yes >"$WORK/unsigned.log" 2>&1; then fail "an unsigned image was accepted"; fi
+grep -q "signature check failed" "$WORK/unsigned.log" || { cat "$WORK/unsigned.log"; fail "no signature error"; }
+grep -q "sovrel:v0.0.2@" "$INSTALL/docker-compose.yml" || fail "the refused update changed the compose file"
+
+echo
+echo "installer update: all checks passed"

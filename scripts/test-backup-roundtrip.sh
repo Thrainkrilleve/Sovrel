@@ -15,7 +15,8 @@
 set -euo pipefail
 
 REPO=$(git rev-parse --show-toplevel)
-WORK=$(mktemp -d)
+# Under $HOME, not /tmp: Docker Desktop shares only some host folders, and /home is one.
+WORK=$(mktemp -d "${SOVREL_TEST_TMP:-$HOME}/.sovrel-test.XXXXXX")
 BACKUPS="$WORK/backups"
 S3DATA="$WORK/s3"
 NET=sovrel-bktest
@@ -49,6 +50,8 @@ cleanup() {
     docker run --rm -v "$WORK:/w" --entrypoint sh "$IMAGE" -c 'rm -rf /w/backups /w/key.txt /w/bad-recipient /w/s3 /w/log.txt' \
         >/dev/null 2>&1 || true
     rm -rf "$WORK"
+    # The trap's own commands must not decide the exit code.
+    exit "$rc"
 }
 trap cleanup EXIT
 

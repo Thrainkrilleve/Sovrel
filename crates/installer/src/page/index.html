@@ -1,0 +1,32 @@
+<!doctype html>
+<!-- SPDX-FileCopyrightText: 2026 Thrainkrilleve -->
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Sovrel installer</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header>
+  <h1><span data-t="title">Sovrel installer</span> <small id="version"></small></h1>
+  <div class="tools">
+    <select id="lang" aria-label="Language">
+      <option value="en">English</option>
+      <option value="de">Deutsch</option>
+      <option value="ru">Русский</option>
+      <option value="zh">中文</option>
+    </select>
+    <button id="quit" class="quiet" data-t="quit">Quit</button>
+  </div>
+</header>
+<main id="main"><p data-t="loading">Loading…</p></main>
+<section id="job" hidden>
+  <h2 id="job-title"></h2>
+  <ol id="job-log"></ol>
+</section>
+<script src="/app.js"></script>
+</body>
+</html>
