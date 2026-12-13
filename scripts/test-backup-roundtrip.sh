@@ -4,7 +4,7 @@
 
 # Round-trip the backup service against a throwaway Postgres 18:
 # refuse to write plaintext, encrypt with age, upload only the ciphertext to an
-# S3-compatible store, keep one-off dump names, then decrypt, create sovrel_app,
+# S3-compatible store, keep names that are not daily backups, then decrypt, create sovrel_app,
 # and restore. The age secret and the object-store password exist only in this
 # run's work directory.
 #
@@ -256,7 +256,7 @@ printf '%s\n' "$state" | grep -q '"offsite": "ok"' || fail "off-site success was
 step "one-off names survive prune; old daily names do not"
 docker run --rm -v "$BACKUPS:/backups" --entrypoint sh "$IMAGE" -c '
     touch -d @946684800 /backups/sovrel-2000-01-01T000000Z.dump.age
-    touch -d @946684800 /backups/sovrel-pg17-before-upgrade-2000-01-01T000000Z.dump
+    touch -d @946684800 /backups/sovrel-kept-copy.dump
     touch /backups/sovrel-2026-12-01T000000Z.dump.age
     touch /backups/sovrel-2026-12-02T000000Z.dump.age
 '
@@ -264,8 +264,8 @@ if ! run_backup BACKUP_AGE_RECIPIENT="$recipient" -- prune >"$WORK/log.txt" 2>&1
     cat "$WORK/log.txt" >&2
     fail "prune failed"
 fi
-[ -f "$BACKUPS/sovrel-pg17-before-upgrade-2000-01-01T000000Z.dump" ] \
-    || fail "prune deleted the upgrade dump"
+[ -f "$BACKUPS/sovrel-kept-copy.dump" ] \
+    || fail "prune deleted a non-daily file"
 [ ! -f "$BACKUPS/sovrel-2000-01-01T000000Z.dump.age" ] \
     || fail "prune kept a daily backup past the retention floor"
 [ -f "$BACKUPS/sovrel-2026-12-01T000000Z.dump.age" ] || fail "prune deleted a backup inside the newest three"
@@ -275,7 +275,7 @@ printf 'x' >"$WORK/blob"
 aws_s3 s3 cp /work/blob "s3://$S3_BUCKET/sovrel-2000-01-01T000000Z.dump.age" >/dev/null
 aws_s3 s3 cp /work/blob "s3://$S3_BUCKET/sovrel-2000-01-02T000000Z.dump.age" >/dev/null
 aws_s3 s3 cp /work/blob "s3://$S3_BUCKET/sovrel-2000-01-03T000000Z.dump.age" >/dev/null
-aws_s3 s3 cp /work/blob "s3://$S3_BUCKET/sovrel-pg17-before-upgrade-2000-01-01T000000Z.dump.age" >/dev/null
+aws_s3 s3 cp /work/blob "s3://$S3_BUCKET/sovrel-kept-copy.dump.age" >/dev/null
 if ! run_backup BACKUP_AGE_RECIPIENT="$recipient" "${s3_env[@]}" BACKUP_S3_KEEP_DAYS=14 -- now \
     >"$WORK/log.txt" 2>&1; then
     cat "$WORK/log.txt" >&2
@@ -288,8 +288,8 @@ if printf '%s\n' "$remote" | grep -q 'sovrel-2000-01-01T000000Z.dump.age'; then
 fi
 printf '%s\n' "$remote" | grep -q 'sovrel-2000-01-03T000000Z.dump.age' \
     || fail "remote retention deleted an object inside the newest three: $remote"
-printf '%s\n' "$remote" | grep -q 'sovrel-pg17-before-upgrade-2000-01-01T000000Z.dump.age' \
-    || fail "remote retention deleted an upgrade object: $remote"
+printf '%s\n' "$remote" | grep -q 'sovrel-kept-copy.dump.age' \
+    || fail "remote retention deleted a non-daily object: $remote"
 
 step "fetch the ciphertext back"
 # The newest local name is the one just written. Move it aside and download it.

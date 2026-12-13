@@ -19,7 +19,7 @@ age 密钥和 `VAULT_MASTER_KEYS` 是两把不同的钥匙。恢复时两把都�
 
 新的转储用 [age](https://github.com/FiloSottile/age) 1.4 加密。`age-keygen` 写出后量子接收者（ML-KEM-768 和 X25519）。服务只拿到公钥（`age1pq1…`，大约 2,000 个字符），无法解密自己写下的文件。旧的 X25519 接收者（没有第二个 `1` 的 `age1…`）会被拒绝。
 
-单独一份加密文件读不出来。**未加密**的转储可以。更早的每日转储，以及 `scripts/upgrade-postgres.sh` 写出的一次性文件（`sovrel-pg17-before-upgrade-….dump`、`sovrel-pg18-before-rollback-….dump`）是明文，里面有钱包、联系人和邮件头。升级稳定后删掉它们，或者先加密再删掉明文。它们不会被上传，夜间清理也不会删它们。
+单独一份加密文件读不出来。**未加密**的转储可以。加密之前的每日转储是明文，里面有钱包、联系人和邮件头。删掉这些明文，或者先加密再删掉明文。明文例外不会被上传。每日文件名会被清理；名字不是每日备份的文件会留到你自己删除。
 
 `BACKUP_ALLOW_PLAINTEXT=1` 会写出明文 `.dump`，并且永不上传。只用于开发数据库。
 
@@ -76,7 +76,7 @@ sovrel-YYYY-MM-DDTHHMMSSZ.dump.age
 sovrel-YYYY-MM-DDTHHMMSSZ.dump
 ```
 
-文件夹里的其他文件会一直留到你自己删除。这包括 `sovrel-pg17-before-upgrade-<时间>.dump` 和 `sovrel-pg18-before-rollback-<时间>.dump`。它们是明文，因为升级必须在没有 age 私钥的情况下把它们读回来。它们不会被上传。升级稳定后删掉。
+文件夹里的其他文件会一直留到你自己删除。这包括改过名、对不上每日模式的手工副本，以及不到一天的未完成文件（`.sovrel-*.partial`）。中断运行留下的更旧残留会被删掉。
 
 ## Off-site copy
 

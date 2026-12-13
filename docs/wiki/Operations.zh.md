@@ -10,10 +10,6 @@
 
 现已单独成页：[升级](Upgrading.md#upgrading)。
 
-### 升级 PostgreSQL
-
-现已单独成页：[升级 PostgreSQL](Upgrading.md#upgrading-postgresql)。
-
 ## 备份
 
 现已单独成页：[备份](Backups.md#what-a-backup-is)。

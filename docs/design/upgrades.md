@@ -3,8 +3,9 @@
 
 # Keeping every component current
 
-Status: **proposal, 2026-12-11.** Built so far: the Dependabot rule, the move to Postgres 18
-(`scripts/upgrade-postgres.sh`) and its end-to-end test in CI. The `sovrel update` fix below is
+Status: **proposal, 2026-12-11.** Built so far: the Dependabot rule. The move to Postgres 18
+shipped in v0.5.0; the one-time upgrade script and its CI job were removed once the only
+install was on 18. The `sovrel update` fix below is
 in the design only, because `sovrel update` itself isn't built yet. It extends
 [IT operations](it-operations.md): the host commands, `sovrel update` and `sovrel rollback` are
 defined there.
@@ -38,7 +39,7 @@ upgrade breaks a running service. Two kinds of change need different handling:
    installs. The 18 image also moved its data folder: `PGDATA` is now
    `/var/lib/postgresql/18/docker` and the image's `VOLUME` is `/var/lib/postgresql`, while our
    volume was mounted at `/var/lib/postgresql/data`. Fixed: Postgres and Caddy majors are no
-   longer proposed, and the move to 18 goes through the upgrade script below.
+   longer proposed. The move to 18 shipped in v0.5.0.
 2. **`sovrel update` as designed would never deliver a Postgres or Caddy security fix.** Step 5
    of the update recreated only `sovrel`; Postgres, the tunnel and the backup service "kept
    running". A Postgres minor in a new release would sit in the compose file and never start.
@@ -85,8 +86,8 @@ reaches an install within a day of the patch release, with no operator step.
   after the September release) and CI passes on it, and always at least **12 months before the
   running major's end of life**. Sovrel supports one current major and, for one release cycle, the
   previous one, so operators choose their week.
-- **Skipping:** allowed. Dump and restore goes from any major to any newer one, so an install on
-  17 can go straight to 19.
+- **Skipping:** allowed. Dump and restore goes from any major to any newer one, so an install can
+  skip a major.
 - **Debian:** move to the next stable within six months of its release, and never run a base that
   is past regular security support for long. Bookworm to trixie is overdue and is an ordinary PR:
   `debian:trixie-slim`, `rust:…-slim-trixie`, `node:…-trixie-slim`, then CI.
@@ -98,49 +99,16 @@ reaches an install within a day of the patch release, with no operator step.
 
 ### Moving to a new Postgres major
 
-Built as `scripts/upgrade-postgres.sh` (`check`, `run`, `rollback`, `forget-old`), run on the host
-from the install folder; how to use it is in Operations → Upgrading PostgreSQL. It becomes
-`sovrel upgrade postgres` when the host tool exists. Dump and restore, inside the same volume,
-with the old data kept as the way back.
+The move from 17 to 18 shipped in v0.5.0. The one-time script, its plaintext upgrade dumps, and
+the CI job that ran it were removed once the only install was on 18. A later major still needs a
+planned path with a backup and a way back. That path is not built. It becomes `sovrel upgrade
+postgres` when the host tool exists (see [IT operations](it-operations.md)).
 
-**The volume layout.** From 18 the image keeps data in `<major>/docker` under one mount at
-`/var/lib/postgresql`. A 17 install has its data at the volume's root. The script moves old data
-to `kept/<major>` (with `kept/<major>.origin` saying where it came from) and never deletes it
-until `forget-old`. Moving within one volume is a rename: no copy and no extra disk.
+**The volume layout.** Postgres 18 keeps this major's data in `18/docker` under one mount at
+`/var/lib/postgresql`. A new major cannot read that folder. Don't change the major by editing
+the image tag alone.
 
-**The guard against an empty database comes from the image.** When the 18 image finds no data at
-`18/docker` but finds `PG_VERSION` at the mount's root or in any other `*/docker`, it exits with
-an error instead of initialising. So a release that moves to 18, started before the script, fails
-loudly rather than giving Sovrel an empty database. `kept/` doesn't match those paths, which is
-why the script moves old data there. The same check covers 18 to 19.
-
-`run`:
-
-1. **Check:** the compose file names one Postgres image, the volume holds an older major, and
-   there is free disk for twice the database.
-2. **Stop** `sovrel`, `backup` and `postgres`.
-3. **Dump** with the new major's `pg_dump` (it reads older servers) from a temporary container of
-   the old major on the old data, on the Compose network, into the backup folder. Read it back
-   with `pg_restore --list`, and record every table's row count.
-4. **Set the old data aside** in `kept/<major>`.
-5. **Start the new major** through Compose. The image initialises it as on a fresh install,
-   including the `sovrel_app` role, with data checksums (on by default since 18).
-6. **Restore** in one transaction, `vacuumdb --analyze-in-stages`, and compare row counts.
-7. **Start** `backup` and `sovrel`, wait for the container to report healthy, and take a first
-   backup on the new major.
-
-A failure from step 4 to 7 stops everything and puts the old data back, so the previous release
-starts as it was. `rollback --yes` does the same later, after saving the new major's database as
-a dump; everything written since the upgrade is then only in that dump, because a newer major's
-dump isn't guaranteed to load into an older one.
-
-Tested on Docker 29 with Compose 5.7: a 17.12 database with all migrations applied and 200,000
-extra rows, upgraded to 18.7; a failed health check putting 17 back; a rollback after writes,
-with the old release starting on the restored data; a stack shut down with `docker compose down`
-before the run; and a fresh install starting straight on 18. Starting 18 on 17's data without
-the script was refused by the image as expected.
-
-**Why dump and restore, not `pg_upgrade`:**
+**Why a future move is dump and restore, not `pg_upgrade`:**
 
 - Alliance databases are small enough that a dump and restore takes minutes, inside a planned
   window.
@@ -154,15 +122,9 @@ the script was refused by the image as expected.
 
 ### Tests
 
-- **CI runs the test suite and the upgrade test on every supported Postgres major** (a matrix of
-  the current and the previous major) while both are supported.
-- **An end-to-end test of the upgrade script in CI:** start the last release on the old major,
-  load the seed data, run the upgrade, check counts, health and a rollback. **Built:**
-  `.github/workflows/pg-upgrade.yml` runs `scripts/test-upgrade-postgres.sh` on pull requests
-  that touch the compose file, the Postgres or backup files, migrations, the `Dockerfile` or the
-  script, weekly, and by hand. It builds the Sovrel image from the tree, so the new release's
-  own migrations run on the upgraded database. It also checks that the new release refuses to
-  start before the script has run. Not a required check, because it builds the release image.
+- **CI runs the test suite on the current Postgres major** (`postgres:18.7-alpine`, the same tag
+  as `docker-compose.yml`). A matrix of the current and the previous major, while both are
+  supported, is not built: only 18 is supported.
 - **Before a major is adopted,** CI runs the suite on it in a non-blocking job, so problems show up
   months early.
 
@@ -173,11 +135,9 @@ the script was refused by the image as expected.
    `sovrel update` recreating changed services is designed and gets built with IT operations
    slice 2.
 3. **Debian bookworm to trixie,** as a normal PR through CI.
-4. **Postgres 17 to 18 by dump and restore** (chosen 2026-12-11). Done as a script; it moves
-   into the host tool with IT operations slice 1. Tested end to end in CI
-   (`.github/workflows/pg-upgrade.yml`): v0.4.0 on 17 with data, the image from the tree on 18,
-   rollback, upgrade again, `forget-old`.
-5. **First real use:** the next Sovrel minor release, which moves installs to 18.
+4. **Postgres 17 to 18** shipped in v0.5.0. The one-time script and its CI job were removed
+   after the only install was on 18.
+5. **First real use** was v0.5.0, which moved that install to 18.
 
 ## Open questions
 

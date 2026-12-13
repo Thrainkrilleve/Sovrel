@@ -37,7 +37,7 @@ Configured in `astro.config.mjs`, with their data in `src/data/`:
 | Glossary: terms link to `/glossary/` wherever they appear | `starlight-static-glossary` | `src/data/glossary.json` (English definitions) |
 | Changelog at `/changelog/` | `starlight-changelogs` | read from `CHANGELOG.md`; "Unreleased" is left out |
 | Blog at `/blog/`, with RSS | `starlight-blog` | posts in `src/content/docs/blog/`, with `title` and `date` front matter |
-| Banner at the top of every page | `starlight-announcement` | `announcements` in `astro.config.mjs`; `startDate`/`endDate` schedule one |
+| Banner at the top of every page | `starlight-announcement` | installed, not wired. Add `starlightAnnouncement` in `astro.config.mjs` when a notice is needed; `startDate`/`endDate` schedule one |
 | Search titles, social cards, JSON-LD, build audit | `starlight-seo` | title templates in `astro.config.mjs`; the card is `public/og.png` |
 | `/llms.txt` for AI tools | `starlight-llms-txt` | |
 | Click a screenshot to enlarge it | `starlight-image-zoom` | |

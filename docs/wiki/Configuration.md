@@ -59,7 +59,7 @@ passwords, `SOVREL_DOMAIN` for Caddy, `CLOUDFLARE_TUNNEL_TOKEN` for the connecto
 | `REPORTER_THRESHOLD_*` | no | unset | Optional. One background-check threshold. The name is `REPORTER_THRESHOLD_` plus the key in capitals, for example `REPORTER_THRESHOLD_CORP_HOP_DAYS`. A variable wins over the file. A value saved on the Admin page wins over both. Empty is unset. |
 | `BACKUP_DIR` | no | `./backups` | Docker Compose: the folder the `backup` service writes daily database backups to. The files are age-encrypted. See [Backups](Backups.md). |
 | `BACKUP_HOUR` | no | `3` | Docker Compose: the hour (UTC, 0 to 23) of the daily backup. |
-| `BACKUP_KEEP_DAYS` | no | `14` | Docker Compose: daily backups older than this many days are deleted; the newest three always stay. One-off names such as `sovrel-pg17-before-upgrade-….dump` are not deleted. |
+| `BACKUP_KEEP_DAYS` | no | `14` | Docker Compose: daily backups older than this many days are deleted; the newest three always stay. A file whose name is not a daily backup is not deleted. |
 | `BACKUP_AGE_RECIPIENT` | for production backups | unset | age public recipient (`age1pq1…`, the long post-quantum key). The backup service can encrypt and cannot decrypt. Without this or `BACKUP_AGE_RECIPIENT_FILE`, the job writes nothing. **Not a secret.** The matching secret key is. |
 | `BACKUP_AGE_RECIPIENT_FILE` | no | unset | Path inside the backup container of a file that holds the recipient and not the secret key. Used instead of `BACKUP_AGE_RECIPIENT` when set. Mount the file yourself. |
 | `BACKUP_ALLOW_PLAINTEXT` | no | unset | `1` writes an unencrypted `.dump` and never uploads it. Development only. |

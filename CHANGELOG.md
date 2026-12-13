@@ -37,6 +37,10 @@
 
 ### Changed
 
+- **No PostgreSQL 17 to 18 upgrade step.** Compose and CI run PostgreSQL 18
+  (`postgres:18.7-alpine`). The one-time script, its test, and the Postgres upgrade
+  workflow are removed. Upgrading a Sovrel release is unchanged: back up, check out the
+  tag, then `docker compose pull` and `docker compose up -d`. See Upgrading.
 - **Members, Structures and Organisation.** Structures opens with a count of structures,
   low fuel, reinforced hulls and services that are offline. Fuel is a bar plus time left,
   with a warning under seven days and a critical mark under one day or with no fuel. Structure
@@ -115,7 +119,7 @@ buyback programs, since page leaders no longer can without it.
 ### Upgrading from v0.4.0
 
 This release moves PostgreSQL from 17 to 18 and switches Compose to the signed release image, so
-follow these steps in order. Operations → Upgrading has the details.
+follow these steps in order. The script named below is in the v0.5.0 tag, not in current `main`.
 
 1. **Back up first:** `docker compose exec backup sh /usr/local/bin/backup.sh now`. Three migrations (0051 add-on
    jobs, 0052 add-on reads, 0053 IT page actions) run automatically at start.
@@ -136,7 +140,7 @@ follow these steps in order. Operations → Upgrading has the details.
   run `scripts/upgrade-postgres.sh run` **before** `docker compose up -d`. It dumps the database,
   keeps the Postgres 17 data in the volume for a rollback, restores into Postgres 18 and checks
   every table's row count. The 18 image refuses to start on 17's data, so starting first loses
-  nothing; run the script then. See Operations → Upgrading PostgreSQL. The `pgdata` volume is now
+  nothing; run the script then. The `pgdata` volume is now
   mounted at `/var/lib/postgresql`, the 18 image's layout.
 - A self-hosted CI runner needs a `postgres-18` data folder (docs/security/ci.md).
 

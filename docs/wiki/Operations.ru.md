@@ -10,10 +10,6 @@
 
 Теперь на отдельной странице: [Обновление](Upgrading.md#upgrading).
 
-### Обновление PostgreSQL
-
-Теперь на отдельной странице: [Обновление PostgreSQL](Upgrading.md#upgrading-postgresql).
-
 ## Резервные копии
 
 Теперь на отдельной странице: [Резервные копии](Backups.md#what-a-backup-is).

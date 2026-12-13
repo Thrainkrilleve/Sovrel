@@ -19,7 +19,7 @@ The age key and `VAULT_MASTER_KEYS` are different keys. A restore needs both. Th
 
 New dumps are encrypted with [age](https://github.com/FiloSottile/age) 1.4. `age-keygen` writes a post-quantum hybrid recipient (ML-KEM-768 and X25519). The file key is sealed with HPKE and ChaCha20-Poly1305, so a truncated or altered file fails to decrypt instead of restoring garbage. The backup service is given only the public recipient (`age1pq1…`, about 2,000 characters). It cannot decrypt what it writes. The job refuses a legacy X25519 recipient (`age1…` with no second `1`).
 
-An encrypted file, on its own, cannot be read. An **unencrypted** dump can. Older daily dumps, and the one-off files `scripts/upgrade-postgres.sh` writes (`sovrel-pg17-before-upgrade-….dump`, `sovrel-pg18-before-rollback-….dump`), are plaintext. They contain wallets, contacts, and mail headers in the clear. Token ciphertext in them still needs `VAULT_MASTER_KEYS`, which is not the same as the file being safe. Delete those plaintext files, or encrypt them on a machine that has the age recipient and then delete the plaintext, once you no longer need them for an upgrade. They are not uploaded, and the nightly prune does not delete them.
+An encrypted file, on its own, cannot be read. An **unencrypted** dump can. A daily dump from before encryption is plaintext. It contains wallets, contacts, and mail headers in the clear. Token ciphertext in it still needs `VAULT_MASTER_KEYS`, which is not the same as the file being safe. Delete those plaintext files, or encrypt them on a machine that has the age recipient and then delete the plaintext. A plaintext opt-out is not uploaded. Daily names are pruned; a file whose name is not a daily backup is left until you delete it.
 
 `BACKUP_ALLOW_PLAINTEXT=1` writes a plaintext `.dump` and never uploads it. It is for a development database. Do not set it on a server pilots use.
 
@@ -82,7 +82,6 @@ sovrel-YYYY-MM-DDTHHMMSSZ.dump
 
 The second form is a daily backup from before encryption, or from `BACKUP_ALLOW_PLAINTEXT=1`. Anything else in the folder is kept until you delete it. That includes:
 
-- `sovrel-pg17-before-upgrade-<time>.dump` and `sovrel-pg18-before-rollback-<time>.dump`, written by `scripts/upgrade-postgres.sh`. Those are plaintext because the upgrade has to read them back on the same machine, without the age secret key. They are not uploaded. Remove them when the upgrade is settled.
 - A hand copy you renamed so it would not match the daily pattern.
 - A partial file newer than a day (`.sovrel-*.partial`). Older partials, left by a killed run, are removed.
 
@@ -109,7 +108,7 @@ BACKUP_S3_SECRET_ACCESS_KEY=<secret-access-key>
 
 `BACKUP_S3_REGION` defaults to `auto`, which is what R2 expects. Set a real region for a store that requires one. The endpoint must be `https`. `BACKUP_S3_ALLOW_HTTP=1` exists for a local stand-in and must not be set on a server.
 
-**Remote retention.** `BACKUP_S3_KEEP_DAYS` defaults to `BACKUP_KEEP_DAYS`. `0` turns the day limit off. `BACKUP_S3_KEEP_COUNT`, if set, keeps at most that many daily objects and must be at least 3. The newest three daily objects always stay. Objects whose names are not daily backups are not deleted, so an upgrade dump you uploaded by hand is left alone.
+**Remote retention.** `BACKUP_S3_KEEP_DAYS` defaults to `BACKUP_KEEP_DAYS`. `0` turns the day limit off. `BACKUP_S3_KEEP_COUNT`, if set, keeps at most that many daily objects and must be at least 3. The newest three daily objects always stay. Objects whose names are not daily backups are not deleted, so a file you uploaded under another name is left alone.
 
 If the token cannot delete, leave `BACKUP_S3_KEEP_DAYS=0` and do not set `BACKUP_S3_KEEP_COUNT`, and expire objects with the bucket's lifecycle rule. A delete that fails after a successful upload is logged, pinged, and shown on the IT page. The local file is not removed because the upload failed, and a failed upload does not delete older local backups.
 
@@ -142,7 +141,7 @@ docker compose start sovrel
 
 `restore.sh` decrypts to a temporary file on the backup volume (mode 600), creates `sovrel_app` if that role does not exist, grants it `CONNECT`, and runs `pg_restore --clean --if-exists`. A new role gets `POSTGRES_APP_PASSWORD` when that variable is set, which Compose passes into the backup service. An existing role's password is left unchanged. On a database created by this Compose file the role already exists; on a fresh server created without `docker/postgres/init-app-role.sh` it does not, and `pg_restore` alone fails on the grants until the role exists.
 
-The same command restores a plaintext `.dump` (a legacy daily file or an upgrade dump). It says so, because that file was readable to anyone who had it.
+The same command restores a plaintext `.dump` (a daily file from before encryption). It says so, because that file was readable to anyone who had it.
 
 After a restore, start Sovrel with the `VAULT_MASTER_KEYS` that was in use when the dump was taken. The age key does not decrypt ESI tokens.
 

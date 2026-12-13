@@ -5,7 +5,7 @@
 # Restores one Sovrel backup into the database named by PGDATABASE.
 #
 #   restore.sh /backups/sovrel-2026-12-13T030000Z.dump.age
-#   restore.sh /backups/sovrel-pg18-before-rollback-2026-12-13T030000Z.dump
+#   restore.sh /backups/sovrel-2026-12-13T030000Z.dump
 #
 # An age file is decrypted with the identity at BACKUP_AGE_IDENTITY_FILE
 # (default /run/secrets/backup.key). Mount that file for this command only.
@@ -111,7 +111,7 @@ case "$magic" in
         dump=$work
         ;;
     *)
-        echo "restore: this file is not age-encrypted. It is a legacy daily dump or an upgrade dump, and it is readable by anyone who has the file." >&2
+        echo "restore: this file is not age-encrypted. It is a plaintext dump, and it is readable by anyone who has the file." >&2
         dump=$src
         ;;
 esac

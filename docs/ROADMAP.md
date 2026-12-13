@@ -13,10 +13,10 @@ Working roadmap for the repository.
   holders of *Run buyback programs*, station and structure search), Buyback fixes and the first
   slice of the IT page (Admin → IT: job queue, retry, static data check, maintenance). Docker
   Compose with the signed GHCR image is the only supported install, and the Cloudflare API token
-  for **Admin → Tunnel** is kept sealed with the vault key. **PostgreSQL moves from 17 to 18:**
-  every existing install runs `scripts/upgrade-postgres.sh` once (dump and restore, the 17 data
-  kept for a rollback), as the release notes say first. CI guards released migrations, tests the
-  upgrade from the last release, and runs that Postgres upgrade end to end. See the
+  for **Admin → Tunnel** is kept sealed with the vault key. **PostgreSQL 18** is what Compose
+  and CI run. The one-time 17 to 18 script and its CI job were removed; the only install is
+  already on 18. CI still guards released migrations and tests the schema upgrade from the last
+  release. See the
   [changelog](https://github.com/Thrainkrilleve/Sovrel/blob/main/CHANGELOG.md) and
   [keeping components current](#keeping-components-current-added-2026-12-11).
   Before it, [v0.4.0](https://github.com/Thrainkrilleve/Sovrel/releases/tag/v0.4.0): add-ons
@@ -63,14 +63,14 @@ Working roadmap for the repository.
 | v0.2.1: install and operations fixes (required settings checked at startup, update notice on System Health, `TELEMETRY_URL` in Compose), scope model slice 1 (identity-only sign-in, per-category sharing) and a faster multi-arch release build | Done |
 | v0.3.0: Phase 4 operations, holding corporations, ESI token loan, recruitment and the HR snapshot (scope model slices 2 and 3), local admin account, automatic backups, languages | Done |
 | v0.4.0: add-ons (slices 1 and 2: runtime, install, pages), custom menus, apps in the menu, app manifests, scopes follow features, smart groups, Alliance Auth import (slice 1: identity, and smart groups), Guest lockdown | Done |
-| v0.5.0: add-ons slices 3 to 5 (jobs and network; reading Sovrel, ESI loans, Discord; author kit and Kill feed), add-on hardening, Alliance Auth exporter relicensed to MIT, Buyback Programs and fixes, Docker Compose with the signed image as the only install, the tunnel API token sealed, PostgreSQL 18 with `scripts/upgrade-postgres.sh` | Done |
+| v0.5.0: add-ons slices 3 to 5 (jobs and network; reading Sovrel, ESI loans, Discord; author kit and Kill feed), add-on hardening, Alliance Auth exporter relicensed to MIT, Buyback Programs and fixes, Docker Compose with the signed image as the only install, the tunnel API token sealed, PostgreSQL 18 | Done |
 | v0.5.1: v0.5.0 released again with its upgrade steps in the release notes; no code changes | Done |
 | v0.6.0: IT and admin screens (host commands, read-only IT page), tested and polished | Next |
 | Documentation site built from `docs/` with Starlight, published on Cloudflare Pages at docs.thrainkrill.space (moved from MkDocs and Read the Docs on 2026-12-11) | Done |
 | OpenSSF Best Practices: passing badge | Done |
 | OpenSSF Best Practices: silver (80% test coverage, reproducible builds, a second maintainer) | Later. Coverage is measured on every push to `main` |
 | CI on every PR: Rust and frontend tests, PostgreSQL integration tests, cargo-deny, CodeQL, Trivy, gitleaks, SPDX headers, docs build, API scan (every route refuses without a session or token, plus Schemathesis fuzzing) | Done |
-| CI upgrade safety: released migrations can't change, the schema upgrades from the last release, and the PostgreSQL 17 to 18 upgrade runs end to end (old release with data, upgrade, rollback, upgrade again) | Done |
+| CI upgrade safety: released migrations can't change, and the schema upgrades from the last release | Done |
 
 ## Phase 1: Identity and data foundation (complete)
 
@@ -216,10 +216,8 @@ No install stuck on an old version, and no upgrade that breaks a running service
 component: PostgreSQL, Caddy, cloudflared, the backup service, the Sovrel image and its Debian
 base. See the [design](design/upgrades.md).
 - [x] Dependabot proposes minors and patches; PostgreSQL and Caddy majors wait for a plan
-- [x] PostgreSQL 17 to 18 by dump and restore: `scripts/upgrade-postgres.sh` (check, run,
-  rollback, forget-old), the 17 data kept in the volume for a rollback. First used by v0.5.0
-- [x] That upgrade tested end to end in CI: v0.4.0 on 17 with data, the image built from the
-  tree on 18, rollback, upgrade again
+- [x] PostgreSQL 18. The 17 to 18 script and its end-to-end CI job were removed after the only
+  install moved (v0.5.0)
 - [x] `sovrel update` designed to recreate every service whose image changed, not only Sovrel,
   so a PostgreSQL, cloudflared or Caddy fix in a release actually starts (built with IT
   operations, below; today's manual update already does this)
@@ -227,8 +225,7 @@ base. See the [design](design/upgrades.md).
 - [ ] A nightly scan of the released images, and a patch release when a fix is out
 - [ ] Publish the cloudflared image, signed, instead of building it on the host
 - [ ] Debian bookworm to trixie for the images
-- [ ] Rename the required check "Backend (Rust + Postgres 17)": it runs 18. Needs the check
-  name changed in the `main` ruleset at the same time
+- [x] The backend check is `Backend (Rust + Postgres 18)`, and the Main ruleset requires that name
 
 ## Coalition redesign (next, agreed 2026-12-03)
 
@@ -309,7 +306,7 @@ What comes after the OIDC provider, in this order:
    Linux or Windows with Docker Engine or Docker Desktop. The IT page shows status and a
    cheat sheet of the commands, and keeps only low-risk actions. `sovrel update` recreates
    every service whose image changed and stops on a PostgreSQL major, which is
-   `sovrel upgrade postgres` (today `scripts/upgrade-postgres.sh`). Automatic database backups
+   `sovrel upgrade postgres` (not built). Automatic database backups
    moved ahead of it (2026-12-08): a daily `backup` service in Docker Compose, shown on
    the IT page. Encryption and an S3-compatible off-site copy are in that service. The IT page came next (2026-12-11): System Health became Admin → IT, with the
    job queue, failed jobs and retry, a static data check, a Discord re-check, maintenance mode
