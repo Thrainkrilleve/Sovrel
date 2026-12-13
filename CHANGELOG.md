@@ -25,6 +25,24 @@
   removed from the member list, and member counts do not change because of it. The line now
   says `retention_purged` and `scopes_forgotten`.
 
+### Changed
+
+- **Desktop layout.** Groups & SIGs and Admin → Access Control → Groups are compact
+  searchable tables (name, type, members, status, join or leave) instead of large tiles.
+  The character training queue lines skill, level and time left up in columns, with the
+  progress bar under the skill that is training, and the list grows on a desktop instead
+  of scrolling inside the card. Blacklist and the audit log are server-paged tables
+  (`limit` 25, 50 or 100, plus `offset`), with a total, sortable columns and, on the
+  audit log, actor, action and date filters. A bad page size or offset is rejected, and
+  both endpoints still refuse anyone without permission before they read a row. Command
+  Overview, Characters, Home, Members, Applications, the HR queue, Organisation and the
+  IT page use the width of a desktop window. Text selection, focus rings and native
+  controls follow the theme accent. Selected rows are a raised surface with a thin accent
+  rail, inset so the label stays aligned with the other rows. The character page
+  keeps one header: the overview no longer repeats the portrait and name, and
+  MAIN, born date, security status and Refresh now live on that banner.
+  Comfortable and Compact density is remembered in this browser.
+
 ## [0.6.1] - 2026-12-13
 
 ### Fixed
@@ -67,21 +85,6 @@
 
 ### Changed
 
-- **Desktop layout.** Groups & SIGs and Admin → Access Control → Groups are compact
-  searchable tables (name, type, members, status, join or leave) instead of large tiles.
-  The character training queue lines skill, level and time left up in columns, with the
-  progress bar under the skill that is training, and the list grows on a desktop instead
-  of scrolling inside the card. Blacklist and the audit log are server-paged tables
-  (`limit` 25, 50 or 100, plus `offset`), with a total, sortable columns and, on the
-  audit log, actor, action and date filters. A bad page size or offset is rejected, and
-  both endpoints still refuse anyone without permission before they read a row. Command
-  Overview, Characters, Home, Members, Applications, the HR queue, Organisation and the
-  IT page use the width of a desktop window. Text selection, focus rings and native
-  controls follow the theme accent. Selected rows are a raised surface with a thin accent
-  rail, inset so the label stays aligned with the other rows. The character page
-  keeps one header: the overview no longer repeats the portrait and name, and
-  MAIN, born date, security status and Refresh now live on that banner.
-  Comfortable and Compact density is remembered in this browser.
 - **No PostgreSQL 17 to 18 upgrade step.** Compose and CI run PostgreSQL 18
   (`postgres:18.7-alpine`). The one-time script, its test, and the Postgres upgrade
   workflow are removed. Upgrading a Sovrel release is unchanged: back up, check out the
