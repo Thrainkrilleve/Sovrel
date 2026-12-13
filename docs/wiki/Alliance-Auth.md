@@ -69,7 +69,7 @@ transaction. A later export adds what is new and leaves the rest.
 
 Before you apply, **Discard** drops the upload and changes nothing. After you apply, the way
 back is the Sovrel backup you took in step 1: restore it
-([Backups](Backups.md#backups)) and point Discord back at Alliance Auth. Importing does not
+([Backups](Backups.md#what-a-backup-is)) and point Discord back at Alliance Auth. Importing does not
 modify the Alliance Auth database.
 
 Audit log: `import.uploaded`, `import.applied`, `import.discarded`.

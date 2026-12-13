@@ -30,7 +30,7 @@ flowchart LR
 | Crate `shared-models` | Typen, die die Crates gemeinsam nutzen. |
 | `cloudflared` | Compose-Dienst, der den Cloudflare-Tunnel-Connector nur mit seinem Connector-Token ausführt. Er sitzt im Edge-Netzwerk und kann PostgreSQL nicht erreichen. Admin → Tunnel kann den Tunnel bei Cloudflare anlegen; es startet oder stoppt diesen Container nicht. |
 | `caddy` | Optionaler Compose-Dienst (`--profile caddy`), der ein Zertifikat holt und HTTPS an `core-api` weiterleitet. |
-| `backup` | Compose-Dienst, der die Datenbank jeden Tag sichert, jeden Dump prüft und alte löscht. |
+| `backup` | Compose-Dienst, der die Datenbank jeden Tag sichert, den Dump mit age verschlüsselt, ihn prüft und alte löscht. |
 
 ## Eine Anfrage
 

@@ -55,7 +55,7 @@
 
 ## 如何撤回
 
-应用之前，**Discard** 会丢掉上传的文件，什么都不改。应用之后，退路是第 1 步的 Sovrel 备份：恢复它（[备份](Backups.md#backups)），并把 Discord 指回 Alliance Auth。导入不会修改 Alliance Auth 的数据库。
+应用之前，**Discard** 会丢掉上传的文件，什么都不改。应用之后，退路是第 1 步的 Sovrel 备份：恢复它（[备份](Backups.md#what-a-backup-is)），并把 Discord 指回 Alliance Auth。导入不会修改 Alliance Auth 的数据库。
 
 审计日志：`import.uploaded`、`import.applied`、`import.discarded`。
 

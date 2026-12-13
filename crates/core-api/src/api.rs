@@ -178,6 +178,22 @@ pub async fn admin_health(
             backup.disk_free_bytes.map(human_bytes).unwrap_or_default()
         ));
     }
+    if backup.offsite == "failed" {
+        warnings.push(format!(
+            "The last backup was not copied off-site ({}). The local copy was kept. Check the backup service's log: docker compose logs backup.",
+            backup.offsite_reason.as_deref().unwrap_or("no reason given")
+        ));
+    } else if backup.offsite == "ok" && backup.offsite_reason.is_some() {
+        warnings.push(format!(
+            "The last backup was copied off-site, but remote retention failed ({}). Local backups were kept.",
+            backup.offsite_reason.as_deref().unwrap_or("no reason given")
+        ));
+    }
+    if backup.encrypted == Some(false) {
+        warnings.push(
+            "Database backups are not encrypted (BACKUP_ALLOW_PLAINTEXT=1). That switch is for development only. Set BACKUP_AGE_RECIPIENT and turn it off.".into(),
+        );
+    }
 
     Ok(Json(AdminHealthResponse {
         status: if db_ok { "ok" } else { "degraded" },

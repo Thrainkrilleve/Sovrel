@@ -61,7 +61,8 @@ Datenbankpasswörter, `SOVREL_DOMAIN` für Caddy, `CLOUDFLARE_TUNNEL_TOKEN` für
 | `REPORTER_THRESHOLD_*` | nein | nicht gesetzt | Eine Schwelle der Hintergrundprüfung. Der Name ist `REPORTER_THRESHOLD_` plus der Schlüssel in Großbuchstaben, zum Beispiel `REPORTER_THRESHOLD_CORP_HOP_DAYS`. Für denselben Schlüssel gewinnt eine Variable über die Datei. Leer heißt nicht gesetzt. |
 | `BACKUP_DIR` | nein | `./backups` | Docker Compose: der Ordner, in den der Dienst `backup` die täglichen Datenbank-Backups schreibt. Kopiere ihn vom Server weg. Siehe [Betrieb → Backups](Operations.md#backups). |
 | `BACKUP_HOUR` | nein | `3` | Docker Compose: die Stunde (UTC, 0 bis 23) des täglichen Backups. |
-| `BACKUP_KEEP_DAYS` | nein | `14` | Docker Compose: Backups, die älter als so viele Tage sind, werden gelöscht; die drei neuesten bleiben immer. |
+| `BACKUP_KEEP_DAYS` | nein | `14` | Docker Compose: tägliche Backups, die älter als so viele Tage sind, werden gelöscht; die drei neuesten bleiben immer. |
+| `BACKUP_AGE_RECIPIENT`, `BACKUP_S3_*`, `OPS_DISCORD_WEBHOOK` | siehe englische Seite | | Verschlüsselung, optionale S3-Kopie und Discord. Alle Variablen: [Configuration.md](Configuration.md) und [Backups.md](Backups.md). |
 | `RUST_LOG` | nein | `core_api=info,esi_engine=info,tower_http=info,sqlx=warn` | Detailgrad des Logs. Siehe [Betrieb → Logs](Operations.md#logs). |
 | `SOVREL_IMAGE` | empfohlen | das Release-Tag in `docker-compose.yml` | Docker Compose: das Sovrel-Image, das ausgeführt wird. Setze es auf `ghcr.io/thrainkrilleve/sovrel@sha256:…`, den Digest, den du mit cosign geprüft hast ([Installation, Schritt 2](Installation.md#2-get-sovrel-and-check-the-image)). |
 | `POSTGRES_PASSWORD` | **ja** | — | Docker Compose: Passwort des Schema-Besitzers (`sovrel_owner`) des mitgelieferten PostgreSQL. Nur Buchstaben und Ziffern. Wirkt nur, wenn das Datenbank-Volume zum ersten Mal angelegt wird. **Geheim.** |

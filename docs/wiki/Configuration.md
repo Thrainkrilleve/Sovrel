@@ -22,7 +22,7 @@ listed under `sovrel: environment:` in `docker-compose.yml`. So:
 
 The rest of `.env` configures Compose and the other services: `SOVREL_IMAGE`, the database
 passwords, `SOVREL_DOMAIN` for Caddy, `CLOUDFLARE_TUNNEL_TOKEN` for the connector,
-`SOVREL_PORT`, and the `BACKUP_*` settings.
+`SOVREL_PORT`, the `BACKUP_*` settings, and `OPS_DISCORD_WEBHOOK`. Those backup settings are passed to the `backup` service, not to `sovrel`.
 
 ## Reference
 
@@ -57,9 +57,22 @@ passwords, `SOVREL_DOMAIN` for Caddy, `CLOUDFLARE_TUNNEL_TOKEN` for the connecto
 | `UPDATE_CHECK` | no | `on` | Once a day Sovrel asks GitHub for the latest Sovrel release, and the IT page says when a newer one is out. Nothing about this install is sent. `off` stops it. See [Telemetry → Update check](Telemetry.md#update-check). |
 | `REPORTER_THRESHOLDS_FILE` | no | unset | Path to a JSON file of background-check thresholds, kept outside the git repository. See [Background-check thresholds](#background-check-thresholds). |
 | `REPORTER_THRESHOLD_*` | no | unset | One background-check threshold. The name is `REPORTER_THRESHOLD_` plus the key in capitals, for example `REPORTER_THRESHOLD_CORP_HOP_DAYS`. A variable wins over the file for that key. Empty is unset. |
-| `BACKUP_DIR` | no | `./backups` | Docker Compose: the folder the `backup` service writes daily database backups to. Copy it off the server. See [Operations → Backups](Operations.md#backups). |
+| `BACKUP_DIR` | no | `./backups` | Docker Compose: the folder the `backup` service writes daily database backups to. The files are age-encrypted. See [Backups](Backups.md). |
 | `BACKUP_HOUR` | no | `3` | Docker Compose: the hour (UTC, 0 to 23) of the daily backup. |
-| `BACKUP_KEEP_DAYS` | no | `14` | Docker Compose: backups older than this many days are deleted; the newest three always stay. |
+| `BACKUP_KEEP_DAYS` | no | `14` | Docker Compose: daily backups older than this many days are deleted; the newest three always stay. One-off names such as `sovrel-pg17-before-upgrade-….dump` are not deleted. |
+| `BACKUP_AGE_RECIPIENT` | for production backups | unset | age public recipient (`age1pq1…`, the long post-quantum key). The backup service can encrypt and cannot decrypt. Without this or `BACKUP_AGE_RECIPIENT_FILE`, the job writes nothing. **Not a secret.** The matching secret key is. |
+| `BACKUP_AGE_RECIPIENT_FILE` | no | unset | Path inside the backup container of a file that holds the recipient and not the secret key. Used instead of `BACKUP_AGE_RECIPIENT` when set. Mount the file yourself. |
+| `BACKUP_ALLOW_PLAINTEXT` | no | unset | `1` writes an unencrypted `.dump` and never uploads it. Development only. |
+| `BACKUP_S3_ENDPOINT` | for off-site copy | unset | S3 API endpoint. `https` required. Example for R2: `https://<account-id>.r2.cloudflarestorage.com`. |
+| `BACKUP_S3_BUCKET` | for off-site copy | unset | Bucket name. Together with the endpoint and both keys, or all four empty. |
+| `BACKUP_S3_PREFIX` | no | empty | Key prefix inside the bucket. No leading slash. |
+| `BACKUP_S3_REGION` | no | `auto` | `auto` for Cloudflare R2. A region name for a store that requires one. |
+| `BACKUP_S3_ACCESS_KEY_ID` | for off-site copy | unset | Access key id. **Secret.** |
+| `BACKUP_S3_SECRET_ACCESS_KEY` | for off-site copy | unset | Secret access key. **Secret.** |
+| `BACKUP_S3_KEEP_DAYS` | no | `BACKUP_KEEP_DAYS` | Remote daily objects older than this are deleted. `0` turns the day limit off. The newest three stay. |
+| `BACKUP_S3_KEEP_COUNT` | no | unset | Also keep at most this many remote daily objects. At least 3. Unset means no count limit. |
+| `BACKUP_S3_ALLOW_HTTP` | no | unset | `1` allows an `http://` endpoint. Local tests only. |
+| `OPS_DISCORD_WEBHOOK` | no | unset | Discord webhook for backup events. Passed only to the backup container. `https://discord.com/api/webhooks/<id>/<token>`. **Secret.** |
 | `RUST_LOG` | no | `core_api=info,esi_engine=info,tower_http=info,sqlx=warn` | Log detail. See [Operations → Logs](Operations.md#logs). |
 | `SOVREL_IMAGE` | recommended | the release tag in `docker-compose.yml` | Docker Compose: the Sovrel image to run. Set it to `ghcr.io/thrainkrilleve/sovrel@sha256:…`, the digest you checked with cosign ([Installation, step 2](Installation.md#2-get-sovrel-and-check-the-image)). |
 | `POSTGRES_PASSWORD` | **yes** | — | Docker Compose: password of the schema owner (`sovrel_owner`) of the bundled PostgreSQL. Letters and digits only. Takes effect only when the database volume is first created. **Secret.** |

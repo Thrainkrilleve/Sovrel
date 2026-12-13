@@ -7,6 +7,13 @@
 
 ### New
 
+- **Encrypted backups and an optional off-site copy.** The `backup` service encrypts each dump
+  with age (a post-quantum recipient; the secret key stays off the server) and can upload only
+  that file to an S3-compatible store, including Cloudflare R2. Without a recipient the job
+  refuses to write a dump. Set `BACKUP_AGE_RECIPIENT` before updating an existing install.
+  `docker/backup/restore.sh` decrypts, creates `sovrel_app` if it is missing, and restores.
+  Admin → IT shows encryption and the off-site result. See Backups.
+
 - **More on the IT page.** The Server card shows the build (version, the commit it came from,
   and whether it's the signed release image or an image built on the server) and, with a
   Cloudflare tunnel, whether the connector is connected, with how many connections and how often

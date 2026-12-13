@@ -28,7 +28,7 @@ flowchart LR
 | `shared-models` crate | Types shared between the crates. |
 | `cloudflared` | Compose service that runs the Cloudflare Tunnel connector with only its connector token. It sits on the edge network and can't reach PostgreSQL. Admin → Tunnel can create the tunnel at Cloudflare; it doesn't start or stop this container. |
 | `caddy` | Optional Compose service (`--profile caddy`) that gets a certificate and forwards HTTPS to `core-api`. |
-| `backup` | Compose service that dumps the database every day, checks each dump and prunes old ones. |
+| `backup` | Compose service that dumps the database every day, encrypts the dump with age, optionally copies it to an S3-compatible store, checks each dump and prunes old ones. |
 
 ## A request
 

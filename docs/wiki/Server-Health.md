@@ -49,11 +49,11 @@ done on the server with the commands in this guide, never from a web page. Its *
 section lists the common ones, ready to copy.
 
 > **Not in the latest release.** The build line (version, commit, and whether the image is the
-> signed release), the tunnel connector's connection count, **Recent IT actions**, and free space
-> on the backup disk are on `main` and are not in the release named by the default `SOVREL_IMAGE`
-> in `docker-compose.yml` (v0.5.1). An install checked out at that tag does not show them. The
-> job queue, static-data check, Discord re-check and maintenance switch on this page are in that
-> release.
+> signed release), the tunnel connector's connection count, **Recent IT actions**, free space
+> on the backup disk, and whether the last backup is encrypted and copied off-site are on `main`
+> and are not in the release named by the default `SOVREL_IMAGE` in `docker-compose.yml`
+> (v0.5.1). An install checked out at that tag does not show them. The job queue, static-data
+> check, Discord re-check and maintenance switch on this page are in that release.
 
 - **Background jobs:** for each queue, how many jobs are waiting, retrying after a failure,
   running and failed. A job that fails tries again, waiting longer each time. One that runs out of
@@ -66,8 +66,11 @@ section lists the common ones, ready to copy.
 - **Recent IT actions:** the last ten uses of the actions below, and of maintenance mode on Admin →
   Emergency, with who and when. Shown only to those who can also read the audit log
   (`admin.audit.view`).
-- **Database backups:** besides the last backup, the free space on the backup disk when it ran.
-  The page warns when that's under 10% of the disk, or room for fewer than five more backups.
+- **Database backups:** the last good backup, whether that file is age-encrypted, whether the
+  last run's off-site copy succeeded, and the free space on the backup disk when it ran. The
+  page warns when the disk is under 10% or has room for fewer than five more backups, when the
+  off-site copy failed, and when backups are being written in plaintext. Restoring is a host
+  command, listed under **Host commands** and in [Backups](Backups.md).
 
 A few actions stay on the page. Each has its own permission, so you can hand one out without the
 others; a superadmin has them all. Every use is in the audit log.

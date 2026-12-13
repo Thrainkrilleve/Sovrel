@@ -31,6 +31,13 @@ struct Stored {
     last_ok_bytes: Option<i64>,
     disk_total_bytes: Option<i64>,
     disk_free_bytes: Option<i64>,
+    /// Whether the last good backup file is age-encrypted. Absent from a backup
+    /// service that does not report it yet.
+    last_ok_encrypted: Option<bool>,
+    /// The last run's off-site copy: `ok`, `failed`, `off` (not configured),
+    /// `skipped` (the backup itself failed first). Empty when unreported.
+    offsite: String,
+    offsite_reason: String,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -53,6 +60,12 @@ pub struct BackupStatus {
     pub disk_free_bytes: Option<i64>,
     /// Free space is under 10% of the disk, or under five backups' worth.
     pub disk_low: bool,
+    /// Whether the last good backup is age-encrypted. `None` when no good backup
+    /// has reported it.
+    pub encrypted: Option<bool>,
+    /// The last run's off-site copy: `ok`, `failed`, `off`, `skipped`, or `unknown`.
+    pub offsite: &'static str,
+    pub offsite_reason: Option<String>,
 }
 
 pub async fn load(db: &PgPool) -> BackupStatus {
@@ -80,6 +93,9 @@ fn from_value(value: Option<serde_json::Value>, now: DateTime<Utc>) -> BackupSta
             disk_total_bytes: None,
             disk_free_bytes: None,
             disk_low: false,
+            encrypted: None,
+            offsite: "unknown",
+            offsite_reason: None,
         };
     };
     let fresh = stored
@@ -109,6 +125,19 @@ fn from_value(value: Option<serde_json::Value>, now: DateTime<Utc>) -> BackupSta
         disk_total_bytes: stored.disk_total_bytes,
         disk_free_bytes: stored.disk_free_bytes,
         disk_low,
+        encrypted: stored.last_ok_encrypted,
+        offsite: offsite_state(&stored.offsite),
+        offsite_reason: (!stored.offsite_reason.is_empty()).then_some(stored.offsite_reason),
+    }
+}
+
+fn offsite_state(value: &str) -> &'static str {
+    match value {
+        "ok" => "ok",
+        "failed" => "failed",
+        "off" => "off",
+        "skipped" => "skipped",
+        _ => "unknown",
     }
 }
 
@@ -193,6 +222,64 @@ mod tests {
         assert_eq!(s.state, "failed");
         assert_eq!(s.reason.as_deref(), Some("pg_dump failed"));
         assert_eq!(s.last_ok_file.as_deref(), Some("sovrel-x.dump"));
+    }
+
+    #[test]
+    fn encryption_and_offsite_are_read() {
+        let v = json!({
+            "ok": true, "at": "2026-12-09T03:00:05Z", "file": "sovrel-x.dump.age",
+            "bytes": 10, "reason": "", "keep_days": 14, "hour_utc": 3,
+            "last_ok_at": "2026-12-09T03:00:05Z", "last_ok_file": "sovrel-x.dump.age",
+            "last_ok_bytes": 10, "last_ok_encrypted": true, "last_ok_offsite": "ok",
+            "encrypted": true, "offsite": "ok", "offsite_reason": ""
+        });
+        let s = from_value(Some(v), at("2026-12-09T04:00:00Z"));
+        assert_eq!(s.state, "ok");
+        assert_eq!(s.encrypted, Some(true));
+        assert_eq!(s.offsite, "ok");
+        assert_eq!(s.offsite_reason, None);
+    }
+
+    #[test]
+    fn offsite_failure_keeps_the_local_backup_ok() {
+        let v = json!({
+            "ok": true, "at": "2026-12-09T03:00:05Z",
+            "last_ok_at": "2026-12-09T03:00:05Z", "last_ok_encrypted": true,
+            "offsite": "failed", "offsite_reason": "upload failed"
+        });
+        let s = from_value(Some(v), at("2026-12-09T04:00:00Z"));
+        assert_eq!(s.state, "ok");
+        assert_eq!(s.encrypted, Some(true));
+        assert_eq!(
+            (s.offsite, s.offsite_reason.as_deref()),
+            ("failed", Some("upload failed"))
+        );
+    }
+
+    #[test]
+    fn a_failed_run_keeps_the_last_good_encryption() {
+        let v = json!({
+            "ok": false, "at": "2026-12-09T04:00:05Z", "reason": "pg_dump failed",
+            "encrypted": false, "offsite": "skipped",
+            "last_ok_at": "2026-12-08T03:00:05Z", "last_ok_encrypted": true,
+            "last_ok_offsite": "ok"
+        });
+        let s = from_value(Some(v), at("2026-12-09T05:00:00Z"));
+        assert_eq!(s.state, "failed");
+        assert_eq!(s.encrypted, Some(true));
+        assert_eq!(s.offsite, "skipped");
+    }
+
+    #[test]
+    fn older_status_without_encryption_fields_still_parses() {
+        let v = json!({
+            "ok": true, "at": "2026-12-08T03:00:05Z",
+            "last_ok_at": "2026-12-08T03:00:05Z", "last_ok_file": "sovrel-x.dump"
+        });
+        let s = from_value(Some(v), at("2026-12-08T04:00:00Z"));
+        assert_eq!(s.state, "ok");
+        assert_eq!(s.encrypted, None);
+        assert_eq!(s.offsite, "unknown");
     }
 
     #[test]
