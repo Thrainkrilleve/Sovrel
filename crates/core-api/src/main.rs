@@ -363,6 +363,7 @@ async fn async_main(
         .merge(tunnel::router())
         .merge(emergency::router())
         .merge(it::router())
+        .merge(backup_status::router())
         .merge(mfa::router())
         .merge(local_admin::router())
         .merge(telemetry::router())
