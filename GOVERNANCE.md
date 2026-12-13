@@ -7,7 +7,7 @@ decisions are made, and what happens if the maintainer becomes unavailable.
 
 | Role | Who | Responsibilities |
 |---|---|---|
-| **Maintainer** | The account listed in [`.github/CODEOWNERS`](.github/CODEOWNERS) | Sets direction and the [roadmap](docs/ROADMAP.md). Reviews and merges pull requests. Cuts and signs releases. Handles security reports under [SECURITY.md](SECURITY.md) and Code of Conduct reports under [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md). Owns the project's accounts and services (listed below). |
+| **Maintainer** | The account listed in [`.github/CODEOWNERS`](.github/CODEOWNERS) | Sets direction. Reviews and merges pull requests. Cuts and signs releases. Handles security reports under [SECURITY.md](SECURITY.md) and Code of Conduct reports under [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md). Owns the project's accounts and services (listed below). |
 | **Contributor** | Anyone who opens an issue or pull request | Follows [CONTRIBUTING.md](CONTRIBUTING.md) and the Code of Conduct. Signs off commits (DCO). |
 | **Co-maintainer** | Nobody yet | Has the same access as the maintainer, so the project survives the loss of either. See [Continuity](#continuity). |
 

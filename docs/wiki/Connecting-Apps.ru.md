@@ -7,7 +7,7 @@
 Как сделать так, чтобы другое приложение (вики, форум, маппер, бот) пускало пилотов через Sovrel, читало
 то, чем они делятся, и брало для них взаймы доступ к EVE. Sovrel — провайдер OpenID Connect, так что подойдёт любая
 библиотека OIDC. Приложение регистрирует админ; регистрация описана в
-[Эксплуатация → OIDC-клиенты](Operations.md#oidc-clients-sign-in-with-sovrel).
+[Эксплуатация → OIDC-клиенты](Access-Control.md#oidc-clients-sign-in-with-sovrel).
 
 В примерах Sovrel работает по адресу `https://auth.example.com` (его `PUBLIC_URL`), а приложение — по
 `https://app.example.com`.

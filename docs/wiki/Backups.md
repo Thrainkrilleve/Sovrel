@@ -36,10 +36,15 @@ A release that includes this job will not write a plaintext dump, and it will no
 2. Generate a key. This can be on the server for the length of this step, or on another machine that has `age` 1.4:
 
     ```bash
-    docker compose run --rm --no-deps --entrypoint age-keygen backup -o backup-key.txt
+    mkdir -p backup-identity
+    docker compose run --rm --no-deps \
+      -v "$PWD/backup-identity:/out" \
+      --entrypoint age-keygen backup -o /out/key.txt
     ```
 
-    Standard error prints `Public key: age1pq1…`. The whole value after `Public key: ` is the recipient. `backup-key.txt` is the secret (`AGE-SECRET-KEY-PQ-1…`). Put that file in the password manager. Do not commit it, do not leave it on the server, and do not put it in the environment of the running backup service.
+    On Windows (PowerShell), use `New-Item -ItemType Directory -Force backup-identity` and `-v "${PWD}/backup-identity:/out"`.
+
+    The file on the host, `backup-identity/key.txt`, is the secret (`AGE-SECRET-KEY-PQ-1…`). `-o backup-key.txt` without a mount writes that file inside the container, and `--rm` deletes it. Standard error also prints `Public key: age1pq1…`. The line in the file that starts `# public key: ` is the same recipient. Put the whole file in the password manager. Do not commit it, do not leave it on the server, and do not put it in the environment of the running backup service. Delete `backup-identity/` after the secret is stored.
 
 3. In `.env`, one line, the entire recipient:
 

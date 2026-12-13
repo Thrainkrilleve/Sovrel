@@ -21,7 +21,7 @@ migrations/       SQLx migrations, applied automatically at startup
 web/              React 19 + Vite + Tailwind 4 (built into core-api)
 examples/addons/  Example add-ons (hello, zkill-feed)
 integrations/     The Alliance Auth exporter (MIT)
-docs/             The docs site (wiki/), plus the roadmap, design notes, decisions and threat
+docs/             The docs site (wiki/), plus design notes, decisions and threat
                   model, which are kept on GitHub and not published on the site
 ```
 
@@ -149,7 +149,11 @@ IDs werden auf dem Server in Namen umgewandelt.
 
 ## Prüfungen der Hintergrundkontrolle
 
-Baue Regeln unter Admin → Hintergrundprüfungen → Regeln. Es ist kein Code nötig.
+Der öffentliche Build hat keine Regeln eingeschaltet, Berichte bleiben also leer, bis ein Admin
+welche hinzufügt. Baue Regeln, oder füge das optionale Startpaket hinzu, unter Admin →
+Hintergrundprüfungen → Regeln. Das Startpaket bleibt aus, bis du es einschaltest. Pakete werden
+als JSON importiert und exportiert. Reporter ist der interne Name dieses Codes
+(`crates/core-api/src/reporter/checks.rs`).
 
 Eine Regel hat einen Namen, eine Beschreibung, einen Schweregrad (low, medium oder high),
 einen Bereich (applicant, member oder both) und ein Flag, ob sie an ist. Sie trifft zu, wenn

@@ -3,7 +3,7 @@
 
 # Buyback
 
-Status: **built** (migration 0041). Phase 4, the last piece ([roadmap](../ROADMAP.md)).
+Status: **built** (migration 0041). Phase 4, the last piece.
 
 A corporation or alliance buys items from its pilots at a share of the Jita price. ESI can't
 create contracts or move ISK, so the pilot makes the contract in game and Sovrel checks it.

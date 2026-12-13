@@ -18,7 +18,7 @@ An add-on can have:
 - **reads from Sovrel**: the member list, ESI tokens that pilots agree to lend, and a Discord
   channel.
 
-Installing and running add-ons is covered in [Operations](Operations.md#add-ons). This page is
+Installing and running add-ons is covered in [Operations](Add-ons.md#add-ons). This page is
 for authors.
 
 ## The kit

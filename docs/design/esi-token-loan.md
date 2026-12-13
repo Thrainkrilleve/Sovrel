@@ -8,7 +8,7 @@ can borrow a short-lived EVE access token for one of a pilot's characters. The a
 no EVE application of its own: no developer account, no callback, no stored refresh tokens.
 Wormies, the wormhole mapper, is the first app to use it.
 
-Decided 2026-12-08 ([roadmap](../ROADMAP.md#wormies-wormhole-mapper-added-2026-12-08)).
+Decided 2026-12-08.
 
 ## Who decides what
 

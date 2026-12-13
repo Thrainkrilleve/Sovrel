@@ -5,13 +5,13 @@
 ## Прежде чем спрашивать
 
 1. Поищи точный текст ошибки в [Устранении неполадок](Troubleshooting.md).
-2. Поищи на форуме помощи в Discord и в [issues на GitHub](https://github.com/Thrainkrilleve/Sovrel/issues?q=is%3Aissue). Возможно, кто-то уже решил эту проблему.
+2. Поищи в [Discord Sovrel](https://discord.gg/SpJGhxCha2), в [issues на GitHub](https://github.com/Thrainkrilleve/Sovrel/issues?q=is%3Aissue) и в [обсуждениях GitHub](https://github.com/Thrainkrilleve/Sovrel/discussions). Возможно, кто-то уже решил эту проблему. Отдельного форума помощи нет.
 3. Проверь <https://status.eveonline.com>. Если SSO или ESI у CCP лежат, Sovrel тут ничего не исправит.
 
 ## Спросить в Discord
 
 Discord проекта: [Sovrel Discord](https://discord.gg/SpJGhxCha2).
-Пиши на форуме **#sovrel-help**, **одна тема на одну проблему**, по этому шаблону:
+Пиши туда, **одно сообщение на одну проблему**, по этому шаблону:
 
 ```
 **What I was doing:**
@@ -35,8 +35,7 @@ Discord проекта: [Sovrel Discord](https://discord.gg/SpJGhxCha2).
 **What I've tried:**
 ```
 
-Выбери тег: `install`, `sign-in`, `names-data`, `proxy-network`, `upgrade`, `bug-report`, `question`, `urgent` или `solved`. Когда проблема решится, ответь,
-что помогло, и добавь тег **solved**, чтобы следующий человек нашёл ответ.
+Когда проблема решится, ответь, что помогло, чтобы следующий человек нашёл ответ.
 
 ## Открыть issue на GitHub
 
@@ -64,7 +63,7 @@ Discord проекта: [Sovrel Discord](https://discord.gg/SpJGhxCha2).
 
 Случайно вставил секрет? Удали сообщение, затем смени секрет: сгенерируй новый Secret Key EVE
 на developers.eveonline.com, смени пароль базы данных или смени ключ хранилища
-([Эксплуатация](Operations.md#rotating-the-vault-key)).
+([Эксплуатация](Keys.md#rotating-the-vault-key)).
 
 ## Как безопасно делиться логами
 
@@ -81,7 +80,7 @@ docker compose logs --no-color --since 15m sovrel | sed -E 's/[0-9]+\.[0-9]+\.[0
 docker compose logs --no-color --since 15m sovrel | ForEach-Object { $_ -replace '\d+\.\d+\.\d+\.\d+','x.x.x.x' } | Set-Content sovrel-log.txt
 ```
 
-Для подробностей сначала включи отладочные логи ([Эксплуатация → Логи](Operations.md#logs)), воспроизведи
+Для подробностей сначала включи отладочные логи ([Эксплуатация → Логи](Server-Health.md#logs)), воспроизведи
 проблему, затем собери лог.
 
 ## Это ошибка в Sovrel?
@@ -92,10 +91,10 @@ docker compose logs --no-color --since 15m sovrel | ForEach-Object { $_ -replace
 | Состояние системы показывает предупреждение | В логе `ERROR` с сообщением от базы данных или crash/panic |
 | Ошибка есть в Устранении неполадок | Те же шаги не работают на чистой тестовой установке |
 
-Сообщай об ошибках с тегом **bug-report** или через issue в репозитории Sovrel на GitHub, по тому же
+Сообщай об ошибках через issue в репозитории Sovrel на GitHub или в Discord, по тому же
 шаблону. Сообщение о crash или panic — самое полезное, что можно приложить.
 
 ## Чего ждать от ответа
 
 Помогают добровольцы. Понятный пост с заполненным шаблоном получает ответ первым. Если дело срочное
-(«никто в альянсе не может войти»), напиши это в заголовке и поставь тег **urgent**.
+(«никто в альянсе не может войти»), напиши это в заголовке.

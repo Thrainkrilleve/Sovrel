@@ -1,165 +1,165 @@
 # Operations
 
-Day-to-day running of a Sovrel install: upgrades, backups, keys, logs and health.
+Day-to-day running of a Sovrel install. A healthy install is the signed image, PostgreSQL, a nightly encrypted backup, and Admin → IT with no warnings. Upgrades, key changes and restores are commands on the server. The web page reads; it does not apply them.
 
-Each topic below is its own page. The headings stay here so older links still open. `<release>` in the upgrade commands is the tag on the [releases page](https://github.com/Thrainkrilleve/Sovrel/releases). These pages describe `main`; a note marks anything that is not in the latest release yet.
+Each heading below says what that part is for. The steps are on the linked page. The headings stay, so older links still open. `<release>` in an upgrade command is the tag on the [releases page](https://github.com/Thrainkrilleve/Sovrel/releases). These pages describe `main`; a note marks anything that is not in the latest release yet.
 
 ## Upgrading
 
-See [Upgrading](Upgrading.md#upgrading).
+Move to a new release: back up, check out the tag, check the image, then recreate the containers. Rebuild the backup image or the nightly job keeps the old one. [Upgrading](Upgrading.md#upgrading).
 
 ## Backups
 
-See [Backups](Backups.md#what-a-backup-is).
+The database is dumped every night, encrypted to your age recipient, and kept on the server. Copy it somewhere else. The secret key stays in a password manager. [Backups](Backups.md#what-a-backup-is).
 
 ## Rotating the vault key
 
-See [Rotating the vault key](Keys.md#rotating-the-vault-key).
+The vault key encrypts ESI tokens. Rotating it re-encrypts them. Losing it means every pilot signs in again. [Rotating the vault key](Keys.md#rotating-the-vault-key).
 
 ## Rotating the EVE secret
 
-See [Rotating the EVE secret](Keys.md#rotating-the-eve-secret).
+The EVE application's secret key. If it leaks, regenerate it on developers.eveonline.com and update `.env`. [Rotating the EVE secret](Keys.md#rotating-the-eve-secret).
 
 ## Logs
 
-See [Logs](Server-Health.md#logs).
+Every service logs to Docker. Turn debug logging on for a support request, then turn it off. [Logs](Server-Health.md#logs).
 
 ## Health checks
 
-See [Health checks](Server-Health.md#health-checks).
+`GET /api/v1/health` is for an uptime monitor. It says whether the database answers, and nothing else. [Health checks](Server-Health.md#health-checks).
 
 ### The IT page
 
-See [The IT page](Server-Health.md#the-it-page).
+Admin → IT shows backups, jobs, the build and the proxy. It reads. Restores and upgrades stay commands on the server. [The IT page](Server-Health.md#the-it-page).
 
 ## Background behaviour
 
-See [Background behaviour](Background.md#background-behaviour).
+What Sovrel does on its own: static data, tokens, corporations, Discord and character data, and how often. [Background behaviour](Background.md#background-behaviour).
 
 ## Sign-in rate limit
 
-See [Sign-in rate limit](Background.md#sign-in-rate-limit).
+Sign-in is limited per address. Behind a proxy this only works per pilot if trusted proxies are set. [Sign-in rate limit](Background.md#sign-in-rate-limit).
 
 ## Consent and pilot data
 
-See [Consent and pilot data](Background.md#consent-and-pilot-data).
+What sign-in asks for, how a pilot shares a category, and what is deleted or kept when they turn one off. [Consent and pilot data](Background.md#consent-and-pilot-data).
 
 ## Organisation (coalition, alliances, corporations)
 
-See [Organisation (coalition, alliances, corporations)](Organisation.md#organisation-coalition-alliances-corporations).
+The coalition, its alliances and corporations, what Sovrel asks pilots for, and which modules are on. [Organisation (coalition, alliances, corporations)](Organisation.md#organisation-coalition-alliances-corporations).
 
 ### Account overview
 
-See [Account overview](Organisation.md#account-overview).
+One page for a pilot's characters, skills, wallet, assets and the rest of what they share. [Account overview](Organisation.md#account-overview).
 
 ### Character pages
 
-See [Character pages](Organisation.md#character-pages).
+The same character, as the pilot sees it and as a leader's background-check view. [Character pages](Organisation.md#character-pages).
 
 ### Members and compliance
 
-See [Members and compliance](Organisation.md#members-and-compliance).
+Who is registered, who needs attention, and a CSV export. [Members and compliance](Organisation.md#members-and-compliance).
 
 ### Background checks, reports and HR
 
-See [Background checks, reports and HR](Organisation.md#background-checks-reports-and-hr).
+Reports for leaders and HR. The public build ships with no rules enabled, so reports stay empty until an admin builds rules or adds the optional starter pack under Admin → Background Checks → Rules. The starter pack stays off until you enable it. Packs import and export as JSON. [Background checks, reports and HR](Organisation.md#background-checks-reports-and-hr).
 
 ### Recruitment and applications
 
-See [Recruitment and applications](Organisation.md#recruitment-and-applications).
+Corporations that are recruiting, and the applications pilots send. [Recruitment and applications](Organisation.md#recruitment-and-applications).
 
 ### Corporation wallets
 
-See [Corporation wallets](Organisation.md#corporation-wallets).
+Corporation wallet divisions, connected by a director or accountant. [Corporation wallets](Organisation.md#corporation-wallets).
 
 ### Structures
 
-See [Structures](Organisation.md#structures).
+Structures a corporation has connected, and their state. [Structures](Organisation.md#structures).
 
 ### Timer board
 
-See [Timer board](Organisation.md#timer-board).
+Upcoming structure timers. [Timer board](Organisation.md#timer-board).
 
 ### Fleets and PAPs
 
-See [Fleets and PAPs](Organisation.md#fleets-and-paps).
+Fleets, and which characters were on them. [Fleets and PAPs](Organisation.md#fleets-and-paps).
 
 ### Doctrines and fittings
 
-See [Doctrines and fittings](Organisation.md#doctrines-and-fittings).
+Doctrine fits, what each character can fly, and saving a fit to the game. [Doctrines and fittings](Organisation.md#doctrines-and-fittings).
 
 ### Ship replacement (SRP)
 
-See [Ship replacement (SRP)](Organisation.md#ship-replacement-srp).
+Claims for ships lost on a fleet. [Ship replacement (SRP)](Organisation.md#ship-replacement-srp).
 
 ### Buyback
 
-See [Buyback](Organisation.md#buyback).
+Quotes for pilots selling items to the corporation. [Buyback](Organisation.md#buyback).
 
 ### Holding corporations
 
-See [Holding corporations](Organisation.md#holding-corporations).
+Corporations that hold things for the alliance rather than taking members. [Holding corporations](Organisation.md#holding-corporations).
 
 ### Home pages
 
-See [Home pages](Organisation.md#home-pages).
+The page pilots see for their corporation, alliance or coalition. [Home pages](Organisation.md#home-pages).
 
 ## Importing from Alliance Auth
 
-See [Importing from Alliance Auth](Alliance-Auth.md).
+Bring accounts, characters, States, groups and Discord links across from Alliance Auth. [Importing from Alliance Auth](Alliance-Auth.md).
 
 ## Guests
 
-See [Guests](Access-Control.md#guests).
+People who can sign in and are not members. [Guests](Access-Control.md#guests).
 
 ## Smart groups
 
-See [Smart groups](Access-Control.md#smart-groups).
+Groups pilots join and leave when they match a rule. [Smart groups](Access-Control.md#smart-groups).
 
 ## OIDC clients (Sign in with Sovrel)
 
-See [OIDC clients (Sign in with Sovrel)](Access-Control.md#oidc-clients-sign-in-with-sovrel).
+Other tools sign in with Sovrel. [OIDC clients (Sign in with Sovrel)](Access-Control.md#oidc-clients-sign-in-with-sovrel).
 
 ## Add-ons
 
-See [Add-ons](Add-ons.md#add-ons).
+Programs that run inside Sovrel, walled off from the rest. [Add-ons](Add-ons.md#add-ons).
 
 ### Installing
 
-See [Installing](Add-ons.md#installing).
+Install a signed add-on package from Admin → Add-ons. [Installing](Add-ons.md#installing).
 
 ### Running
 
-See [Running](Add-ons.md#running).
+What an installed add-on can do, and how to pause it. [Running](Add-ons.md#running).
 
 ### Writing one
 
-See [Writing one](Add-ons.md#writing-one).
+Build your own add-on. [Writing one](Add-ons.md#writing-one).
 
 ## Access control
 
-See [Access control](Access-Control.md#access-control).
+States, groups, permissions and Discord roles. [Access control](Access-Control.md#access-control).
 
 ## Users
 
-See [Users](Access-Control.md#users).
+Accounts, who is a superadmin, and removing someone. [Users](Access-Control.md#users).
 
 ## Audit log
 
-See [Audit log](Access-Control.md#audit-log).
+The record of admin actions. It is not edited. [Audit log](Access-Control.md#audit-log).
 
 ## Admin MFA (passkeys and authenticator app)
 
-See [Admin MFA (passkeys and authenticator app)](Admin-MFA.md#admin-mfa-passkeys-and-authenticator-app).
+A second step for admin actions: a passkey or an authenticator app. [Admin MFA (passkeys and authenticator app)](Admin-MFA.md#admin-mfa-passkeys-and-authenticator-app).
 
 ## Local admin account
 
-See [Local admin account](Local-Admin.md#local-admin-account).
+A password account on the server for when EVE sign-in is down. [Local admin account](Local-Admin.md#local-admin-account).
 
 ## Tunnel
 
-See [Tunnel](Tunnel.md#tunnel).
+Create the Cloudflare Tunnel from Admin → Tunnel. [Tunnel](Tunnel.md#tunnel).
 
 ## Emergency revoke
 
-See [Emergency revoke](Emergency.md#emergency-revoke).
+Lock sign-in and revoke ESI grants. [Emergency revoke](Emergency.md#emergency-revoke).

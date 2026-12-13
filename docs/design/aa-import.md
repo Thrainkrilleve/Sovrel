@@ -3,7 +3,7 @@
 
 # Alliance Auth import
 
-Status: **agreed** (2026-12-10). Slice 1 (identity) built, with smart groups; tested on a real AA 5.6 export. Slice 2 (app data) built for blacklist, AFAT, Fittings, aasrp and Buyback Program, tested the same way (2026-12-13). Timers and HR applications are dropped; BigBrother notes are not built yet. Slice 3 not started. Build order step 4 ([roadmap](../ROADMAP.md)).
+Status: **agreed** (2026-12-10). Slice 1 (identity) built, with smart groups; tested on a real AA 5.6 export. Slice 2 (app data) built for blacklist, AFAT, Fittings, aasrp and Buyback Program, tested the same way (2026-12-13). Timers and HR applications are dropped; BigBrother notes are not built yet. Slice 3 not started.
 
 A corporation or alliance running Alliance Auth (AA) moves to Sovrel without starting over:
 the accounts, characters, States, groups and the history its apps hold come along. It also

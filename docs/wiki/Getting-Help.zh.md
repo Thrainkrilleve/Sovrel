@@ -5,13 +5,13 @@
 ## 提问之前
 
 1. 在[故障排除](Troubleshooting.md)中搜索确切的错误文字。
-2. 搜索 Discord 求助论坛和 [GitHub issues](https://github.com/Thrainkrilleve/Sovrel/issues?q=is%3Aissue)。可能已经有人解决过。
+2. 搜索 [Sovrel Discord](https://discord.gg/SpJGhxCha2)、[GitHub issues](https://github.com/Thrainkrilleve/Sovrel/issues?q=is%3Aissue) 和 [GitHub discussions](https://github.com/Thrainkrilleve/Sovrel/discussions)。可能已经有人解决过。还没有单独的求助论坛。
 3. 查看 <https://status.eveonline.com>。如果 CCP 的 SSO 或 ESI 出了故障，Sovrel 无法修复。
 
 ## 在 Discord 上提问
 
 项目 Discord：[Sovrel Discord](https://discord.gg/SpJGhxCha2)。
-在 **#sovrel-help** 论坛发帖，**每个问题一个帖子**，使用这个模板：
+在那里发消息，**每个问题一条**，使用这个模板：
 
 ```
 **What I was doing:**
@@ -35,8 +35,7 @@
 **What I've tried:**
 ```
 
-选一个标签：`install`、`sign-in`、`names-data`、`proxy-network`、`upgrade`、`bug-report`、`question`、`urgent` 或 `solved`。问题解决后，回复说明是怎么解决的，并加上
-**solved** 标签，方便下一个人找到答案。
+问题解决后，回复说明是怎么解决的，方便下一个人找到答案。
 
 ## 在 GitHub 上提交 issue
 
@@ -60,7 +59,7 @@
 你的 **Client ID** 和**公开 URL** 可以分享。
 
 不小心贴出了机密？删除那条消息，然后轮换机密：在 developers.eveonline.com 上重新生成 EVE Secret Key、
-修改数据库密码，或轮换保险库密钥（[运维](Operations.md#rotating-the-vault-key)）。
+修改数据库密码，或轮换保险库密钥（[运维](Keys.md#rotating-the-vault-key)）。
 
 ## 安全地分享日志
 
@@ -76,7 +75,7 @@ docker compose logs --no-color --since 15m sovrel | sed -E 's/[0-9]+\.[0-9]+\.[0
 docker compose logs --no-color --since 15m sovrel | ForEach-Object { $_ -replace '\d+\.\d+\.\d+\.\d+','x.x.x.x' } | Set-Content sovrel-log.txt
 ```
 
-如需更多细节，先开启调试日志（[运维 → 日志](Operations.md#logs)），重现问题，再收集日志。
+如需更多细节，先开启调试日志（[运维 → 日志](Server-Health.md#logs)），重现问题，再收集日志。
 
 ## 这是 bug 吗？
 
@@ -86,10 +85,9 @@ docker compose logs --no-color --since 15m sovrel | ForEach-Object { $_ -replace
 | IT 运维显示警告 | 日志中出现带数据库消息的 `ERROR`，或者崩溃/panic |
 | 故障排除中列出了这个错误 | 在全新的测试安装上同样的步骤也失败 |
 
-用 **bug-report** 标签报告 bug，或在 Sovrel 仓库提交 GitHub issue，使用同一个模板。崩溃或 panic
+在 Sovrel 仓库提交 GitHub issue，或在 Discord 里报告 bug，使用同一个模板。崩溃或 panic
 信息是最有用的单项内容。
 
 ## 回复预期
 
-帮助来自志愿者。模板填写完整、描述清楚的帖子会最先得到回复。紧急情况（“联盟里谁都登录不了”）请在标题中注明，
-并加上 **urgent** 标签。
+帮助来自志愿者。模板填写完整、描述清楚的帖子会最先得到回复。紧急情况（“联盟里谁都登录不了”）请写在标题里。

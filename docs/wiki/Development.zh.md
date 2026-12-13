@@ -19,7 +19,7 @@ migrations/       SQLx migrations, applied automatically at startup
 web/              React 19 + Vite + Tailwind 4 (built into core-api)
 examples/addons/  Example add-ons (hello, zkill-feed)
 integrations/     The Alliance Auth exporter (MIT)
-docs/             The docs site (wiki/), plus the roadmap, design notes, decisions and threat
+docs/             The docs site (wiki/), plus design notes, decisions and threat
                   model, which are kept on GitHub and not published on the site
 ```
 
@@ -130,7 +130,7 @@ ID 在服务器上转换成名称。
 
 ## 背景审查的检查
 
-在系统管理 → 背景审查 → 规则里编写规则。不需要写代码。
+公开发布的构建没有启用任何规则，所以在管理员添加之前，报告一直是空的。在系统管理 → 背景审查 → 规则里编写规则，或加入可选的起始包。起始包在你启用之前保持关闭。规则包以 JSON 导入和导出。Reporter 是这段代码的内部名称（`crates/core-api/src/reporter/checks.rs`）。
 
 一条规则有名称、说明、严重程度（low、medium 或 high）、范围（applicant、member 或 both）以及是否启用。条件成立时规则成立。条件用 AND 或 OR 组合，可以分组一次。从列表里选条件类型并填写字段。金额或时间窗口可以是带单位的数字，也可以是同一页上的某个阈值。
 

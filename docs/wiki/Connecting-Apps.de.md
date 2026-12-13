@@ -7,7 +7,7 @@
 Wie du eine andere App (ein Wiki, ein Forum, einen Mapper, einen Bot) Piloten mit Sovrel anmelden
 lässt, lesen lässt, was sie teilen, und für sie EVE-Zugriff leihst. Sovrel ist ein OpenID Connect
 Provider, also funktioniert jede OIDC-Bibliothek. Ein Admin registriert die App; das Registrieren
-steht unter [Betrieb → OIDC-Clients](Operations.md#oidc-clients-sign-in-with-sovrel).
+steht unter [Betrieb → OIDC-Clients](Access-Control.md#oidc-clients-sign-in-with-sovrel).
 
 In den Beispielen läuft Sovrel unter `https://auth.example.com` (seine `PUBLIC_URL`) und die App
 unter `https://app.example.com`.

@@ -162,7 +162,7 @@ CCP's static data hasn't been imported. The IT page shows "not imported yet". Ch
 - **Number:** ESI was unreachable when the page loaded. It's retried on the next page load.
 - **"syncing…":** the corporation is not filled in yet. Sign-in queues an affiliation job, which
   fills it in within seconds and retries with backoff if ESI failed
-  ([Background behaviour](Operations.md#background-behaviour)). Signing in again queues it once
+  ([Background behaviour](Background.md#background-behaviour)). Signing in again queues it once
   more. If it stays, look under **Failed jobs** on Admin → IT.
 
 ### Player structures (citadels, Fortizars…) have no names

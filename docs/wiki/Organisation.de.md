@@ -75,7 +75,7 @@ Kategorie in ihrem eigenen Intervall und speichert:
 - Killmails: an welchen jeder Charakter beteiligt war (wird mit der Kategorie gelöscht), und die Killmails
   selbst, die öffentlich sind und aufbewahrt werden. Pro Charakter und Lauf werden bis zu 25 neue Killmails gelesen.
 
-Schaltet ein Pilot eine Kategorie ab, werden ihre Zeilen sofort gelöscht. Geht ein Token verloren oder
+Schaltet ein Pilot eine Kategorie ab, hört die neue Sammlung auf und ihre Zeilen werden sofort gelöscht. Schon entstandene Befunde bleiben für die Bericht-Aufbewahrung (7 bis 365 Tage, standardmäßig 180) und werden dann gelöscht. Geht ein Token verloren oder
 gewährt es die Scopes nicht mehr, verschwinden sie beim nächsten Durchlauf (innerhalb von etwa 5 Minuten).
 
 **Wer es sieht:** der Besitzer; Leiter der Einheit, zu der der Main des Besitzers gehört, oder einer Einheit darüber;
@@ -154,12 +154,12 @@ was man den Piloten fragen sollte und was ihn entkräften würde. Der Bericht st
   Token zu verlieren stoppt neue Prüfungen auf diesen Daten, aber bereits erstellte Befunde bleiben als Nachweis und
   laufen genauso ab, gezählt ab ihrem jeweils letzten Auftreten.
 
-Baue Erkennungsregeln unter Admin → Hintergrundprüfungen → Regeln. Es ist kein Code nötig.
-Sie liegen als Daten in deiner Datenbank, und du musst sie nicht veröffentlichen. Eine neue
-Installation hat keine Regeln, bis du welche anlegst oder das Startpaket hinzufügst, das aus
-bleibt, bis du es einschaltest. Die Schwellen setzt du auf dieser Seite.
-Es ist keine Datei nötig. Die Seite startet mit Werten, die eine typische Corporation nutzen
-kann. Siehe [Entwicklung](Development.md#background-check-checks) und
+Der öffentliche Build hat keine Regeln eingeschaltet, Berichte bleiben also leer, bis ein Admin
+welche hinzufügt. Baue Erkennungsregeln, oder füge das optionale Startpaket hinzu, unter Admin →
+Hintergrundprüfungen → Regeln. Das Startpaket bleibt aus, bis du es einschaltest. Pakete werden
+als JSON importiert und exportiert. Regeln liegen als Daten in deiner Datenbank. Die Schwellen
+setzt du auf dieser Seite. Es ist keine Datei nötig. Die Seite startet mit Werten, die eine
+typische Corporation nutzen kann. Siehe [Entwicklung](Development.md#background-check-checks) und
 [Konfiguration](Configuration.md#background-check-thresholds).
 
 **Admin → Hintergrundprüfungen** (`reporter.manage`): jetzt ausführen; testen; Alarme für Medium-Punkte und

@@ -182,7 +182,7 @@ host work.
 
 | Shows | Source | Status |
 |---|---|---|
-| Database, SDE release, public URL and callback, affiliation interval, edge warnings | Today's System Health | Built |
+| Database, SDE release, public URL and callback, affiliation interval, edge warnings | Admin → IT | Built |
 | Version, and whether a newer release is out | The update check | Built |
 | Last backup, and whether it failed or is late | The `backup` service's status | Built |
 | Whether the last backup reached offsite | The `backup` service's status (`offsite` on `backup.status`) | Built for an S3-compatible store. A network share and a warm Postgres copy are still planned |
@@ -206,7 +206,7 @@ audit row:
 | Run the SDE import now | `it.trigger_sde_import` | Built: wakes the SDE loop, which imports only a newer release |
 | Run a Discord sync now | `it.trigger_discord_sync` | Built: marks every linked account due and queues the sweep. A per-user re-sync is on Admin → Users |
 | Maintenance mode on or off | `it.maintenance_mode` | Built, with a confirmation. Admin → Emergency keeps its own switch with a typed phrase. In maintenance the page and this switch stay open |
-| The anonymous usage report switch | superadmin | Built, on System Health |
+| The anonymous usage report switch | superadmin | Built, on Admin → IT |
 
 **Logs stay on the host** (`sovrel logs`). The old plan's in-app log ring needed secrets masked
 before lines were stored, and pattern masking is best-effort. Showing a failed job's last error
@@ -255,7 +255,7 @@ because those things aren't on the web.
 | Piece | Where |
 |---|---|
 | Daily backups with a read-back check, age encryption, optional S3 copy, retention, and status on the IT page | `backup` service, `docker/backup/`, `backup_status.rs` |
-| Update check (no install) | `update_check.rs`, System Health |
+| Update check (no install) | `update_check.rs`, Admin → IT |
 | Signed release images on GHCR, verifiable with cosign | Release workflow; [Installation](../wiki/Installation.md#2-get-sovrel-and-check-the-image) |
 | Maintenance mode and emergency revoke, typed phrase | Admin → Emergency, `emergency.rs` |
 | Migrations at start, as the owner when `DATABASE_MIGRATE_URL` is set | `main.rs`, `docker-compose.yml` |

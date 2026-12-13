@@ -7,8 +7,7 @@ Status: agreed 2026-12-10 (module switches, app manifest, one-time setup link).
 
 Today an admin sets every category level by hand on Admin → Organisation and ticks every
 category an app may borrow on Admin → OIDC Clients. The rule from now on: **what's installed
-decides the scopes; an admin only adjusts.** See the
-[roadmap](../ROADMAP.md#scopes-follow-features-added-2026-12-08).
+decides the scopes; an admin only adjusts.**
 
 ## 1. Category levels: automatic unless set by hand
 
@@ -121,7 +120,7 @@ server's own network); no redirects; 64 KB at most; 5 seconds. A development ins
 
 ## Not in this change
 
-- Add-ons installed inside Sovrel ([roadmap](../ROADMAP.md) build order item 5). They will
+- Add-ons installed inside Sovrel. They will
   declare their categories the same way, so section 1 is written for "modules, apps and
   add-ons".
 - Wormies itself: its manifest and setup page are a change in the Wormies repository.

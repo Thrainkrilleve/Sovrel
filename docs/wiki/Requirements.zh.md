@@ -14,7 +14,7 @@ Sovrel 运行在 Docker 中。Docker Compose 会替你启动 Sovrel、PostgreSQL
 | CPU / 内存 | 1 vCPU / 1 GB（另加 PostgreSQL 所需） | 2 vCPU / 4 GB |
 | 磁盘 | 2 GB 可用空间（导入静态数据后数据库约 20 MB，并随飞行员增多而增长），另加每日备份所需空间 | 20 GB SSD |
 
-Sovrel 从已签名的发布镜像运行，服务器上不编译任何东西。如果要为修改代码而自己构建 Sovrel，见[开发](Development.md)。
+Sovrel 本身从已签名的发布镜像运行，所以这个程序不在服务器上编译。Compose 会在这里构建两个镜像，不在这个签名之内：备份镜像（PostgreSQL 的工具加上 `age` 和 AWS CLI），以及使用隧道时的 `cloudflared` 连接器。如果要为修改代码而自己构建 Sovrel，见[开发](Development.md)。
 
 ## 网络
 
@@ -32,7 +32,8 @@ Sovrel 从已签名的发布镜像运行，服务器上不编译任何东西。�
 | `discord.com` | 仅在使用 Discord 集成时：账户关联、角色和昵称 |
 | Cloudflare 的隧道网络 | 仅在使用 Cloudflare Tunnel 时（`cloudflared` 服务；出站端口 7844，或以 443 作为备用） |
 | `ghcr.io` | 拉取已签名的发布镜像 |
-| Docker Hub（`registry-1.docker.io`） | 拉取 PostgreSQL 和 Caddy 镜像，以及 Compose 在本地构建的 `cloudflared` 连接器的基础镜像 |
+| Docker Hub（`registry-1.docker.io`） | 拉取 PostgreSQL 和 Caddy 镜像，以及 Compose 在本地为备份和 `cloudflared` 连接器构建的基础镜像 |
+| Alpine 软件包镜像 | 构建备份镜像时：`age` 和 AWS CLI |
 | `api.cloudflare.com` | 仅在 系统管理 → 隧道 页面创建、修改或删除隧道时 |
 | `api.github.com` | 每天检查 Sovrel 是否有新版本，除非设置了 `UPDATE_CHECK=off`（见[遥测](Telemetry.md#update-check)） |
 | 遥测接收端 | 仅当超级管理员开启每日使用报告时（见[遥测](Telemetry.md)） |

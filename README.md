@@ -11,6 +11,8 @@
 
 **One place to run your EVE Online corporation, alliance or coalition.**
 
+**Status:** beta, maintained by one person. It is free software you run yourself, and it is still changing. See [Governance](GOVERNANCE.md).
+
 Pilots sign in with their EVE account, link their alts and choose what they share. Leaders see
 who's in their corp, who isn't set up properly and what their members can fly. Admins decide
 who gets in and what each person can do, and the Discord roles follow along by themselves.
@@ -30,6 +32,25 @@ who gets in and what each person can do, and the Discord roles follow along by t
 - **Moving from Alliance Auth:** import its accounts, characters, States, groups and Discord
   links, plus blacklist, fleets and PAPs, fittings, SRP and buyback settings.
 
+## Compared with Alliance Auth and SeAT
+
+[Alliance Auth](https://gitlab.com/allianceauth/allianceauth), [SeAT](https://github.com/eveseat/seat) and Sovrel are all self-hosted tools for EVE Online corporations and alliances. They do different jobs.
+
+| | Sovrel | Alliance Auth | SeAT |
+|---|---|---|---|
+| Stack | A Rust server and a React web UI, with PostgreSQL | Python and Django | PHP and Laravel |
+| How you run it | Docker Compose. Sovrel itself is a signed container image | A Python application on a Linux server | Docker Compose |
+
+Sovrel is one program for sign-in, who can do what, member pages, and operations (structures, timers, fleets, doctrines, ship replacement and buyback). Alliance Auth is a sign-in and groups tool with optional community apps. SeAT reads corporation and alliance data from ESI.
+
+## Not yet
+
+- Mumble registration or Mumble groups
+- An install that is not Docker Compose. There is no supported bare-metal setup
+- Importing a SeAT database
+- Hosting more than one coalition on a single install
+- A setup wizard. First-time setup is the [Installation guide](https://docs.thrainkrill.space/wiki/Installation/)
+
 ## Documentation
 
 Everything is on the [documentation site](https://docs.thrainkrill.space/).
@@ -45,31 +66,55 @@ Everything is on the [documentation site](https://docs.thrainkrill.space/).
 | Get help | [Sovrel Discord](https://discord.gg/SpJGhxCha2) |
 | Build from source | [Development](docs/wiki/Development.md) |
 
-The public build ships with background-check (Reporter) checks empty, so reports stay empty
-until detection rules are added at build time. Set the thresholds under Admin → Background
-Checks. No files needed. See
-[Configuration](docs/wiki/Configuration.md#background-check-thresholds).
+The public build ships with no Background Checks rules enabled, so reports stay empty until an admin adds some. Build rules, or add the optional starter pack, under Admin → Background Checks → Rules. The starter pack stays off until you enable it. Packs import and export as JSON. See [Configuration](docs/wiki/Configuration.md#background-check-thresholds).
 
 ## Quick start
 
-You need Docker and an [EVE application](https://developers.eveonline.com/).
+A look on your own computer. A server for real pilots follows the
+[Installation guide](https://docs.thrainkrill.space/wiki/Installation/): checking the signed image, HTTPS, and making yourself superadmin.
+
+You need Docker Compose v2.24 or newer, and an [EVE application](https://developers.eveonline.com/) whose callback URL is `http://localhost:8080/sso/callback`.
 
 ```bash
 git clone https://github.com/Thrainkrilleve/Sovrel.git
 cd Sovrel
-cp .env.example .env    # then fill in the settings the installation guide lists
+cp .env.example .env
+```
+
+In `.env`, set `POSTGRES_PASSWORD` and `POSTGRES_APP_PASSWORD` to two different passwords, letters and digits only. Set `EVE_CLIENT_ID` and `EVE_CLIENT_SECRET`. Leave `PUBLIC_URL=http://localhost:8080`. Generate the vault key and paste it as `VAULT_MASTER_KEYS`:
+
+```bash
+python3 -c "import secrets;print('1:'+secrets.token_hex(32))"
+```
+
+Put that value in a password manager. The nightly backup writes nothing until it has an age public recipient. Compose builds the backup image on this machine (it is not the signed Sovrel image). Generate a key, then put only the public recipient in `.env`:
+
+```bash
+docker compose build backup
+mkdir -p backup-identity
+docker compose run --rm --no-deps \
+  -v "$PWD/backup-identity:/out" \
+  --entrypoint age-keygen backup -o /out/key.txt
+```
+
+`backup-identity/key.txt` holds the secret key (`AGE-SECRET-KEY-PQ-1…`). Put that file in the password manager. It is not `VAULT_MASTER_KEYS`, and the running backup service must not have it. The line `# public key: age1pq1…` is the recipient. Paste the whole value after `# public key: ` into `.env`:
+
+```ini
+BACKUP_AGE_RECIPIENT=age1pq1...
+```
+
+Delete `backup-identity/` after the secret is in the password manager. Then start Sovrel:
+
+```bash
 docker compose up -d
 ```
 
-This quick start is for a look on your own PC. A real install follows the
-[Installation guide](https://docs.thrainkrill.space/wiki/Installation/): the settings, checking the
-signed image, HTTPS and making yourself superadmin. Each release is also a
-[signed container image](https://github.com/Thrainkrilleve/Sovrel/releases/latest).
+Open <http://localhost:8080> and sign in with EVE. The first start also writes `backups/sovrel-….dump.age`. Windows, the signed image, and HTTPS are in the [Installation guide](https://docs.thrainkrill.space/wiki/Installation/). `docker-compose.yml` runs `ghcr.io/thrainkrilleve/sovrel:v0.6.0` unless `SOVREL_IMAGE` is set.
 
 ## Contributing
 
 [Contributing](CONTRIBUTING.md), [security policy](SECURITY.md),
-[governance](GOVERNANCE.md), the [roadmap](docs/ROADMAP.md) and the
+[governance](GOVERNANCE.md) and the
 [changelog](CHANGELOG.md). Translations are done on
 [Weblate](https://weblate.thrainkrill.space/engage/sovrel/).
 

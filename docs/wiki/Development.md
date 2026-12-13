@@ -18,7 +18,7 @@ migrations/       SQLx migrations, applied automatically at startup
 web/              React 19 + Vite + Tailwind 4 (built into core-api)
 examples/addons/  Example add-ons (hello, zkill-feed)
 integrations/     The Alliance Auth exporter (MIT)
-docs/             The docs site (wiki/), plus the roadmap, design notes, decisions and threat
+docs/             The docs site (wiki/), plus design notes, decisions and threat
                   model, which are kept on GitHub and not published on the site
 ```
 
@@ -141,7 +141,10 @@ IDs are turned into names on the server.
 
 ## Background-check checks
 
-Build rules under Admin → Background Checks → Rules. No code needed.
+The public build ships with no rules enabled, so reports stay empty until an admin adds some.
+Build rules, or add the optional starter pack, under Admin → Background Checks → Rules. The
+starter pack stays off until you enable it. Packs import and export as JSON. Reporter is the
+internal name of this code (`crates/core-api/src/reporter/checks.rs`).
 
 A rule has a name, a description, a severity (low, medium or high), a scope (applicant, member
 or both) and an enabled flag. It matches when its conditions match. Combine conditions with

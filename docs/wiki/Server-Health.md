@@ -48,12 +48,12 @@ Point an uptime monitor (UptimeRobot, Uptime Kuma, Healthchecks…) at `https://
 done on the server with the commands in this guide, never from a web page. Its **Host commands**
 section lists the common ones, ready to copy.
 
-> **Not in the latest release.** The build line (version, commit, and whether the image is the
-> signed release), the tunnel connector's connection count, **Recent IT actions**, free space
-> on the backup disk, and whether the last backup is encrypted and copied off-site are on `main`
-> and are not in the release named by the default `SOVREL_IMAGE` in `docker-compose.yml`
-> (v0.5.1). An install checked out at that tag does not show them. The job queue, static-data
-> check, Discord re-check and maintenance switch on this page are in that release.
+> **v0.6.0.** The build line (version, commit, and whether the image is the signed release), the
+> tunnel connector's connection count, **Recent IT actions**, free space on the backup disk, and
+> whether the last backup is encrypted and copied off-site ship in v0.6.0. That is the release
+> named by the default `SOVREL_IMAGE` in `docker-compose.yml`
+> (`ghcr.io/thrainkrilleve/sovrel:v0.6.0`). An install still on v0.5.1 does not show them. The
+> job queue, static-data check, Discord re-check and maintenance switch are already in v0.5.1.
 
 - **Background jobs:** for each queue, how many jobs are waiting, retrying after a failure,
   running and failed. A job that fails tries again, waiting longer each time. One that runs out of

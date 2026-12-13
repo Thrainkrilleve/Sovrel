@@ -73,7 +73,7 @@ passwords, `SOVREL_DOMAIN` for Caddy, `CLOUDFLARE_TUNNEL_TOKEN` for the connecto
 | `BACKUP_S3_KEEP_COUNT` | no | unset | Also keep at most this many remote daily objects. At least 3. Unset means no count limit. |
 | `BACKUP_S3_ALLOW_HTTP` | no | unset | `1` allows an `http://` endpoint. Local tests only. |
 | `OPS_DISCORD_WEBHOOK` | no | unset | Discord webhook for backup events. Passed only to the backup container. `https://discord.com/api/webhooks/<id>/<token>`. **Secret.** |
-| `RUST_LOG` | no | `core_api=info,esi_engine=info,tower_http=info,sqlx=warn` | Log detail. See [Operations → Logs](Operations.md#logs). |
+| `RUST_LOG` | no | `core_api=info,esi_engine=info,tower_http=info,sqlx=warn` | Log detail. See [Operations → Logs](Server-Health.md#logs). |
 | `SOVREL_IMAGE` | recommended | the release tag in `docker-compose.yml` | Docker Compose: the Sovrel image to run. Set it to `ghcr.io/thrainkrilleve/sovrel@sha256:…`, the digest you checked with cosign ([Installation, step 2](Installation.md#2-get-sovrel-and-check-the-image)). |
 | `POSTGRES_PASSWORD` | **yes** | — | Docker Compose: password of the schema owner (`sovrel_owner`) of the bundled PostgreSQL. Letters and digits only. Takes effect only when the database volume is first created. **Secret.** |
 | `POSTGRES_APP_PASSWORD` | **yes** | — | Docker Compose: password of the role Sovrel runs as (`sovrel_app`). Letters and digits only. Takes effect only when the database volume is first created. **Secret.** |
@@ -82,7 +82,10 @@ passwords, `SOVREL_DOMAIN` for Caddy, `CLOUDFLARE_TUNNEL_TOKEN` for the connecto
 
 ## Background-check thresholds
 
-Set these under Admin → Background Checks. No files needed.
+The public build ships with no rules enabled, so reports stay empty until an admin adds some.
+Build rules, or add the optional starter pack, under Admin → Background Checks → Rules. The
+starter pack stays off until you enable it. Packs import and export as JSON. Set the thresholds
+on the same page. No files needed.
 
 The page starts with values a typical corporation can run with. Change any of them there and
 save. The next check run uses what you saved.
@@ -210,7 +213,7 @@ sign ID tokens until you rotate the signing key on **Admin → OIDC Clients** (w
 vault key that is running now).
 
 Register each app on **Admin → OIDC Clients**. The steps and an example client are in
-[Operations → OIDC clients](Operations.md#oidc-clients-sign-in-with-sovrel).
+[Operations → OIDC clients](Access-Control.md#oidc-clients-sign-in-with-sovrel).
 
 ## Checking your settings
 

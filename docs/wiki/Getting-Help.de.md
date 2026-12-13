@@ -5,13 +5,13 @@
 ## Bevor du fragst
 
 1. Suche in der [Fehlerbehebung](Troubleshooting.md) nach dem genauen Fehlertext.
-2. Durchsuche das Discord-Hilfeforum und die [GitHub-Issues](https://github.com/Thrainkrilleve/Sovrel/issues?q=is%3Aissue). Vielleicht hat es schon jemand gelöst.
+2. Durchsuche den [Sovrel-Discord](https://discord.gg/SpJGhxCha2), die [GitHub-Issues](https://github.com/Thrainkrilleve/Sovrel/issues?q=is%3Aissue) und die [GitHub-Diskussionen](https://github.com/Thrainkrilleve/Sovrel/discussions). Vielleicht hat es schon jemand gelöst. Ein eigenes Hilfe-Forum gibt es nicht.
 3. Schau auf <https://status.eveonline.com>. Wenn SSO oder ESI von CCP ausgefallen sind, kann Sovrel das nicht beheben.
 
 ## Auf Discord fragen
 
 Der Projekt-Discord ist [Sovrel Discord](https://discord.gg/SpJGhxCha2).
-Poste im Forum **#sovrel-help**, **ein Beitrag pro Problem**, mit dieser Vorlage:
+Poste dort, **eine Nachricht pro Problem**, mit dieser Vorlage:
 
 ```
 **What I was doing:**
@@ -35,9 +35,7 @@ Poste im Forum **#sovrel-help**, **ein Beitrag pro Problem**, mit dieser Vorlage
 **What I've tried:**
 ```
 
-Wähle einen Tag: `install`, `sign-in`, `names-data`, `proxy-network`, `upgrade`, `bug-report`, `question`, `urgent` oder `solved`. Wenn das Problem
-gelöst ist, antworte mit der Lösung und setze den Tag **solved**, damit die nächste Person die
-Antwort findet.
+Wenn das Problem gelöst ist, antworte mit der Lösung, damit die nächste Person die Antwort findet.
 
 ## Ein GitHub-Issue eröffnen
 
@@ -65,7 +63,7 @@ Deine **Client ID** und deine **öffentliche URL** darfst du teilen.
 
 Aus Versehen ein Geheimnis gepostet? Lösch die Nachricht und wechsle dann das Geheimnis: Erzeuge
 den EVE Secret Key auf developers.eveonline.com neu, ändere das Datenbankpasswort oder wechsle
-den Vault-Schlüssel ([Betrieb](Operations.md#rotating-the-vault-key)).
+den Vault-Schlüssel ([Betrieb](Keys.md#rotating-the-vault-key)).
 
 ## Logs sicher teilen
 
@@ -82,7 +80,7 @@ Unter Windows (PowerShell):
 docker compose logs --no-color --since 15m sovrel | ForEach-Object { $_ -replace '\d+\.\d+\.\d+\.\d+','x.x.x.x' } | Set-Content sovrel-log.txt
 ```
 
-Für mehr Details schalte zuerst das Debug-Logging ein ([Betrieb → Logs](Operations.md#logs)),
+Für mehr Details schalte zuerst das Debug-Logging ein ([Betrieb → Logs](Server-Health.md#logs)),
 stelle das Problem nach und sammle dann das Log.
 
 ## Ist es ein Bug?
@@ -93,11 +91,11 @@ stelle das Problem nach und sammle dann das Log.
 | Die IT-Seite zeigt eine Warnung | Das Log zeigt `ERROR` mit einer Datenbankmeldung, oder einen Absturz/Panic |
 | Der Fehler steht in der Fehlerbehebung | Dieselben Schritte scheitern auf einer frischen Testinstallation |
 
-Melde Bugs mit dem Tag **bug-report** oder als GitHub-Issue im Sovrel-Repository, mit derselben
+Melde Bugs als GitHub-Issue im Sovrel-Repository oder im Discord, mit derselben
 Vorlage. Eine Absturz- oder Panic-Meldung ist das Nützlichste, was du mitschicken kannst.
 
 ## Was du erwarten kannst
 
 Hilfe kommt von Freiwilligen. Ein klarer Beitrag mit ausgefüllter Vorlage wird zuerst
 beantwortet. Bei etwas Dringendem („niemand in der Allianz kann sich anmelden“) schreib das in
-den Titel und setze den Tag **urgent**.
+den Titel.

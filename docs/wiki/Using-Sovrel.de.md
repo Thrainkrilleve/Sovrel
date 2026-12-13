@@ -31,7 +31,7 @@ Dein Startbildschirm zeigt deinen Main, deine Twinks und ob alles synchron ist.
 Jeder Charakter hat unter **Charaktere & Tokens** eigene Schalter: Skills, Wallet, Assets, Mails
 und so weiter.
 
-- Schaltest du einen aus, entfernt Sovrel diese Daten sofort und prüft sie nicht mehr neu.
+- Schaltest du einen aus, hört Sovrel auf, neu zu sammeln. Die schon gespeicherten Daten dieser Kategorie löscht es sofort, und Leiter sehen sie nicht mehr. Befunde, die schon daraus entstanden sind, bleiben für die Aufbewahrung der Background Checks (7 bis 365 Tage, standardmäßig 180) und werden dann gelöscht. Hast du eine Bewerbung, die du nicht zurückgezogen hast, bleibt eine Kopie des Gespeicherten für dieselbe Frist.
 - Leiter sehen, dass etwas ausgeschaltet ist, aber nie die Daten.
 - Eine Seite, die eine Kategorie braucht, die du nicht teilst, fragt beim ersten Öffnen danach.
 
@@ -166,7 +166,7 @@ Unter **Admin → Zugriffskontrolle**:
 
 Piloten werden jede Stunde neu geprüft, sodass jemand, der deine Corporation verlässt, den
 Zugriff verliert, ohne dass jemand etwas tun muss. Siehe
-[Zugriffskontrolle](Operations.md#access-control).
+[Zugriffskontrolle](Access-Control.md#access-control).
 
 ### Benutzer verwalten
 
@@ -181,7 +181,7 @@ Füge unter **Sicherheit** einen Passkey, Sicherheitsschlüssel oder eine Authen
 deinem Konto hinzu. Sovrel fragt erneut danach, bevor etwas Gefährliches passiert, zum Beispiel
 jemanden zum Superadmin machen, einen Piloten auf die Sperrliste setzen oder den Tunnel ändern.
 Du kannst es für jeden Admin verpflichtend machen. Siehe
-[Admin-MFA](Operations.md#admin-mfa-passkeys-and-authenticator-app).
+[Admin-MFA](Admin-MFA.md#admin-mfa-passkeys-and-authenticator-app).
 
 ### Deine anderen Tools mit Sovrel anmelden lassen
 
@@ -193,7 +193,7 @@ Siehe [Apps anbinden](Connecting-Apps.md).
 
 **Admin → Add-ons** installiert Add-ons aus einer signierten Paketdatei oder von einer
 https-Adresse. Jedes läuft abgeschottet vom Rest von Sovrel und bekommt nur, was sein
-Installationsbildschirm auflistet und du genehmigst. Siehe [Add-ons](Operations.md#add-ons),
+Installationsbildschirm auflistet und du genehmigst. Siehe [Add-ons](Add-ons.md#add-ons),
 oder [Add-ons schreiben](Writing-Add-ons.md), um selbst eines zu bauen.
 
 ### Von Alliance Auth umziehen

@@ -3,13 +3,13 @@
 ## Before you ask
 
 1. Search [Troubleshooting](Troubleshooting.md) for the exact error text.
-2. Search the Discord help forum and [GitHub issues](https://github.com/Thrainkrilleve/Sovrel/issues?q=is%3Aissue). Someone may have solved it already.
+2. Search the [Sovrel Discord](https://discord.gg/SpJGhxCha2), [GitHub issues](https://github.com/Thrainkrilleve/Sovrel/issues?q=is%3Aissue) and [GitHub discussions](https://github.com/Thrainkrilleve/Sovrel/discussions). Someone may have solved it already. There is no separate help forum.
 3. Check <https://status.eveonline.com>. If CCP's SSO or ESI is down, Sovrel can't fix it.
 
 ## Ask on Discord
 
 The project Discord is [Sovrel Discord](https://discord.gg/SpJGhxCha2).
-Post in the **#sovrel-help** forum, **one post per problem**, using this template:
+Post there, **one message per problem**, using this template:
 
 ```
 **What I was doing:**
@@ -33,8 +33,7 @@ Post in the **#sovrel-help** forum, **one post per problem**, using this templat
 **What I've tried:**
 ```
 
-Pick a tag: `install`, `sign-in`, `names-data`, `proxy-network`, `upgrade`, `bug-report`, `question`, `urgent` or `solved`. When it's fixed, reply
-with what solved it and add the **solved** tag, so the next person finds the answer.
+When it's fixed, reply with what solved it, so the next person finds the answer.
 
 ## Open a GitHub issue
 
@@ -62,7 +61,7 @@ Your **Client ID** and **public URL** are fine to share.
 
 Pasted a secret by mistake? Delete the message, then rotate the secret: regenerate the EVE Secret
 Key on developers.eveonline.com, change the database password, or rotate the vault key
-([Operations](Operations.md#rotating-the-vault-key)).
+([Operations](Keys.md#rotating-the-vault-key)).
 
 ## Sharing logs safely
 
@@ -79,7 +78,7 @@ On Windows (PowerShell):
 docker compose logs --no-color --since 15m sovrel | ForEach-Object { $_ -replace '\d+\.\d+\.\d+\.\d+','x.x.x.x' } | Set-Content sovrel-log.txt
 ```
 
-For more detail, turn on debug logging first ([Operations → Logs](Operations.md#logs)), reproduce
+For more detail, turn on debug logging first ([Operations → Logs](Server-Health.md#logs)), reproduce
 the problem, then collect the log.
 
 ## Is it a bug?
@@ -90,10 +89,10 @@ the problem, then collect the log.
 | The IT page shows a warning | The log shows `ERROR` with a database message, or a crash/panic |
 | The error is listed in Troubleshooting | The same steps fail on a clean test install |
 
-Report bugs in the **bug-report** tag, or as a GitHub issue on the Sovrel repository, with the same
+Report bugs as a GitHub issue on the Sovrel repository, or in the Discord, with the same
 template. A crash or panic message is the most useful single thing to include.
 
 ## Response expectations
 
 Help is given by volunteers. A clear post with the template filled in gets answered first. For
-something urgent ("nobody in the alliance can sign in"), say so in the title and tag **urgent**.
+something urgent ("nobody in the alliance can sign in"), say so in the title.

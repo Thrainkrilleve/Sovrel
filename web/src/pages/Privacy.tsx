@@ -80,18 +80,27 @@ export function Privacy() {
 
         <Section title="How long it is kept">
           <ul className="list-disc space-y-1 pl-5">
-            <li>Character data is kept while you share it. Switching a category off deletes it at once.</li>
             <li>
-              If you have applied to a corporation (and not withdrawn the application), switching a category off keeps a copy of
+              While you share a category, Sovrel keeps what it has read. Journal entries, market transactions, skill-point
+              history, mail headers, notifications, and finished contracts and market orders older than 180 days are deleted.
+              Open contracts and open orders stay. Killmails are kept. Mail text is never stored.
+            </li>
+            <li>
+              Turning a category off stops new collection. The data already stored for that category is deleted at once, and
+              leaders can no longer see it.
+            </li>
+            <li>
+              If you have applied to a corporation and not withdrawn the application, turning a category off keeps a copy of
               what was stored at that moment for HR and the leaders and recruiters who may read your account, labelled with its date.
               Nothing new is read, you no longer see it, and nothing else uses it. The copy is deleted {days ?? "…"} days after
-              you switched the category off, or at once when you switch it back on.
+              you turned the category off. That period is 7 to 365 days, and 180 unless an administrator changed it. Turning the
+              category back on deletes the copy at once.
             </li>
             <li>If you remove Sovrel from your EVE account, the data goes within a few minutes.</li>
             <li>
-              Background-check findings are kept for {days ?? "…"} days after they were last seen, then deleted. This also
-              applies after you switch a category off: no new checks are made on that data, but findings already made are kept
-              as a record until they expire.
+              Background-check findings are kept for {days ?? "…"} days after they were last seen, then deleted. That period is
+              7 to 365 days. This still applies after you turn a category off: no new findings are made from that data, and
+              findings already made stay until the period ends.
             </li>
             <li>When an account or character is deleted, its data goes with it.</li>
           </ul>
