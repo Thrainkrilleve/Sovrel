@@ -55,8 +55,8 @@ passwords, `SOVREL_DOMAIN` for Caddy, `CLOUDFLARE_TUNNEL_TOKEN` for the connecto
 | `OIDC_JWKS_PER_MINUTE` | no | `60` | How many `/oauth/jwks` requests one client IP may make in a minute. 1 to 10000. |
 | `TELEMETRY_URL` | no | the project's receiver | Where the opt-in daily usage report goes. `off` disables it for this install, whatever the switch on the IT page says. Any other value must be an `https://` URL with no username or password, or Sovrel won't start. Nothing is sent until a superadmin turns the report on. See [Telemetry](Telemetry.md). |
 | `UPDATE_CHECK` | no | `on` | Once a day Sovrel asks GitHub for the latest Sovrel release, and the IT page says when a newer one is out. Nothing about this install is sent. `off` stops it. See [Telemetry → Update check](Telemetry.md#update-check). |
-| `REPORTER_THRESHOLDS_FILE` | no | unset | Path to a JSON file of background-check thresholds, kept outside the git repository. See [Background-check thresholds](#background-check-thresholds). |
-| `REPORTER_THRESHOLD_*` | no | unset | One background-check threshold. The name is `REPORTER_THRESHOLD_` plus the key in capitals, for example `REPORTER_THRESHOLD_CORP_HOP_DAYS`. A variable wins over the file for that key. Empty is unset. |
+| `REPORTER_THRESHOLDS_FILE` | no | unset | Optional. Path to a JSON file of background-check thresholds. Set these on Admin → Background Checks instead. See [Background-check thresholds](#background-check-thresholds). |
+| `REPORTER_THRESHOLD_*` | no | unset | Optional. One background-check threshold. The name is `REPORTER_THRESHOLD_` plus the key in capitals, for example `REPORTER_THRESHOLD_CORP_HOP_DAYS`. A variable wins over the file. A value saved on the Admin page wins over both. Empty is unset. |
 | `BACKUP_DIR` | no | `./backups` | Docker Compose: the folder the `backup` service writes daily database backups to. The files are age-encrypted. See [Backups](Backups.md). |
 | `BACKUP_HOUR` | no | `3` | Docker Compose: the hour (UTC, 0 to 23) of the daily backup. |
 | `BACKUP_KEEP_DAYS` | no | `14` | Docker Compose: daily backups older than this many days are deleted; the newest three always stay. One-off names such as `sovrel-pg17-before-upgrade-….dump` are not deleted. |
@@ -82,36 +82,69 @@ passwords, `SOVREL_DOMAIN` for Caddy, `CLOUDFLARE_TUNNEL_TOKEN` for the connecto
 
 ## Background-check thresholds
 
-The numbers compiled into Sovrel are placeholders, not an operator's detection policy. The
-public build also ships with the Reporter checks empty
-([Development](Development.md#background-check-checks)). Reports stay empty until you add
-checks. Thresholds still have to be yours if you run checks.
+Set these under Admin → Background Checks. No files needed.
 
-Set them in one of these ways, or both. Keep the file and the values out of git (`.env` is
-already ignored). A value saved under Admin → Background Checks overrides both. With nothing
-set, Sovrel runs on the placeholders.
+The page starts with values a typical corporation can run with. Change any of them there and
+save. The next check run uses what you saved.
+
+Reports stay empty until detection rules are added at build time. The public build does not
+include those rules. See [Development](Development.md#background-check-checks).
+
+These are starting values, meant to be tuned. They are not a finished setup for every corporation.
+
+| Setting | Starting value |
+|---|---|
+| Medium donation (`isk_medium_amount`) | 1,000,000,000 ISK |
+| Hostile standing (`hostile_standing_max`) | -5 |
+| Friendly standing (`friendly_standing_min`) | +5 |
+| Hostile mail window (`hostile_mail_days`) | 90 days |
+| Member report window (`member_report_days`) | 90 days |
+| Applicant background (`applicant_background_days`) | 365 days |
+| Corporation hop (`corp_hop_days`) | 30 days |
+| Lookup batch (`lookup_batch`) | 100 characters |
+| Lookup refresh (`lookup_refresh_days`) | 7 days |
+| Corporation cluster (`corp_cluster_min_characters`) | 3 characters |
+
+A player donation of at least the Medium amount is rated Medium. Standings run from -10 to 10.
+At or below the hostile line counts as hostile, and at or above the friendly line counts as
+friendly. For members, the report and the hostile-mail check use the windows above. Applicants
+are checked on everything, and items older than the background window are listed apart. A
+corporation stay shorter than the hop length counts as a hop. Lookup batch and refresh control
+how quickly public data on outside characters is filled in. A cluster is that many outside
+characters in one corporation.
+
+A value saved on the page wins over an environment variable. An environment variable wins over
+the file. The file wins over the starting value. A bad file or variable still stops Sovrel
+from starting.
+
+<details>
+<summary>Advanced: config-as-code</summary>
+
+Use this when the numbers should live in a file or in the environment, not only on the page.
+Keep the file and `.env` out of git.
 
 **A JSON file** outside the repository, named by `REPORTER_THRESHOLDS_FILE`. With Compose,
-mount the file into the container (a `docker-compose.override.yml` volume) and set the
+mount the file into the container (a volume in `docker-compose.override.yml`) and set the
 variable to that path inside the container. The file is an object of threshold name to
-number. Keys you leave out stay on the placeholder. An unknown key, or a number out of
-range, stops Sovrel from starting.
+number. Keys you leave out stay on the starting value, unless the page has saved that key.
+An unknown key, or a number out of range, stops Sovrel from starting.
 
 ```json
 {
-  "isk_medium_amount": 1,
-  "corp_hop_days": 1,
-  "corp_cluster_min_characters": 1
+  "isk_medium_amount": 500000000,
+  "corp_hop_days": 14
 }
 ```
 
 **Environment variables**, one per key: `REPORTER_THRESHOLD_` plus the key in capitals.
-`REPORTER_THRESHOLD_CORP_HOP_DAYS=1`. When the same key is in the file and a variable, the
+`REPORTER_THRESHOLD_CORP_HOP_DAYS=14`. When the same key is in the file and a variable, the
 variable wins. Standings are -10 to 10. Every other threshold is zero or greater.
 
 The keys are `isk_medium_amount`, `hostile_standing_max`, `friendly_standing_min`,
 `hostile_mail_days`, `member_report_days`, `applicant_background_days`, `corp_hop_days`,
 `lookup_batch`, `lookup_refresh_days` and `corp_cluster_min_characters`.
+
+</details>
 
 ## Common setups
 

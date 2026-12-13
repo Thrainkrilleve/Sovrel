@@ -155,13 +155,11 @@ was man den Piloten fragen sollte und was ihn entkräften würde. Der Bericht st
   laufen genauso ab, gezählt ab ihrem jeweils letzten Auftreten.
 
 Der öffentliche Build liefert die Prüfungen leer aus, deshalb bleiben die Berichte einer neuen
-Installation leer, bis ein Betreiber eigene Prüfungen von außerhalb dieses Repositorys
-einkompiliert (`SOVREL_REPORTER_CHECKS`,
-[Entwicklung](Development.md#background-check-checks)). Die Schwellen im Quelltext sind
-Platzhalter, keine Erkennungspolitik. Setze die Werte dieser Installation mit
-`REPORTER_THRESHOLDS_FILE` oder `REPORTER_THRESHOLD_*`
-([Konfiguration](Configuration.md#background-check-thresholds)). Ein auf dieser Seite
-gespeicherter Wert überschreibt sie. Ist nichts gesetzt, läuft Sovrel mit den Platzhaltern.
+Installation leer, bis die Erkennungsregeln beim Bauen hinzugefügt werden
+(`SOVREL_REPORTER_CHECKS`,
+[Entwicklung](Development.md#background-check-checks)). Die Schwellen setzt du auf dieser Seite.
+Es ist keine Datei nötig. Die Seite startet mit Werten, die eine typische Corporation nutzen
+kann. Siehe [Konfiguration](Configuration.md#background-check-thresholds).
 
 **Admin → Hintergrundprüfungen** (`reporter.manage`): jetzt ausführen; testen; Alarme für Medium-Punkte und
 neue Registrierungen; täglicher oder wöchentlicher Digest; die manuellen Listen feindlich und freundlich (Standings,

@@ -153,15 +153,17 @@ SOVREL_REPORTER_CHECKS=/path/outside/this/repo/reporter_checks.rs cargo build -p
 
 Файл включается в модуль `checks`. Он должен определить `private_checks` и вернуть
 `CheckProvider`. Ему доступны `Ctx`, `Finding`, `Checkpoint`, `CheckFuture` и помощники в этом
-файле. Окна и суммы читай через `Config::threshold` (сначала частные значения установки, затем
-заглушки). Находке нужен устойчивый `dedup_key` и подходящая строка в `reporter_patterns`,
+файле. Окна и суммы читай через `Config::threshold` (сначала значение, сохранённое в
+Администрирование → Проверки, затем переменная окружения, затем JSON-файл, затем стартовое
+значение). Находке нужен устойчивый `dedup_key` и подходящая строка в `reporter_patterns`,
 чтобы она попала в отчёт. Это доверенный код сервера, вкомпилированный в бинарник, а не
 изолированное дополнение.
 
 Проверки, которым нужны свои числа, объявляют их в `CheckProvider::thresholds` как
 `(key, default, description)`. Эти ключи видны на странице Admin → Background Checks и задаются
-так же, как публичные, через `REPORTER_THRESHOLDS_FILE` или `REPORTER_THRESHOLD_<KEY>`; их
-значения по умолчанию остаются в твоём файле. Чтобы собрать Docker-образ со своими проверками,
+там, как публичные. `REPORTER_THRESHOLDS_FILE` или
+`REPORTER_THRESHOLD_<KEY>` тоже могут их задать; значения по умолчанию остаются в твоём файле.
+Чтобы собрать Docker-образ со своими проверками,
 скопируй файл в `crates/core-api/private/` (git его игнорирует) и передай аргумент сборки
 `SOVREL_REPORTER_CHECKS=/src/crates/core-api/private/reporter_checks.rs`.
 
@@ -187,7 +189,7 @@ fn private_checks() -> Box<dyn CheckProvider> {
 }
 ```
 
-Для публичной сборки переменную не задавай. Сами пороги задаются при запуске:
+Для публичной сборки переменную не задавай. Пороги задавай в Администрирование → Проверки:
 [Настройка](Configuration.md#background-check-thresholds).
 
 ## Соглашения

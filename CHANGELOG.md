@@ -24,14 +24,19 @@
 
 ### Changed
 
-- **Background-check thresholds in the source are placeholders**, not a detection policy.
-  Set this install's values with `REPORTER_THRESHOLDS_FILE` or `REPORTER_THRESHOLD_*`
-  (Configuration). A value saved under Admin → Background Checks still wins. The public
-  build's checks stay empty; `SOVREL_REPORTER_CHECKS` compiles a private check file into
-  the server. See Development.
+- **Background checks are set up on Admin → Background Checks.** Thresholds, the Discord
+  webhook, the blacklist sheet, the hostile and friendly lists, and the digest are all on
+  that page. No JSON file or environment variable is required. A fresh install starts from
+  values a typical corporation can tune (a Medium donation at 1 billion ISK, hostile standing
+  -5, friendly standing +5, 90-day member windows, a 30-day corporation hop, and so on). A
+  value saved on the page wins over `REPORTER_THRESHOLD_*`, which wins over
+  `REPORTER_THRESHOLDS_FILE`, which wins over those starting values. A bad file or variable
+  still refuses to boot. Reports stay empty until detection rules are added at build time
+  (`SOVREL_REPORTER_CHECKS`). See Configuration and Development.
 - **Private checks can declare their own thresholds** (`CheckProvider::thresholds`): listed on
-  Admin → Background Checks and settable like the public ones, with their defaults kept in the
-  private file. The Dockerfile takes `SOVREL_REPORTER_CHECKS` as a build argument, and
+  Admin → Background Checks and set there like the public ones. A config file or
+  `REPORTER_THRESHOLD_*` variable can set them too. Their defaults stay in the private file.
+  The Dockerfile takes `SOVREL_REPORTER_CHECKS` as a build argument, and
   `crates/core-api/private/` is ignored by git for that file.
 - **Minimum supported Rust is 1.97** (`rust-version` on the workspace), the floor of the
   locked tree (wasmtime 51). CI still builds with 1.100.1.

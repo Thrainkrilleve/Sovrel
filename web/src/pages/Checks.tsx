@@ -12,7 +12,15 @@ import { evePortrait } from "../lib/eveImages";
 interface Threshold {
   key: string;
   value: number;
+  /** Reset target: a config-file or environment override, or the starting value. */
   default: number;
+  builtin: number;
+  label: string;
+  unit: string;
+  help: string;
+  min: number;
+  max: number | null;
+  saved: boolean;
   description: string;
 }
 interface Pattern {
@@ -134,7 +142,7 @@ export function ChecksSettings() {
   return (
     <Page
       title="Background checks"
-      lead="Sovrel reads members' wallets, contracts, contacts, mail headers, kills and corporation history in the background and writes a report per account. These settings decide what counts and who hears about it."
+      lead="Set background checks on this page. No files needed. Sovrel reads members' wallets, contracts, contacts, mail headers, kills and corporation history, and writes a report per account. These settings decide what counts and who is told. Reports stay empty until detection rules are added at build time."
     >
       <RunCard data={data} reload={reload} />
       <AlertsCard data={data} reload={reload} />
@@ -285,6 +293,7 @@ function AlertsCard({ data, reload }: { data: Settings; reload: () => void }) {
           </button>
         )}
       </div>
+      <p className="text-xs text-slate-500">The digest is a summary of what is still open, sent daily, weekly, or not at all.</p>
       {a.view}
     </section>
   );
@@ -407,37 +416,124 @@ function SheetCard({ data, reload }: { data: Settings; reload: () => void }) {
   );
 }
 
+const NUMBER_TEXT = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
+
+/** Same ranges as `validate_threshold`: standings -10..10, every other value >= 0. */
+function thresholdError(t: Threshold, raw: string): string | null {
+  const text = raw.trim();
+  if (!NUMBER_TEXT.test(text)) return `${t.key} must be a number`;
+  const n = Number(text);
+  if (!Number.isFinite(n) || Math.abs(n) > 1e15) return `${t.key} must be a number`;
+  if (t.max != null && (n < t.min || n > t.max)) return "Standings run from -10 to 10";
+  if (t.max == null && n < t.min) return `${t.key} can't be negative`;
+  return null;
+}
+
+function retentionError(raw: string, max: number): string | null {
+  const text = raw.trim();
+  if (!/^\d+$/.test(text)) return `Keep findings for 7 to ${max} days`;
+  const n = Number(text);
+  if (n < 7 || n > max) return `Keep findings for 7 to ${max} days`;
+  return null;
+}
+
 function ThresholdsCard({ data, reload }: { data: Settings; reload: () => void }) {
+  const signature = `${data.thresholds.map((t) => `${t.key}:${t.value}:${t.saved}:${t.default}`).join("|")}:${data.retention_days}`;
+  const [seen, setSeen] = useState(signature);
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(data.thresholds.map((t) => [t.key, String(t.value)])));
+  const [clearing, setClearing] = useState<Record<string, boolean>>({});
   const [retention, setRetention] = useState(String(data.retention_days));
+  if (seen !== signature) {
+    setSeen(signature);
+    setValues(Object.fromEntries(data.thresholds.map((t) => [t.key, String(t.value)])));
+    setClearing({});
+    setRetention(String(data.retention_days));
+  }
   const a = useAction();
-  const changed = data.thresholds.filter((t) => values[t.key] !== String(t.value));
+  const errors = Object.fromEntries(data.thresholds.map((t) => [t.key, thresholdError(t, values[t.key] ?? "")]));
+  const retentionProblem = retentionError(retention, data.retention_max);
+  const invalid = data.thresholds.some((t) => errors[t.key]) || retentionProblem != null;
+
+  const resetOne = (t: Threshold) => {
+    setValues({ ...values, [t.key]: String(t.default) });
+    setClearing({ ...clearing, [t.key]: true });
+  };
+  const resetAll = () => {
+    setValues(Object.fromEntries(data.thresholds.map((t) => [t.key, String(t.default)])));
+    setClearing(Object.fromEntries(data.thresholds.map((t) => [t.key, true])));
+    setRetention("180");
+  };
+  const canReset = (t: Threshold) => clearing[t.key] !== true && (t.saved || values[t.key] !== String(t.default));
+
   return (
-    <details className={card}>
-      <summary className="cursor-pointer text-sm font-semibold text-slate-200">Thresholds</summary>
-      <div className="mt-3 grid gap-2 sm:grid-cols-2">
+    <section className={`${card} space-y-3`}>
+      <h2 className="text-sm font-semibold text-slate-200">Thresholds</h2>
+      <p className="text-xs text-slate-400">
+        Starting values a typical corporation can run with. Tune them, then save. Reset puts a field back to the starting value, or to a config file or environment variable if this install set one for that key. Save stores the page.
+      </p>
+      <div className="space-y-3">
         {data.thresholds.map((t) => (
-          <label key={t.key} className="flex items-center gap-2 text-xs text-slate-300">
-            <input className={`${input} w-32 text-right`} inputMode="decimal" value={values[t.key]} onChange={(e) => setValues({ ...values, [t.key]: e.target.value })} />
-            <span>
-              {t.description}
-              {t.value !== t.default && <span className="text-slate-500"> (default {t.default.toLocaleString()})</span>}
-            </span>
-          </label>
+          <div key={t.key} className="grid gap-2 border-t border-line/60 pt-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
+            <div>
+              <div className="text-sm text-slate-100">{t.label}</div>
+              {t.help && <p className="mt-0.5 text-xs text-slate-400">{t.help}</p>}
+              {errors[t.key] && <p className="mt-0.5 text-xs text-red-300">{errors[t.key]}</p>}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                className={`${input} w-36 text-right`}
+                inputMode="decimal"
+                aria-label={t.label}
+                aria-invalid={errors[t.key] ? true : undefined}
+                value={values[t.key] ?? ""}
+                onChange={(e) => {
+                  setValues({ ...values, [t.key]: e.target.value });
+                  if (clearing[t.key]) setClearing({ ...clearing, [t.key]: false });
+                }}
+              />
+              {t.unit && <span className="w-24 text-xs text-slate-400">{t.unit}</span>}
+              <button type="button" className={button} disabled={!canReset(t)} onClick={() => resetOne(t)}>
+                Reset to default
+              </button>
+            </div>
+          </div>
         ))}
-        <label className="flex items-center gap-2 text-xs text-slate-300">
-          <input className={`${input} w-32 text-right`} inputMode="numeric" value={retention} onChange={(e) => setRetention(e.target.value)} />
-          Days a finding is kept after it was last seen (7 to {data.retention_max})
-        </label>
+        <div className="grid gap-2 border-t border-line/60 pt-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
+          <div>
+            <div className="text-sm text-slate-100">Finding retention</div>
+            <p className="mt-0.5 text-xs text-slate-400">How long a finding is kept after it was last seen. From 7 to {data.retention_max} days. The starting value is 180.</p>
+            {retentionProblem && <p className="mt-0.5 text-xs text-red-300">{retentionProblem}</p>}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              className={`${input} w-36 text-right`}
+              inputMode="numeric"
+              aria-label="Finding retention"
+              aria-invalid={retentionProblem ? true : undefined}
+              value={retention}
+              onChange={(e) => setRetention(e.target.value)}
+            />
+            <span className="w-24 text-xs text-slate-400">days</span>
+          </div>
+        </div>
       </div>
-      <div className="mt-3 flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <button
           className={button}
-          disabled={a.busy}
+          disabled={a.busy || invalid}
           onClick={() =>
             a.run(async () => {
+              const thresholds: Record<string, number | null> = {};
+              for (const t of data.thresholds) {
+                const raw = (values[t.key] ?? "").trim();
+                if (clearing[t.key] && raw === String(t.default)) {
+                  if (t.saved) thresholds[t.key] = null;
+                  continue;
+                }
+                if (raw !== String(t.value)) thresholds[t.key] = Number(raw);
+              }
               await apiSend("PUT", "/api/v1/reporter/settings", {
-                thresholds: Object.fromEntries(changed.map((t) => [t.key, Number(values[t.key])])),
+                thresholds,
                 retention_days: Number(retention),
               });
               reload();
@@ -447,9 +543,12 @@ function ThresholdsCard({ data, reload }: { data: Settings; reload: () => void }
         >
           Save thresholds
         </button>
+        <button type="button" className={button} disabled={a.busy} onClick={resetAll}>
+          Reset all to defaults
+        </button>
         {a.view}
       </div>
-    </details>
+    </section>
   );
 }
 

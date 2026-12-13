@@ -93,8 +93,8 @@ services:
       TELEMETRY_URL: ${TELEMETRY_URL:-}
       # "off" stops the daily check for a newer Sovrel release.
       UPDATE_CHECK: ${UPDATE_CHECK:-on}
-      # Private background-check thresholds. Unset uses the placeholder defaults. The file
-      # must be mounted into the container; do not commit the real numbers.
+      # Optional background-check thresholds. Set them on Admin → Background Checks.
+      # A value saved on the page wins over these. Unset keys use the starting values.
       REPORTER_THRESHOLDS_FILE: ${REPORTER_THRESHOLDS_FILE:-}
       REPORTER_THRESHOLD_ISK_MEDIUM_AMOUNT: ${REPORTER_THRESHOLD_ISK_MEDIUM_AMOUNT:-}
       REPORTER_THRESHOLD_HOSTILE_STANDING_MAX: ${REPORTER_THRESHOLD_HOSTILE_STANDING_MAX:-}

@@ -140,13 +140,14 @@ SOVREL_REPORTER_CHECKS=/path/outside/this/repo/reporter_checks.rs cargo build -p
 
 这个文件会被包含进 `checks` 模块。它必须定义 `private_checks`，并返回一个 `CheckProvider`。
 它可以使用 `Ctx`、`Finding`、`Checkpoint`、`CheckFuture` 以及该文件里的辅助函数。时间窗口和金额通过
-`Config::threshold` 读取（先用这次安装的私有值，再用占位值）。一条发现需要稳定的 `dedup_key`，
+`Config::threshold` 读取（先用系统管理 → 背景审查里保存的值，再用环境变量，再用 JSON 文件，最后用起始值）。一条发现需要稳定的 `dedup_key`，
 以及 `reporter_patterns` 里对应的一行，才会出现在报告中。这是编译进二进制的受信任服务器代码，
 不是隔离运行的插件。
 
 需要自己的数值的检查，在 `CheckProvider::thresholds` 中以 `(key, default, description)` 的形式声明。
-这些键会列在 Admin → Background Checks 上，可以像公开的阈值一样用 `REPORTER_THRESHOLDS_FILE` 或
-`REPORTER_THRESHOLD_<KEY>` 设置，而它们的默认值留在你的文件里。要用你的检查构建 Docker 镜像，把文件复制到
+这些键会列在 Admin → Background Checks 上，可以在那里像公开的阈值一样设置。
+`REPORTER_THRESHOLDS_FILE` 或 `REPORTER_THRESHOLD_<KEY>` 也可以设置它们，默认值留在你的文件里。
+要用你的检查构建 Docker 镜像，把文件复制到
 `crates/core-api/private/`（git 会忽略它），并传入构建参数
 `SOVREL_REPORTER_CHECKS=/src/crates/core-api/private/reporter_checks.rs`。
 
@@ -172,7 +173,7 @@ fn private_checks() -> Box<dyn CheckProvider> {
 }
 ```
 
-公开发布的构建不要设置这个变量。阈值本身在运行时设置：
+公开发布的构建不要设置这个变量。阈值在系统管理 → 背景审查里设置：
 [配置](Configuration.md#background-check-thresholds)。
 
 ## 约定

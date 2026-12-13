@@ -403,9 +403,9 @@ pub trait CheckProvider: Send + Sync {
     }
 
     /// Thresholds these checks read besides the public ones: (key, default, description).
-    /// They're listed on Admin → Background Checks and can be set like the public ones, with
-    /// `REPORTER_THRESHOLDS_FILE` or `REPORTER_THRESHOLD_<KEY>`. The defaults here are the
-    /// checks' own, so they stay out of this repository too.
+    /// They're listed on Admin → Background Checks and can be set there like the public ones.
+    /// `REPORTER_THRESHOLDS_FILE` or `REPORTER_THRESHOLD_<KEY>` can set them too. The defaults
+    /// here are the checks' own, so they stay out of this repository too.
     fn thresholds(&self) -> &'static [(&'static str, f64, &'static str)] {
         &[]
     }
