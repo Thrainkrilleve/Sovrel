@@ -42,6 +42,9 @@ interface AdminHealth {
     disk_total_bytes: number | null;
     disk_free_bytes: number | null;
     disk_low: boolean;
+    encrypted: boolean | null;
+    offsite: "ok" | "failed" | "off" | "skipped" | "unknown";
+    offsite_reason: string | null;
   };
 }
 
@@ -142,6 +145,8 @@ function HealthView({ data }: { data: AdminHealth }) {
           <Row label="Last run" value={`failed ${when(data.backup.last_run_at)}: ${data.backup.reason ?? "no reason given"}`} good={false} />
         )}
         <Row label="Schedule" value={scheduleText(data.backup)} />
+        <Row label="Encryption" value={encryptionText(data.backup)} good={data.backup.encrypted === null ? undefined : data.backup.encrypted} />
+        <Row label="Off-site copy" value={offsiteText(data.backup)} good={offsiteGood(data.backup)} />
         {data.backup.disk_free_bytes !== null && data.backup.disk_total_bytes !== null && (
           <Row
             label="Backup disk"
@@ -188,6 +193,33 @@ function lastBackupText(b: AdminHealth["backup"]): string {
 function scheduleText(b: AdminHealth["backup"]): string {
   if (b.hour_utc === null || b.keep_days === null) return "daily (backup service in docker-compose.yml)";
   return `daily at ${String(b.hour_utc).padStart(2, "0")}:00 UTC, kept ${b.keep_days} days (BACKUP_HOUR, BACKUP_KEEP_DAYS)`;
+}
+
+function encryptionText(b: AdminHealth["backup"]): string {
+  if (b.encrypted === true) return "age, on the last good backup";
+  if (b.encrypted === false) return "not encrypted (BACKUP_ALLOW_PLAINTEXT=1)";
+  return "not reported";
+}
+
+function offsiteText(b: AdminHealth["backup"]): string {
+  switch (b.offsite) {
+    case "ok":
+      return b.offsite_reason ? `stored, then: ${b.offsite_reason}` : "stored";
+    case "failed":
+      return `failed: ${b.offsite_reason ?? "no reason given"}`;
+    case "off":
+      return "not configured";
+    case "skipped":
+      return "not attempted";
+    default:
+      return "not reported";
+  }
+}
+
+function offsiteGood(b: AdminHealth["backup"]): boolean | undefined {
+  if (b.offsite === "ok" && !b.offsite_reason) return true;
+  if (b.offsite === "failed" || (b.offsite === "ok" && b.offsite_reason !== null)) return false;
+  return undefined;
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {

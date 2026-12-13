@@ -68,7 +68,7 @@ einer Transaktion. Ein späterer Export fügt hinzu, was neu ist, und lässt den
 
 Vor dem Anwenden verwirft **Discard** den Upload und ändert nichts. Danach ist der Weg zurück
 das Sovrel-Backup aus Schritt 1: stellt es wieder her
-([Backups](Backups.md#backups)) und zeigt mit Discord wieder auf Alliance Auth. Der Import
+([Backups](Backups.md#what-a-backup-is)) und zeigt mit Discord wieder auf Alliance Auth. Der Import
 ändert die Datenbank von Alliance Auth nicht.
 
 Audit-Log: `import.uploaded`, `import.applied`, `import.discarded`.

@@ -14,7 +14,7 @@ See [Upgrading PostgreSQL](Upgrading.md#upgrading-postgresql).
 
 ## Backups
 
-See [Backups](Backups.md#backups).
+See [Backups](Backups.md#what-a-backup-is).
 
 ## Rotating the vault key
 

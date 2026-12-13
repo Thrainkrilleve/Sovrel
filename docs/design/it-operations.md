@@ -151,11 +151,12 @@ Health). It gains:
     `sovrel doctor` checks the target is reachable and writable. A backup counts as offsite only
     once the copy is confirmed.
 
-- **Encryption to a key the server doesn't hold.** Files are encrypted with a public key (for
-  example an `age` recipient) set in `.env`. The private key lives with the operator, in a
-  password manager. A stolen backup, or a leaked bucket, is unreadable. `sovrel restore` asks for
-  the private key. The warm Postgres copy is the exception: it holds plain data, so it belongs
-  on a trusted network.
+- **Encryption to a key the server doesn't hold.** Built. Files are encrypted with age 1.4 to a
+  post-quantum hybrid recipient (`BACKUP_AGE_RECIPIENT`). The secret key lives with the
+  operator, in a password manager. The backup container does not have it. A stolen encrypted
+  backup, or a leaked bucket, is unreadable. `docker/backup/restore.sh` asks for the secret key
+  by a file mount. The warm Postgres copy is still the exception, and it is not built: it would
+  hold plain data, so it belongs on a trusted network.
 - **Retention offsite** as well as locally, with the newest three always kept.
 - **Its own image,** signed with the release: the Postgres client tools of the same major, plus
   the upload and encryption tools. The running app container gets none of them.
@@ -184,7 +185,7 @@ host work.
 | Database, SDE release, public URL and callback, affiliation interval, edge warnings | Today's System Health | Built |
 | Version, and whether a newer release is out | The update check | Built |
 | Last backup, and whether it failed or is late | The `backup` service's status | Built |
-| Whether the last backup reached offsite | The `backup` service's status | Planned |
+| Whether the last backup reached offsite | The `backup` service's status (`offsite` on `backup.status`) | Built for an S3-compatible store. A network share and a warm Postgres copy are still planned |
 | Update policy, last update, the services it recreated, its result, a rollback if there was one | Written by `sovrel update` | Planned |
 | Schema version | `_sqlx_migrations` | Built |
 | Build: version, commit, signed release image or built on the host | Build arguments compiled in (`SOVREL_COMMIT`, `SOVREL_BUILD`; the release workflow sets them) | Built |
@@ -222,6 +223,10 @@ backup late, offsite copy failed, update available, update applied, update rolle
 maintenance on and off. Each says what happened, when, the version or backup name, and which
 command to run next. No log lines, no player data.
 
+`OPS_DISCORD_WEBHOOK` is that webhook. The backup service sends backup failed, backup written,
+off-site copy failed, and remote retention failed. A late backup while that container is stopped
+is still only the IT page's 36-hour warning. Update and maintenance notices wait for the host tool.
+
 ## Permissions
 
 - `admin.system.view`: read the IT page (as today).
@@ -249,7 +254,7 @@ because those things aren't on the web.
 
 | Piece | Where |
 |---|---|
-| Daily backups with a read-back check and retention, status on System Health | `backup` service, `docker/backup/backup.sh`, `backup_status.rs` |
+| Daily backups with a read-back check, age encryption, optional S3 copy, retention, and status on the IT page | `backup` service, `docker/backup/`, `backup_status.rs` |
 | Update check (no install) | `update_check.rs`, System Health |
 | Signed release images on GHCR, verifiable with cosign | Release workflow; [Installation](../wiki/Installation.md#2-get-sovrel-and-check-the-image) |
 | Maintenance mode and emergency revoke, typed phrase | Admin → Emergency, `emergency.rs` |
@@ -276,9 +281,9 @@ because those things aren't on the web.
 
 1. **Signature checking on the host:** build sigstore verification into the binary, or require
    `cosign` installed. Built in is one less thing to install; it's also more code to keep right.
-2. **Upload and encryption tooling:** a library in the binary, or tools in the backup image
-   (`rclone`, `age`). The image route is less code; the library route works the same on a
-   bare-metal install later.
+2. **Upload and encryption tooling:** decided for the backup image. `age` 1.4 encrypts, and the
+   AWS CLI uploads to an S3-compatible store. A library in the binary remains the route for a
+   later bare-metal install.
 3. **Bare metal on Cloudflare Workers.** Sovrel is a long-running Rust server with background
    jobs, WebAssembly add-ons and a PostgreSQL database. Workers run short requests in V8
    isolates. A port would be a different program. Bare metal here means a plain Linux or Windows

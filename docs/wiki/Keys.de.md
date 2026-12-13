@@ -2,7 +2,11 @@
 
 # Schlüssel und Geheimnisse
 
-Den Vault-Schlüssel, der ESI-Tokens verschlüsselt, und das Geheimnis der EVE-Anwendung rotieren.
+Den Vault-Schlüssel, der ESI-Tokens verschlüsselt, und das Geheimnis der EVE-Anwendung rotieren. Der Backup-Schlüssel ist ein anderer Schlüssel.
+
+## The backup key
+
+Tägliche Dumps werden an einen öffentlichen age-Empfänger verschlüsselt (`BACKUP_AGE_RECIPIENT`). Der geheime Schlüssel (`AGE-SECRET-KEY-PQ-1…` in der Datei von `age-keygen`) entschlüsselt die Datei. Das ist nicht `VAULT_MASTER_KEYS`. Er gehört in den Passwort-Manager, nicht auf den Server. Der laufende Backup-Dienst darf ihn nicht haben. Hänge ihn nur für `restore.sh` ein. Nach einer Wiederherstellung brauchst du beide: der age-Schlüssel öffnet die Datei, der Vault-Schlüssel die ESI-Tokens. Erzeugen und Wechseln steht in [Backups](Backups.md). Ein neuer Empfänger verschlüsselt neue Dateien; behalte jeden alten Geheimschlüssel, zu dem es noch eine Datei gibt.
 
 ## Den Vault-Schlüssel rotieren
 

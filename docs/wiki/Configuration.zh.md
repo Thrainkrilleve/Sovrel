@@ -55,7 +55,8 @@ Sovrel 从环境变量读取设置。使用 Docker Compose 时，把它们写在
 | `REPORTER_THRESHOLD_*` | 否 | 未设置 | 可选。一项阈值。名称是 `REPORTER_THRESHOLD_` 加上大写的键名，例如 `REPORTER_THRESHOLD_CORP_HOP_DAYS`。变量优先于文件。在页面上保存的值优先于两者。空值表示未设置。 |
 | `BACKUP_DIR` | 否 | `./backups` | Docker Compose：`backup` 服务写入每日数据库备份的文件夹。把它复制到服务器之外。见[运维 → 备份](Operations.md#backups)。 |
 | `BACKUP_HOUR` | 否 | `3` | Docker Compose：每日备份的时间（UTC 小时，0 到 23）。 |
-| `BACKUP_KEEP_DAYS` | 否 | `14` | Docker Compose：超过这么多天的备份会被删除；最新的三份始终保留。 |
+| `BACKUP_KEEP_DAYS` | 否 | `14` | Docker Compose：超过这么多天的每日备份会被删除；最新的三份始终保留。 |
+| `BACKUP_AGE_RECIPIENT`、`BACKUP_S3_*`、`OPS_DISCORD_WEBHOOK` | 见英文页 | | 加密、可选的 S3 副本和 Discord。全部变量见 [Configuration.md](Configuration.md) 和 [Backups.md](Backups.md)。 |
 | `RUST_LOG` | 否 | `core_api=info,esi_engine=info,tower_http=info,sqlx=warn` | 日志详细程度。见[运维 → 日志](Operations.md#logs)。 |
 | `SOVREL_IMAGE` | 推荐 | `docker-compose.yml` 中的版本标签 | Docker Compose：要运行的 Sovrel 镜像。设为 `ghcr.io/thrainkrilleve/sovrel@sha256:…`，即你用 cosign 检查过的摘要（[安装，第 2 步](Installation.md#2-get-sovrel-and-check-the-image)）。 |
 | `POSTGRES_PASSWORD` | **是** | — | Docker Compose：内置 PostgreSQL 的表结构所有者（`sovrel_owner`）的密码。只含字母和数字。只在首次创建数据库卷时生效。**机密。** |

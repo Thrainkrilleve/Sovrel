@@ -67,7 +67,7 @@ State, которые перечисляют отдельных персонаж
 
 До применения **Discard** выбрасывает загрузку и ничего не меняет. После применения путь назад —
 копия Sovrel из шага 1: восстановите её
-([Резервные копии](Backups.md#backups)) и направьте Discord обратно на Alliance Auth. Импорт
+([Резервные копии](Backups.md#what-a-backup-is)) и направьте Discord обратно на Alliance Auth. Импорт
 не меняет базу Alliance Auth.
 
 Журнал аудита: `import.uploaded`, `import.applied`, `import.discarded`.

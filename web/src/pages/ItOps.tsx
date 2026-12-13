@@ -445,6 +445,10 @@ const COMMANDS: { group: string; items: { what: string; cmd: string }[] }[] = [
         what: "Stop Sovrel before a restore",
         cmd: "docker compose stop sovrel",
       },
+      {
+        what: "Restore an encrypted backup",
+        cmd: "docker compose run --rm --no-deps -v /path/to/backup.key:/run/secrets/backup.key:ro --entrypoint /usr/local/bin/restore.sh backup /backups/<file>.dump.age",
+      },
     ],
   },
   {

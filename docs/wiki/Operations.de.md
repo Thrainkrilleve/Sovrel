@@ -16,7 +16,7 @@ Steht jetzt hier: [PostgreSQL upgraden](Upgrading.md#upgrading-postgresql).
 
 ## Backups
 
-Steht jetzt hier: [Backups](Backups.md#backups).
+Steht jetzt hier: [Backups](Backups.md#what-a-backup-is).
 
 ## Den Vault-Schlüssel rotieren
 

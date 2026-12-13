@@ -135,6 +135,26 @@ done
 # Both releases read the same database, so they need the same passwords.
 cp "$OLD/.env" "$NEW/.env"
 
+# The new backup service refuses to write a plaintext dump. Generate an age
+# identity in the work folder (never committed) and give the new release only
+# the public recipient. The old release's compose file ignores the extra line.
+step "age recipient for the new backup service"
+(cd "$NEW" && docker compose build backup >/dev/null)
+mkdir -p "$NEW/backup-identity"
+if ! (cd "$NEW" && docker compose run --rm --no-deps \
+    -v "$NEW/backup-identity:/out" \
+    --entrypoint age-keygen backup -o /out/key.txt) >"$NEW/backup-identity/keygen.out" 2>&1; then
+    cat "$NEW/backup-identity/keygen.out" >&2 || true
+    fail "age-keygen in the backup image failed"
+fi
+recipient=$(docker run --rm -v "$NEW/backup-identity:/out" --entrypoint sh sovrel-backup:18.7 \
+    -c 'sed -n "s/^# public key: //p" /out/key.txt')
+case "$recipient" in
+    age1*) ;;
+    *) fail "could not read the age public recipient" ;;
+esac
+printf '\nBACKUP_AGE_RECIPIENT=%s\n' "$recipient" >>"$NEW/.env"
+
 # The old release's compose file names its own Sovrel image (v0.4.0 built it locally).
 old_sovrel_image=$(old config --images | grep -Ev '^(postgres|caddy|sovrel-cloudflared)[:@]' | sort -u)
 [ "$(printf '%s\n' "$old_sovrel_image" | wc -l)" -eq 1 ] || fail "can't tell $OLD_REF's Sovrel image: $old_sovrel_image"
@@ -207,7 +227,8 @@ layout=$(volume_layout)
 echo "volume: $layout"
 case "$layout" in *kept:*) ;; *) fail "the old data wasn't kept: $layout" ;; esac
 backups=$(new exec -T backup ls /backups)
-grep -Eq '^sovrel-[0-9TZ:-]+\.dump$' <<<"$backups" || fail "no backup was taken on the new Postgres"
+grep -Eq '^sovrel-[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{6}Z\.dump\.age$' <<<"$backups" \
+    || fail "no encrypted backup was taken on the new Postgres"
 grep -Eq '^sovrel-pg[0-9]+-before-upgrade-.*\.dump$' <<<"$backups" \
     || fail "the dump from before the upgrade is missing"
 out=$(upgrade check)

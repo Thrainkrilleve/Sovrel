@@ -34,6 +34,12 @@ def _hits(path: str) -> set[str]:
     hit: set[str] = set()
     if path.startswith(WORKFLOW):
         hit.update(("app", "deps"))
+    if path.startswith("docker/backup/") or path in {
+        "docker-compose.yml",
+        "scripts/test-backup-roundtrip.sh",
+        ".github/workflows/ci.yml",
+    }:
+        hit.add("backup")
     if path in {".github/workflows/codeql.yml", ".github/workflows/trivy.yml"}:
         hit.add("docker")
     if path.startswith(RUST_PREFIXES) or path in RUST_FILES:
@@ -67,13 +73,18 @@ def self_test() -> None:
     assert job_needed("docker", [".github/workflows/trivy.yml"])
     assert not job_needed("docker", [".github/workflows/ci.yml"])
     assert job_needed("app", [".github/workflows/ci.yml"])
+    assert job_needed("backup", ["docker/backup/backup.sh"])
+    assert job_needed("backup", ["docker-compose.yml"])
+    assert job_needed("backup", [".github/workflows/ci.yml"])
+    assert not job_needed("backup", ["docs/wiki/Backups.md"])
+    assert not job_needed("backup", ["crates/core-api/src/main.rs"])
     assert job_needed("app", [])
     print("ci_scope self-test ok")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--job", choices=("app", "deps", "docker"))
+    parser.add_argument("--job", choices=("app", "deps", "docker", "backup"))
     parser.add_argument("--all", action="store_true")
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
