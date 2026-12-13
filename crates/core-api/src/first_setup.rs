@@ -4,11 +4,13 @@
 //! The first superadmin, from the setup link that `init` shows.
 //!
 //! `init` writes a random `SOVREL_SETUP_TOKEN` to `.env` and shows
-//! `PUBLIC_URL/sso/setup?token=…`. Opening that link leaves an encrypted cookie in this browser,
-//! and the next EVE sign-in in it makes that account superadmin, but only while no account is
-//! superadmin yet. The token is never compared as typed text in a log or a database row: the
-//! cookie holds its SHA-256 and the claim compares digests. Once any account is superadmin the
-//! link does nothing, and startup logs that the setting can be removed.
+//! `PUBLIC_URL/sso/setup?token=…`. Opening that link leaves an encrypted cookie holding the
+//! token's SHA-256 in this browser's sign-in state. When EVE sends the browser back, the
+//! callback compares it (in constant time) and makes that account superadmin, in the same
+//! transaction that records the link as spent. One link makes one superadmin, ever. While any
+//! account is superadmin, or once the link is spent, it does nothing, and startup logs that
+//! the setting can be removed. The token can end up in browser history and proxy logs; being
+//! single-use is what keeps that safe.
 //!
 //! First-sign-in-wins without a token would hand the install to whoever reaches a public tunnel
 //! address first. The token is the proof that the person signing in also read `init`'s screen
@@ -30,8 +32,8 @@ use uuid::Uuid;
 
 /// Set by GET /sso/setup, read by the EVE callback. Path /sso, so only those two see it.
 pub(crate) const SETUP_COOKIE: &str = "sovrel_first_setup";
-/// One advisory lock for every claim, so two sign-ins at once cannot both find no superadmin.
-const CLAIM_LOCK: i64 = 7_240_101;
+/// system_config row written when the link makes a superadmin. Its unique key is the lock.
+const SPENT_KEY: &str = "setup.link_spent";
 /// The setup cookie outlives a slow EVE sign-in, not a day.
 const COOKIE_MINUTES: i64 = 30;
 
@@ -89,7 +91,11 @@ pub(crate) async fn open_link(
     let Some(expected) = state.config.setup_token.as_deref() else {
         return Ok((jar, Redirect::to("/")));
     };
-    match any_superadmin(&state.db).await {
+    let closed = match (any_superadmin(&state.db).await, spent(&state.db).await) {
+        (Ok(a), Ok(b)) => Ok(a || b),
+        (Err(e), _) | (_, Err(e)) => Err(e),
+    };
+    match closed {
         Ok(true) => return Ok((jar.remove(setup_cookie_removal()), Redirect::to("/"))),
         Ok(false) => {}
         Err(e) => {
@@ -101,7 +107,7 @@ pub(crate) async fn open_link(
         }
     }
     let given = query.token.unwrap_or_default();
-    if digest(given.trim()) != digest(expected) {
+    if !same(&digest(given.trim()), &digest(expected)) {
         tracing::warn!("A setup link with the wrong token was opened");
         return Err((
             StatusCode::FORBIDDEN,
@@ -136,10 +142,11 @@ pub(crate) async fn claim(
     let Some(expected) = state.config.setup_token.as_deref() else {
         return (jar, false);
     };
-    if cookie.value() != digest(expected) {
+    let expected = digest(expected);
+    if !same(cookie.value(), &expected) {
         return (jar, false);
     }
-    match grant_first(&state.db, account, client_ip).await {
+    match grant_first(&state.db, &expected, account, client_ip).await {
         Ok(granted) => {
             if granted {
                 tracing::info!(%account, "The setup link made this account superadmin");
@@ -153,23 +160,36 @@ pub(crate) async fn claim(
     }
 }
 
-/// Promotes `account` only if no account is superadmin, under one lock. Audited like the CLI,
-/// with `"via": "setup_link"`.
+/// Promotes `account` when `token_digest` has not been spent and no account is superadmin.
+/// The row that marks the token spent is inserted first, in the same transaction as the
+/// grant: a second sign-in with the same link waits on that unique key and then finds it
+/// taken, so two browsers can't both become superadmin. Audited like the CLI, with
+/// `"via": "setup_link"`.
 pub(crate) async fn grant_first(
     db: &PgPool,
+    token_digest: &str,
     account: Uuid,
     client_ip: Option<IpAddr>,
 ) -> Result<bool, sqlx::Error> {
     let mut tx = db.begin().await?;
-    sqlx::query("SELECT pg_advisory_xact_lock($1)")
-        .bind(CLAIM_LOCK)
-        .execute(&mut *tx)
-        .await?;
+    let spent = sqlx::query(
+        "INSERT INTO system_config (key, value, updated_at) VALUES ($1, $2, NOW())
+         ON CONFLICT (key) DO NOTHING",
+    )
+    .bind(SPENT_KEY)
+    .bind(json!({ "digest": token_digest, "account": account }))
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    if spent != 1 {
+        return Ok(false);
+    }
     let taken: bool =
         sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM accounts WHERE is_superadmin)")
             .fetch_one(&mut *tx)
             .await?;
     if taken {
+        // Rolls back the spent row: the link was never used.
         return Ok(false);
     }
     let updated =
@@ -193,11 +213,29 @@ pub(crate) async fn grant_first(
     Ok(true)
 }
 
+/// Whether a setup link was already used on this install. One link makes one superadmin,
+/// ever: removing every superadmin later does not reopen it.
+pub(crate) async fn spent(db: &PgPool) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM system_config WHERE key = $1)")
+        .bind(SPENT_KEY)
+        .fetch_one(db)
+        .await
+}
+
+/// Compares two digests in constant time.
+fn same(a: &str, b: &str) -> bool {
+    a.len() == b.len()
+        && a.bytes()
+            .zip(b.bytes())
+            .fold(0u8, |acc, (x, y)| acc | (x ^ y))
+            == 0
+}
+
 /// One line at startup that says how to make the first superadmin, or that the link is spent.
 pub async fn log_status(db: &PgPool, public_url: &str, token: Option<&str>) {
-    let taken = match any_superadmin(db).await {
-        Ok(taken) => taken,
-        Err(e) => {
+    let taken = match (any_superadmin(db).await, spent(db).await) {
+        (Ok(a), Ok(b)) => a || b,
+        (Err(e), _) | (_, Err(e)) => {
             tracing::warn!(error = %e, "Could not check for a superadmin");
             return;
         }
@@ -212,8 +250,8 @@ pub async fn log_status(db: &PgPool, public_url: &str, token: Option<&str>) {
              docker compose exec sovrel core-api superadmin grant \"Your Main Name\""
         ),
         (true, Some(_)) => tracing::info!(
-            "A superadmin exists, so the setup link no longer does anything. \
-             SOVREL_SETUP_TOKEN can be removed from .env."
+            "The setup link was used or a superadmin exists, so the link no longer does \
+             anything. SOVREL_SETUP_TOKEN can be removed from .env."
         ),
         (true, None) => {}
     }
@@ -252,8 +290,15 @@ mod tests {
         Some(pool)
     }
 
+    #[test]
+    fn constant_time_compare() {
+        assert!(same("abc", "abc"));
+        assert!(!same("abc", "abd"));
+        assert!(!same("abc", "abcd"));
+    }
+
     #[tokio::test]
-    async fn only_the_first_claim_wins() {
+    async fn one_link_makes_one_superadmin() {
         let Some(db) = db().await else {
             eprintln!("DATABASE_URL not set; skipping");
             return;
@@ -269,8 +314,14 @@ mod tests {
             .execute(&db)
             .await
             .unwrap();
+        let old_spent: Option<serde_json::Value> =
+            sqlx::query_scalar("DELETE FROM system_config WHERE key = $1 RETURNING value")
+                .bind(SPENT_KEY)
+                .fetch_optional(&db)
+                .await
+                .unwrap();
         let mut accounts = Vec::new();
-        for _ in 0..2 {
+        for _ in 0..3 {
             let id: Uuid = sqlx::query_scalar(
                 "INSERT INTO accounts (is_superadmin) VALUES (FALSE) RETURNING id",
             )
@@ -279,28 +330,21 @@ mod tests {
             .unwrap();
             accounts.push(id);
         }
+        let token = digest("test-token");
         let (a, b) = tokio::join!(
-            grant_first(&db, accounts[0], None),
-            grant_first(&db, accounts[1], None)
+            grant_first(&db, &token, accounts[0], None),
+            grant_first(&db, &token, accounts[1], None)
         );
         let (a, b) = (a.unwrap(), b.unwrap());
         assert!(a ^ b, "exactly one claim wins");
-        let winners: i64 = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM accounts WHERE id = ANY($1) AND is_superadmin",
-        )
-        .bind(&accounts)
-        .fetch_one(&db)
-        .await
-        .unwrap();
-        assert_eq!(winners, 1);
-        // A later claim does nothing once a superadmin exists.
-        let late: Uuid =
-            sqlx::query_scalar("INSERT INTO accounts (is_superadmin) VALUES (FALSE) RETURNING id")
-                .fetch_one(&db)
-                .await
-                .unwrap();
-        assert!(!grant_first(&db, late, None).await.unwrap());
-        accounts.push(late);
+        assert!(spent(&db).await.unwrap());
+        // Spent stays spent, even with no superadmin left.
+        sqlx::query("UPDATE accounts SET is_superadmin = FALSE WHERE id = ANY($1)")
+            .bind(&accounts)
+            .execute(&db)
+            .await
+            .unwrap();
+        assert!(!grant_first(&db, &token, accounts[2], None).await.unwrap());
         for id in &accounts {
             let _ = sqlx::query("DELETE FROM audit_logs WHERE target_id = $1")
                 .bind(id.to_string())
@@ -310,6 +354,19 @@ mod tests {
                 .bind(id)
                 .execute(&db)
                 .await;
+        }
+        sqlx::query("DELETE FROM system_config WHERE key = $1")
+            .bind(SPENT_KEY)
+            .execute(&db)
+            .await
+            .unwrap();
+        if let Some(value) = old_spent {
+            sqlx::query("INSERT INTO system_config (key, value) VALUES ($1, $2)")
+                .bind(SPENT_KEY)
+                .bind(value)
+                .execute(&db)
+                .await
+                .unwrap();
         }
         sqlx::query("UPDATE accounts SET is_superadmin = TRUE WHERE id = ANY($1)")
             .bind(&existing)

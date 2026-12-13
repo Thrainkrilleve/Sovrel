@@ -10,6 +10,9 @@
 #   backup.sh prune    delete old daily backups, then exit (other names are kept)
 #   backup.sh fetch <name.dump.age>
 #                      download one encrypted backup from the object store into /backups
+#   backup.sh health   the Compose healthcheck: fails when encryption is not set up, the
+#                      last run failed, or the newest daily backup is over 36 hours old.
+#                      A new install with a key and no backup yet counts as healthy.
 #
 # A failed backup is tried again every hour until one works.
 #
@@ -58,6 +61,10 @@ S3_DAYS=0
 S3_COUNT=""
 
 log() { echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) backup: $*"; }
+
+# The healthcheck reads this: ok, failed (the last run), or refuse (no usable key).
+HEALTH_FILE=/tmp/sovrel-backup.health
+health_mark() { printf '%s\n' "$1" >"$HEALTH_FILE" 2>/dev/null || true; }
 
 case "$HOUR" in ''|*[!0-9]*) log "BACKUP_HOUR must be 0-23"; exit 1 ;; esac
 case "$KEEP" in ''|*[!0-9]*) log "BACKUP_KEEP_DAYS must be a number of days"; exit 1 ;; esac
@@ -113,6 +120,7 @@ notify() {
 # Records the outcome for the IT page. $1 ok|failed, $2 file, $3 bytes, $4 reason,
 # $5 1|0 encrypted, $6 offsite (ok|failed|off|skipped), $7 offsite reason.
 record() {
+    health_mark "$1"
     reason=$(one_line "$4")
     off_reason=$(one_line "$7")
     disk=$(df -Pk "$DIR" 2>/dev/null | awk 'NR == 2 { print $2 " " $4 }')
@@ -714,6 +722,26 @@ recent_daily() {
     return 1
 }
 
+if [ "${1:-}" = "health" ]; then
+    state=$(cat "$HEALTH_FILE" 2>/dev/null || echo ok)
+    case "$state" in
+        refuse) echo "backup encryption is not set up (BACKUP_AGE_RECIPIENT)"; exit 1 ;;
+        failed) echo "the last backup failed: docker compose logs backup"; exit 1 ;;
+    esac
+    newest=""
+    for f in "$DIR"/sovrel-*.dump "$DIR"/sovrel-*.dump.age; do
+        [ -f "$f" ] || continue
+        is_daily "$(basename "$f")" || continue
+        newest=$f
+        [ -n "$(find "$f" -mmin -2160 2>/dev/null)" ] && exit 0
+    done
+    if [ -n "$newest" ]; then
+        echo "no backup in the last 36 hours"
+        exit 1
+    fi
+    exit 0
+fi
+
 if [ "${1:-}" = "prune" ]; then
     prune
     exit 0
@@ -738,6 +766,9 @@ s3_prepare
 log "daily at $(printf '%02d' "$HOUR"):00 UTC into $DIR, kept $KEEP days; encryption: $MODE; off-site: $S3_STATE"
 if [ "$MODE" = refuse ]; then
     log "$MODE_REASON"
+    health_mark refuse
+else
+    health_mark ok
 fi
 if [ "$S3_STATE" = invalid ]; then
     log "$S3_REASON"

@@ -1,26 +1,30 @@
 # SPDX-FileCopyrightText: 2026 Thrainkrilleve
 # SPDX-License-Identifier: AGPL-3.0-only
 
-# Sovrel with Docker Compose. See docs/wiki/Installation.md ("Docker").
+# Sovrel with Docker Compose. See docs/wiki/Installation.md. Needs Docker Compose 2.23.1 or
+# newer (the inline `configs:` entry below).
 #
-#   cp .env.example .env        # fill in POSTGRES_PASSWORD, POSTGRES_APP_PASSWORD, VAULT_MASTER_KEYS,
-#                               # EVE_CLIENT_ID, EVE_CLIENT_SECRET, PUBLIC_URL, BACKUP_AGE_RECIPIENT
-#   docker compose build backup # then age-keygen, before the first up (docs/wiki/Backups.md)
-#   docker compose up -d                        # Sovrel + Postgres, on http://localhost:8080 only
-#   docker compose --profile caddy up -d        # + Caddy with automatic HTTPS for SOVREL_DOMAIN
+# This is the repository's copy, for a git checkout: it builds the backup and cloudflared
+# images on this machine (pull_policy: build), so `main` never asks for images that are not
+# published yet. Each release publishes its own docker-compose.yml, with every image pulled
+# and pinned by digest, and the installer image writes that one for you:
 #
+#   docker run --rm -it -v "${PWD}:/work" ghcr.io/thrainkrilleve/sovrel-installer:<release> init
+#
+# From a checkout instead:
+#
+#   cp .env.example .env        # fill in the required settings (see the file)
+#   docker compose up -d --build
+#
+# COMPOSE_PROFILES=caddy in .env adds Caddy with automatic HTTPS for SOVREL_DOMAIN.
 # Cloudflare Tunnel is a separate service (no compose profile). Set CLOUDFLARE_TUNNEL_TOKEN
 # to the connector token from the dashboard install command (the long eyJ... string, not the
 # tunnel id). The public hostname's service must be http://sovrel:8080. An empty token leaves
-# the connector idle. See docs/wiki/Installation.md for installs that used to run cloudflared
-# inside the sovrel container.
-#
-# Sovrel runs the signed release image from GHCR. Compose builds two images on this machine,
-# outside that signature: the backup image (Postgres tools, age, and the AWS CLI) and the small
-# cloudflared connector. Pin the exact Sovrel image you verified with cosign by setting
-# SOVREL_IMAGE to ghcr.io/thrainkrilleve/sovrel@sha256:... in .env (docs/wiki/Installation.md, step 2).
+# the connector idle.
 #
 # Image tags are pinned on purpose: change them deliberately, not by accident on a pull.
+# The three ghcr.io/thrainkrilleve tags below must name the same release (the release
+# workflow checks).
 
 name: sovrel
 
@@ -38,7 +42,11 @@ services:
     volumes:
       # One mount for the data directory. Postgres 18 keeps this major's files in 18/docker.
       - pgdata:/var/lib/postgresql
-      - ./docker/postgres/init-app-role.sh:/docker-entrypoint-initdb.d/10-app-role.sh:ro
+    # Creates the role Sovrel connects as, on the first start of an empty volume. The text is
+    # docker/postgres/init-app-role.sh with each $ written $$ (CI checks they match).
+    configs:
+      - source: init_app_role
+        target: /docker-entrypoint-initdb.d/10-app-role.sh
     # No ports: Postgres is only reachable on the sovrel network.
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U sovrel_owner -d sovrel"]
@@ -61,6 +69,8 @@ services:
       EVE_CLIENT_ID: ${EVE_CLIENT_ID:?Set EVE_CLIENT_ID in .env (developers.eveonline.com)}
       EVE_CLIENT_SECRET: ${EVE_CLIENT_SECRET:?Set EVE_CLIENT_SECRET in .env (developers.eveonline.com)}
       PUBLIC_URL: ${PUBLIC_URL:?Set PUBLIC_URL in .env (the address pilots use)}
+      # The one-time setup link that makes the first superadmin (init writes it).
+      SOVREL_SETUP_TOKEN: ${SOVREL_SETUP_TOKEN:-}
       SOURCE_URL: ${SOURCE_URL:-https://github.com/Thrainkrilleve/Sovrel}
       BIND_ADDR: 0.0.0.0:8080
       # Caddy (.10) and the cloudflared connector (.11) may set forwarding headers. Not the
@@ -126,16 +136,17 @@ services:
   # encrypted to BACKUP_AGE_RECIPIENT, and pruned. An optional S3-compatible copy
   # (Cloudflare R2 included) uploads only the encrypted file. The age secret key and
   # VAULT_MASTER_KEYS both stay off the server. See docs/wiki/Backups.md.
-  # The image is built on the server. Keep its Postgres tag identical to `postgres` above.
+  # A checkout builds it here; a release's compose file pulls the signed image instead.
+  # Keep its Postgres tag identical to `postgres` above.
   backup:
     build:
       context: ./docker/backup
-    image: sovrel-backup:18.7
+    image: ghcr.io/thrainkrilleve/sovrel-backup:v0.6.1
+    pull_policy: build
     restart: unless-stopped
     depends_on:
       postgres:
         condition: service_healthy
-    entrypoint: ["/bin/sh", "/usr/local/bin/backup.sh"]
     environment:
       PGHOST: postgres
       PGUSER: sovrel_owner
@@ -160,9 +171,15 @@ services:
       BACKUP_S3_ALLOW_HTTP: ${BACKUP_S3_ALLOW_HTTP:-}
       OPS_DISCORD_WEBHOOK: ${OPS_DISCORD_WEBHOOK:-}
     volumes:
-      - ./docker/backup/backup.sh:/usr/local/bin/backup.sh:ro
-      - ./docker/backup/restore.sh:/usr/local/bin/restore.sh:ro
       - ${BACKUP_DIR:-./backups}:/backups
+    # Unhealthy when encryption is not set up, the last run failed, or the newest daily
+    # backup is over 36 hours old. A new install with a key and no backup yet is healthy.
+    healthcheck:
+      test: ["CMD", "/bin/sh", "/usr/local/bin/backup.sh", "health"]
+      interval: 1m
+      timeout: 10s
+      retries: 2
+      start_period: 2m
     # Runs as root with no capabilities except writing into the backup folder, whoever owns it.
     # Dumps are written readable by their owner only.
     read_only: true
@@ -183,7 +200,8 @@ services:
     build:
       context: .
       dockerfile: docker/cloudflared/Dockerfile
-    image: sovrel-cloudflared:0.6.1
+    image: ghcr.io/thrainkrilleve/sovrel-cloudflared:v0.6.1
+    pull_policy: build
     restart: unless-stopped
     depends_on:
       - sovrel
@@ -237,3 +255,34 @@ networks:
 volumes:
   pgdata:
   caddy_data:
+
+configs:
+  init_app_role:
+    # Generated from docker/postgres/init-app-role.sh: python3 scripts/compose_inline.py --write
+    content: |
+      #!/bin/sh
+      # SPDX-FileCopyrightText: 2026 Thrainkrilleve
+      # SPDX-License-Identifier: AGPL-3.0-only
+
+      # Creates the non-owner role the API connects as. The image's POSTGRES_USER is the
+      # schema owner and is used only for migrations (DATABASE_MIGRATE_URL).
+      # The password is letters and digits (it is also placed in a URL) and is passed to
+      # psql as a quoted literal, not interpolated into the script text.
+      set -eu
+      case "$${POSTGRES_APP_PASSWORD:-}" in
+        ""|*[!A-Za-z0-9]*)
+          echo "POSTGRES_APP_PASSWORD must be letters and digits only" >&2
+          exit 1
+          ;;
+      esac
+      case "$${POSTGRES_DB:-}" in
+        ""|*[!A-Za-z0-9_]*)
+          echo "POSTGRES_DB must be letters, digits, or underscore" >&2
+          exit 1
+          ;;
+      esac
+      psql -v ON_ERROR_STOP=1 --username "$$POSTGRES_USER" --dbname "$$POSTGRES_DB" \
+        -v app_pass="$$POSTGRES_APP_PASSWORD" -v dbname="$$POSTGRES_DB" <<'SQL'
+      CREATE ROLE sovrel_app LOGIN PASSWORD :'app_pass';
+      GRANT CONNECT ON DATABASE :"dbname" TO sovrel_app;
+      SQL
