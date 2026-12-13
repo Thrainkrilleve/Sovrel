@@ -165,6 +165,14 @@ privaten Werte der Installation, dann die Platzhalter). Ein Befund braucht einen
 `dedup_key` und eine passende Zeile in `reporter_patterns`, damit er im Bericht erscheint. Das
 ist vertrauenswürdiger Server-Code, in das Binary kompiliert, kein abgeschottetes Add-on.
 
+Prüfungen, die eigene Zahlen brauchen, deklarieren sie in `CheckProvider::thresholds` als
+`(key, default, description)`. Diese Schlüssel stehen unter Admin → Background Checks und lassen
+sich wie die öffentlichen setzen, mit `REPORTER_THRESHOLDS_FILE` oder
+`REPORTER_THRESHOLD_<KEY>`; ihre Standardwerte bleiben in deiner Datei. Um das Docker-Image mit
+deinen Prüfungen zu bauen, kopiere die Datei nach `crates/core-api/private/` (von git ignoriert)
+und übergib das Build-Argument
+`SOVREL_REPORTER_CHECKS=/src/crates/core-api/private/reporter_checks.rs`.
+
 ```rust
 struct PrivateChecks;
 

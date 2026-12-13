@@ -17,7 +17,7 @@
 //!   brief. `hr.audit.view` to read, `hr.applications.act` to claim, approve or reject.
 
 use super::{
-    BLACKLIST_PERMISSION, Config, DEFAULT_THRESHOLDS, MANAGE_PERMISSION, RUN_QUEUE, alerts,
+    BLACKLIST_PERMISSION, Config, MANAGE_PERMISSION, RUN_QUEUE, alerts,
     blacklist::{self, ENTRY_COLS, Entry, redact, viewer_restriction},
     deployment_default, load_config,
     report::{self, STORED_SELECT, Stored},
@@ -895,8 +895,7 @@ async fn settings(
 ) -> Result<Json<Value>, AdminError> {
     require(&viewer, MANAGE_PERMISSION)?;
     let config = load_config(&state.db).await.map_err(db_error)?;
-    let thresholds: Vec<Threshold> = DEFAULT_THRESHOLDS
-        .iter()
+    let thresholds: Vec<Threshold> = super::all_thresholds()
         .map(|(k, _, d)| Threshold {
             key: k,
             value: config.threshold(k),

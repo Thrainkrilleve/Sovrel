@@ -401,6 +401,14 @@ pub trait CheckProvider: Send + Sync {
     fn superseded(&self, _findings: &[Finding]) -> Vec<(&'static str, i64)> {
         Vec::new()
     }
+
+    /// Thresholds these checks read besides the public ones: (key, default, description).
+    /// They're listed on Admin → Background Checks and can be set like the public ones, with
+    /// `REPORTER_THRESHOLDS_FILE` or `REPORTER_THRESHOLD_<KEY>`. The defaults here are the
+    /// checks' own, so they stay out of this repository too.
+    fn thresholds(&self) -> &'static [(&'static str, f64, &'static str)] {
+        &[]
+    }
 }
 
 pub type CheckFuture<'a> = std::pin::Pin<
@@ -460,6 +468,11 @@ pub async fn account_checks(ctx: &mut Ctx<'_>) -> Result<Vec<Finding>, sqlx::Err
 /// Findings that a newer finding of this run replaces: (check name, subject).
 pub fn superseded(findings: &[Finding]) -> Vec<(&'static str, i64)> {
     provider().superseded(findings)
+}
+
+/// The installed checks' own thresholds (none in the public build).
+pub fn declared_thresholds() -> &'static [(&'static str, f64, &'static str)] {
+    provider().thresholds()
 }
 
 /// One corporation stay from a character's public history.

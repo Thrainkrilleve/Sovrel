@@ -144,6 +144,12 @@ SOVREL_REPORTER_CHECKS=/path/outside/this/repo/reporter_checks.rs cargo build -p
 以及 `reporter_patterns` 里对应的一行，才会出现在报告中。这是编译进二进制的受信任服务器代码，
 不是隔离运行的插件。
 
+需要自己的数值的检查，在 `CheckProvider::thresholds` 中以 `(key, default, description)` 的形式声明。
+这些键会列在 Admin → Background Checks 上，可以像公开的阈值一样用 `REPORTER_THRESHOLDS_FILE` 或
+`REPORTER_THRESHOLD_<KEY>` 设置，而它们的默认值留在你的文件里。要用你的检查构建 Docker 镜像，把文件复制到
+`crates/core-api/private/`（git 会忽略它），并传入构建参数
+`SOVREL_REPORTER_CHECKS=/src/crates/core-api/private/reporter_checks.rs`。
+
 ```rust
 struct PrivateChecks;
 
