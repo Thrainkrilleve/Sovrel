@@ -27,7 +27,7 @@ Compose 在启动任何东西之前就停止了：`.env` 中某个每个安装�
 
 ### `VAULT_MASTER_KEYS is missing or malformed`
 值必须是 `<version>:<64 hex characters>`，例如 `1:3fa9…`（一个密钥共 66 个字符）。常见原因：缺少 `1:`、复制进了空格或引号、
-密钥太短，或同一个版本号用了两次。生成一个新密钥（[安装，第 3 步](Installation.md#3-fill-in-the-settings)），
+密钥太短，或同一个版本号用了两次。生成一个新密钥（[安装 → 不用安装程序安装](Installation.md#install-without-the-installer)），
 除非飞行员已经存储了令牌：这种情况下请从备份中恢复原来的密钥。
 
 ### `error communicating with database` / `Connection refused` / `password authentication failed`
@@ -45,6 +45,22 @@ Compose 在启动任何东西之前就停止了：`.env` 中某个每个安装�
 ### `Bind for 127.0.0.1:8080 failed: port is already allocated`
 本机上有别的程序占用了 8080 端口，通常是 Sovrel 的第二个副本。停止它，或在 `.env` 中把 `SOVREL_PORT` 设为一个空闲端口
 （并让你的代理指向那里）。使用 Caddy 时，80 和 443 端口也必须空闲。
+
+### `Pool overlaps with other one on this address space`
+
+在连接器拥有独立容器之前做的安装，仍保留着 `172.31.250.0/24` 上的旧 `<project>_sovrel` 网络，而边缘网络现在使用这个子网。
+运行 `docker compose down`，然后 `docker network rm sovrel_sovrel`（除非你覆盖过项目名，否则项目名是 `sovrel`），
+再运行 `docker compose up -d`。
+
+### Compose rejects the `configs` entry or its `content`
+
+Docker Compose 早于 2.23.1，内嵌的 `configs:` 内容是在该版本加入的。请更新 Docker（Compose 2.24 或更新版本，见[要求](Requirements.md)）。
+
+### The setup link says it is not valid
+
+链接中的令牌必须与 `.env` 中的 `SOVREL_SETUP_TOKEN` 完全一致。从安装程序的输出或 `docker compose logs sovrel` 中重新复制链接。
+已经用过的链接，或存在超级管理员时的任何链接，都会把你送到首页，什么也不做。请改用
+`docker compose exec sovrel core-api superadmin grant "Your Main Name"`。
 
 ### `jsonwebtoken has no crypto backend`
 镜像是用修改过的依赖构建的。请使用已签名的发布镜像。
@@ -122,7 +138,7 @@ EVE 应用不允许 Sovrel 请求的某个权限范围。打开**系统管理 �
 请使用 `PUBLIC_URL` 的地址；使用 Vite 开发服务器时设置 `PUBLIC_URL=http://localhost:5173`。
 
 ### 我看不到系统管理菜单
-该账户不是超级管理员，也没有管理权限。见[安装，第 5 步](Installation.md#5-sign-in-and-make-yourself-superadmin)。
+该账户不是超级管理员，也没有管理权限。见[安装，第 5 步](Installation.md#5-become-superadmin-with-the-setup-link)。
 
 ### `Missing required permission`
 页面或 API 需要该账户没有的权限。对普通飞行员来说这是正常的。

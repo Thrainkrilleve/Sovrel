@@ -74,7 +74,9 @@ passwords, `SOVREL_DOMAIN` for Caddy, `CLOUDFLARE_TUNNEL_TOKEN` for the connecto
 | `BACKUP_S3_ALLOW_HTTP` | no | unset | `1` allows an `http://` endpoint. Local tests only. |
 | `OPS_DISCORD_WEBHOOK` | no | unset | Discord webhook for backup events. Passed only to the backup container. `https://discord.com/api/webhooks/<id>/<token>`. **Secret.** |
 | `RUST_LOG` | no | `core_api=info,esi_engine=info,tower_http=info,sqlx=warn` | Log detail. See [Operations → Logs](Server-Health.md#logs). |
-| `SOVREL_IMAGE` | recommended | the release tag in `docker-compose.yml` | Docker Compose: the Sovrel image to run. Set it to `ghcr.io/thrainkrilleve/sovrel@sha256:…`, the digest you checked with cosign ([Installation, step 2](Installation.md#2-get-sovrel-and-check-the-image)). |
+| `SOVREL_IMAGE` | no | the image `docker-compose.yml` pins | Docker Compose: a different Sovrel image to run, such as your own build. The release's compose file already pins the signed image by digest, so most installs leave this unset ([Installation → Check the images](Installation.md#check-the-images)). |
+| `SOVREL_SETUP_TOKEN` | no | — | The one-time setup link `PUBLIC_URL/sso/setup?token=…`: the first EVE sign-in through it becomes superadmin. 32 to 128 letters, digits, `-` or `_`; the installer writes one. It does nothing once used or while a superadmin exists ([Installation, step 5](Installation.md#5-become-superadmin-with-the-setup-link)). **Secret** until used. |
+| `COMPOSE_PROFILES` | no | — | Docker Compose itself reads it. `caddy` starts the built-in Caddy on every `docker compose up`. |
 | `POSTGRES_PASSWORD` | **yes** | — | Docker Compose: password of the schema owner (`sovrel_owner`) of the bundled PostgreSQL. Letters and digits only. Takes effect only when the database volume is first created. **Secret.** |
 | `POSTGRES_APP_PASSWORD` | **yes** | — | Docker Compose: password of the role Sovrel runs as (`sovrel_app`). Letters and digits only. Takes effect only when the database volume is first created. **Secret.** |
 | `SOVREL_PORT` | no | `8080` | Docker Compose: the port on `127.0.0.1` where Sovrel is published on this machine. |
@@ -153,7 +155,7 @@ The keys are `isk_medium_amount`, `hostile_standing_max`, `friendly_standing_min
 ## Common setups
 
 These go in `.env`, on top of the settings every install needs
-([Installation, step 3](Installation.md#3-fill-in-the-settings)).
+([Installation, step 2](Installation.md#2-run-the-installer)).
 
 **Local testing on your own PC**
 

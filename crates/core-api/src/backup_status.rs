@@ -5,6 +5,8 @@
 //! (`docker/backup/backup.sh`) writes it to `system_config` ('backup.status') after each run;
 //! Sovrel only reads it.
 
+use crate::{AppState, session::CurrentAccount};
+use axum::{Json, Router, extract::State, http::StatusCode, routing::get};
 use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
@@ -66,6 +68,22 @@ pub struct BackupStatus {
     /// The last run's off-site copy: `ok`, `failed`, `off`, `skipped`, or `unknown`.
     pub offsite: &'static str,
     pub offsite_reason: Option<String>,
+}
+
+pub fn router() -> Router<AppState> {
+    Router::new().route("/admin/backup", get(current))
+}
+
+/// GET /api/v1/admin/backup — the last backup's result, for the "backups are not running"
+/// banner on every page. Same permission as Admin → Server health.
+async fn current(
+    State(state): State<AppState>,
+    account: CurrentAccount,
+) -> Result<Json<BackupStatus>, (StatusCode, String)> {
+    account
+        .require("admin.system.view")
+        .map_err(|(status, msg)| (status, msg.to_string()))?;
+    Ok(Json(load(&state.db).await))
 }
 
 pub async fn load(db: &PgPool) -> BackupStatus {

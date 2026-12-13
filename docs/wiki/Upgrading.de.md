@@ -6,52 +6,74 @@ Eine Installation auf ein neues Sovrel-Release bringen.
 
 ## Upgrades
 
-Vor jedem Upgrade:
+Drei Befehle, in dem Ordner, den der Installer geschrieben hat. Lies vorher die Release Notes auf
+der [Release-Seite](https://github.com/Thrainkrilleve/Sovrel/releases).
 
-1. Lies die Release Notes auf der [Release-Seite](https://github.com/Thrainkrilleve/Sovrel/releases)
-   auf neue Einstellungen.
-2. Mach ein Datenbank-Backup: `docker compose exec backup sh /usr/local/bin/backup.sh now`.
-   Ein Release, das Backups verschlüsselt, verweigert das, bis `BACKUP_AGE_RECIPIENT` gesetzt ist.
-   Mach das zuerst ([Backups](Backups.md#before-you-update-an-existing-install)), sonst schlägt der
-   nächtliche Job fehl. Es gibt keinen Klartext-Ersatz.
+1. Mach ein Backup:
 
-Dann checke das neue Release aus, damit die Compose-Datei zum Image passt:
+    ```bash
+    docker compose exec backup backup.sh now
+    ```
+
+2. Führe den Installer des neuen Releases mit `upgrade` aus (dieselbe Zeile in bash und PowerShell):
+
+    ```bash
+    docker run --rm -it -v "${PWD}:/work" ghcr.io/thrainkrilleve/sovrel-installer:<release> upgrade
+    ```
+
+    Er schreibt die neue `docker-compose.yml` (die alte wird zu `docker-compose.yml.bak`) und
+    listet jede neue Einstellung mit ihrem Zweck auf. Er fragt nach jeder neuen Einstellung, die
+    einen Wert von dir braucht. Wenn die `.env` `SOVREL_IMAGE` setzt, fragt er, ob du es behalten
+    willst, denn ein alter Pin hält Sovrel auf der alten Version. Bei einer Installation ohne
+    Backup-Schlüssel bietet er an, einen zu erzeugen.
+
+3. Ziehen und starten:
+
+    ```bash
+    docker compose pull
+    docker compose up -d
+    ```
+
+Datenbankänderungen werden beim Start der neuen Version angewendet („migrations verified“ in
+`docker compose logs sovrel`). Prüf danach **Admin → IT**.
+
+**Bleib im selben Ordner.** Das Datenbank-Volume wird aus jedem Ordner gefunden, weil der
+Projektname fest ist (`name: sovrel`). Backups landen aber in `./backups` neben der Compose-Datei,
+außer `BACKUP_DIR` sagt etwas anderes. In einem neuen Ordner blieben die alten Backups zurück, und
+die IT-Seite zeigte keine.
+
+**Für ein Rollback** spielst du das Backup aus Schritt 1 zurück und führst den Installer des
+vorherigen Releases mit `upgrade` aus. Neuere Datenbankänderungen werden nicht automatisch
+rückgängig gemacht, das Backup ist also der einzige Weg zurück.
+
+Das ist eine Übergangslösung. Nichts hier prüft danach den Zustand oder rollt von selbst zurück.
+Das wird die Aufgabe eines Befehls `sovrel update` auf dem Server, der diese Schritte für dich
+ausführt.
+
+### Eine Installation als git-Checkout
+
+Vor dem Installer waren Installationen ein Klon des Repositorys. Entweder aktualisierst du weiter
+mit git:
 
 ```bash
-cd Sovrel
-git fetch --tags
-git checkout <release>       # the tag you're moving to, from the releases page
-```
-
-Prüfe das neue Tag mit `cosign verify` wie in
-[Installation, Schritt 2](Installation.md#2-get-sovrel-and-check-the-image), trage den neuen Digest in
-`SOVREL_IMAGE` in der `.env` ein und dann:
-
-```bash
-docker compose pull
+git pull            # or: git fetch --tags && git checkout <release>
 docker compose up -d --build
 ```
 
-Häng bei beiden `--profile caddy` an, wenn du das eingebaute Caddy nutzt. `--build` baut das
-Backup-Image auf diesem Rechner neu. `docker compose up -d` allein behält ein vorhandenes
-`sovrel-backup`-Image, und ein Image von vor `age` schlägt dann jede Nacht fehl. Nur diesen
-Dienst neu bauen: `docker compose up -d --build backup`. Dasselbe `up` baut auch das kleine
-`cloudflared`-Image neu, wenn sich seine Version ändert.
+oder du ziehst auf den Installer um. `upgrade` verweigert die Arbeit in einem Checkout, weil das
+Überschreiben der versionierten `docker-compose.yml` das nächste `git pull` scheitern ließe. Zum
+Umziehen:
 
-Datenbankänderungen werden beim Start der neuen Version automatisch angewendet („migrations verified“ in
-`docker compose logs sovrel`).
+1. Mach ein Backup (Schritt 1 oben).
+2. Leg einen neuen, leeren Ordner an und kopier die `.env` hinein. Wenn der Checkout eine
+   `docker-compose.override.yml` hat, kopier die auch.
+3. Trag in der neuen `.env` `BACKUP_DIR=` mit dem vollen Pfad des `backups`-Ordners im Checkout
+   ein, damit die alten Backups in Gebrauch bleiben.
+4. Führ im neuen Ordner die Schritte 2 und 3 oben aus. Nutz danach den Checkout-Ordner nicht mehr
+   für `docker compose`-Befehle.
 
-Für ein Rollback spielst du das vor dem Upgrade gemachte Backup zurück und gehst zum vorherigen Release
-zurück (sein Tag und sein Digest in `SOVREL_IMAGE`). Neuere Datenbankänderungen werden nicht automatisch
-rückgängig gemacht, ein Backup ist also der einzige Weg zurück.
-
-Das Release, das `cloudflared` in einem eigenen Container betreibt, verwendet `172.31.250.0/24` für das
-Edge-Netz. Eine Installation, die noch das alte Netz `<project>_sovrel` auf diesem Subnetz hat, scheitert bei
-`docker compose up` mit `Pool overlaps with other one on this address space`. Führe
-`docker compose down` aus, dann `docker network rm <project>_sovrel`, dann `docker compose up -d`.
-Mit dem Projektnamen aus dieser Compose-Datei heißt das Netz `sovrel_sovrel`. Der Dienst des öffentlichen
-Hostnamens muss `http://sovrel:8080` sein; siehe
-[Installation, Option A](Installation.md#option-a-cloudflare-tunnel-no-open-ports).
+Eine `docker-compose.override.yml`, die Sovrel baut, braucht eine eigene `image:`-Zeile
+([Installation](Installation.md#building-sovrel-yourself)).
 
 > **Bearbeite niemals Dateien in `migrations/`.** Sovrel vergleicht jede Datei Byte für Byte mit dem, was
 > bereits angewendet wurde. Das Release-Image bringt seine eigene Kopie mit, das betrifft also nur ein Image,
@@ -63,7 +85,7 @@ Hostnamens muss `http://sovrel:8080` sein; siehe
 Von 0.5.x (0.5.1 oder 0.5.0). Es gibt keinen PostgreSQL-Upgrade-Schritt. Diese Schritte gelten für 0.6.0 und 0.6.1. Mach die Schritte oben, und zusätzlich diese.
 
 1. **Backup-Schlüssel, vor `docker compose up`.** Setze `BACKUP_AGE_RECIPIENT` wie unter
-   [Backups](Backups.md#before-you-update-an-existing-install). Solange er fehlt, schlägt jeder
+   [Backups](Backups.md#a-new-backup-key). Solange er fehlt, schlägt jeder
    Backup-Versuch absichtlich fehl. Es gibt keinen Klartext-Ersatz. Der geheime Schlüssel bleibt
    im Passwort-Manager, nicht auf dem Server und nicht in der Umgebung des Backup-Dienstes. Er
    ist nicht `VAULT_MASTER_KEYS`.

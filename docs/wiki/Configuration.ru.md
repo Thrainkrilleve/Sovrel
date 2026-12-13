@@ -64,7 +64,9 @@ Compose пересоздаёт контейнеры, у которых изме�
 | `BACKUP_KEEP_DAYS` | нет | `14` | Docker Compose: ежедневные копии старше этого числа дней удаляются; три самые новые остаются всегда. |
 | `BACKUP_AGE_RECIPIENT`, `BACKUP_S3_*`, `OPS_DISCORD_WEBHOOK` | см. английскую страницу | | Шифрование, необязательная копия в S3 и Discord. Все переменные: [Configuration.md](Configuration.md) и [Backups.md](Backups.md). |
 | `RUST_LOG` | нет | `core_api=info,esi_engine=info,tower_http=info,sqlx=warn` | Подробность логов. См. [Эксплуатация → Логи](Server-Health.md#logs). |
-| `SOVREL_IMAGE` | рекомендуется | релизный тег в `docker-compose.yml` | Docker Compose: образ Sovrel для запуска. Задай `ghcr.io/thrainkrilleve/sovrel@sha256:…`, дайджест, который ты проверил через cosign ([Установка, шаг 2](Installation.md#2-get-sovrel-and-check-the-image)). |
+| `SOVREL_IMAGE` | нет | образ, закреплённый в `docker-compose.yml` | Docker Compose: другой образ Sovrel, например твоя собственная сборка. Compose-файл релиза уже закрепляет подписанный образ по дайджесту, поэтому большинство установок это не задают ([Установка → Проверка образов](Installation.md#check-the-images)). |
+| `SOVREL_SETUP_TOKEN` | нет | — | Одноразовая ссылка настройки `PUBLIC_URL/sso/setup?token=…`: первый вход через EVE по ней делает суперадмином. От 32 до 128 букв, цифр, `-` или `_`; установщик пишет его сам. Ничего не делает после использования или пока есть суперадмин ([Установка, шаг 5](Installation.md#5-become-superadmin-with-the-setup-link)). **Секрет**, пока не использован. |
+| `COMPOSE_PROFILES` | нет | — | Читает сам Docker Compose. `caddy` запускает встроенный Caddy при каждом `docker compose up`. |
 | `POSTGRES_PASSWORD` | **да** | — | Docker Compose: пароль владельца схемы (`sovrel_owner`) встроенного PostgreSQL. Только буквы и цифры. Действует только при первом создании тома базы данных. **Секрет.** |
 | `POSTGRES_APP_PASSWORD` | **да** | — | Docker Compose: пароль роли, под которой работает Sovrel (`sovrel_app`). Только буквы и цифры. Действует только при первом создании тома базы данных. **Секрет.** |
 | `SOVREL_PORT` | нет | `8080` | Docker Compose: порт на `127.0.0.1`, на котором Sovrel опубликован на этой машине. |
@@ -141,7 +143,7 @@ Compose пересоздаёт контейнеры, у которых изме�
 ## Типовые конфигурации
 
 Это добавляется в `.env` поверх настроек, нужных любой установке
-([Установка, шаг 3](Installation.md#3-fill-in-the-settings)).
+([Установка, шаг 2](Installation.md#2-run-the-installer)).
 
 **Локальное тестирование на своём ПК**
 

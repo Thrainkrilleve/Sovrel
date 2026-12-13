@@ -63,13 +63,13 @@ the same subcommands that need the database run in-process. The host tool calls 
 
 | Command | What it does | Status |
 |---|---|---|
-| `sovrel install` | Asks for the host, the domain, the EVE application, the update policy and the backup target. Writes `.env` and the Compose files, pulls the signed image, runs migrations, starts the stack and registers the schedules | Planned. Absorbs the setup wizard's host half |
+| `sovrel install` | Dropped. The installer image's `init` does the guided install: it writes `.env` (random passwords, the vault key, the backup key pair, the setup link) and the release's compose file. Picking the update policy and registering schedules moves to `sovrel update policy` | Replaced by the installer |
 | `sovrel status` | What the IT page shows, in the terminal | Planned |
 | `sovrel doctor` | Checks `.env` (required settings, the vault key's format, `PUBLIC_URL`), the EVE callback, the tunnel, disk space, the backup target being reachable and writable, the clock, and the image signature. Runs before start and on demand. Exit code 0 means all good | Planned |
 | `sovrel update [--check] [<version>]` | One update, as below. `--check` only says what would happen | Planned |
 | `sovrel update policy <off\|patch\|all> [--window 03:00-05:00]` | Sets automatic updates | Planned |
 | `sovrel rollback` | Back to the image and the backup from before the last update | Planned |
-| `sovrel backup now` | A backup now, and its offsite copy | Planned (today: `docker compose exec backup sh /usr/local/bin/backup.sh now`) |
+| `sovrel backup now` | A backup now, and its offsite copy | Planned (today: `docker compose exec backup backup.sh now`) |
 | `sovrel backup list` | Local and offsite backups, with size and whether each was verified | Planned |
 | `sovrel backup export <name> <path>` | Copies one backup out, still encrypted | Planned |
 | `sovrel restore <name>` | Restore, as below | Planned (today: `pg_restore` by hand, in Operations) |
@@ -84,6 +84,19 @@ the same subcommands that need the database run in-process. The host tool calls 
 Every command that changes something writes the audit log with no actor and `"via": "cli"`, as
 `core-api admin` does today.
 
+## The installer and today's update (a stopgap)
+
+Each release publishes a signed `sovrel-installer` image, built last from the release's own
+`docker-compose.yml`, which pins the Sovrel, backup and connector images by digest and is
+signed with `cosign sign-blob`. `init` writes a new install into the mounted folder. `upgrade`
+writes the next release's compose file, reports new settings, and refuses a git checkout.
+Updating is three commands: a backup, the installer's `upgrade`, then `docker compose pull` and
+`up -d` ([Upgrading](../wiki/Upgrading.md)).
+
+That is a stopgap. Nothing backs up on its own before the update, checks health afterwards, or
+rolls back. Those are the job of `sovrel update` below, which runs the same three steps for the
+operator and adds the checks. It is the next piece after the installer.
+
 ## Updates
 
 **The operator chooses**, at install and later with `sovrel update policy`:
@@ -93,8 +106,8 @@ Every command that changes something writes the audit log with no actor and `"vi
 - **Patches only** (`x.y.Z`), in a time window. Minor and major releases wait for a person.
 - **All releases,** in a time window.
 
-`sovrel install` registers the schedule itself (a systemd timer, or a Task Scheduler task on
-Windows), so nobody writes cron lines. Automatic updates stay off until one update has finished
+`sovrel update policy` registers the schedule itself (a systemd timer, or a Task Scheduler task
+on Windows), so nobody writes cron lines. Automatic updates stay off until one update has finished
 by hand on that install.
 
 **Each run:**
@@ -256,7 +269,10 @@ because those things aren't on the web.
 |---|---|
 | Daily backups with a read-back check, age encryption, optional S3 copy, retention, and status on the IT page | `backup` service, `docker/backup/`, `backup_status.rs` |
 | Update check (no install) | `update_check.rs`, Admin → IT |
-| Signed release images on GHCR, verifiable with cosign | Release workflow; [Installation](../wiki/Installation.md#2-get-sovrel-and-check-the-image) |
+| Signed release images on GHCR (Sovrel, backup, connector, installer), verifiable with cosign, and a signed digest-pinned compose file | Release workflow; [Installation](../wiki/Installation.md#check-the-images) |
+| Guided install and three-step update | `sovrel-installer` image, `docker/installer/` |
+| First superadmin from a one-time setup link | `first_setup.rs` |
+| Backup service healthcheck and an admin banner when backups fail | `backup.sh health`, `BackupNag.tsx` |
 | Maintenance mode and emergency revoke, typed phrase | Admin → Emergency, `emergency.rs` |
 | Migrations at start, as the owner when `DATABASE_MIGRATE_URL` is set | `main.rs`, `docker-compose.yml` |
 | Local admin, MFA reset and add-on kit commands | `core-api admin`, `core-api mfa-reset`, `core-api addon` |
@@ -267,14 +283,15 @@ because those things aren't on the web.
 
 1. **Commands and the cheat sheet.** `sovrel status`, `doctor`, `logs`, `jobs`, `backup now/list/export`,
    `restore` and `maintenance`, on Linux and Windows. The Operations page and the IT page's
-   pop-out list them. Compose switches from building the image to the signed image by digest.
+   pop-out list them. (Done separately: the release compose file pulls every image by digest,
+   and the installer writes it.)
 2. **Updates.** `sovrel update` by hand, with signature check, backup, migrate as a step,
    recreating every changed service, health check and rollback. Migrations leave the app's start-up, and the owner password leaves the
    app container.
 3. **Automatic updates and offsite backups.** The policy, the schedulers, encryption, the
    offsite targets, and the Discord notices.
-4. **`sovrel install`.** The guided install that sets all of it up. This is the host half of the
-   setup wizard in the build order.
+4. ~~`sovrel install`~~. Replaced by the installer image (`init` and `upgrade`), built first
+   because the install was the hardest part.
 5. **The IT page's remaining read-outs and actions.**
 
 ## Open questions

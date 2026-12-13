@@ -96,6 +96,19 @@ updates:
         update-types:
           - major
 
+  # The installer's Alpine base must stay the Alpine release of postgres:<tag>-alpine in
+  # docker/backup/Dockerfile: age-keygen is copied from that image. Hold majors and minors
+  # (Alpine 3.25 -> 3.26 is a minor) for a hand move with the Postgres tag.
+  - package-ecosystem: docker
+    directory: /docker/installer
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    ignore:
+      - dependency-name: alpine
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+
   # The example add-ons build outside the workspace, with lockfiles of their own.
   - package-ecosystem: cargo
     directories:

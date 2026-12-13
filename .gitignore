@@ -39,3 +39,4 @@ Thumbs.db
 
 # Wrangler (Cloudflare Workers) local state
 .wrangler/
+docker/installer/release-compose.yml

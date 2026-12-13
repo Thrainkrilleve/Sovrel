@@ -1568,6 +1568,7 @@ mod link_flow {
             eve_client_id: "eve-client".into(),
             eve_client_secret: None,
             vault_master_keys: "1:00".into(),
+            setup_token: None,
             trust_cloudflare_ips: false,
             trusted_proxies: vec!["127.0.0.1/32".into()],
             cf_header_peers: vec![],

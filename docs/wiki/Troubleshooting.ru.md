@@ -30,7 +30,7 @@ Compose остановился, ничего не запустив: настро
 ### `VAULT_MASTER_KEYS is missing or malformed`
 Значение должно быть `<version>:<64 hex characters>`, например `1:3fa9…` (всего 66 символов для
 одного ключа). Частые причины: нет `1:`, скопировался пробел или кавычка, ключ слишком короткий или один и тот же
-номер версии использован дважды. Сгенерируй новый ключ ([Установка, шаг 3](Installation.md#3-fill-in-the-settings)),
+номер версии использован дважды. Сгенерируй новый ключ ([Установка → Установка без установщика](Installation.md#install-without-the-installer)),
 если только у пилотов ещё нет сохранённых токенов: в этом случае восстанови исходный ключ из резервной копии.
 
 ### `error communicating with database` / `Connection refused` / `password authentication failed`
@@ -53,6 +53,25 @@ Compose остановился, ничего не запустив: настро
 Порт 8080 на этой машине занят чем-то другим, часто второй копией Sovrel. Останови её или задай
 в `.env` свободный порт в `SOVREL_PORT` (и направь туда свой прокси). С Caddy порты 80 и
 443 тоже должны быть свободны.
+
+### `Pool overlaps with other one on this address space`
+
+У установки, сделанной до того, как коннектор получил свой контейнер, ещё есть старая сеть
+`<project>_sovrel` в `172.31.250.0/24` — подсети, которую теперь использует пограничная сеть.
+Выполни `docker compose down`, затем `docker network rm sovrel_sovrel` (имя проекта — `sovrel`,
+если ты его не переопределил), затем `docker compose up -d`.
+
+### Compose rejects the `configs` entry or its `content`
+
+Docker Compose старше 2.23.1, где появилось встроенное содержимое `configs:`. Обнови Docker
+(Compose 2.24 или новее, как в [Требованиях](Requirements.md)).
+
+### The setup link says it is not valid
+
+Токен в ссылке должен в точности совпадать с `SOVREL_SETUP_TOKEN` в `.env`. Скопируй ссылку ещё
+раз из вывода установщика или из `docker compose logs sovrel`. Уже использованная ссылка, как и
+любая ссылка, пока есть суперадмин, отправляет на главную страницу и ничего не делает. Вместо неё
+используй `docker compose exec sovrel core-api superadmin grant "Your Main Name"`.
 
 ### `jsonwebtoken has no crypto backend`
 Образ собран с изменёнными зависимостями. Используй подписанный релизный образ.
@@ -144,7 +163,7 @@ dev-сервера Vite задай `PUBLIC_URL=http://localhost:5173`.
 
 ### Я не вижу меню администрирования
 Аккаунт не суперадмин и не имеет разрешений админа. См.
-[Установка, шаг 5](Installation.md#5-sign-in-and-make-yourself-superadmin).
+[Установка, шаг 5](Installation.md#5-become-superadmin-with-the-setup-link).
 
 ### `Missing required permission`
 Странице или API нужно разрешение, которого у аккаунта нет. Для обычных пилотов это ожидаемо.

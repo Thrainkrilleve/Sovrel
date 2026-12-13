@@ -23,54 +23,54 @@ An encrypted file, on its own, cannot be read. An **unencrypted** dump can. A da
 
 `BACKUP_ALLOW_PLAINTEXT=1` writes a plaintext `.dump` and never uploads it. It is for a development database. Do not set it on a server pilots use.
 
-## Before you update an existing install
+## A new backup key
 
-A release that includes this job will not write a plaintext dump, and it will not keep the old schedule quietly. Until `BACKUP_AGE_RECIPIENT` is set, every attempt fails, the IT page shows the failure, and Discord is pinged if `OPS_DISCORD_WEBHOOK` is set. Do this **before** `docker compose up -d` on that release.
+The installer makes the key pair: `init` for a new install, and `upgrade` for an install that has
+none ([Installation](Installation.md#2-run-the-installer)). Until `BACKUP_AGE_RECIPIENT` is set,
+every attempt fails on purpose, with no plaintext fallback. The IT page and a banner on every
+page show the failure, `docker compose ps` shows the `backup` service as `unhealthy`, and Discord
+is pinged if `OPS_DISCORD_WEBHOOK` is set.
 
-1. Build the backup image once (it is not the stock Postgres image; it adds `age` and the AWS CLI):
+To make a new pair by hand (a lost key, or an install without the installer), run `age-keygen`
+from the backup image. It prints the secret and writes nothing:
 
-    ```bash
-    docker compose build backup
-    ```
+```bash
+docker run --rm --entrypoint age-keygen ghcr.io/thrainkrilleve/sovrel-backup:<release>
+```
 
-2. Generate a key. This can be on the server for the length of this step, or on another machine that has `age` 1.4:
-
-    ```bash
-    mkdir -p backup-identity
-    docker compose run --rm --no-deps \
-      -v "$PWD/backup-identity:/out" \
-      --entrypoint age-keygen backup -o /out/key.txt
-    ```
-
-    On Windows (PowerShell), use `New-Item -ItemType Directory -Force backup-identity` and `-v "${PWD}/backup-identity:/out"`.
-
-    The file on the host, `backup-identity/key.txt`, is the secret (`AGE-SECRET-KEY-PQ-1…`). `-o backup-key.txt` without a mount writes that file inside the container, and `--rm` deletes it. Standard error also prints `Public key: age1pq1…`. The line in the file that starts `# public key: ` is the same recipient. Put the whole file in the password manager. Do not commit it, do not leave it on the server, and do not put it in the environment of the running backup service. Delete `backup-identity/` after the secret is stored.
-
-3. In `.env`, one line, the entire recipient:
+1. The output is the secret (`AGE-SECRET-KEY-PQ-1…`, with two comment lines). Put all of it in
+   the password manager. Don't leave it on the server or in the backup service's environment.
+   It is not `VAULT_MASTER_KEYS`.
+2. The line `# public key: age1pq1…` is the recipient. Put the whole value in `.env`:
 
     ```ini
     BACKUP_AGE_RECIPIENT=age1pq1...
     ```
 
-    A mounted file works instead: set `BACKUP_AGE_RECIPIENT_FILE` to a path inside the container that contains only the `age1pq1…` line (or the `# public key:` line from the identity file). The file must not contain `AGE-SECRET-KEY-`. Mount it in a Compose override. If both are set, the file is the one that is used.
+    A mounted file works instead: set `BACKUP_AGE_RECIPIENT_FILE` to a path inside the container
+    that contains only the `age1pq1…` line. The file must not contain `AGE-SECRET-KEY-`. Mount it
+    in a Compose override. If both are set, the file is the one that is used.
 
-4. Recreate the service so it sees the new environment and the new image:
-
-    ```bash
-    docker compose up -d --build backup
-    ```
-
-    Later changes to `docker/backup/backup.sh` are mounted from the checkout and do not need a rebuild. A change to the Dockerfile does.
-
-5. Take one backup and read the result:
+3. Recreate the service, then take one backup:
 
     ```bash
-    docker compose exec backup sh /usr/local/bin/backup.sh now
+    docker compose up -d backup
+    docker compose exec backup backup.sh now
     ```
 
-    The new file is `sovrel-<UTC time>.dump.age`. Admin → IT should show the backup as encrypted. `docker compose logs backup` has the same fact and does not contain the secret key, the object-store secret, or the Discord webhook URL.
+    The new file is `sovrel-<UTC time>.dump.age`. Admin → IT shows the backup as encrypted.
+    `docker compose logs backup` doesn't contain the secret key, the object-store secret, or
+    the Discord webhook URL.
 
-`docker compose up -d` on a checkout that already has the image built will not rebuild it. The first time, `--build` is what installs `age`. A script mounted into the old Postgres image fails closed with "age is not installed" rather than writing a plaintext dump.
+A new key only applies to new backups. Keep the old secret as long as you keep backups made
+with it.
+
+## Health
+
+The `backup` service has a Compose healthcheck (`backup.sh health`). It is `unhealthy` when
+encryption is not set up, the last run failed, or the newest daily backup is more than 36 hours
+old. A new install with a key and no backup yet counts as healthy. `docker compose ps` shows it,
+and `docker compose exec backup backup.sh health` prints the reason.
 
 ## Schedule, retention, and names that are kept forever
 

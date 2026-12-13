@@ -351,5 +351,9 @@
   "place.systemId": "System #{{id}}",
   "discord.nickOwner": "Discord doesn't let bots rename the server owner.",
   "discord.nickHierarchy": "Move the bot's role above this member's roles.",
-  "discord.nickRefused": "Discord didn't allow a nickname change. If this account owns the server, bots can't rename it. Otherwise move the bot's role above this member's roles."
+  "discord.nickRefused": "Discord didn't allow a nickname change. If this account owns the server, bots can't rename it. Otherwise move the bot's role above this member's roles.",
+
+  "backupNag.failed": "Database backups are failing: {{reason}}",
+  "backupNag.stale": "No good database backup in the last 36 hours.",
+  "backupNag.details": "Details"
 }

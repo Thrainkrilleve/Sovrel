@@ -33,7 +33,7 @@ für `POSTGRES_APP_PASSWORD`, `VAULT_MASTER_KEYS`, `EVE_CLIENT_ID`, `EVE_CLIENT_
 Der Wert muss `<version>:<64 hex characters>` sein, zum Beispiel `1:3fa9…` (insgesamt 66 Zeichen
 für einen Schlüssel). Häufige Ursachen: `1:` fehlt, ein mitkopiertes Leerzeichen oder
 Anführungszeichen, ein zu kurzer Schlüssel oder dieselbe Versionsnummer zweimal. Erzeuge einen
-neuen Schlüssel ([Installation, Schritt 3](Installation.md#3-fill-in-the-settings)), außer
+neuen Schlüssel ([Installation → Ohne Installer installieren](Installation.md#install-without-the-installer)), außer
 Piloten haben schon Tokens gespeichert: Dann stell den ursprünglichen Schlüssel aus deinem Backup
 wieder her.
 
@@ -58,6 +58,25 @@ das nie, indem du die Tabelle `_sqlx_migrations` bearbeitest.
 Etwas anderes auf diesem Rechner nutzt Port 8080, oft eine zweite Kopie von Sovrel. Stoppe es,
 oder setze `SOVREL_PORT` in `.env` auf einen freien Port (und lass deinen Proxy dorthin zeigen).
 Mit Caddy müssen auch die Ports 80 und 443 frei sein.
+
+### `Pool overlaps with other one on this address space`
+
+Eine Installation von vor dem eigenen Container für den Connector hat noch das alte Netz
+`<project>_sovrel` auf `172.31.250.0/24`, dem Subnetz, das jetzt das Edge-Netz nutzt. Führe
+`docker compose down` aus, dann `docker network rm sovrel_sovrel` (der Projektname ist `sovrel`,
+außer du hast ihn überschrieben), dann `docker compose up -d`.
+
+### Compose rejects the `configs` entry or its `content`
+
+Docker Compose ist älter als 2.23.1, das eingebetteten `configs:`-Inhalt eingeführt hat. Aktualisiere
+Docker (Compose 2.24 oder neuer, wie unter [Voraussetzungen](Requirements.md)).
+
+### The setup link says it is not valid
+
+Der Token im Link muss genau zu `SOVREL_SETUP_TOKEN` in der `.env` passen. Kopier den Link noch
+einmal aus der Ausgabe des Installers oder aus `docker compose logs sovrel`. Ein schon benutzter
+Link, oder jeder Link, solange ein Superadmin existiert, schickt dich auf die Startseite und tut
+nichts. Nimm stattdessen `docker compose exec sovrel core-api superadmin grant "Your Main Name"`.
 
 ### `jsonwebtoken has no crypto backend`
 Das Image wurde mit veränderten Abhängigkeiten gebaut. Nutze das signierte Release-Image.
@@ -158,7 +177,7 @@ die Adresse aus `PUBLIC_URL`, oder setze für den Vite-Dev-Server
 
 ### Ich sehe das Admin-Menü nicht
 Das Konto ist kein Superadmin und hat keine Admin-Berechtigungen. Siehe
-[Installation, Schritt 5](Installation.md#5-sign-in-and-make-yourself-superadmin).
+[Installation, Schritt 5](Installation.md#5-become-superadmin-with-the-setup-link).
 
 ### `Missing required permission`
 Die Seite oder API braucht eine Berechtigung, die das Konto nicht hat. Für normale Piloten

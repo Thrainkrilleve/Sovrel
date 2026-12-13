@@ -40,6 +40,16 @@ def _hits(path: str) -> set[str]:
         ".github/workflows/ci.yml",
     }:
         hit.add("backup")
+    if path.startswith(("docker/backup/", "docker/installer/", "docker/postgres/")) or path in {
+        "docker-compose.yml",
+        ".env.example",
+        ".dockerignore",
+        "scripts/test-installer.sh",
+        "scripts/release_compose.py",
+        "scripts/compose_inline.py",
+        ".github/workflows/ci.yml",
+    }:
+        hit.add("installer")
     if path in {".github/workflows/codeql.yml", ".github/workflows/trivy.yml"}:
         hit.add("docker")
     if path.startswith(RUST_PREFIXES) or path in RUST_FILES:
@@ -78,13 +88,18 @@ def self_test() -> None:
     assert job_needed("backup", [".github/workflows/ci.yml"])
     assert not job_needed("backup", ["docs/wiki/Backups.md"])
     assert not job_needed("backup", ["crates/core-api/src/main.rs"])
+    assert job_needed("installer", ["docker/installer/sovrel-install.sh"])
+    assert job_needed("installer", [".env.example"])
+    assert job_needed("installer", ["docker/backup/backup.sh"])
+    assert not job_needed("installer", ["docs/wiki/Installation.md"])
+    assert not job_needed("installer", ["crates/core-api/src/main.rs"])
     assert job_needed("app", [])
     print("ci_scope self-test ok")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--job", choices=("app", "deps", "docker", "backup"))
+    parser.add_argument("--job", choices=("app", "deps", "docker", "backup", "installer"))
     parser.add_argument("--all", action="store_true")
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()

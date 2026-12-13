@@ -19,6 +19,7 @@ mod corp_wallet;
 mod discord;
 mod doctrines;
 mod emergency;
+mod first_setup;
 mod fitsim;
 mod fleets;
 mod groups;
@@ -273,6 +274,7 @@ async fn async_main(
 
     let db = connect_database(&config).await?;
     tracing::info!("PostgreSQL connected and migrations verified");
+    first_setup::log_status(&db, &config.public_url, config.setup_token.as_deref()).await;
     emergency::interrupt_running(&db).await;
     let maintenance = Arc::new(AtomicBool::new(emergency::read_maintenance(&db).await?));
     if maintenance.load(Ordering::Relaxed) {
@@ -361,6 +363,7 @@ async fn async_main(
         .merge(tunnel::router())
         .merge(emergency::router())
         .merge(it::router())
+        .merge(backup_status::router())
         .merge(mfa::router())
         .merge(local_admin::router())
         .merge(telemetry::router())

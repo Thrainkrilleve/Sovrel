@@ -344,5 +344,9 @@
   "place.systemId": "星系 #{{id}}",
   "discord.nickOwner": "Discord 不允许机器人修改服务器拥有者的昵称。",
   "discord.nickHierarchy": "把机器人的身份组移到该成员的身份组之上。",
-  "discord.nickRefused": "Discord 拒绝了昵称修改。如果这个账号是服务器拥有者，机器人无法改名。否则把机器人的身份组移到该成员的身份组之上。"
+  "discord.nickRefused": "Discord 拒绝了昵称修改。如果这个账号是服务器拥有者，机器人无法改名。否则把机器人的身份组移到该成员的身份组之上。",
+
+  "backupNag.failed": "数据库备份失败：{{reason}}",
+  "backupNag.stale": "过去 36 小时内没有成功的数据库备份。",
+  "backupNag.details": "详情"
 }

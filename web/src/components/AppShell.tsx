@@ -12,6 +12,7 @@ import { SignInShowcase } from "./SignInShowcase";
 import { apiSend } from "../lib/api";
 import { SourceLink } from "./SourceLink";
 import { MfaNag } from "./StepUp";
+import { BackupNag } from "./BackupNag";
 import { LanguagePicker } from "./LanguagePicker";
 import { useT, type MessageKey } from "../i18n";
 import { useResumeApply } from "../pages/Recruitment";
@@ -335,6 +336,7 @@ export function AppShell() {
         {/* Primary Workspace */}
         <main className="min-w-0 flex-1 overflow-y-auto p-4 md:p-6">
           {me && <MfaNag />}
+          {me && <BackupNag />}
           <SessionGate />
         </main>
       </div>
