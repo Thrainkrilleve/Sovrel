@@ -22,6 +22,8 @@ export interface Me {
   recovery: boolean;
   /** The local account's username; null for EVE accounts. */
   username: string | null;
+  /** On the Ascended page: compliance and reminders skip this account. */
+  ascended: boolean;
 }
 
 export interface CharacterInfo {

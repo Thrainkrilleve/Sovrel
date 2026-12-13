@@ -14,6 +14,7 @@ import {
   AlertTriangle,
   KeyRound,
   LayoutDashboard,
+  Feather,
   LifeBuoy,
   Link2,
   HandCoins,
@@ -92,6 +93,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: "nav.hrQueue", to: "/hr/queue", icon: ClipboardList, permission: "hr.applications.act", live: true },
       // "org.lead" is added to /me for anyone who leads a page; the server checks every request.
       { label: "nav.members", to: "/leadership/members", icon: ShieldCheck, permission: "org.lead", live: true },
+      { label: "nav.ascended", to: "/leadership/ascended", icon: Feather, live: true },
       { label: "nav.wallets", to: "/leadership/wallets", icon: Landmark, permission: "org.lead", live: true },
       { label: "nav.srpPayouts", to: "/manage/srp", icon: Wallet, permission: "org.lead|ops.srp.approve", live: true },
       { label: "nav.buybackPrograms", to: "/manage/buyback", icon: HandCoins, permission: "ops.buyback.manage", live: true },

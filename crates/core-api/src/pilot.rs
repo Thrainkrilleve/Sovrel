@@ -157,7 +157,13 @@ pub async fn forget_category<'e, E: sqlx::PgExecutor<'e>>(
 pub struct SweepReport {
     pub fetched: usize,
     pub failed: usize,
-    pub removed: u64,
+    /// Rows older than the 180-day retention window: journal, transactions, skill history,
+    /// mail, notifications, and finished contracts and orders. Not characters, and not
+    /// membership. A corp's member count does not change when this is non-zero.
+    pub retention_purged: u64,
+    /// Snapshot and detail rows dropped because that character's token no longer grants
+    /// the section. Not characters removed from the member list.
+    pub scopes_forgotten: u64,
 }
 
 /// One unconditional GET (the cache key is never committed, so no `If-None-Match` is sent).
@@ -848,7 +854,7 @@ pub async fn sweep(state: &AppState) -> Result<SweepReport, String> {
     let db = &state.db;
     let mut calls = 0usize;
 
-    report.removed += details::expire(db).await.map_err(|e| e.to_string())?;
+    report.retention_purged += details::expire(db).await.map_err(|e| e.to_string())?;
     if let Err(e) = refresh_prices(state).await {
         tracing::warn!(error = %e, "Market prices not refreshed");
     }
@@ -857,7 +863,7 @@ pub async fn sweep(state: &AppState) -> Result<SweepReport, String> {
         let scopes = section_scopes(section);
         if section.category.is_some() {
             // Forget data whose scopes are no longer usable.
-            report.removed += sqlx::query(
+            report.scopes_forgotten += sqlx::query(
                 "DELETE FROM character_snapshots s
                  WHERE s.section = $1 AND NOT EXISTS (
                      SELECT 1 FROM esi_tokens t
@@ -871,7 +877,7 @@ pub async fn sweep(state: &AppState) -> Result<SweepReport, String> {
             .await
             .map_err(|e| e.to_string())?
             .rows_affected();
-            report.removed += details::forget_unusable(db, section.key, &scopes)
+            report.scopes_forgotten += details::forget_unusable(db, section.key, &scopes)
                 .await
                 .map_err(|e| e.to_string())?;
         }
@@ -887,6 +893,8 @@ pub async fn sweep(state: &AppState) -> Result<SweepReport, String> {
                AND NOT EXISTS (
                    SELECT 1 FROM accounts a
                    WHERE a.id = c.account_id AND a.blacklisted_at IS NOT NULL)
+               AND NOT EXISTS (
+                   SELECT 1 FROM memorial_characters mc WHERE mc.character_id = c.character_id)
                AND (s.fetched_at IS NULL OR s.fetched_at < NOW() - make_interval(secs => $3))
              ORDER BY s.fetched_at NULLS FIRST
              LIMIT $4",
@@ -1060,7 +1068,8 @@ mod details {
     }
 
     /// Deletes journal, transactions, SP history, mail, notifications and finished contracts
-    /// and orders older than KEEP_DAYS. Killmails are public and kept.
+    /// and orders older than KEEP_DAYS. Killmails are public and kept. Ascended-pilot rows
+    /// live in their own tables and are not deleted here.
     pub async fn expire(db: &PgPool) -> Result<u64, sqlx::Error> {
         let mut n = 0;
         for q in [

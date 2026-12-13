@@ -14,6 +14,7 @@ import { Organisation } from "./pages/Organisation";
 import { Pilot } from "./pages/Pilot";
 import { Account } from "./pages/Account";
 import { Members } from "./pages/Members";
+import { Ascended } from "./pages/Ascended";
 import { Wallets } from "./pages/Wallets";
 import { Structures } from "./pages/Structures";
 import { Timers } from "./pages/Timers";
@@ -87,6 +88,7 @@ const PAGES: Record<string, React.ReactNode> = {
   "/groups": <Groups />,
   "/security": <Security />,
   "/leadership/members": <Members />,
+  "/leadership/ascended": <Ascended />,
   "/leadership/wallets": <Wallets />,
   "/ops/timers": <Timers />,
   "/ops/fleets": <Fleets />,

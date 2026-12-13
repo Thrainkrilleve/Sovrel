@@ -62,6 +62,10 @@ Steht jetzt hier: [Charakterseiten](Organisation.md#character-pages).
 
 Steht jetzt hier: [Mitglieder und Compliance](Organisation.md#members-and-compliance).
 
+### Aufgestiegen
+
+Steht jetzt hier: [Aufgestiegen](Organisation.md#ascended).
+
 ### Hintergrundprüfungen, Berichte und HR
 
 Berichte für Leiter und HR. Der öffentliche Build hat keine Regeln eingeschaltet, Berichte bleiben also leer, bis ein Admin welche baut oder das optionale Startpaket unter Admin → Hintergrundprüfungen → Regeln hinzufügt. Das Startpaket bleibt aus, bis du es einschaltest. Pakete werden als JSON importiert und exportiert. [Hintergrundprüfungen, Berichte und HR](Organisation.md#background-checks-reports-and-hr).

@@ -132,6 +132,25 @@ größere Gruppen eine tiefere Seite. Leiter einer benachbarten Allianz oder Cor
 oder einer Blacklist-Markierung ein. Ein rotes Schild in einer Zeile heißt, dass ihr Bericht der Hintergrundprüfung Punkte der Stufe High oder
 Medium hat; es öffnet den Bericht.
 
+### Aufgestiegen
+
+**Aufgestiegen** (unter Mitglieder) sehen alle angemeldeten Mitglieder. Wer `members.memorial`
+hat, markiert einen Piloten, der gestorben ist: den Main und alle Twinks, oder einen Charakter,
+der sich nie registriert hat, über die EVE-Charakter-ID. Der Eintrag speichert die öffentliche
+Charakter-ID, den Namen, die Corporation und das Portrait, das Datum des Abschieds und eine
+optionale kurze Notiz. Keine Mails, keine Wallet, kein Standort und keine anderen privaten
+EVE-Daten.
+
+Der Pilot fällt aus Mitglieder & Compliance: Charakterzahlen, fehlende Token, Handlungsbedarf,
+kein gültiges Token, die Discord-Prüfung und die Registrierungslücke der Corporation.
+Hintergrundjobs lesen keine privaten EVE-Daten mehr, frischen das Token nicht auf, prüfen das
+Konto nicht und ändern die Gruppen nicht. Sovrel vergibt und entzieht keine Discord-Rollen.
+Wer die Rollen ändern will, tut das in Discord.
+
+Markieren, Bearbeiten und Zurücknehmen stehen im Audit-Log als `memorial.marked`,
+`memorial.edited` und `memorial.undone`. Zurücknehmen setzt den Piloten wieder in die
+Compliance. Der Eintrag selbst wird von der Datenaufbewahrung nicht gelöscht.
+
 ### Hintergrundprüfungen, Berichte und HR
 
 Sovrel schreibt pro Konto einen **Bericht** in einfachen Sätzen, zum Beispiel,

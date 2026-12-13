@@ -44,6 +44,47 @@ const MAX_ACCOUNTS: i64 = 500;
 /// A pilot whose characters have all been offline this long counts as inactive.
 const INACTIVE_DAYS: i64 = 30;
 
+/// Corporations under a unit. Registration counts leave out ascended characters, and the
+/// in-game count subtracts ascended characters EVE still includes (see `memorial`).
+const CORPORATION_ROWS: &str = concat!(
+    "WITH RECURSIVE down AS (
+         SELECT id, 0 AS depth FROM org_units WHERE id = $1
+         UNION
+         SELECT u.id, down.depth + 1 FROM org_units u JOIN down ON u.parent_id = down.id
+         WHERE down.depth < 8
+           -- Holding corps only from their own corporation's page, for their leaders.
+           AND (NOT u.is_holding OR (down.depth = 0 AND u.id = ANY($2)))
+     )
+     SELECT u.id AS unit_id, u.eve_id AS corporation_id, u.name,
+            ",
+    crate::memorial::in_game_members_expr!(),
+    " AS in_game_members,
+            ",
+    crate::memorial::registered_characters_expr!(),
+    " AS registered_characters,
+            ",
+    crate::memorial::registered_mains_expr!(),
+    " AS registered_mains
+     FROM down JOIN org_units u ON u.id = down.id
+     LEFT JOIN eve_corporation_info i ON i.corporation_id = u.eve_id
+     WHERE u.kind = 'corporation'
+     ORDER BY u.name"
+);
+
+const MEMBER_ACCOUNTS: &str = concat!(
+    "SELECT c.account_id FROM characters c
+     WHERE c.is_main AND (
+           $1 IN (SELECT a.id FROM org_ancestors(org_base_unit(c.corporation_id, c.alliance_id)) a)
+           -- A holding corp has no members of its own: list whoever has a character in it.
+           OR ($3 AND EXISTS (SELECT 1 FROM characters x
+                              WHERE x.account_id = c.account_id AND x.corporation_id = $4)))
+       AND ",
+    crate::memorial::not_ascended_account!(),
+    "
+     ORDER BY c.character_name
+     LIMIT $2"
+);
+
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/leadership/units/{id}/members", get(members))
@@ -183,6 +224,8 @@ struct MembersPage {
     members: Vec<MemberView>,
     truncated: bool,
     discord_configured: bool,
+    /// Memorials tied to a corporation on this page. Not included in the counts above.
+    ascended: i64,
     names: HashMap<i64, String>,
     /// Ship type names for the ship filter.
     types: HashMap<i32, crate::account::TypeView>,
@@ -343,47 +386,25 @@ async fn load(
         .await
         .map_err(db_error)?;
 
-    let corporations: Vec<CorpRow> = sqlx::query_as(
-        "WITH RECURSIVE down AS (
-             SELECT id, 0 AS depth FROM org_units WHERE id = $1
-             UNION
-             SELECT u.id, down.depth + 1 FROM org_units u JOIN down ON u.parent_id = down.id
-             WHERE down.depth < 8
-               -- Holding corps only from their own corporation's page, for their leaders.
-               AND (NOT u.is_holding OR (down.depth = 0 AND u.id = ANY($2)))
-         )
-         SELECT u.id AS unit_id, u.eve_id AS corporation_id, u.name,
-                i.member_count AS in_game_members,
-                (SELECT COUNT(*) FROM characters c WHERE c.corporation_id = u.eve_id) AS registered_characters,
-                (SELECT COUNT(*) FROM characters c WHERE c.corporation_id = u.eve_id AND c.is_main) AS registered_mains
-         FROM down JOIN org_units u ON u.id = down.id
-         LEFT JOIN eve_corporation_info i ON i.corporation_id = u.eve_id
-         WHERE u.kind = 'corporation'
-         ORDER BY u.name",
-    )
-    .bind(id)
-    .bind(&holdings)
-    .fetch_all(db)
-    .await
-    .map_err(db_error)?;
+    let corporations: Vec<CorpRow> = sqlx::query_as(CORPORATION_ROWS)
+        .bind(id)
+        .bind(&holdings)
+        .fetch_all(db)
+        .await
+        .map_err(db_error)?;
+    let corp_ids: Vec<i64> = corporations.iter().map(|c| c.corporation_id).collect();
+    let ascended = crate::memorial::count_for_corporations(db, &corp_ids)
+        .await
+        .map_err(db_error)?;
 
-    let account_ids: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT c.account_id FROM characters c
-         WHERE c.is_main AND (
-               $1 IN (SELECT a.id FROM org_ancestors(org_base_unit(c.corporation_id, c.alliance_id)) a)
-               -- A holding corp has no members of its own: list whoever has a character in it.
-               OR ($3 AND EXISTS (SELECT 1 FROM characters x
-                                  WHERE x.account_id = c.account_id AND x.corporation_id = $4)))
-         ORDER BY c.character_name
-         LIMIT $2",
-    )
-    .bind(id)
-    .bind(MAX_ACCOUNTS + 1)
-    .bind(unit.is_holding)
-    .bind(unit.eve_id)
-    .fetch_all(db)
-    .await
-    .map_err(db_error)?;
+    let account_ids: Vec<Uuid> = sqlx::query_scalar(MEMBER_ACCOUNTS)
+        .bind(id)
+        .bind(MAX_ACCOUNTS + 1)
+        .bind(unit.is_holding)
+        .bind(unit.eve_id)
+        .fetch_all(db)
+        .await
+        .map_err(db_error)?;
     let truncated = account_ids.len() as i64 > MAX_ACCOUNTS;
     let account_ids: Vec<Uuid> = account_ids
         .into_iter()
@@ -644,6 +665,7 @@ async fn load(
         members,
         truncated,
         discord_configured,
+        ascended,
         names,
         types,
     })

@@ -133,6 +133,24 @@ bigger groups. Leaders of a sibling alliance or corporation can't open each othe
 or a blacklist mark. A red shield on a row means its background-check report has High or
 Medium items; it opens the report.
 
+### Ascended
+
+**Ascended** (under Members) is visible to every signed-in member. A holder of
+`members.memorial` marks a pilot who has died: the main and every alt, or one character who
+never registered, by EVE character ID. The record stores the public character id, name,
+corporation and portrait, the date of passing, and an optional short note. It does not store
+mail, wallet, location or any other private EVE data.
+
+The pilot is left out of Members & compliance: character totals, missing tokens, needs action,
+no working token, the Discord check, and the registration gap for their corporation. Background
+jobs stop collecting their private EVE data, refreshing their token, running background checks
+on the account, and changing their groups. Sovrel does not add or remove their Discord roles.
+An admin who wants those roles changed does that in Discord.
+
+Marking, editing and undoing are written to the audit log as `memorial.marked`,
+`memorial.edited` and `memorial.undone`. Undo puts the pilot back into compliance. The memorial
+itself is not deleted by data retention.
+
 ### Background checks, reports and HR
 
 Sovrel writes a **report** per account in plain sentences, for example that a pilot is likely an

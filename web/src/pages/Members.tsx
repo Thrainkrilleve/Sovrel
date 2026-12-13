@@ -5,6 +5,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { AlertTriangle, Check, Download, Info, ShieldAlert, SlidersHorizontal, X } from "lucide-react";
 import { apiGet, errorMessage } from "../lib/api";
+import { hasPermission, useMe } from "../lib/me";
+import { useT } from "../i18n";
 import { evePortrait } from "../lib/eveImages";
 import { OrgLogo } from "../components/OrgLogo";
 import { ListSearch, Pager, usePaged } from "../components/Pager";
@@ -92,6 +94,8 @@ interface MembersPage {
   members: Member[];
   truncated: boolean;
   discord_configured: boolean;
+  /** Memorials tied to a corporation on this page. Left out of the counts. */
+  ascended: number;
   names: Record<string, string>;
   types: Record<string, { name: string; group: string | null }>;
 }
@@ -185,6 +189,9 @@ function ago(s: string | null): string {
 const sp = (n: number) => (n === 0 ? "—" : n >= 1e6 ? `${(n / 1e6).toFixed(1)}m` : `${Math.round(n / 1000)}k`);
 
 export function Members() {
+  const { t } = useT();
+  const { state: meState } = useMe();
+  const canMemorial = meState.status === "ready" && hasPermission(meState.me, "members.memorial");
   const [leads, setLeads] = useState<UnitSummary[] | null>(null);
   const [unitId, setUnitId] = useState<string | null>(null);
   const [page, setPage] = useState<MembersPage | null>(null);
@@ -316,6 +323,14 @@ export function Members() {
       ) : (
         <>
           <TokenStrip members={page.members} />
+          {page.ascended > 0 && (
+            <p className="text-xs text-slate-400">
+              <Link to="/leadership/ascended" className="text-slate-300 underline decoration-line underline-offset-2 hover:text-slate-100">
+                {t("ascended.count", { count: page.ascended })}
+              </Link>{" "}
+              {t("ascended.excluded")}
+            </p>
+          )}
 
           {page.corporations.length > 0 && (
             <details className="rounded-xl border border-line bg-surface p-4">
@@ -566,6 +581,7 @@ export function Members() {
               place={place}
               shipName={shipName}
               requested={page.requested}
+              canMark={canMemorial}
             />
           )}
         </>
@@ -644,6 +660,7 @@ function MemberDrawer({
   place,
   shipName,
   requested,
+  canMark,
 }: {
   member: Member | null;
   onClose: () => void;
@@ -651,7 +668,9 @@ function MemberDrawer({
   place: (id: number) => string;
   shipName: (id: number) => string;
   requested: { key: string; label: string }[];
+  canMark: boolean;
 }) {
+  const { t } = useT();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -744,6 +763,14 @@ function MemberDrawer({
         <p className="mt-1 text-[13px] text-slate-400">
           Registered {new Date(m.joined_at).toLocaleDateString()} · Discord {m.discord_linked ? "linked" : "not linked"}
         </p>
+        {canMark && (
+          <Link
+            to={`/leadership/ascended?mark=${m.main.character_id}`}
+            className="mt-3 inline-flex rounded-lg border border-line px-3 py-1.5 text-xs text-slate-300 hover:text-slate-100"
+          >
+            {t("ascended.markFromMembers")}
+          </Link>
+        )}
       </aside>
     </div>
   );
