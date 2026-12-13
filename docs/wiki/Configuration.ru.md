@@ -15,7 +15,8 @@ Compose пересоздаёт контейнеры, у которых изме�
 - **Из `.env`:** `VAULT_MASTER_KEYS`, `EVE_CLIENT_ID`, `EVE_CLIENT_SECRET`, `PUBLIC_URL`,
   `SOURCE_URL`, `TRUST_CLOUDFLARE_IPS`, `HSTS_INCLUDE_SUBDOMAINS`, `CONSENT_POLICY_VERSION`,
   `AFFILIATION_INTERVAL_MINUTES`, пять настроек `DISCORD_*`, четыре лимита `OIDC_*_PER_MINUTE`,
-  `TELEMETRY_URL`, `UPDATE_CHECK` и `RUST_LOG`.
+  `TELEMETRY_URL`, `UPDATE_CHECK`, `REPORTER_THRESHOLDS_FILE`, каждая настройка
+  `REPORTER_THRESHOLD_*` и `RUST_LOG`.
 - **Собираются или фиксируются compose-файлом:** `DATABASE_URL` и `DATABASE_MIGRATE_URL` (из
   `POSTGRES_APP_PASSWORD` и `POSTGRES_PASSWORD`), `BIND_ADDR`, `TRUSTED_PROXIES` (плюс
   `TRUSTED_PROXIES_EXTRA`), `CF_HEADER_PEERS`, `TUNNEL_ORIGIN`, а также `TUNNEL_CONNECTOR` и
@@ -56,6 +57,8 @@ Compose пересоздаёт контейнеры, у которых изме�
 | `OIDC_JWKS_PER_MINUTE` | нет | `60` | Сколько запросов `/oauth/jwks` один IP клиента может сделать за минуту. От 1 до 10000. |
 | `TELEMETRY_URL` | нет | приёмник проекта | Куда уходит добровольный ежедневный отчёт об использовании. `off` отключает его для этой установки, что бы ни показывал переключатель на странице ИТ. Любое другое значение должно быть URL `https://` без имени пользователя и пароля, иначе Sovrel не запустится. Ничего не отправляется, пока суперадмин не включит отчёт. См. [Телеметрия](Telemetry.md). |
 | `UPDATE_CHECK` | нет | `on` | Раз в день Sovrel спрашивает у GitHub последний релиз Sovrel, и страница ИТ сообщает, если вышел более новый. Ничего об этой установке не отправляется. `off` отключает это. См. [Телеметрия → Проверка обновлений](Telemetry.md#update-check). |
+| `REPORTER_THRESHOLDS_FILE` | нет | не задан | Путь к JSON-файлу с порогами фоновых проверок, вне git-репозитория. См. [Пороги фоновых проверок](#background-check-thresholds). |
+| `REPORTER_THRESHOLD_*` | нет | не задан | Один порог фоновой проверки. Имя — это `REPORTER_THRESHOLD_` плюс ключ заглавными буквами, например `REPORTER_THRESHOLD_CORP_HOP_DAYS`. Для того же ключа переменная побеждает файл. Пустое значение значит «не задано». |
 | `BACKUP_DIR` | нет | `./backups` | Docker Compose: папка, куда служба `backup` пишет ежедневные резервные копии базы. Копируй её за пределы сервера. См. [Эксплуатация → Резервные копии](Operations.md#backups). |
 | `BACKUP_HOUR` | нет | `3` | Docker Compose: час (UTC, от 0 до 23) ежедневного резервного копирования. |
 | `BACKUP_KEEP_DAYS` | нет | `14` | Docker Compose: копии старше этого числа дней удаляются; три самые новые остаются всегда. |
@@ -65,6 +68,38 @@ Compose пересоздаёт контейнеры, у которых изме�
 | `POSTGRES_APP_PASSWORD` | **да** | — | Docker Compose: пароль роли, под которой работает Sovrel (`sovrel_app`). Только буквы и цифры. Действует только при первом создании тома базы данных. **Секрет.** |
 | `SOVREL_PORT` | нет | `8080` | Docker Compose: порт на `127.0.0.1`, на котором Sovrel опубликован на этой машине. |
 | `SOVREL_DOMAIN` | с Caddy | `localhost` | Docker Compose, `--profile caddy`: домен, для которого Caddy получает сертификат. Его DNS должен указывать на этот сервер. |
+
+## Пороги фоновых проверок
+
+Числа, вкомпилированные в Sovrel, — это заглушки, а не политика обнаружения оператора.
+Публичная сборка поставляет проверки Reporter пустыми
+([Разработка](Development.md#background-check-checks)). Отчёты остаются пустыми, пока ты не
+добавишь свои проверки. Пороги всё равно должны быть твоими, если проверки работают.
+
+Задай их одним из этих способов или обоими. Файл и значения держи вне git (`.env` и так
+игнорируется). Значение, сохранённое в Администрирование → Проверки, побеждает оба способа.
+Если ничего не задано, Sovrel работает на заглушках.
+
+**JSON-файл** вне репозитория, путь в `REPORTER_THRESHOLDS_FILE`. С Compose смонтируй файл в
+контейнер (том в `docker-compose.override.yml`) и укажи переменной этот путь внутри контейнера.
+Файл — объект из имени порога и числа. Пропущенные ключи остаются на заглушке. Неизвестный ключ
+или число вне диапазона не даёт Sovrel запуститься.
+
+```json
+{
+  "isk_medium_amount": 1,
+  "corp_hop_days": 1,
+  "corp_cluster_min_characters": 1
+}
+```
+
+**Переменные окружения**, по одной на ключ: `REPORTER_THRESHOLD_` плюс ключ заглавными буквами.
+`REPORTER_THRESHOLD_CORP_HOP_DAYS=1`. Если один ключ есть и в файле, и в переменной, побеждает
+переменная. Стендинги от -10 до 10. Любой другой порог — ноль или больше.
+
+Ключи: `isk_medium_amount`, `hostile_standing_max`, `friendly_standing_min`,
+`hostile_mail_days`, `member_report_days`, `applicant_background_days`, `corp_hop_days`,
+`lookup_batch`, `lookup_refresh_days` и `corp_cluster_min_characters`.
 
 ## Типовые конфигурации
 

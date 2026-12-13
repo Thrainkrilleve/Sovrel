@@ -13,9 +13,13 @@
 //! - A proof covers the whole session for five minutes, not one action. The action name a
 //!   client sends with a proof is only written to the audit log.
 //! - Adding or removing a factor is itself a step-up action, at passkey level once the account
-//!   has a passkey, so an authenticator code can never mint or delete a passkey. Enrolling the
+//!   has a passkey, so an authenticator code cannot mint or delete a passkey after the first one
+//!   exists. On a TOTP-only account the level stays `Any`: a stolen session plus a phished
+//!   authenticator code can enroll that first passkey, and the passkey then owns the passkey
+//!   tier. Recovery is `core-api mfa-reset <main character name>` on the server. Enrolling the
 //!   first factor needs an EVE sign-in from the last ten minutes instead, so a copied session
-//!   can't enroll the thief's factor and lock the owner out. Enrolling proves nothing by itself.
+//!   alone can't enroll the thief's factor and lock the owner out. Enrolling proves nothing by
+//!   itself.
 //! - Lockout, the last-factor rule and the key limit run under a per-account lock in one
 //!   transaction with their audit rows, so parallel requests can't slip past them.
 //! - Lockout counts per account only (five misses in fifteen minutes). Anyone holding the
@@ -1364,6 +1368,27 @@ pub async fn reset(db: &PgPool, main_name: &str) -> Result<String, String> {
 mod tests {
     use super::*;
 
+    /// `DATABASE_URL` selects the database tests. Locally, unset means skip. In CI
+    /// (`CI=true`, which GitHub Actions sets) a skip would hide a green run that never
+    /// touched MFA, so the test fails instead.
+    fn database_url() -> Option<String> {
+        match std::env::var("DATABASE_URL") {
+            Ok(url) if !url.trim().is_empty() => Some(url),
+            _ => {
+                let ci = std::env::var("CI")
+                    .ok()
+                    .is_some_and(|v| v.eq_ignore_ascii_case("true"));
+                if ci {
+                    panic!(
+                        "DATABASE_URL is unset and CI=true: the MFA database tests must run in CI, not skip"
+                    );
+                }
+                eprintln!("DATABASE_URL not set; skipping");
+                None
+            }
+        }
+    }
+
     #[test]
     fn totp_matches_rfc_6238() {
         let secret = b"12345678901234567890";
@@ -1486,8 +1511,7 @@ mod tests {
         use axum::http::Request;
         use tower::ServiceExt;
 
-        let Ok(url) = std::env::var("DATABASE_URL") else {
-            eprintln!("DATABASE_URL not set; skipping");
+        let Some(url) = database_url() else {
             return;
         };
         let db = PgPool::connect(&url).await.expect("connect");
@@ -1710,6 +1734,391 @@ mod tests {
 
         sqlx::query("DELETE FROM accounts WHERE id = $1")
             .bind(account)
+            .execute(&db)
+            .await
+            .unwrap();
+    }
+
+    /// WebAuthn registration and assertion with a software passkey, `set_required`, and
+    /// `keep_last_factor`. The authenticator is in-process (`SoftPasskey`); nothing talks to a browser.
+    #[tokio::test]
+    async fn webauthn_register_assert_required_and_last_factor() {
+        use axum::body::{Body, to_bytes};
+        use axum::http::Request;
+        use tower::ServiceExt;
+        use webauthn_authenticator_rs::WebauthnAuthenticator;
+        use webauthn_authenticator_rs::softpasskey::SoftPasskey;
+
+        let Some(url) = database_url() else {
+            return;
+        };
+        let db = PgPool::connect(&url).await.expect("connect");
+        sqlx::migrate!("../../migrations")
+            .run(&db)
+            .await
+            .expect("migrate");
+        let vault = crate::vault::TokenVault::from_env_str(
+            "1:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        )
+        .unwrap();
+        let state =
+            crate::emergency::tests::test_state(db.clone(), vault, "http://127.0.0.1:9".into())
+                .await;
+        let origin = url::Url::parse("http://localhost:8080").unwrap();
+        let account: Uuid = sqlx::query_scalar("INSERT INTO accounts DEFAULT VALUES RETURNING id")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+        // Not a Guest, and not a superadmin yet: the required-switch handler itself must refuse.
+        let priority: i32 = sqlx::query_scalar("SELECT COALESCE(MAX(priority), 0) + 1 FROM states")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+        let state_id: Uuid = sqlx::query_scalar(
+            "INSERT INTO states (slug, name, priority) VALUES ($1, 'Member', $2) RETURNING id",
+        )
+        .bind(format!("mfa-{account}"))
+        .bind(priority)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+        sqlx::query("UPDATE accounts SET state_id = $2 WHERE id = $1")
+            .bind(account)
+            .bind(state_id)
+            .execute(&db)
+            .await
+            .unwrap();
+        let token = format!("mfa-wa-{}", Uuid::new_v4());
+        let other_token = format!("mfa-wa-other-{}", Uuid::new_v4());
+        sqlx::query(
+            "INSERT INTO sessions (account_id, token_hash, expires_at)
+             VALUES ($1, $2, NOW() + INTERVAL '1 hour'), ($1, $3, NOW() + INTERVAL '1 hour')",
+        )
+        .bind(account)
+        .bind(crate::session::hash_token(&token))
+        .bind(crate::session::hash_token(&other_token))
+        .execute(&db)
+        .await
+        .unwrap();
+        let app = Router::new()
+            .nest("/api/v1", router())
+            .with_state(state.clone());
+        let call =
+            |method: &'static str, path: &'static str, body: serde_json::Value, token: String| {
+                let app = app.clone();
+                async move {
+                    let cookie = format!("{}={token}", crate::session::SESSION_COOKIE_NAME);
+                    let res = app
+                        .oneshot(
+                            Request::builder()
+                                .method(method)
+                                .uri(path)
+                                .header("cookie", cookie)
+                                .header("origin", "http://localhost:8080")
+                                .header("content-type", "application/json")
+                                .body(Body::from(body.to_string()))
+                                .unwrap(),
+                        )
+                        .await
+                        .unwrap();
+                    let status = res.status();
+                    let bytes = to_bytes(res.into_body(), 1 << 20).await.unwrap();
+                    (status, String::from_utf8_lossy(&bytes).to_string())
+                }
+            };
+
+        let (st, body) = call(
+            "PUT",
+            "/api/v1/admin/mfa/required",
+            json!({ "required": true }),
+            token.clone(),
+        )
+        .await;
+        assert_eq!(st, StatusCode::FORBIDDEN, "{body}");
+        assert!(body.contains("superadmin"), "{body}");
+
+        sqlx::query("UPDATE accounts SET is_superadmin = TRUE WHERE id = $1")
+            .bind(account)
+            .execute(&db)
+            .await
+            .unwrap();
+        let (st, body) = call(
+            "PUT",
+            "/api/v1/admin/mfa/required",
+            json!({ "required": true }),
+            token.clone(),
+        )
+        .await;
+        assert_eq!(st, StatusCode::BAD_REQUEST, "{body}");
+        assert!(body.contains("passkey"), "{body}");
+
+        let mut device = SoftPasskey::new(true);
+        let (st, body) = call(
+            "POST",
+            "/api/v1/me/mfa/webauthn/register/start",
+            json!({ "name": "Test key" }),
+            token.clone(),
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK, "{body}");
+        let started: serde_json::Value = serde_json::from_str(&body).unwrap();
+        let challenge_id = started["challenge_id"].clone();
+        let options: CreationChallengeResponse =
+            serde_json::from_value(started["options"].clone()).unwrap();
+        let credential = device
+            .do_registration(origin.clone(), options)
+            .expect("software passkey registers");
+
+        let (st, body) = call(
+            "POST",
+            "/api/v1/me/mfa/webauthn/register/finish",
+            json!({ "challenge_id": challenge_id, "credential": credential.clone() }),
+            other_token.clone(),
+        )
+        .await;
+        assert_eq!(
+            st,
+            StatusCode::BAD_REQUEST,
+            "another session cannot finish: {body}"
+        );
+
+        let (st, body) = call(
+            "POST",
+            "/api/v1/me/mfa/webauthn/register/finish",
+            json!({ "challenge_id": challenge_id, "credential": credential }),
+            token.clone(),
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK, "{body}");
+        let enrolled: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM mfa_webauthn_credentials WHERE account_id = $1",
+        )
+        .bind(account)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+        assert_eq!(enrolled, 1);
+        let proof: Option<DateTime<Utc>> =
+            sqlx::query_scalar("SELECT mfa_at FROM sessions WHERE token_hash = $1")
+                .bind(crate::session::hash_token(&token))
+                .fetch_one(&db)
+                .await
+                .unwrap();
+        assert!(
+            proof.is_none(),
+            "enrolling a passkey is not a step-up proof"
+        );
+
+        let (st, body) = call(
+            "PUT",
+            "/api/v1/admin/mfa/required",
+            json!({ "required": true }),
+            token.clone(),
+        )
+        .await;
+        assert_eq!(st, StatusCode::UNAUTHORIZED, "{body}");
+        assert_eq!(body, "step_up_required:webauthn:mfa.required");
+
+        // A bad signature is refused and spends the challenge.
+        let (st, body) = call(
+            "POST",
+            "/api/v1/me/mfa/verify/webauthn/start",
+            json!({}),
+            token.clone(),
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK, "{body}");
+        let started: serde_json::Value = serde_json::from_str(&body).unwrap();
+        let bad_id = started["challenge_id"].clone();
+        let options: RequestChallengeResponse =
+            serde_json::from_value(started["options"].clone()).unwrap();
+        let assertion = device
+            .do_authentication(origin.clone(), options)
+            .expect("software passkey asserts");
+        let mut bogus = serde_json::to_value(&assertion).unwrap();
+        let sig = bogus
+            .pointer_mut("/response/signature")
+            .expect("assertion JSON has response.signature");
+        *sig = serde_json::json!("AAAA");
+        let (st, body) = call(
+            "POST",
+            "/api/v1/me/mfa/verify/webauthn/finish",
+            json!({ "challenge_id": bad_id, "credential": bogus, "action": "mfa.required" }),
+            token.clone(),
+        )
+        .await;
+        assert_eq!(st, StatusCode::BAD_REQUEST, "{body}");
+
+        // An expired challenge is refused, including one this session started.
+        let (st, body) = call(
+            "POST",
+            "/api/v1/me/mfa/verify/webauthn/start",
+            json!({}),
+            token.clone(),
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK, "{body}");
+        let started: serde_json::Value = serde_json::from_str(&body).unwrap();
+        let expired_id = started["challenge_id"].as_str().unwrap().to_string();
+        sqlx::query(
+            "UPDATE mfa_challenges SET expires_at = NOW() - INTERVAL '1 minute' WHERE id = $1",
+        )
+        .bind(Uuid::parse_str(&expired_id).unwrap())
+        .execute(&db)
+        .await
+        .unwrap();
+        let (st, _) = call(
+            "POST",
+            "/api/v1/me/mfa/verify/webauthn/finish",
+            json!({ "challenge_id": expired_id, "credential": assertion }),
+            token.clone(),
+        )
+        .await;
+        assert_eq!(st, StatusCode::BAD_REQUEST);
+
+        let (st, body) = call(
+            "POST",
+            "/api/v1/me/mfa/verify/webauthn/start",
+            json!({}),
+            token.clone(),
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK, "{body}");
+        let started: serde_json::Value = serde_json::from_str(&body).unwrap();
+        let challenge_id = started["challenge_id"].clone();
+        let options: RequestChallengeResponse =
+            serde_json::from_value(started["options"].clone()).unwrap();
+        let assertion = device
+            .do_authentication(origin.clone(), options)
+            .expect("software passkey asserts again");
+        let (st, body) = call(
+            "POST",
+            "/api/v1/me/mfa/verify/webauthn/finish",
+            json!({ "challenge_id": challenge_id, "credential": assertion.clone(), "action": "mfa.required" }),
+            other_token.clone(),
+        )
+        .await;
+        assert_eq!(
+            st,
+            StatusCode::BAD_REQUEST,
+            "another session cannot assert: {body}"
+        );
+        let (st, body) = call(
+            "POST",
+            "/api/v1/me/mfa/verify/webauthn/finish",
+            json!({ "challenge_id": challenge_id, "credential": assertion.clone(), "action": "mfa.required" }),
+            token.clone(),
+        )
+        .await;
+        assert_eq!(st, StatusCode::NO_CONTENT, "{body}");
+        let method: Option<String> =
+            sqlx::query_scalar("SELECT mfa_method FROM sessions WHERE token_hash = $1")
+                .bind(crate::session::hash_token(&token))
+                .fetch_one(&db)
+                .await
+                .unwrap();
+        assert_eq!(method.as_deref(), Some("webauthn"));
+
+        // The challenge was single use.
+        let (st, _) = call(
+            "POST",
+            "/api/v1/me/mfa/verify/webauthn/finish",
+            json!({ "challenge_id": challenge_id, "credential": assertion.clone() }),
+            token.clone(),
+        )
+        .await;
+        assert_eq!(st, StatusCode::BAD_REQUEST);
+
+        let (st, body) = call(
+            "PUT",
+            "/api/v1/admin/mfa/required",
+            json!({ "required": true }),
+            token.clone(),
+        )
+        .await;
+        assert_eq!(st, StatusCode::NO_CONTENT, "{body}");
+        let on: bool = required(&db).await.unwrap();
+        assert!(on);
+
+        let session_id: Uuid = sqlx::query_scalar("SELECT id FROM sessions WHERE token_hash = $1")
+            .bind(crate::session::hash_token(&token))
+            .fetch_one(&db)
+            .await
+            .unwrap();
+        let viewer = |superadmin: bool| CurrentAccount {
+            account_id: account,
+            state_id: Some(state_id),
+            is_superadmin: superadmin,
+            permissions: Default::default(),
+            authenticated_at: Utc::now(),
+            session_id,
+            mfa_at: Some(Utc::now()),
+            mfa_method: Some("webauthn".into()),
+            local: false,
+            recovery: false,
+            guest: false,
+        };
+        let mut tx = db.begin().await.unwrap();
+        let err = keep_last_factor(&mut tx, &state, &viewer(true))
+            .await
+            .expect_err("the only factor cannot be removed while MFA is required");
+        assert_eq!(err.0, StatusCode::BAD_REQUEST);
+        assert!(err.1.contains("another factor"), "{}", err.1);
+        sqlx::query(
+            "INSERT INTO mfa_totp (account_id, key_version, encrypted_secret, nonce, confirmed_at)
+             VALUES ($1, 1, decode('00', 'hex'), decode('00', 'hex'), NOW())",
+        )
+        .bind(account)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        keep_last_factor(&mut tx, &state, &viewer(true))
+            .await
+            .expect("a second factor lets the passkey be removed");
+        sqlx::query("DELETE FROM mfa_totp WHERE account_id = $1")
+            .bind(account)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        assert!(
+            keep_last_factor(&mut tx, &state, &viewer(true))
+                .await
+                .is_err(),
+            "back to one factor"
+        );
+        keep_last_factor(&mut tx, &state, &viewer(false))
+            .await
+            .expect("the last-factor rule is for superadmins");
+        tx.rollback().await.unwrap();
+
+        sqlx::query("UPDATE system_config SET value = 'false' WHERE key = $1")
+            .bind(REQUIRED_KEY)
+            .execute(&db)
+            .await
+            .unwrap();
+        let mut tx = db.begin().await.unwrap();
+        keep_last_factor(&mut tx, &state, &viewer(true))
+            .await
+            .expect("with the switch off, the last factor can be removed");
+        tx.rollback().await.unwrap();
+
+        let (st, body) = call(
+            "PUT",
+            "/api/v1/admin/mfa/required",
+            json!({ "required": false }),
+            token.clone(),
+        )
+        .await;
+        assert_eq!(st, StatusCode::NO_CONTENT, "{body}");
+        assert!(!required(&db).await.unwrap());
+
+        sqlx::query("DELETE FROM accounts WHERE id = $1")
+            .bind(account)
+            .execute(&db)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM states WHERE id = $1")
+            .bind(state_id)
             .execute(&db)
             .await
             .unwrap();

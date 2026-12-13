@@ -76,7 +76,9 @@ cargo test --workspace
 ```
 
 Tests, die PostgreSQL brauchen, werden übersprungen, solange `DATABASE_URL` nicht gesetzt ist.
-Lass sie auf eine **Wegwerf**-Datenbank zeigen: Die Tests wenden die Migrationen selbst an, und
+Die MFA-Datenbanktests sind in CI die Ausnahme: bei `CI=true` schlagen sie fehl, wenn
+`DATABASE_URL` nicht gesetzt ist, statt übersprungen zu werden. Lass sie auf eine
+**Wegwerf**-Datenbank zeigen: Die Tests wenden die Migrationen selbst an, und
 der Queue-Test leert `background_jobs`. `SDE_LIVE=1` führt zusätzlich einen Live-Import des
 aktuellen SDE von CCP aus.
 
@@ -142,6 +144,49 @@ IDs werden auf dem Server in Namen umgewandelt.
   zu erteilen, und ruft ESI nicht auf.
 - **Für die Web-App:** angemeldete Clients können `GET /api/v1/universe/names?ids=…` und
   `GET /api/v1/universe/types?ids=…` aufrufen, mit bis zu 1000 IDs auf einmal.
+
+## Prüfungen der Hintergrundkontrolle
+
+Die Reporter-Prüfungen des öffentlichen Builds liefern keine Befunde
+(`crates/core-api/src/reporter/checks.rs`). Listen, Berichte, Alarme und die Blacklist laufen
+weiter. Um eigene Prüfungen einzukompilieren, zeige mit `SOVREL_REPORTER_CHECKS` auf eine
+Rust-Datei, die **nicht** in diesem Repository liegt, und baue neu:
+
+```bash
+SOVREL_REPORTER_CHECKS=/path/outside/this/repo/reporter_checks.rs cargo build -p core-api
+```
+
+Die Datei wird in das Modul `checks` eingefügt. Sie muss `private_checks` definieren und einen
+`CheckProvider` zurückgeben. Sie kann `Ctx`, `Finding`, `Checkpoint`, `CheckFuture` und die
+Helfer in dieser Datei benutzen. Fenster und Beträge liest du mit `Config::threshold` (die
+privaten Werte der Installation, dann die Platzhalter). Ein Befund braucht einen stabilen
+`dedup_key` und eine passende Zeile in `reporter_patterns`, damit er im Bericht erscheint. Das
+ist vertrauenswürdiger Server-Code, in das Binary kompiliert, kein abgeschottetes Add-on.
+
+```rust
+struct PrivateChecks;
+
+impl CheckProvider for PrivateChecks {
+    fn character_checks<'a>(
+        &'a self,
+        _ctx: &'a mut Ctx<'_>,
+        _cp: &'a Checkpoint,
+    ) -> CheckFuture<'a> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    fn account_checks<'a>(&'a self, _ctx: &'a mut Ctx<'_>) -> CheckFuture<'a> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+}
+
+fn private_checks() -> Box<dyn CheckProvider> {
+    Box::new(PrivateChecks)
+}
+```
+
+Für den öffentlichen Build bleibt die Variable ungesetzt. Die Schwellen selbst setzt du zur
+Laufzeit: [Konfiguration](Configuration.md#background-check-thresholds).
 
 ## Konventionen
 

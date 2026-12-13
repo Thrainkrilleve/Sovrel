@@ -16,7 +16,8 @@ Say what you found, how to reproduce it, and the version or commit. Do not inclu
 | `main` | yes |
 | Older releases and other branches | no |
 
-Until the first release, `main` is the supported line.
+Releases are published (`v0.1.0` onward). Security fixes go to the latest release and to `main`.
+Upgrade to the latest release; older releases are not patched.
 
 ## Response targets
 

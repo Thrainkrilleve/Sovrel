@@ -11,7 +11,8 @@ Sovrel 从环境变量读取设置。使用 Docker Compose 时，把它们写在
 
 - **来自 `.env`**：`VAULT_MASTER_KEYS`、`EVE_CLIENT_ID`、`EVE_CLIENT_SECRET`、`PUBLIC_URL`、`SOURCE_URL`、
   `TRUST_CLOUDFLARE_IPS`、`HSTS_INCLUDE_SUBDOMAINS`、`CONSENT_POLICY_VERSION`、`AFFILIATION_INTERVAL_MINUTES`、
-  五个 `DISCORD_*` 设置、四个 `OIDC_*_PER_MINUTE` 限制、`TELEMETRY_URL`、`UPDATE_CHECK` 和 `RUST_LOG`。
+  五个 `DISCORD_*` 设置、四个 `OIDC_*_PER_MINUTE` 限制、`TELEMETRY_URL`、`UPDATE_CHECK`、
+  `REPORTER_THRESHOLDS_FILE`、每一项 `REPORTER_THRESHOLD_*` 设置和 `RUST_LOG`。
 - **由 compose 文件生成或固定**：`DATABASE_URL` 和 `DATABASE_MIGRATE_URL`（由 `POSTGRES_APP_PASSWORD` 和 `POSTGRES_PASSWORD` 生成）、
   `BIND_ADDR`、`TRUSTED_PROXIES`（加上 `TRUSTED_PROXIES_EXTRA`）、`CF_HEADER_PEERS`、`TUNNEL_ORIGIN`，以及
   `TUNNEL_CONNECTOR` 和 `TUNNEL_METRICS_URL`（设置了 `CLOUDFLARE_TUNNEL_TOKEN` 时设置）。在 `.env` 中为它们设置的值会被忽略。
@@ -50,6 +51,8 @@ Sovrel 从环境变量读取设置。使用 Docker Compose 时，把它们写在
 | `OIDC_JWKS_PER_MINUTE` | 否 | `60` | 每个客户端 IP 每分钟可以发起多少次 `/oauth/jwks` 请求。1 到 10000。 |
 | `TELEMETRY_URL` | 否 | 项目的接收端 | 需主动开启的每日使用报告发往哪里。`off` 会为这个安装禁用它，无论 IT 运维上的开关如何。其他任何值都必须是不含用户名和密码的 `https://` URL，否则 Sovrel 不会启动。在超级管理员开启报告之前不会发送任何内容。见[遥测](Telemetry.md)。 |
 | `UPDATE_CHECK` | 否 | `on` | Sovrel 每天向 GitHub 查询一次最新的 Sovrel 版本，有更新版本时 IT 运维会提示。不会发送关于这个安装的任何信息。`off` 关闭此功能。见[遥测 → 更新检查](Telemetry.md#update-check)。 |
+| `REPORTER_THRESHOLDS_FILE` | 否 | 未设置 | 背景审查阈值的 JSON 文件路径，放在 git 仓库之外。见[背景审查阈值](#background-check-thresholds)。 |
+| `REPORTER_THRESHOLD_*` | 否 | 未设置 | 一项背景审查阈值。名称是 `REPORTER_THRESHOLD_` 加上大写的键名，例如 `REPORTER_THRESHOLD_CORP_HOP_DAYS`。同一个键上，变量优先于文件。空值表示未设置。 |
 | `BACKUP_DIR` | 否 | `./backups` | Docker Compose：`backup` 服务写入每日数据库备份的文件夹。把它复制到服务器之外。见[运维 → 备份](Operations.md#backups)。 |
 | `BACKUP_HOUR` | 否 | `3` | Docker Compose：每日备份的时间（UTC 小时，0 到 23）。 |
 | `BACKUP_KEEP_DAYS` | 否 | `14` | Docker Compose：超过这么多天的备份会被删除；最新的三份始终保留。 |
@@ -59,6 +62,35 @@ Sovrel 从环境变量读取设置。使用 Docker Compose 时，把它们写在
 | `POSTGRES_APP_PASSWORD` | **是** | — | Docker Compose：Sovrel 运行时所用角色（`sovrel_app`）的密码。只含字母和数字。只在首次创建数据库卷时生效。**机密。** |
 | `SOVREL_PORT` | 否 | `8080` | Docker Compose：Sovrel 在本机 `127.0.0.1` 上发布的端口。 |
 | `SOVREL_DOMAIN` | 使用 Caddy 时 | `localhost` | Docker Compose，`--profile caddy`：Caddy 为其获取证书的域名。它的 DNS 必须指向这台服务器。 |
+
+## 背景审查阈值
+
+编译进 Sovrel 的数字是占位值，不是运营者的检测策略。公开发布的构建里 Reporter 检查是空的
+（[开发](Development.md#background-check-checks)）。在你加入自己的检查之前，报告一直是空的。
+如果要跑检查，阈值仍然必须是你自己的。
+
+用下面任意一种方式设置，也可以两种一起用。文件和数值都不要放进 git（`.env` 本来就被忽略）。
+在系统管理 → 背景审查里保存的值优先于这两种方式。什么都没设时，Sovrel 使用占位值运行。
+
+**仓库外的 JSON 文件**，路径由 `REPORTER_THRESHOLDS_FILE` 指定。使用 Compose 时，把文件挂载进容器
+（在 `docker-compose.override.yml` 里加一个卷），并把变量设成容器内的那个路径。文件是阈值名称到数字的对象。
+没写的键仍用占位值。未知的键，或超出范围的数字，会让 Sovrel 拒绝启动。
+
+```json
+{
+  "isk_medium_amount": 1,
+  "corp_hop_days": 1,
+  "corp_cluster_min_characters": 1
+}
+```
+
+**环境变量**，每个键一个：`REPORTER_THRESHOLD_` 加上大写的键名。
+`REPORTER_THRESHOLD_CORP_HOP_DAYS=1`。同一个键既在文件里又在变量里时，变量优先。
+声望在 -10 到 10 之间。其他阈值必须是零或更大。
+
+键名是 `isk_medium_amount`、`hostile_standing_max`、`friendly_standing_min`、
+`hostile_mail_days`、`member_report_days`、`applicant_background_days`、`corp_hop_days`、
+`lookup_batch`、`lookup_refresh_days` 和 `corp_cluster_min_characters`。
 
 ## 常见配置
 

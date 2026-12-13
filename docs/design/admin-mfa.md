@@ -11,10 +11,15 @@ Part 1 differs from the text below in small ways:
 - The two tunnel endpoints that only print a `docker compose` command (restart, enable) have no
   step-up, because they change nothing.
 - Adding a factor to an account that already has one, or removing one, needs a fresh step-up:
-  a passkey once the account has a passkey, otherwise either kind. So an authenticator code can't
-  add or remove a passkey. The first factor needs an EVE sign-in from the last 10 minutes
-  instead, so a copied session can't enroll the thief's factor. Enrolling never counts as a
-  step-up proof, and removing a factor clears every proof the account's sessions hold.
+  a passkey once the account has a passkey, otherwise either kind. Once a passkey exists, an
+  authenticator code can't add or remove one. **Residual risk:** on a TOTP-only account the
+  level stays `Any`, so a stolen session plus a phished authenticator code can enroll the
+  first passkey. That passkey then owns the passkey tier. Recovery is
+  `core-api mfa-reset <main character name>` on the server, which removes every factor
+  (passkeys and the authenticator app) and writes `mfa.reset` with no actor. The first factor
+  needs an EVE sign-in from the last 10 minutes instead, so a copied session alone can't enroll
+  the thief's factor. Enrolling never counts as a step-up proof, and removing a factor clears
+  every proof the account's sessions hold.
 - Failed codes and assertions are counted per account in `mfa_failures` (five in 15 minutes),
   under a per-account lock so parallel guesses can't get past the count. Anyone holding the
   session can use this to lock the owner out of step-up for 15 minutes. The per-IP count is

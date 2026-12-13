@@ -5,13 +5,24 @@
 //!
 //! The rules that turn wallet, contract, contact, mail, kill and history rows into findings are
 //! kept private, so the people they look for can't read how to avoid them. This file keeps the
-//! shared types and helpers the rest of the background-check engine uses, and the three entry
-//! points return no findings. Everything else (lists, blacklist, report building, alerts, HR)
-//! works as normal; reports simply stay empty until checks are added.
+//! shared types and helpers the rest of the background-check engine uses. The public build
+//! installs an empty provider, so the three entry points return no findings. Everything else
+//! (lists, blacklist, report building, alerts, HR) works as normal; reports stay empty until
+//! checks are added.
 //!
-//! To add your own checks, implement [`character_checks`] and [`account_checks`]: each finding
-//! needs a stable `dedup_key` so repeated runs are idempotent, and a matching rule in
-//! `reporter_patterns` to reach the report.
+//! Real checks live outside this repository. Set `SOVREL_REPORTER_CHECKS` to a Rust source file
+//! that is not in the git tree and rebuild. The file is compiled into this module (it can use
+//! [`Ctx`], [`Finding`], [`Checkpoint`] and the helpers here) and must define:
+//!
+//! ```ignore
+//! fn private_checks() -> Box<dyn CheckProvider> { Box::new(MyChecks) }
+//! ```
+//!
+//! [`CheckProvider`] is the whole plug-in surface: [`character_checks`], [`account_checks`] and
+//! [`superseded`] call whatever it returns. Each finding needs a stable `dedup_key` so repeated
+//! runs are idempotent, and a matching rule in `reporter_patterns` to reach the report.
+//! Thresholds come from [`super::Config::threshold`], not from numbers in this file. The file is
+//! trusted server code, the same as the rest of the binary, not a sandboxed add-on.
 
 // Helpers and constants below are used by the private checks.
 #![allow(dead_code, unused_imports)]
@@ -39,8 +50,8 @@ pub const LOOKUP_TABLE: &str = "reporter_lookups";
 pub const KILL_TABLE: &str = "killmails";
 
 const TRANSFER_REF_TYPES: [&str; 2] = ["player_donation", "player_trading"];
-/// Contracts change status in place, so recent ones are re-read every run.
-const CONTRACT_RESCAN_DAYS: i64 = 30;
+/// Contracts change status in place. A private check re-reads a recent window with
+/// [`super::Config::threshold`]; this file does not choose that window.
 const OPEN_STATUSES: [&str; 2] = ["outstanding", "in_progress"];
 /// Kills and pilots listed per finding.
 const KEEP: usize = 10;
@@ -380,22 +391,75 @@ pub struct Checkpoint {
 // Entry points (no checks in the public build)
 // ---------------------------------------------------------------------------
 
+/// What a private check file implements. The public build installs an empty provider.
+pub trait CheckProvider: Send + Sync {
+    fn character_checks<'a>(&'a self, ctx: &'a mut Ctx<'_>, cp: &'a Checkpoint) -> CheckFuture<'a>;
+
+    fn account_checks<'a>(&'a self, ctx: &'a mut Ctx<'_>) -> CheckFuture<'a>;
+
+    /// Findings that a newer finding of this run replaces: (check name, subject).
+    fn superseded(&self, _findings: &[Finding]) -> Vec<(&'static str, i64)> {
+        Vec::new()
+    }
+}
+
+pub type CheckFuture<'a> = std::pin::Pin<
+    Box<dyn std::future::Future<Output = Result<Vec<Finding>, sqlx::Error>> + Send + 'a>,
+>;
+
+/// No findings. This is what the public build ships.
+struct EmptyChecks;
+
+impl CheckProvider for EmptyChecks {
+    fn character_checks<'a>(
+        &'a self,
+        _ctx: &'a mut Ctx<'_>,
+        _cp: &'a Checkpoint,
+    ) -> CheckFuture<'a> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    fn account_checks<'a>(&'a self, _ctx: &'a mut Ctx<'_>) -> CheckFuture<'a> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+}
+
+#[cfg(sovrel_private_reporter_checks)]
+include!(concat!(env!("OUT_DIR"), "/reporter_checks.rs"));
+
+fn provider() -> &'static dyn CheckProvider {
+    static CELL: std::sync::OnceLock<Box<dyn CheckProvider>> = std::sync::OnceLock::new();
+    CELL.get_or_init(|| {
+        #[cfg(sovrel_private_reporter_checks)]
+        {
+            private_checks()
+        }
+        #[cfg(not(sovrel_private_reporter_checks))]
+        {
+            Box::new(EmptyChecks)
+        }
+    })
+    .as_ref()
+}
+
 /// Checks for one character, reading rows newer than its checkpoint.
 pub async fn character_checks(
-    _ctx: &mut Ctx<'_>,
-    _cp: &Checkpoint,
+    ctx: &mut Ctx<'_>,
+    cp: &Checkpoint,
 ) -> Result<Vec<Finding>, sqlx::Error> {
-    Ok(Vec::new())
+    let checks = provider();
+    checks.character_checks(ctx, cp).await
 }
 
 /// Checks that compare an account's characters with each other.
-pub async fn account_checks(_ctx: &mut Ctx<'_>) -> Result<Vec<Finding>, sqlx::Error> {
-    Ok(Vec::new())
+pub async fn account_checks(ctx: &mut Ctx<'_>) -> Result<Vec<Finding>, sqlx::Error> {
+    let checks = provider();
+    checks.account_checks(ctx).await
 }
 
 /// Findings that a newer finding of this run replaces: (check name, subject).
-pub fn superseded(_findings: &[Finding]) -> Vec<(&'static str, i64)> {
-    Vec::new()
+pub fn superseded(findings: &[Finding]) -> Vec<(&'static str, i64)> {
+    provider().superseded(findings)
 }
 
 /// One corporation stay from a character's public history.

@@ -15,7 +15,8 @@ weiter, die in `docker-compose.yml` unter `sovrel: environment:` stehen. Also:
 - **Aus `.env`:** `VAULT_MASTER_KEYS`, `EVE_CLIENT_ID`, `EVE_CLIENT_SECRET`, `PUBLIC_URL`,
   `SOURCE_URL`, `TRUST_CLOUDFLARE_IPS`, `HSTS_INCLUDE_SUBDOMAINS`, `CONSENT_POLICY_VERSION`,
   `AFFILIATION_INTERVAL_MINUTES`, die fünf Einstellungen `DISCORD_*`, die vier Grenzen
-  `OIDC_*_PER_MINUTE`, `TELEMETRY_URL`, `UPDATE_CHECK` und `RUST_LOG`.
+  `OIDC_*_PER_MINUTE`, `TELEMETRY_URL`, `UPDATE_CHECK`, `REPORTER_THRESHOLDS_FILE`, jede
+  Einstellung `REPORTER_THRESHOLD_*` und `RUST_LOG`.
 - **Von der Compose-Datei gebaut oder festgelegt:** `DATABASE_URL` und `DATABASE_MIGRATE_URL`
   (aus `POSTGRES_APP_PASSWORD` und `POSTGRES_PASSWORD`), `BIND_ADDR`, `TRUSTED_PROXIES` (plus
   `TRUSTED_PROXIES_EXTRA`), `CF_HEADER_PEERS`, `TUNNEL_ORIGIN` sowie `TUNNEL_CONNECTOR` und
@@ -56,6 +57,8 @@ Datenbankpasswörter, `SOVREL_DOMAIN` für Caddy, `CLOUDFLARE_TUNNEL_TOKEN` für
 | `OIDC_JWKS_PER_MINUTE` | nein | `60` | Wie viele Anfragen an `/oauth/jwks` eine Client-IP pro Minute stellen darf. 1 bis 10000. |
 | `TELEMETRY_URL` | nein | der Empfänger des Projekts | Wohin der optionale tägliche Nutzungsbericht geht. `off` schaltet ihn für diese Installation ab, egal was der Schalter auf der IT-Seite sagt. Jeder andere Wert muss eine `https://`-URL ohne Benutzername oder Passwort sein, sonst startet Sovrel nicht. Nichts wird gesendet, bis ein Superadmin den Bericht einschaltet. Siehe [Telemetrie](Telemetry.md). |
 | `UPDATE_CHECK` | nein | `on` | Einmal am Tag fragt Sovrel GitHub nach dem neuesten Sovrel-Release, und die IT-Seite sagt, wenn ein neueres da ist. Nichts über diese Installation wird gesendet. `off` schaltet es ab. Siehe [Telemetrie → Update-Prüfung](Telemetry.md#update-check). |
+| `REPORTER_THRESHOLDS_FILE` | nein | nicht gesetzt | Pfad zu einer JSON-Datei mit den Schwellen der Hintergrundprüfungen, außerhalb des Git-Repositorys. Siehe [Schwellen der Hintergrundprüfungen](#background-check-thresholds). |
+| `REPORTER_THRESHOLD_*` | nein | nicht gesetzt | Eine Schwelle der Hintergrundprüfung. Der Name ist `REPORTER_THRESHOLD_` plus der Schlüssel in Großbuchstaben, zum Beispiel `REPORTER_THRESHOLD_CORP_HOP_DAYS`. Für denselben Schlüssel gewinnt eine Variable über die Datei. Leer heißt nicht gesetzt. |
 | `BACKUP_DIR` | nein | `./backups` | Docker Compose: der Ordner, in den der Dienst `backup` die täglichen Datenbank-Backups schreibt. Kopiere ihn vom Server weg. Siehe [Betrieb → Backups](Operations.md#backups). |
 | `BACKUP_HOUR` | nein | `3` | Docker Compose: die Stunde (UTC, 0 bis 23) des täglichen Backups. |
 | `BACKUP_KEEP_DAYS` | nein | `14` | Docker Compose: Backups, die älter als so viele Tage sind, werden gelöscht; die drei neuesten bleiben immer. |
@@ -65,6 +68,40 @@ Datenbankpasswörter, `SOVREL_DOMAIN` für Caddy, `CLOUDFLARE_TUNNEL_TOKEN` für
 | `POSTGRES_APP_PASSWORD` | **ja** | — | Docker Compose: Passwort der Rolle, unter der Sovrel läuft (`sovrel_app`). Nur Buchstaben und Ziffern. Wirkt nur, wenn das Datenbank-Volume zum ersten Mal angelegt wird. **Geheim.** |
 | `SOVREL_PORT` | nein | `8080` | Docker Compose: der Port auf `127.0.0.1`, unter dem Sovrel auf diesem Rechner veröffentlicht wird. |
 | `SOVREL_DOMAIN` | mit Caddy | `localhost` | Docker Compose, `--profile caddy`: die Domain, für die Caddy ein Zertifikat holt. Ihr DNS muss auf diesen Server zeigen. |
+
+## Schwellen der Hintergrundprüfungen
+
+Die Zahlen, die in Sovrel einkompiliert sind, sind Platzhalter, keine Erkennungspolitik eines
+Betreibers. Der öffentliche Build liefert die Reporter-Prüfungen leer aus
+([Entwicklung](Development.md#background-check-checks)). Berichte bleiben leer, bis du eigene
+Prüfungen hinzufügst. Die Schwellen müssen trotzdem deine sein, wenn du Prüfungen laufen lässt.
+
+Setze sie auf eine dieser Arten oder auf beide. Die Datei und die Werte bleiben außerhalb von
+Git (`.env` wird schon ignoriert). Ein Wert, der unter Admin → Hintergrundprüfungen gespeichert
+ist, gewinnt über beide. Ist nichts gesetzt, läuft Sovrel mit den Platzhaltern.
+
+**Eine JSON-Datei** außerhalb des Repositorys, benannt durch `REPORTER_THRESHOLDS_FILE`. Mit
+Compose hängst du die Datei in den Container (ein Volume in `docker-compose.override.yml`) und
+setzt die Variable auf diesen Pfad im Container. Die Datei ist ein Objekt aus Schwellenname und
+Zahl. Schlüssel, die du weglässt, bleiben auf dem Platzhalter. Ein unbekannter Schlüssel oder
+eine Zahl außerhalb des Bereichs verhindert, dass Sovrel startet.
+
+```json
+{
+  "isk_medium_amount": 1,
+  "corp_hop_days": 1,
+  "corp_cluster_min_characters": 1
+}
+```
+
+**Umgebungsvariablen**, eine pro Schlüssel: `REPORTER_THRESHOLD_` plus der Schlüssel in
+Großbuchstaben. `REPORTER_THRESHOLD_CORP_HOP_DAYS=1`. Steht derselbe Schlüssel in der Datei und
+in einer Variable, gewinnt die Variable. Standings liegen zwischen -10 und 10. Jede andere
+Schwelle ist null oder größer.
+
+Die Schlüssel sind `isk_medium_amount`, `hostile_standing_max`, `friendly_standing_min`,
+`hostile_mail_days`, `member_report_days`, `applicant_background_days`, `corp_hop_days`,
+`lookup_batch`, `lookup_refresh_days` und `corp_cluster_min_characters`.
 
 ## Übliche Setups
 
