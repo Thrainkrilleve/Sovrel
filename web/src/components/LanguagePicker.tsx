@@ -9,12 +9,12 @@ export function LanguagePicker({ className = "" }: { className?: string }) {
   const { locale, setLocale, t } = useT();
   return (
     <label className={`flex items-center gap-1.5 text-xs text-slate-400 ${className}`}>
-      <Languages className="h-3.5 w-3.5 text-slate-500" aria-hidden />
+      <Languages className="h-3.5 w-3.5 text-slate-400" aria-hidden />
       <span className="sr-only">{t("language.label")}</span>
       <select
         value={locale}
         onChange={(e) => setLocale(e.target.value as Locale)}
-        className="rounded-md border border-line bg-surface px-1.5 py-1 text-xs text-slate-300 hover:border-slate-600"
+        className="rounded-lg border border-line bg-surface px-1.5 py-1 text-xs text-slate-300 hover:border-slate-600"
       >
         {LOCALES.map((l) => (
           <option key={l.code} value={l.code} lang={l.code}>

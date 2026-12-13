@@ -72,9 +72,9 @@ interface QueueView {
 }
 
 const button =
-  "inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-xs text-slate-300 hover:text-slate-100 disabled:opacity-50";
+  "inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-xs text-slate-300 hover:text-slate-100 disabled:opacity-50";
 const primary =
-  "inline-flex items-center gap-1.5 rounded-full bg-accent px-3 py-1.5 text-xs font-medium text-slate-950 disabled:opacity-50";
+  "inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-slate-950 disabled:opacity-50";
 
 export function isk(n: number | null | undefined): string {
   if (n == null) return "—";
@@ -96,15 +96,15 @@ function parseIsk(text: string): number | null {
 }
 
 const STATUS_STYLE: Record<Claim["status"], string> = {
-  pending: "bg-amber-500/15 text-amber-300",
-  approved: "bg-sky-500/15 text-sky-300",
-  rejected: "bg-red-500/15 text-red-300",
-  paid: "bg-emerald-500/15 text-emerald-300",
+  pending: "bg-warn/15 text-warn",
+  approved: "bg-info/15 text-info",
+  rejected: "bg-crit/15 text-crit",
+  paid: "bg-ok/15 text-ok",
 };
 
 function Status({ s }: { s: Claim["status"] }) {
   return (
-    <span className={`rounded-full px-2 py-0.5 text-[11px] ${STATUS_STYLE[s]}`}>
+    <span className={`rounded-full px-2 py-0.5 text-[13px] ${STATUS_STYLE[s]}`}>
       {s}
     </span>
   );
@@ -125,7 +125,7 @@ function Ship({
         href={`https://zkillboard.com/kill/${c.killmail_id}/`}
         target="_blank"
         rel="noreferrer noopener"
-        className="text-slate-500 hover:text-slate-200"
+        className="text-slate-400 hover:text-slate-200"
         title="Open on zKillboard"
       >
         <ExternalLink className="h-3.5 w-3.5" />
@@ -181,7 +181,7 @@ export function MySrp() {
           </button>
         </div>
         {data.without_kills.length > 0 && (
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-400">
             Not shared (Kills): {data.without_kills.join(", ")}. Their losses
             only show here if you share Kills, or paste the killmail link.
           </p>
@@ -197,7 +197,7 @@ export function MySrp() {
           />
         )}
         {data.losses.length === 0 ? (
-          <p className="text-sm text-slate-500">No unclaimed losses.</p>
+          <p className="text-sm text-slate-400">No unclaimed losses.</p>
         ) : (
           <table className="w-full text-sm">
             <thead>
@@ -236,7 +236,7 @@ export function MySrp() {
       <section className={`${card} space-y-3`}>
         <h2 className="font-medium text-slate-100">Your claims</h2>
         {data.claims.length === 0 ? (
-          <p className="text-sm text-slate-500">No claims yet.</p>
+          <p className="text-sm text-slate-400">No claims yet.</p>
         ) : (
           <table className="w-full text-sm">
             <thead>
@@ -469,17 +469,17 @@ export function SrpQueue() {
       <h1 className="text-xl font-semibold text-slate-100">SRP payouts</h1>
       <div className="grid gap-3 sm:grid-cols-3">
         <div className={tile}>
-          <div className="text-xs text-slate-500">Waiting for a decision</div>
+          <div className="text-xs text-slate-400">Waiting for a decision</div>
           <div className="text-lg text-slate-100">{data.pending}</div>
         </div>
         <div className={tile}>
-          <div className="text-xs text-slate-500">Approved, not paid</div>
+          <div className="text-xs text-slate-400">Approved, not paid</div>
           <div className="text-lg text-slate-100">
             {data.approved_count} · {isk(data.approved_isk)} ISK
           </div>
         </div>
         <div className={tile}>
-          <div className="text-xs text-slate-500">Paid, last 30 days</div>
+          <div className="text-xs text-slate-400">Paid, last 30 days</div>
           <div className="text-lg text-slate-100">
             {isk(data.paid_30d_isk)} ISK
           </div>
@@ -518,7 +518,7 @@ export function SrpQueue() {
       {done && <Note>{done}</Note>}
       {data.claims.length === 0 ? (
         <section className={card}>
-          <p className="text-sm text-slate-500">Nothing here.</p>
+          <p className="text-sm text-slate-400">Nothing here.</p>
         </section>
       ) : (
         <section className={`${card} overflow-x-auto`}>
@@ -630,13 +630,13 @@ function QueueRow({
       <td className={td}>
         <div className="text-slate-200">{c.character_name}</div>
         {c.main_name && c.main_name !== c.character_name && (
-          <div className="text-xs text-slate-500">main: {c.main_name}</div>
+          <div className="text-xs text-slate-400">main: {c.main_name}</div>
         )}
-        <div className="text-xs text-slate-500">{c.unit_name}</div>
+        <div className="text-xs text-slate-400">{c.unit_name}</div>
       </td>
       <td className={td}>
         <Ship c={c} />
-        <div className="text-xs text-slate-500">
+        <div className="text-xs text-slate-400">
           {c.system_name ?? "?"} · {new Date(c.killmail_time).toLocaleString()}
         </div>
         {c.note && (
@@ -648,13 +648,13 @@ function QueueRow({
           <>
             <div className="text-slate-300">{c.fleet_name}</div>
             <div
-              className={`text-xs ${c.has_pap ? "text-emerald-300" : "text-amber-300"}`}
+              className={`text-xs ${c.has_pap ? "text-ok" : "text-warn"}`}
             >
               {c.has_pap ? "has a PAP" : "no PAP in this fleet"}
             </div>
           </>
         ) : (
-          <span className="text-xs text-slate-500">none</span>
+          <span className="text-xs text-slate-400">none</span>
         )}
       </td>
       <td className={td}>{isk(c.value)}</td>
@@ -666,7 +666,7 @@ function QueueRow({
           )}
         </div>
         {(c.decided_by_name || c.paid_by_name) && (
-          <div className="mt-1 text-xs text-slate-500">
+          <div className="mt-1 text-xs text-slate-400">
             {c.decided_by_name && `by ${c.decided_by_name}`}
             {c.paid_by_name && ` · paid by ${c.paid_by_name}`}
           </div>
@@ -708,7 +708,7 @@ function QueueRow({
             </div>
           </div>
         )}
-        {error && <div className="mt-1 text-xs text-red-300">{error}</div>}
+        {error && <div className="mt-1 text-xs text-crit">{error}</div>}
       </td>
     </tr>
   );

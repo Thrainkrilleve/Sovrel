@@ -15,6 +15,7 @@ import {
   Users,
 } from "lucide-react";
 import { apiGet, apiSend, errorMessage } from "../lib/api";
+import { ListSkeleton } from "../components/Skeleton";
 import { Markdown } from "../lib/markdown";
 import { OrgLogo } from "../components/OrgLogo";
 import { ListSearch, Pager, usePaged } from "../components/Pager";
@@ -78,11 +79,11 @@ interface Feed {
 }
 
 const input =
-  "w-full rounded-md border border-line bg-canvas px-2.5 py-1.5 text-sm text-slate-100 placeholder:text-slate-600 focus:border-accent focus:outline-none";
+  "w-full rounded-lg border border-line bg-canvas px-2.5 py-1.5 text-sm text-slate-100 placeholder:text-slate-400 focus:border-accent focus:outline-none";
 const primaryBtn =
-  "inline-flex items-center gap-1.5 rounded-md bg-accent px-3.5 py-1.5 text-xs font-semibold text-canvas hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40";
+  "inline-flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-1.5 text-xs font-semibold text-canvas hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40";
 const ghostBtn =
-  "inline-flex items-center gap-1.5 rounded-md border border-line px-3 py-1.5 text-xs text-slate-200 hover:border-slate-600 disabled:opacity-40";
+  "inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-xs text-slate-200 hover:border-slate-600 disabled:opacity-40";
 
 const KIND = {
   coalition: "Coalition",
@@ -130,7 +131,7 @@ function MarkdownField({
             key={t}
             type="button"
             onClick={() => setPreview(t === "Preview")}
-            className={`rounded-md px-2.5 py-1 ${preview === (t === "Preview") ? "bg-accent/12 text-accent" : "text-slate-400 hover:text-slate-200"}`}
+            className={`rounded-lg px-2.5 py-1 ${preview === (t === "Preview") ? "bg-accent/12 text-accent" : "text-slate-400 hover:text-slate-200"}`}
           >
             {t === "Preview" && <Eye className="mr-1 inline h-3 w-3" />}
             {t}
@@ -138,11 +139,11 @@ function MarkdownField({
         ))}
       </div>
       {preview ? (
-        <div className="min-h-24 rounded-md border border-line bg-canvas px-3 py-2">
+        <div className="min-h-24 rounded-lg border border-line bg-canvas px-3 py-2">
           {value.trim() ? (
             <Markdown text={value} />
           ) : (
-            <p className="text-xs text-slate-500">Nothing to preview.</p>
+            <p className="text-xs text-slate-400">Nothing to preview.</p>
           )}
         </div>
       ) : (
@@ -154,7 +155,7 @@ function MarkdownField({
           placeholder={placeholder}
         />
       )}
-      <p className="text-[11px] text-slate-500">{MD_HELP}</p>
+      <p className="text-[13px] text-slate-400">{MD_HELP}</p>
     </div>
   );
 }
@@ -193,7 +194,7 @@ function PostEditor({
   return (
     <form
       onSubmit={submit}
-      className="nx-rise space-y-3 rounded-2xl border border-accent/40 bg-surface p-4"
+      className="nx-rise space-y-3 rounded-xl border border-accent/40 bg-surface p-4"
     >
       <input
         className={`${input} font-semibold`}
@@ -229,7 +230,7 @@ function PostEditor({
           </button>
         </div>
       </div>
-      {error && <p className="text-xs text-red-300">{error}</p>}
+      {error && <p className="text-xs text-crit">{error}</p>}
     </form>
   );
 }
@@ -273,7 +274,7 @@ function PostCard({
   const edited = post.updated_at !== post.created_at;
   return (
     <article
-      className={`nx-rise rounded-2xl border bg-surface p-5 ${post.pinned ? "border-accent/40" : "border-line"}`}
+      className={`nx-rise rounded-xl border bg-surface p-5 ${post.pinned ? "border-accent/40" : "border-line"}`}
     >
       <header className="mb-3 flex items-start gap-3">
         {post.author_character_id ? (
@@ -295,7 +296,7 @@ function PostCard({
             )}
             <span className="truncate">{post.title}</span>
           </h3>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-400">
             {post.author_name ?? "Former member"} · {when(post.created_at)}
             {edited &&
               ` · edited${post.edited_by_name ? ` by ${post.edited_by_name}` : ""} ${when(post.updated_at)}`}
@@ -314,7 +315,7 @@ function PostCard({
                   }),
                 )
               }
-              className="rounded-md p-1.5 text-slate-400 hover:bg-canvas hover:text-slate-100"
+              className="rounded-lg p-1.5 text-slate-400 hover:bg-canvas hover:text-slate-100"
             >
               {post.pinned ? (
                 <PinOff className="h-3.5 w-3.5" />
@@ -325,7 +326,7 @@ function PostCard({
             <button
               title="Edit"
               onClick={() => setEditing(true)}
-              className="rounded-md p-1.5 text-slate-400 hover:bg-canvas hover:text-slate-100"
+              className="rounded-lg p-1.5 text-slate-400 hover:bg-canvas hover:text-slate-100"
             >
               <Pencil className="h-3.5 w-3.5" />
             </button>
@@ -341,7 +342,7 @@ function PostCard({
                     apiSend("DELETE", `/api/v1/org/posts/${post.id}`),
                   );
               }}
-              className="rounded-md p-1.5 text-slate-400 hover:bg-red-500/10 hover:text-red-300"
+              className="rounded-lg p-1.5 text-slate-400 hover:bg-crit/10 hover:text-crit"
             >
               <Trash2 className="h-3.5 w-3.5" />
             </button>
@@ -349,7 +350,7 @@ function PostCard({
         )}
       </header>
       {post.body && <Markdown text={post.body} />}
-      {error && <p className="mt-2 text-xs text-red-300">{error}</p>}
+      {error && <p className="mt-2 text-xs text-crit">{error}</p>}
     </article>
   );
 }
@@ -385,9 +386,9 @@ function About({
   };
 
   return (
-    <section className="rounded-2xl border border-line bg-surface p-5">
+    <section className="rounded-xl border border-line bg-surface p-5">
       <div className="mb-2 flex items-center justify-between">
-        <h2 className="text-xs font-semibold tracking-wider text-slate-500 uppercase">
+        <h2 className="text-xs font-semibold tracking-wider text-slate-400 uppercase">
           About
         </h2>
         {detail.can_lead && !editing && (
@@ -422,12 +423,12 @@ function About({
               Save
             </button>
           </div>
-          {error && <p className="text-xs text-red-300">{error}</p>}
+          {error && <p className="text-xs text-crit">{error}</p>}
         </div>
       ) : detail.about ? (
         <Markdown text={detail.about} />
       ) : (
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-slate-400">
           Nothing here yet. Add a short welcome: who you are, fleet times, where
           to ask for help.
         </p>
@@ -480,18 +481,18 @@ function UnitPage({
     load();
   }, [load]);
 
-  if (error) return <p className="text-sm text-red-300">{error}</p>;
+  if (error) return <p className="text-sm text-crit">{error}</p>;
   if (!detail || !feed)
-    return <p className="text-xs text-slate-500">Loading…</p>;
+    return <ListSkeleton />;
   const u = detail.unit;
 
   return (
     <div className="space-y-5">
-      <section className="nx-rise flex flex-wrap items-center gap-4 rounded-2xl border border-line bg-surface p-5">
+      <section className="nx-rise flex flex-wrap items-center gap-4 rounded-xl border border-line bg-surface p-5">
         <OrgLogo unit={u} size="h-16 w-16" />
         <div className="min-w-0 flex-1">
           {detail.path.length > 0 && (
-            <nav className="mb-0.5 flex flex-wrap items-center gap-1 text-xs text-slate-500">
+            <nav className="mb-0.5 flex flex-wrap items-center gap-1 text-xs text-slate-400">
               {detail.path.map((p) => (
                 <span key={p.id} className="flex items-center gap-1">
                   <button
@@ -538,13 +539,13 @@ function UnitPage({
                   />
                 )}
                 {l.character_name ?? "Pilot"}{" "}
-                <span className="text-slate-500">
+                <span className="text-slate-400">
                   {SOURCE[l.source] ?? l.source}
                 </span>
               </span>
             ))}
             {detail.leaders.length > 6 && (
-              <span className="py-0.5 text-slate-500">
+              <span className="py-0.5 text-slate-400">
                 +{detail.leaders.length - 6} more
               </span>
             )}
@@ -555,7 +556,7 @@ function UnitPage({
       <div className="grid gap-5 lg:grid-cols-[1fr_18rem]">
         <div className="space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-xs font-semibold tracking-wider text-slate-500 uppercase">
+            <h2 className="text-xs font-semibold tracking-wider text-slate-400 uppercase">
               Updates
             </h2>
             {feed.can_edit && !writing && (
@@ -575,7 +576,7 @@ function UnitPage({
             />
           )}
           {feed.posts.length === 0 && !writing && (
-            <p className="rounded-2xl border border-dashed border-line px-5 py-8 text-center text-sm text-slate-500">
+            <p className="rounded-xl border border-dashed border-line px-5 py-8 text-center text-sm text-slate-400">
               No updates yet.
               {feed.can_edit &&
                 " Post the first one: fleet times, news, or a welcome."}
@@ -597,8 +598,8 @@ function UnitPage({
             <HoldingCorps unitId={u.id} onOpen={onOpen} />
           )}
           {detail.children && detail.children.some((c) => !c.is_holding) && (
-            <section className="rounded-2xl border border-line bg-surface p-5">
-              <h2 className="mb-2 text-xs font-semibold tracking-wider text-slate-500 uppercase">
+            <section className="rounded-xl border border-line bg-surface p-5">
+              <h2 className="mb-2 text-xs font-semibold tracking-wider text-slate-400 uppercase">
                 {u.kind === "coalition" ? "Alliances" : "Corporations"}
               </h2>
               <ul className="space-y-1">
@@ -612,7 +613,7 @@ function UnitPage({
                       >
                         <OrgLogo unit={c} size="h-6 w-6" />
                         <span className="flex-1 truncate">{c.name}</span>
-                        <span className="text-xs text-slate-500">
+                        <span className="text-xs text-slate-400">
                           {c.member_count}
                         </span>
                       </button>
@@ -622,10 +623,10 @@ function UnitPage({
             </section>
           )}
           {detail.members && (
-            <section className="rounded-2xl border border-line bg-surface p-5">
+            <section className="rounded-xl border border-line bg-surface p-5">
               <button
                 onClick={() => setShowMembers((s) => !s)}
-                className="flex w-full items-center justify-between text-xs font-semibold tracking-wider text-slate-500 uppercase"
+                className="flex w-full items-center justify-between text-xs font-semibold tracking-wider text-slate-400 uppercase"
               >
                 Members ({detail.members.length}){" "}
                 <ChevronRight
@@ -645,7 +646,7 @@ function UnitPage({
               {showMembers && (
                 <ul className="mt-2 space-y-1">
                   {memberRows.length === 0 && (
-                    <li className="text-xs text-slate-500">
+                    <li className="text-xs text-slate-400">
                       No members match.
                     </li>
                   )}
@@ -665,7 +666,7 @@ function UnitPage({
                           {m.character_name}
                         </Link>
                         {m.token_status !== "valid" && (
-                          <span className="rounded-full bg-warn/15 px-1.5 py-0.5 text-[10px] text-amber-300">
+                          <span className="rounded-full bg-warn/15 px-1.5 py-0.5 text-[13px] text-warn">
                             {m.token_status === "missing_scopes"
                               ? "Missing scopes"
                               : m.token_status
@@ -675,7 +676,7 @@ function UnitPage({
                         )}
                       </div>
                       {m.restricted_categories.length > 0 && (
-                        <p className="pl-7 text-[11px] text-slate-500">
+                        <p className="pl-7 text-[13px] text-slate-400">
                           Switched off: {m.restricted_categories.join(", ")}
                         </p>
                       )}
@@ -684,7 +685,7 @@ function UnitPage({
                 </ul>
               )}
               {showMembers && <Pager {...memberPager} />}
-              <p className="mt-2 text-[11px] text-slate-500">
+              <p className="mt-2 text-[13px] text-slate-400">
                 Only leaders see this list.
               </p>
             </section>
@@ -759,9 +760,9 @@ function HoldingCorps({
 
   if (hidden || !list) return null;
   return (
-    <section className="rounded-2xl border border-line bg-surface p-5">
+    <section className="rounded-xl border border-line bg-surface p-5">
       <div className="mb-2 flex items-center justify-between">
-        <h2 className="text-xs font-semibold tracking-wider text-slate-500 uppercase">
+        <h2 className="text-xs font-semibold tracking-wider text-slate-400 uppercase">
           Holding corps
         </h2>
         <button
@@ -775,7 +776,7 @@ function HoldingCorps({
           <Plus className="h-3.5 w-3.5" /> Add
         </button>
       </div>
-      <p className="mb-2 text-[11px] text-slate-500">
+      <p className="mb-2 text-[13px] text-slate-400">
         Corporations outside the alliance that you keep for structures, assets
         or ISK. Only your corporation&apos;s leaders see them; alliance pages
         leave them out. Being in one gives no access.
@@ -798,7 +799,7 @@ function HoldingCorps({
             </button>
           </form>
           {hits && hits.length === 0 && (
-            <p className="text-[11px] text-slate-500">
+            <p className="text-[13px] text-slate-400">
               No corporation by that name. EVE matches whole names.
             </p>
           )}
@@ -823,14 +824,14 @@ function HoldingCorps({
                 className="h-5 w-5 rounded"
               />
               <span className="flex-1 truncate">{h.name}</span>
-              <Plus className="h-3.5 w-3.5 text-slate-500" />
+              <Plus className="h-3.5 w-3.5 text-slate-400" />
             </button>
           ))}
         </div>
       )}
-      {error && <p className="mb-2 text-[11px] text-red-300">{error}</p>}
+      {error && <p className="mb-2 text-[13px] text-crit">{error}</p>}
       {list.length === 0 ? (
-        <p className="text-xs text-slate-500">None yet.</p>
+        <p className="text-xs text-slate-400">None yet.</p>
       ) : (
         <ul className="space-y-1">
           {list.map((h) => (
@@ -846,7 +847,7 @@ function HoldingCorps({
                 />
                 <span className="flex-1 truncate">{h.name}</span>
                 <span
-                  className="text-xs text-slate-500"
+                  className="text-xs text-slate-400"
                   title="Characters on Sovrel in this corporation"
                 >
                   {h.registered_characters}
@@ -867,7 +868,7 @@ function HoldingCorps({
                   });
                 }}
                 aria-label={`Remove ${h.name}`}
-                className="rounded p-1 text-slate-500 hover:text-red-300 disabled:opacity-40"
+                className="rounded p-1 text-slate-400 hover:text-crit disabled:opacity-40"
               >
                 <Trash2 className="h-3.5 w-3.5" />
               </button>
@@ -895,13 +896,13 @@ export function Home() {
 
   const open = (id: string) => setParams({ unit: id });
 
-  if (error) return <p className="text-sm text-red-300">{error}</p>;
-  if (!org) return <p className="text-xs text-slate-500">Loading…</p>;
+  if (error) return <p className="text-sm text-crit">{error}</p>;
+  if (!org) return <ListSkeleton />;
 
   const isOrgAdmin = hasPermission(me, "admin.org.manage");
   if (!org.configured) {
     return (
-      <div className="mx-auto max-w-xl rounded-2xl border border-line bg-surface p-6 text-sm text-slate-300">
+      <div className="mx-auto max-w-xl rounded-xl border border-line bg-surface p-6 text-sm text-slate-300">
         <h1 className="mb-1 text-lg font-semibold text-slate-100">
           No home pages yet
         </h1>
@@ -922,7 +923,7 @@ export function Home() {
 
   if (!selected) {
     return (
-      <div className="mx-auto max-w-xl rounded-2xl border border-line bg-surface p-6 text-sm text-slate-300">
+      <div className="mx-auto max-w-xl rounded-xl border border-line bg-surface p-6 text-sm text-slate-300">
         <h1 className="mb-1 text-lg font-semibold text-slate-100">
           No home page for you yet
         </h1>
@@ -935,7 +936,7 @@ export function Home() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5">
+    <div className="page space-y-5">
       <ShareReminder />
       <div className="flex flex-wrap items-center gap-2">
         {org.chain.map((u) => (

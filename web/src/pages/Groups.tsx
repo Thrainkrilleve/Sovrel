@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { apiGet, apiSend, errorMessage } from "../lib/api";
+import { ListSkeleton } from "../components/Skeleton";
 import { evePortrait } from "../lib/eveImages";
 import { ListSearch, PAGE_SIZE, Pager, usePaged } from "../components/Pager";
 import { useMe } from "../lib/me";
@@ -90,11 +91,11 @@ interface ManageView {
 /* ── Shared bits ───────────────────────────────────────────────────────────────── */
 
 const primaryBtn =
-  "inline-flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-xs font-semibold text-canvas hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40";
+  "inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-canvas hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40";
 const ghostBtn =
-  "inline-flex items-center gap-1.5 rounded-md border border-line px-3 py-1.5 text-xs text-slate-200 hover:border-slate-600 disabled:opacity-40";
+  "inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-xs text-slate-200 hover:border-slate-600 disabled:opacity-40";
 const input =
-  "w-full rounded-md border border-line bg-canvas px-2.5 py-1.5 text-sm text-slate-100 placeholder:text-slate-600 focus:border-accent focus:outline-none";
+  "w-full rounded-lg border border-line bg-canvas px-2.5 py-1.5 text-sm text-slate-100 placeholder:text-slate-400 focus:border-accent focus:outline-none";
 
 const KIND_LABEL: Record<GroupCard["kind"], string> = {
   open: "Open",
@@ -160,7 +161,7 @@ export function Groups() {
     [];
 
   return (
-    <div className="mx-auto max-w-6xl space-y-8">
+    <div className="page space-y-8">
       <div>
         <h1 className="text-xl font-bold text-slate-100">Groups &amp; SIGs</h1>
         <p className="text-xs text-slate-400">
@@ -170,15 +171,15 @@ export function Groups() {
       </div>
 
       {error && (
-        <p className="text-xs text-red-300">Could not load groups: {error}</p>
+        <p className="text-xs text-crit">Could not load groups: {error}</p>
       )}
-      {!groups && !error && <p className="text-xs text-slate-500">Loading…</p>}
+      {!groups && !error && <ListSkeleton />}
 
       {groups && groups.length === 0 && (
-        <div className="rounded-2xl border border-dashed border-line px-6 py-12 text-center">
-          <Users className="mx-auto h-8 w-8 text-slate-600" />
+        <div className="rounded-xl border border-dashed border-line px-6 py-12 text-center">
+          <Users className="mx-auto h-8 w-8 text-slate-400" />
           <p className="mt-3 text-sm text-slate-300">No groups yet.</p>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-slate-400">
             Admins create them under Admin → Access Control → Groups.
           </p>
         </div>
@@ -280,12 +281,12 @@ function Card({
 
   return (
     <article
-      className={`nx-rise flex flex-col rounded-2xl border p-4 transition-colors ${isMember ? "border-accent/40 bg-accent/[0.05]" : "border-line bg-surface"}`}
+      className={`nx-rise flex flex-col rounded-xl border p-4 transition-colors ${isMember ? "border-accent/40 bg-accent/[0.05]" : "border-line bg-surface"}`}
       style={stagger(index)}
     >
       <div className="flex items-start justify-between gap-2">
         <h3 className="font-semibold text-slate-100">{g.name}</h3>
-        <span className="flex shrink-0 items-center gap-1 rounded-full border border-line px-2 py-0.5 text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
+        <span className="flex shrink-0 items-center gap-1 rounded-full border border-line px-2 py-0.5 text-[13px] font-semibold tracking-wider text-slate-400 uppercase">
           {g.kind === "hidden" && <EyeOff className="h-3 w-3" />}
           {KIND_LABEL[g.kind]}
         </span>
@@ -299,13 +300,13 @@ function Card({
         </p>
       )}
       {g.grace_until && (
-        <p className="mt-1.5 rounded-md bg-warn/10 px-2 py-1 text-xs text-warn">
+        <p className="mt-1.5 rounded-lg bg-warn/10 px-2 py-1 text-xs text-warn">
           You no longer meet this group&apos;s rules. You leave it on {new Date(g.grace_until).toLocaleDateString()} unless you meet them
           again.
         </p>
       )}
 
-      <div className="mt-3 flex items-center gap-3 text-xs text-slate-500">
+      <div className="mt-3 flex items-center gap-3 text-xs text-slate-400">
         <span className="flex items-center gap-1">
           <Users className="h-3.5 w-3.5" /> {g.member_count}
         </span>
@@ -349,7 +350,7 @@ function Card({
         </div>
       )}
 
-      {error && <p className="mt-2 text-xs text-red-300">{error}</p>}
+      {error && <p className="mt-2 text-xs text-crit">{error}</p>}
 
       {!asking && (
         <div className="mt-4 flex items-center justify-between gap-2 border-t border-line pt-3">
@@ -358,7 +359,7 @@ function Card({
               <button
                 onClick={leave}
                 disabled={busy}
-                className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-red-300"
+                className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-crit"
               >
                 <LogOut className="h-3.5 w-3.5" /> Leave
               </button>
@@ -370,13 +371,13 @@ function Card({
                     act(() => apiSend("POST", `/api/v1/groups/${g.id}/leave`))
                   }
                   disabled={busy}
-                  className="text-slate-500 underline hover:text-slate-200"
+                  className="text-slate-400 underline hover:text-slate-200"
                 >
                   Withdraw
                 </button>
               </span>
             ) : !g.eligible ? (
-              <span className="flex items-center gap-1.5 text-xs text-slate-500">
+              <span className="flex items-center gap-1.5 text-xs text-slate-400">
                 <Lock className="h-3.5 w-3.5" /> Not open to your State
               </span>
             ) : g.kind === "open" ? (
@@ -396,11 +397,11 @@ function Card({
                 Ask to join
               </button>
             ) : g.kind === "auto" ? (
-              <span className="text-xs text-slate-500">
+              <span className="text-xs text-slate-400">
                 Added by its rules
               </span>
             ) : (
-              <span className="text-xs text-slate-500">
+              <span className="text-xs text-slate-400">
                 Managers add members
               </span>
             )}
@@ -546,7 +547,7 @@ function ManageDrawer({
             >
               {group.name}
             </h2>
-            <p className="text-xs text-slate-500">Requests and members</p>
+            <p className="text-xs text-slate-400">Requests and members</p>
           </div>
           <button
             onClick={onClose}
@@ -559,12 +560,12 @@ function ManageDrawer({
 
         <div className="flex-1 space-y-6 overflow-y-auto p-5">
           {error && (
-            <p className="rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-200">
+            <p className="rounded-lg border border-crit/30 bg-crit/10 px-3 py-2 text-xs text-crit">
               {error}
             </p>
           )}
           {!view && !error && (
-            <p className="text-xs text-slate-500">Loading…</p>
+            <ListSkeleton rows={3} />
           )}
 
           {view && (
@@ -572,12 +573,12 @@ function ManageDrawer({
               <section className="space-y-2">
                 <h3 className="text-sm font-semibold text-slate-100">
                   Requests{" "}
-                  <span className="font-mono-tabular text-xs text-slate-500">
+                  <span className="font-mono-tabular text-xs text-slate-400">
                     {view.requests.length}
                   </span>
                 </h3>
                 {view.requests.length === 0 ? (
-                  <p className="text-xs text-slate-500">Nobody is waiting.</p>
+                  <p className="text-xs text-slate-400">Nobody is waiting.</p>
                 ) : (
                   <ul className="divide-y divide-line rounded-xl border border-line">
                     {requestRows.map((r) => (
@@ -588,7 +589,7 @@ function ManageDrawer({
                             <div className="truncate text-sm font-semibold text-slate-100">
                               {r.character_name ?? "Unknown pilot"}
                             </div>
-                            <div className="text-xs text-slate-500">
+                            <div className="text-xs text-slate-400">
                               {r.state_name ?? "No State"} · asked{" "}
                               {when(r.created_at)}
                             </div>
@@ -602,7 +603,7 @@ function ManageDrawer({
                               )
                             }
                             disabled={busy !== null}
-                            className="rounded-md px-2.5 py-1.5 text-xs text-slate-400 hover:bg-red-500/10 hover:text-red-300"
+                            className="rounded-lg px-2.5 py-1.5 text-xs text-slate-400 hover:bg-crit/10 hover:text-crit"
                           >
                             Reject
                           </button>
@@ -631,7 +632,7 @@ function ManageDrawer({
                           </button>
                         </div>
                         {r.note && (
-                          <p className="rounded-md bg-canvas px-3 py-2 text-xs text-slate-300">
+                          <p className="rounded-lg bg-canvas px-3 py-2 text-xs text-slate-300">
                             “{r.note}”
                           </p>
                         )}
@@ -650,7 +651,7 @@ function ManageDrawer({
               <section className="space-y-2">
                 <h3 className="text-sm font-semibold text-slate-100">
                   Members{" "}
-                  <span className="font-mono-tabular text-xs text-slate-500">
+                  <span className="font-mono-tabular text-xs text-slate-400">
                     {view.member_total}
                   </span>
                 </h3>
@@ -693,7 +694,7 @@ function ManageDrawer({
                           <button
                             type="button"
                             className={`block w-full px-3 py-2 text-left text-sm hover:bg-slate-800 ${
-                              hit.eligible ? "text-slate-200" : "text-slate-500"
+                              hit.eligible ? "text-slate-200" : "text-slate-400"
                             }`}
                             onClick={() => {
                               setPicked(hit);
@@ -703,7 +704,7 @@ function ManageDrawer({
                             }}
                           >
                             {hit.character_name}
-                            <span className="mt-0.5 block text-xs text-slate-500">
+                            <span className="mt-0.5 block text-xs text-slate-400">
                               main {hit.main_name} · {hit.corporation_name ?? "—"} ·{" "}
                               {hit.state_name ?? "No State"}
                               {!hit.eligible && " · not eligible"}
@@ -714,7 +715,7 @@ function ManageDrawer({
                     </ul>
                   )}
                   {picked && (
-                    <div className="rounded-md border border-line bg-canvas px-3 py-2 text-sm text-slate-200">
+                    <div className="rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-slate-200">
                       <p>
                         {picked.character_name}
                         <span className="ml-2 text-xs text-slate-400">
@@ -758,9 +759,9 @@ function ManageDrawer({
                   className="w-full"
                 />
                 {view.member_total === 0 && !debouncedQuery ? (
-                  <p className="text-xs text-slate-500">No members yet.</p>
+                  <p className="text-xs text-slate-400">No members yet.</p>
                 ) : view.members.length === 0 ? (
-                  <p className="text-xs text-slate-500">No members match.</p>
+                  <p className="text-xs text-slate-400">No members match.</p>
                 ) : (
                   <ul className="divide-y divide-line rounded-xl border border-line">
                     {view.members.map((m) => (
@@ -779,12 +780,12 @@ function ManageDrawer({
                               />
                             )}
                           </div>
-                          <div className="text-xs text-slate-500">
+                          <div className="text-xs text-slate-400">
                             {m.corporation_name ?? "—"}
                             {m.alliance_name ? ` · ${m.alliance_name}` : ""} ·{" "}
                             {m.state_name ?? "No State"}
                           </div>
-                          <div className="text-xs text-slate-500">
+                          <div className="text-xs text-slate-400">
                             {m.source === "manual"
                               ? `Manual${m.added_by_name ? ` by ${m.added_by_name}` : ""} · ${when(m.joined_at)}`
                               : `Automatic · since ${when(m.joined_at)}`}
@@ -812,7 +813,7 @@ function ManageDrawer({
                               )
                             }
                             disabled={busy !== null}
-                            className="rounded-md px-2.5 py-1.5 text-xs text-slate-400 hover:bg-raised hover:text-slate-100"
+                            className="rounded-lg px-2.5 py-1.5 text-xs text-slate-400 hover:bg-raised hover:text-slate-100"
                           >
                             {m.is_manager ? "Unmake manager" : "Make manager"}
                           </button>
@@ -833,7 +834,7 @@ function ManageDrawer({
                                 );
                             }}
                             disabled={busy !== null}
-                            className="rounded p-1.5 text-slate-500 hover:bg-red-500/10 hover:text-red-300"
+                            className="rounded p-1.5 text-slate-400 hover:bg-crit/10 hover:text-crit"
                             aria-label={`Remove ${m.character_name ?? "member"}`}
                           >
                             <X className="h-4 w-4" />

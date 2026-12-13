@@ -74,9 +74,9 @@ const stepLabel = (min: number) =>
 const sourceLabel = (t: I18n["t"], source: Timer["source"]) =>
   source === "structures" ? t("timers.fromStructures") : source === "notifications" ? t("timers.fromNotifications") : "";
 const SIDES: { value: Side; tone: string }[] = [
-  { value: "friendly", tone: "border-amber-500/40 bg-amber-500/10 text-amber-200" },
-  { value: "hostile", tone: "border-red-500/40 bg-red-500/10 text-red-200" },
-  { value: "third_party", tone: "border-sky-500/40 bg-sky-500/10 text-sky-200" },
+  { value: "friendly", tone: "border-warn/40 bg-warn/10 text-warn" },
+  { value: "hostile", tone: "border-crit/40 bg-crit/10 text-crit" },
+  { value: "third_party", tone: "border-info/40 bg-info/10 text-info" },
 ];
 const sideKey = (s: Side) => `timers.side.${s}` as const;
 const sideOf = (s: Side) => SIDES.find((x) => x.value === s) ?? SIDES[2];
@@ -124,8 +124,8 @@ function parseWhen(text: string, now: Date): Date | null {
 function SecStatus({ sec }: { sec: number | null }) {
   if (sec == null) return null;
   const r = Math.round(sec * 10) / 10;
-  const tone = r >= 0.5 ? "text-emerald-300" : r > 0 ? "text-amber-300" : "text-red-300";
-  return <span className={`font-mono-tabular text-[11px] ${tone}`}>{r.toFixed(1)}</span>;
+  const tone = r >= 0.5 ? "text-ok" : r > 0 ? "text-warn" : "text-crit";
+  return <span className={`font-mono-tabular text-[13px] ${tone}`}>{r.toFixed(1)}</span>;
 }
 
 type PingRole = { id: string; name: string; color: number; mentionable: boolean };
@@ -175,7 +175,7 @@ export function Timers() {
     }
   };
 
-  if (error && !data) return <div className="mx-auto max-w-3xl rounded-2xl border border-line bg-surface p-6 text-sm text-slate-300">{error}</div>;
+  if (error && !data) return <div className="page rounded-xl border border-line bg-surface p-6 text-sm text-slate-300">{error}</div>;
 
   const postable = data?.units.filter((u) => u.can_post) ?? [];
   const led = data?.units.filter((u) => u.leads) ?? [];
@@ -195,20 +195,20 @@ export function Timers() {
   const shown = tab === "upcoming" ? upcoming : past;
 
   return (
-    <div className="nx-quick mx-auto max-w-7xl space-y-5">
+    <div className="nx-quick page-wide space-y-5">
       <header className="flex flex-wrap items-center gap-3">
         <div className="flex-1">
           <h1 className="text-xl font-bold text-slate-100">{t("timers.title")}</h1>
           <p className="text-xs text-slate-400">{t("timers.intro")}</p>
         </div>
         {postable.length > 0 && (
-          <button onClick={() => setEditing("new")} className="inline-flex items-center gap-1.5 rounded-full bg-accent px-4 py-2 text-sm font-semibold text-slate-950 hover:brightness-110">
+          <button onClick={() => setEditing("new")} className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-slate-950 hover:brightness-110">
             <Plus className="h-4 w-4" /> {t("timers.add")}
           </button>
         )}
       </header>
 
-      {error && <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-200">{error}</p>}
+      {error && <p className="rounded-xl border border-crit/30 bg-crit/10 px-4 py-2 text-sm text-crit">{error}</p>}
 
       {!data ? (
         <Loading />
@@ -232,7 +232,7 @@ export function Timers() {
               ))}
             </div>
             {shown.length === 0 ? (
-              <p className="py-8 text-center text-xs text-slate-500">
+              <p className="py-8 text-center text-xs text-slate-400">
                 {tab === "upcoming"
                   ? postable.length
                     ? t("timers.empty.upcomingPoster")
@@ -264,29 +264,29 @@ export function Timers() {
                         <tr key={row.id} className={`border-t border-line/60 ${tab === "past" ? "opacity-60" : ""}`}>
                           <td className={`${td} whitespace-nowrap`}>
                             <div className="font-mono-tabular text-slate-100">{eveTime(ends)}</div>
-                            <div className={`text-[11px] ${soon ? "font-semibold text-red-300" : "text-slate-500"}`}>{countdown(ms)}</div>
+                            <div className={`text-[13px] ${soon ? "font-semibold text-crit" : "text-slate-400"}`}>{countdown(ms)}</div>
                           </td>
                           <td className={td}>
                             <div className="text-slate-200">{kindLabel(t, row.kind)}</div>
-                            <span className={`mt-0.5 inline-block rounded-full border px-2 py-px text-[10px] ${side.tone}`}>{t(sideKey(side.value))}</span>
+                            <span className={`mt-0.5 inline-block rounded-full border px-2 py-px text-[13px] ${side.tone}`}>{t(sideKey(side.value))}</span>
                           </td>
                           <td className={td}>
                             <div className="flex items-baseline gap-1.5 text-slate-200">
                               {row.system_name ?? t("timers.systemId", { id: row.system_id })} <SecStatus sec={row.security} />
                             </div>
-                            <div className="text-[11px] text-slate-500">{row.region_name}</div>
+                            <div className="text-[13px] text-slate-400">{row.region_name}</div>
                           </td>
                           <td className={td}>
                             <div className="flex items-center gap-1.5 text-slate-200">
-                              {row.source !== "manual" && <Building2 className="h-3.5 w-3.5 shrink-0 text-slate-500" aria-label={sourceLabel(t, row.source)} />}
+                              {row.source !== "manual" && <Building2 className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-label={sourceLabel(t, row.source)} />}
                               {row.structure_name ?? row.structure_type ?? "—"}
                             </div>
-                            {row.structure_name && row.structure_type && <div className="text-[11px] text-slate-500">{row.structure_type}</div>}
+                            {row.structure_name && row.structure_type && <div className="text-[13px] text-slate-400">{row.structure_type}</div>}
                           </td>
                           <td className={`${td} text-slate-300`}>{row.owner ?? "—"}</td>
                           <td className={`${td} text-slate-400`}>
                             {row.unit_name}
-                            <div className="text-[11px] text-slate-500">{row.source !== "manual" ? sourceLabel(t, row.source) : row.created_by_name ? t("timers.by", { name: row.created_by_name }) : ""}</div>
+                            <div className="text-[13px] text-slate-400">{row.source !== "manual" ? sourceLabel(t, row.source) : row.created_by_name ? t("timers.by", { name: row.created_by_name }) : ""}</div>
                           </td>
                           <td className={`${td} max-w-xs text-slate-300`}>
                             <span className="line-clamp-2 whitespace-pre-line" title={row.notes}>
@@ -296,7 +296,7 @@ export function Timers() {
                           <td className={`${td} whitespace-nowrap text-right`}>
                             {row.reminded_at && (
                               <Bell
-                                className={`mr-1 inline h-3.5 w-3.5 ${row.remind_error ? "text-red-300" : "text-emerald-300"}`}
+                                className={`mr-1 inline h-3.5 w-3.5 ${row.remind_error ? "text-crit" : "text-ok"}`}
                                 aria-label={row.remind_error ? t("timers.reminderFailed", { error: row.remind_error }) : t("timers.reminderHandled")}
                               >
                                 <title>{row.remind_error ? t("timers.reminderFailed", { error: row.remind_error }) : t("timers.reminderHandled")}</title>
@@ -304,11 +304,11 @@ export function Timers() {
                             )}
                             {row.can_edit && tab === "upcoming" && (
                               <>
-                                <button onClick={() => setEditing(row)} className="rounded p-1 text-slate-500 hover:text-slate-200" aria-label={t("common.edit")}>
+                                <button onClick={() => setEditing(row)} className="rounded p-1 text-slate-400 hover:text-slate-200" aria-label={t("common.edit")}>
                                   <Pencil className="h-3.5 w-3.5" />
                                 </button>
                                 {row.source === "manual" && (
-                                  <button onClick={() => void remove(row)} className="rounded p-1 text-slate-500 hover:text-red-300" aria-label={t("common.delete")}>
+                                  <button onClick={() => void remove(row)} className="rounded p-1 text-slate-400 hover:text-crit" aria-label={t("common.delete")}>
                                     <Trash2 className="h-3.5 w-3.5" />
                                   </button>
                                 )}
@@ -379,10 +379,10 @@ function WebhookCard({ unit: u, roles, onChanged }: { unit: Unit; roles: RoleLis
     <div className="rounded-xl border border-line p-3">
       <div className="flex items-center gap-2">
         <span className="flex-1 truncate text-sm text-slate-100">
-          {u.name} <span className="text-[11px] text-slate-500">{t(`unit.${u.kind}`)}</span>
+          {u.name} <span className="text-[13px] text-slate-400">{t(`unit.${u.kind}`)}</span>
         </span>
-        {u.webhook_set && <Bell className="h-3.5 w-3.5 text-emerald-300" aria-label={t("timers.discord.on")} />}
-        <button onClick={() => setOpen((v) => !v)} className="rounded-full border border-line px-2.5 py-0.5 text-[11px] text-slate-300 hover:text-slate-100">
+        {u.webhook_set && <Bell className="h-3.5 w-3.5 text-ok" aria-label={t("timers.discord.on")} />}
+        <button onClick={() => setOpen((v) => !v)} className="rounded-full border border-line px-2.5 py-0.5 text-[13px] text-slate-300 hover:text-slate-100">
           {u.webhook_set ? t("common.change") : t("timers.discord.add")}
         </button>
       </div>
@@ -408,7 +408,7 @@ function WebhookCard({ unit: u, roles, onChanged }: { unit: Unit; roles: RoleLis
                   return t("timers.discord.saved");
                 })
               }
-              className="rounded-full bg-accent px-3 py-1 text-xs font-semibold text-slate-950 hover:brightness-110 disabled:opacity-40"
+              className="rounded-lg bg-accent px-3 py-1 text-xs font-semibold text-slate-950 hover:brightness-110 disabled:opacity-40"
             >
               {t("common.save")}
             </button>
@@ -422,7 +422,7 @@ function WebhookCard({ unit: u, roles, onChanged }: { unit: Unit; roles: RoleLis
                       return t("timers.discord.testSent");
                     })
                   }
-                  className="inline-flex items-center gap-1 rounded-full border border-line px-3 py-1 text-xs text-slate-300 hover:text-slate-100 disabled:opacity-40"
+                  className="inline-flex items-center gap-1 rounded-lg border border-line px-3 py-1 text-xs text-slate-300 hover:text-slate-100 disabled:opacity-40"
                 >
                   <Send className="h-3 w-3" /> {t("timers.discord.test")}
                 </button>
@@ -435,14 +435,14 @@ function WebhookCard({ unit: u, roles, onChanged }: { unit: Unit; roles: RoleLis
                       return t("timers.discord.off");
                     })
                   }
-                  className="rounded-full px-3 py-1 text-xs text-slate-500 hover:text-red-300 disabled:opacity-40"
+                  className="rounded-full px-3 py-1 text-xs text-slate-400 hover:text-crit disabled:opacity-40"
                 >
                   {t("common.remove")}
                 </button>
               </>
             )}
           </div>
-          {message && <p className={`text-[11px] ${message.ok ? "text-emerald-300" : "text-red-300"}`}>{message.text}</p>}
+          {message && <p className={`text-[13px] ${message.ok ? "text-ok" : "text-crit"}`}>{message.text}</p>}
         </div>
       )}
       {u.webhook_set && <WebhookSettings unit={u} roles={roles} onChanged={onChanged} />}
@@ -488,7 +488,7 @@ function WebhookSettings({ unit: u, roles, onChanged }: { unit: Unit; roles: Rol
         {t("timers.settings.announce")}
       </label>
       <div>
-        <div className="mb-1 text-[11px] text-slate-500">{t("timers.settings.steps")}</div>
+        <div className="mb-1 text-[13px] text-slate-400">{t("timers.settings.steps")}</div>
         <div className="flex flex-wrap gap-1.5">
           {STEPS.map((m) => (
             <button
@@ -496,7 +496,7 @@ function WebhookSettings({ unit: u, roles, onChanged }: { unit: Unit; roles: Rol
               type="button"
               onClick={() => toggle(m)}
               aria-pressed={steps.includes(m)}
-              className={`rounded-full border px-2 py-0.5 text-[11px] ${steps.includes(m) ? "border-accent/60 bg-accent/15 text-slate-100" : "border-line text-slate-500 hover:text-slate-300"}`}
+              className={`rounded-full border px-2 py-0.5 text-[13px] ${steps.includes(m) ? "border-accent/60 bg-accent/15 text-slate-100" : "border-line text-slate-400 hover:text-slate-300"}`}
             >
               {stepLabel(m)}
             </button>
@@ -504,7 +504,7 @@ function WebhookSettings({ unit: u, roles, onChanged }: { unit: Unit; roles: Rol
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-[11px] text-slate-500">{t("timers.settings.ping")}</span>
+        <span className="text-[13px] text-slate-400">{t("timers.settings.ping")}</span>
         <select className={input} value={pingKind} onChange={(e) => setPingKind(e.target.value)} aria-label={t("timers.settings.ping")}>
           <option value="none">{t("timers.settings.noPing")}</option>
           <option value="here">@here</option>
@@ -541,7 +541,7 @@ function WebhookSettings({ unit: u, roles, onChanged }: { unit: Unit; roles: Rol
         >
           {t("timers.settings.save")}
         </button>
-        {message && <span className={`text-[11px] ${message.ok ? "text-emerald-300" : "text-red-300"}`}>{message.text}</span>}
+        {message && <span className={`text-[13px] ${message.ok ? "text-ok" : "text-crit"}`}>{message.text}</span>}
       </div>
     </div>
   );
@@ -549,13 +549,13 @@ function WebhookSettings({ unit: u, roles, onChanged }: { unit: Unit; roles: Rol
 
 function RoleHint({ roles, role }: { roles: RoleList | null; role: string }) {
   const { t } = useT();
-  const hint = "text-[11px] text-slate-500";
+  const hint = "text-[13px] text-slate-400";
   if (!roles) return <p className={hint}>{t("timers.roles.reading")}</p>;
   if (!roles.enabled) return <p className={hint}>{t("timers.roles.noDiscord")}</p>;
   if (roles.error || roles.roles.length === 0)
     return <p className={hint}>{roles.error ? t("timers.roles.failedWhy", { error: roles.error }) : t("timers.roles.failed")}</p>;
   const picked = roles.roles.find((r) => r.id === role);
-  if (picked && !picked.mentionable) return <p className="text-[11px] text-amber-300">{t("timers.roles.notMentionable", { name: picked.name })}</p>;
+  if (picked && !picked.mentionable) return <p className="text-[13px] text-warn">{t("timers.roles.notMentionable", { name: picked.name })}</p>;
   return null;
 }
 
@@ -613,7 +613,7 @@ function SystemPicker({ value, onPick }: { value: { id: number; name: string } |
                 className="flex w-full items-baseline gap-2 px-3 py-1.5 text-left text-sm text-slate-200 hover:bg-slate-700/40"
               >
                 {h.name} <SecStatus sec={h.security} />
-                <span className="ml-auto text-[11px] text-slate-500">{h.region}</span>
+                <span className="ml-auto text-[13px] text-slate-400">{h.region}</span>
               </button>
             </li>
           ))}
@@ -674,7 +674,7 @@ function TimerDialog({ timer, units, onClose, onSaved }: { timer: Timer | null; 
     }
   };
 
-  const label = "mb-1 block text-[11px] font-medium uppercase tracking-wide text-slate-500";
+  const label = "mb-1 block text-[13px] font-medium uppercase tracking-wide text-slate-400";
   return (
     <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-slate-950/80 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="timer-title">
       <form
@@ -682,13 +682,13 @@ function TimerDialog({ timer, units, onClose, onSaved }: { timer: Timer | null; 
           e.preventDefault();
           void save();
         }}
-        className="nx-rise w-full max-w-xl rounded-2xl border border-line bg-surface text-left"
+        className="nx-rise w-full max-w-xl rounded-xl border border-line bg-surface text-left"
       >
         <header className="flex items-start gap-3 border-b border-line px-6 py-4">
           <h2 id="timer-title" className="flex-1 text-base font-bold text-slate-100">
             {timer ? t("timers.dialog.edit") : t("timers.dialog.add")}
           </h2>
-          <button type="button" onClick={onClose} className="rounded-md p-1 text-slate-500 hover:text-slate-200" aria-label={t("common.close")}>
+          <button type="button" onClick={onClose} className="rounded-lg p-1 text-slate-400 hover:text-slate-200" aria-label={t("common.close")}>
             <X className="h-4 w-4" />
           </button>
         </header>
@@ -707,7 +707,7 @@ function TimerDialog({ timer, units, onClose, onSaved }: { timer: Timer | null; 
                 </option>
               ))}
             </select>
-            <span className="mt-1 block text-[11px] text-slate-500">{t("timers.dialog.postedForHint")}</span>
+            <span className="mt-1 block text-[13px] text-slate-400">{t("timers.dialog.postedForHint")}</span>
           </label>
           {!fromStructures && (
             <>
@@ -761,7 +761,7 @@ function TimerDialog({ timer, units, onClose, onSaved }: { timer: Timer | null; 
               <label>
                 <span className={label}>{t("timers.col.comesOut")}</span>
                 <input className={`${input} w-full font-mono-tabular`} value={when} onChange={(e) => setWhen(e.target.value)} placeholder={t("timers.dialog.whenPlaceholder")} spellCheck={false} />
-                <span className={`mt-1 block text-[11px] ${when && !ends ? "text-amber-300" : "text-slate-500"}`}>
+                <span className={`mt-1 block text-[13px] ${when && !ends ? "text-warn" : "text-slate-400"}`}>
                   {ends
                     ? t("timers.dialog.whenParsed", { time: eveTime(ends), countdown: countdown(ends.getTime() - tick) })
                     : when
@@ -775,13 +775,13 @@ function TimerDialog({ timer, units, onClose, onSaved }: { timer: Timer | null; 
             <span className={label}>{t("timers.col.notes")}</span>
             <textarea className={`${input} min-h-[4.5rem] w-full`} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={1000} placeholder={t("timers.dialog.notesPlaceholder")} />
           </label>
-          {error && <p className="text-sm text-red-300 sm:col-span-2">{error}</p>}
+          {error && <p className="text-sm text-crit sm:col-span-2">{error}</p>}
         </div>
         <footer className="flex justify-end gap-2 border-t border-line px-6 py-4">
-          <button type="button" onClick={onClose} className="rounded-full px-4 py-2 text-sm text-slate-400 hover:text-slate-200">
+          <button type="button" onClick={onClose} className="rounded-lg px-4 py-2 text-sm text-slate-400 hover:text-slate-200">
             {t("common.cancel")}
           </button>
-          <button type="submit" disabled={busy} className="rounded-full bg-accent px-4 py-2 text-sm font-semibold text-slate-950 hover:brightness-110 disabled:opacity-40">
+          <button type="submit" disabled={busy} className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-slate-950 hover:brightness-110 disabled:opacity-40">
             {timer ? t("common.save") : t("timers.add")}
           </button>
         </footer>

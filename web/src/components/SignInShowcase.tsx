@@ -84,7 +84,7 @@ export function SignInShowcase({ ssoCancelled }: { ssoCancelled: boolean }) {
       <div className="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_70%_50%,transparent_40%,#05070A_85%)]" />
 
       <header className="flex items-center gap-3 p-8">
-        <div className="grid h-8 w-8 place-items-center rounded-md bg-white text-sm font-black text-black">S</div>
+        <div className="grid h-8 w-8 place-items-center rounded-lg bg-white text-sm font-black text-black">S</div>
         <span className="text-sm font-bold tracking-[0.35em]">SOVREL</span>
         <LanguagePicker className="ml-auto" />
       </header>
@@ -97,7 +97,7 @@ export function SignInShowcase({ ssoCancelled }: { ssoCancelled: boolean }) {
           <p className="nx-rise mt-5 text-base text-slate-400" style={{ "--i": 1 } as React.CSSProperties}>
             {continuing ? t("signIn.introOidc") : t("signIn.intro")}
           </p>
-          {ssoCancelled && <p className="mt-4 text-sm text-amber-300">{t("signIn.cancelled")}</p>}
+          {ssoCancelled && <p className="mt-4 text-sm text-warn">{t("signIn.cancelled")}</p>}
           <button
             onClick={() => setDisclosing(true)}
             className="nx-rise mt-8 inline-flex items-center gap-2.5 rounded-full bg-white px-6 py-3 text-sm font-bold text-black transition-transform hover:scale-[1.03] active:scale-[0.98]"
@@ -118,7 +118,7 @@ export function SignInShowcase({ ssoCancelled }: { ssoCancelled: boolean }) {
         </div>
       </main>
 
-      <footer className="flex items-end justify-between gap-6 p-8 text-xs text-slate-500">
+      <footer className="flex items-end justify-between gap-6 p-8 text-xs text-slate-400">
         <div className="max-w-lg space-y-2 leading-relaxed">
           <p>{t("signIn.ccp")}</p>
           <SourceLink className="text-slate-400 underline decoration-slate-600 underline-offset-2 hover:text-slate-200" />

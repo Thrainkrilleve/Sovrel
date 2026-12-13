@@ -89,7 +89,7 @@ function Frame<T, E>({
       )}
       <section className={card}>
         <div className="overflow-x-auto">{children}</div>
-        {data.total === 0 && <p className="py-6 text-center text-xs text-slate-500">{empty}</p>}
+        {data.total === 0 && <p className="py-6 text-center text-xs text-slate-400">{empty}</p>}
         <Pager page={page} pages={Math.max(1, Math.ceil(data.total / PAGE_SIZE))} total={data.total} setPage={(p) => go({ page: p || null }, true)} />
       </section>
       <NotShared account={account} section={section} label={label} />
@@ -168,8 +168,8 @@ export function MarketTab(props: Props) {
                   <span className="flex items-center gap-1.5">
                     <img src={typeIcon(o.type_id)} alt="" className="h-5 w-5 rounded" loading="lazy" />
                     {data.types[o.type_id]?.name ?? `#${o.type_id}`}
-                    <span className={`rounded px-1 text-[10px] ${o.is_buy_order ? "bg-red-500/10 text-red-300" : "bg-emerald-500/10 text-emerald-300"}`}>{o.is_buy_order ? "BUY" : "SELL"}</span>
-                    {o.is_corporation && <span className="rounded bg-accent/15 px-1 text-[10px] text-accent">CORP</span>}
+                    <span className={`rounded px-1 text-[13px] ${o.is_buy_order ? "bg-crit/10 text-crit" : "bg-ok/10 text-ok"}`}>{o.is_buy_order ? "BUY" : "SELL"}</span>
+                    {o.is_corporation && <span className="rounded bg-accent/15 px-1 text-[13px] text-accent">CORP</span>}
                   </span>
                 </td>
                 {character == null && <td className={`${td} text-xs text-slate-400`}>{charName(account, o.character_id)}</td>}
@@ -259,12 +259,12 @@ export function ContractsTab(props: Props) {
                   <td className={`${td} text-xs whitespace-nowrap text-slate-400`}>{date(c.date_issued)}</td>
                   <td className={`${td} text-xs text-slate-300`}>
                     {CONTRACT_KINDS[c.kind] ?? words(c.kind)}
-                    {c.for_corporation && <span className="ml-1 rounded bg-accent/15 px-1 text-[10px] text-accent">CORP</span>}
+                    {c.for_corporation && <span className="ml-1 rounded bg-accent/15 px-1 text-[13px] text-accent">CORP</span>}
                   </td>
                   <td className={`${td} text-xs text-slate-200`}>
-                    {c.title || <span className="text-slate-500">(no title)</span>}
+                    {c.title || <span className="text-slate-400">(no title)</span>}
                     {c.kind === "courier" && c.start_location_id && (
-                      <span className="block text-[11px] text-slate-500">
+                      <span className="block text-[13px] text-slate-400">
                         {placeName(data.names, c.start_location_id)} → {c.end_location_id ? placeName(data.names, c.end_location_id) : "—"}
                         {c.collateral ? ` · collateral ${isk(c.collateral)}` : ""}
                       </span>
@@ -272,12 +272,12 @@ export function ContractsTab(props: Props) {
                   </td>
                   <td className={`${td} text-xs text-slate-400`}>
                     {name(c.issuer_id)} → {c.assignee_id ? name(c.assignee_id) : c.availability === "public" ? "Public" : "—"}
-                    {c.acceptor_id && c.acceptor_id !== c.assignee_id && <span className="block text-[11px] text-slate-500">accepted by {name(c.acceptor_id)}</span>}
+                    {c.acceptor_id && c.acceptor_id !== c.assignee_id && <span className="block text-[13px] text-slate-400">accepted by {name(c.acceptor_id)}</span>}
                   </td>
-                  <td className={`${td} text-right font-mono-tabular ${mine ? "text-emerald-300" : "text-red-300"}`}>{money ? isk(money) : "—"}</td>
+                  <td className={`${td} text-right font-mono-tabular ${mine ? "text-ok" : "text-crit"}`}>{money ? isk(money) : "—"}</td>
                   <td className={`${td} text-xs text-slate-400`}>
                     {words(c.status)}
-                    {c.date_completed && <span className="block text-[11px] text-slate-500">{date(c.date_completed)}</span>}
+                    {c.date_completed && <span className="block text-[13px] text-slate-400">{date(c.date_completed)}</span>}
                   </td>
                 </tr>
               );
@@ -338,7 +338,7 @@ export function MailTab(props: Props) {
       empty="No mail."
       summary={
         data?.extra.opening_is_logged && (
-          <p className="flex items-center gap-1.5 text-xs text-amber-200/80">
+          <p className="flex items-center gap-1.5 text-xs text-warn/80">
             <Eye className="h-3.5 w-3.5" /> Every mail you open is written to the audit log.
           </p>
         )
@@ -352,22 +352,22 @@ export function MailTab(props: Props) {
             return (
               <li key={k}>
                 <button onClick={() => toggle(m)} className="grid w-full grid-cols-[1rem_9rem_1fr_7rem] items-baseline gap-3 px-1 py-2 text-left text-xs hover:bg-raised" aria-expanded={open === k}>
-                  <ChevronRight className={`h-3.5 w-3.5 self-center text-slate-500 transition-transform ${open === k ? "rotate-90" : ""}`} />
+                  <ChevronRight className={`h-3.5 w-3.5 self-center text-slate-400 transition-transform ${open === k ? "rotate-90" : ""}`} />
                   <span className="truncate text-slate-400">{name(m.from_id)}</span>
                   <span className="truncate">
                     <span className={m.is_read === false ? "font-semibold text-slate-100" : "text-slate-200"}>{m.subject || "(no subject)"}</span>
-                    <span className="text-slate-500">
+                    <span className="text-slate-400">
                       {" "}
                       · to {to.slice(0, 3).join(", ")}
                       {to.length > 3 ? ` and ${to.length - 3} more` : ""}
                     </span>
-                    {character == null && <span className="text-slate-600"> · {charName(account, m.character_id)}</span>}
+                    {character == null && <span className="text-slate-400"> · {charName(account, m.character_id)}</span>}
                   </span>
-                  <span className="text-right whitespace-nowrap text-slate-500">{dateTime(m.timestamp)}</span>
+                  <span className="text-right whitespace-nowrap text-slate-400">{dateTime(m.timestamp)}</span>
                 </button>
                 {open === k && (
                   <div className="mb-2 ml-7 rounded-lg bg-canvas p-3 text-xs leading-relaxed whitespace-pre-wrap text-slate-300">
-                    {loading === k ? <Loader2 className="h-4 w-4 animate-spin text-slate-500" /> : bodies[k]}
+                    {loading === k ? <Loader2 className="h-4 w-4 animate-spin text-slate-400" /> : bodies[k]}
                   </div>
                 )}
               </li>
@@ -443,16 +443,16 @@ export function NotificationsTab(props: Props) {
                 className="grid w-full grid-cols-[1rem_1fr_10rem_7rem] items-baseline gap-3 px-1 py-2 text-left text-xs hover:bg-raised"
                 aria-expanded={open === n.notification_id}
               >
-                <ChevronRight className={`h-3.5 w-3.5 self-center text-slate-500 transition-transform ${open === n.notification_id ? "rotate-90" : ""}`} />
+                <ChevronRight className={`h-3.5 w-3.5 self-center text-slate-400 transition-transform ${open === n.notification_id ? "rotate-90" : ""}`} />
                 <span className="truncate">
                   <span className={n.is_read === false ? "font-semibold text-slate-100" : "text-slate-200"}>{spaced(n.kind)}</span>
-                  {character == null && <span className="text-slate-600"> · {charName(account, n.character_id)}</span>}
+                  {character == null && <span className="text-slate-400"> · {charName(account, n.character_id)}</span>}
                 </span>
                 <span className="truncate text-slate-400">{name(n.sender_id)}</span>
-                <span className="text-right whitespace-nowrap text-slate-500">{dateTime(n.timestamp)}</span>
+                <span className="text-right whitespace-nowrap text-slate-400">{dateTime(n.timestamp)}</span>
               </button>
               {open === n.notification_id && (
-                <pre className="mb-2 ml-7 overflow-x-auto rounded-lg bg-canvas p-3 text-[11px] whitespace-pre-wrap text-slate-400">{n.text || "(no details)"}</pre>
+                <pre className="mb-2 ml-7 overflow-x-auto rounded-lg bg-canvas p-3 text-[13px] whitespace-pre-wrap text-slate-400">{n.text || "(no details)"}</pre>
               )}
             </li>
           ))}
@@ -475,7 +475,7 @@ interface Contact {
   is_blocked: boolean;
 }
 
-const standingColor = (s: number) => (s >= 5 ? "text-sky-300" : s > 0 ? "text-sky-400/80" : s <= -5 ? "text-red-300" : s < 0 ? "text-orange-300" : "text-slate-400");
+const standingColor = (s: number) => (s >= 5 ? "text-info" : s > 0 ? "text-info/80" : s <= -5 ? "text-crit" : s < 0 ? "text-warn" : "text-slate-400");
 const portraitKind: Record<string, "characters" | "corporations" | "alliances"> = {
   character: "characters",
   agent: "characters",
@@ -505,8 +505,8 @@ export function ContactsTab(props: Props) {
         data && (
           <section className={`${card} grid grid-cols-4 gap-3`}>
             <Total label="Contacts" value={data.extra.contacts} />
-            <Total label="Positive" value={<span className="text-sky-300">{data.extra.positive}</span>} />
-            <Total label="Negative" value={<span className="text-red-300">{data.extra.negative}</span>} />
+            <Total label="Positive" value={<span className="text-info">{data.extra.positive}</span>} />
+            <Total label="Negative" value={<span className="text-crit">{data.extra.negative}</span>} />
             <Total label="NPC standings" value={data.extra.standings} />
           </section>
         )
@@ -531,8 +531,8 @@ export function ContactsTab(props: Props) {
                     <span className="flex items-center gap-2">
                       {kind && <img src={evePortrait(kind, c.other_id, 32)} alt="" className="h-5 w-5 rounded" loading="lazy" />}
                       {name(c.other_id)}
-                      {c.is_watched && <span className="rounded bg-sky-500/10 px-1 text-[10px] text-sky-300">WATCHED</span>}
-                      {c.is_blocked && <span className="rounded bg-red-500/10 px-1 text-[10px] text-red-300">BLOCKED</span>}
+                      {c.is_watched && <span className="rounded bg-info/10 px-1 text-[13px] text-info">WATCHED</span>}
+                      {c.is_blocked && <span className="rounded bg-crit/10 px-1 text-[13px] text-crit">BLOCKED</span>}
                     </span>
                   </td>
                   <td className={`${td} text-xs text-slate-400`}>{words(c.other_type.replace("npc_corp", "NPC corporation"))}</td>
@@ -593,13 +593,13 @@ export function KillsTab(props: Props) {
         data && (
           <section className={card}>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <Total label="Kills" value={<span className="text-emerald-300">{data.extra.kills}</span>} />
+              <Total label="Kills" value={<span className="text-ok">{data.extra.kills}</span>} />
               <Total label="ISK destroyed (est.)" value={`${isk(data.extra.kills_value)} ISK`} />
-              <Total label="Losses" value={<span className="text-red-300">{data.extra.losses}</span>} />
+              <Total label="Losses" value={<span className="text-crit">{data.extra.losses}</span>} />
               <Total label="ISK lost (est.)" value={`${isk(data.extra.losses_value)} ISK`} />
             </div>
             {data.extra.unavailable && <p className="mt-2 text-xs text-slate-300">{data.extra.unavailable}</p>}
-            {data.extra.not_read_yet > 0 && <p className="mt-2 text-[11px] text-slate-500">{data.extra.not_read_yet} more killmails are still being read from EVE.</p>}
+            {data.extra.not_read_yet > 0 && <p className="mt-2 text-[13px] text-slate-400">{data.extra.not_read_yet} more killmails are still being read from EVE.</p>}
           </section>
         )
       }
@@ -622,27 +622,27 @@ export function KillsTab(props: Props) {
                 <td className={`${td} text-xs whitespace-nowrap text-slate-400`}>{dateTime(k.killmail_time)}</td>
                 <td className={`${td} text-xs text-slate-200`}>
                   <span className="flex items-center gap-1.5">
-                    {k.loss ? <Skull className="h-3.5 w-3.5 text-red-400" aria-label="Loss" /> : <Swords className="h-3.5 w-3.5 text-emerald-400" aria-label="Kill" />}
+                    {k.loss ? <Skull className="h-3.5 w-3.5 text-crit" aria-label="Loss" /> : <Swords className="h-3.5 w-3.5 text-ok" aria-label="Kill" />}
                     <img src={typeIcon(k.ship_type_id)} alt="" className="h-5 w-5 rounded" loading="lazy" />
                     {data.types[k.ship_type_id]?.name ?? `#${k.ship_type_id}`}
                   </span>
                 </td>
                 <td className={`${td} text-xs text-slate-300`}>
                   {k.victim_character_id ? name(k.victim_character_id) : "(structure or NPC)"}
-                  <span className="block text-[11px] text-slate-500">
+                  <span className="block text-[13px] text-slate-400">
                     {name(k.victim_corporation_id)}
                     {k.victim_alliance_id ? ` · ${name(k.victim_alliance_id)}` : ""}
                   </span>
                 </td>
                 <td className={`${td} text-xs text-slate-400`}>
                   {placeName(data.names, k.solar_system_id)}
-                  <span className="block text-[11px] text-slate-500">
+                  <span className="block text-[13px] text-slate-400">
                     {k.attackers} attacker{k.attackers === 1 ? "" : "s"}
                     {k.final_blow ? " · final blow" : ""}
                   </span>
                 </td>
                 {character == null && <td className={`${td} text-xs text-slate-400`}>{charName(account, k.character_id)}</td>}
-                <td className={`${td} text-right font-mono-tabular ${k.loss ? "text-red-300" : "text-emerald-300"}`}>{k.value != null ? isk(k.value) : "—"}</td>
+                <td className={`${td} text-right font-mono-tabular ${k.loss ? "text-crit" : "text-ok"}`}>{k.value != null ? isk(k.value) : "—"}</td>
               </tr>
             ))}
           </tbody>
@@ -685,20 +685,20 @@ export function HistoryTab({ account, character }: { account: Overview; characte
             <img src={evePortrait("characters", c.character_id, 64)} alt="" className="h-10 w-10 rounded-xl" />
             <div className="flex-1">
               <h3 className="text-sm font-semibold text-slate-100">{charName(account, c.character_id)}</h3>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-[13px] text-slate-400">
                 Created {date(c.birthday)}
                 {c.birthday ? ` (${span(c.birthday, null)} ago)` : ""}
                 {c.security_status != null && (
                   <>
                     {" "}
-                    · security <span className={c.security_status < 0 ? "text-red-300" : "text-sky-300"}>{c.security_status.toFixed(2)}</span>
+                    · security <span className={c.security_status < 0 ? "text-crit" : "text-info"}>{c.security_status.toFixed(2)}</span>
                   </>
                 )}
               </p>
             </div>
           </header>
           {c.corporations.length === 0 ? (
-            <p className="text-xs text-slate-500">{c.fetched_at ? "No corporation history." : "Not read yet. The public record is read once a day."}</p>
+            <p className="text-xs text-slate-400">{c.fetched_at ? "No corporation history." : "Not read yet. The public record is read once a day."}</p>
           ) : (
             <ol className="relative space-y-2 border-l border-line pl-4">
               {c.corporations.map(([corp, start, deleted], i) => (
@@ -707,9 +707,9 @@ export function HistoryTab({ account, character }: { account: Overview; characte
                   <span className="flex items-center gap-2">
                     <img src={evePortrait("corporations", corp, 32)} alt="" className="h-5 w-5 rounded" loading="lazy" />
                     <span className="text-slate-200">{data.names[corp] ?? `#${corp}`}</span>
-                    {deleted && <span className="text-[10px] text-slate-500">(closed)</span>}
+                    {deleted && <span className="text-[13px] text-slate-400">(closed)</span>}
                   </span>
-                  <span className="text-[11px] text-slate-500">
+                  <span className="text-[13px] text-slate-400">
                     {date(start)} – {i === 0 ? "now" : date(c.corporations[i - 1][1])} · {span(start, i === 0 ? null : c.corporations[i - 1][1])}
                   </span>
                 </li>

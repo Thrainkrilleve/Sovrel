@@ -56,11 +56,11 @@ interface Named {
 }
 
 const input =
-  "w-full rounded-md border border-line bg-canvas px-2.5 py-1.5 text-sm text-slate-100 placeholder:text-slate-600 focus:border-accent focus:outline-none";
+  "w-full rounded-lg border border-line bg-canvas px-2.5 py-1.5 text-sm text-slate-100 placeholder:text-slate-400 focus:border-accent focus:outline-none";
 const primaryBtn =
-  "inline-flex items-center gap-1.5 rounded-md bg-accent px-3.5 py-1.5 text-xs font-semibold text-canvas hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40";
+  "inline-flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-1.5 text-xs font-semibold text-canvas hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40";
 const ghostBtn =
-  "inline-flex items-center gap-1.5 rounded-md border border-line px-3 py-1.5 text-xs text-slate-200 hover:border-slate-600 disabled:opacity-40";
+  "inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-xs text-slate-200 hover:border-slate-600 disabled:opacity-40";
 
 const LEAF_LABEL: Record<Leaf["kind"], string> = {
   affiliation: "In a corporation, alliance or faction",
@@ -178,20 +178,20 @@ export function GroupRules({ groupId, kind, groups, states }: { groupId: string;
     }
   };
 
-  if (!view) return error ? <p className="text-xs text-red-300">{error}</p> : <Loader2 className="h-4 w-4 animate-spin text-slate-500" />;
+  if (!view) return error ? <p className="text-xs text-crit">{error}</p> : <Loader2 className="h-4 w-4 animate-spin text-slate-400" />;
 
   if (tooDeep)
     return (
       <div className="space-y-2 text-sm text-slate-300">
         <p>{view.description}</p>
-        <p className="text-xs text-slate-500">These rules nest deeper than this editor shows. Change them through the API.</p>
+        <p className="text-xs text-slate-400">These rules nest deeper than this editor shows. Change them through the API.</p>
       </div>
     );
 
   const auto = kind === "auto";
   return (
     <div className="space-y-3">
-      <p className="text-xs text-slate-500">
+      <p className="text-xs text-slate-400">
         {auto
           ? "Sovrel adds every pilot who passes these rules and whose State is eligible, and removes those who stop passing."
           : "Pilots must pass these rules to join or be approved, and are removed when they stop passing."}{" "}
@@ -232,7 +232,7 @@ export function GroupRules({ groupId, kind, groups, states }: { groupId: string;
                     setPreview(null);
                     setList((l) => l.filter((_, j) => j !== i));
                   }}
-                  className="text-slate-500 hover:text-red-300"
+                  className="text-slate-400 hover:text-crit"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
@@ -284,7 +284,7 @@ export function GroupRules({ groupId, kind, groups, states }: { groupId: string;
           <PilotList label="Added by hand and don't pass (they stay)" pilots={preview.manual_not_matching} />
         </div>
       )}
-      {error && <p className="text-xs text-red-300">{error}</p>}
+      {error && <p className="text-xs text-crit">{error}</p>}
       <div className="flex flex-wrap items-center justify-end gap-2">
         {saved && (
           <span className="flex items-center gap-1 text-xs text-ok">
@@ -374,7 +374,7 @@ function LeafFields({
                   type="button"
                   aria-label="Remove"
                   onClick={() => onChange({ ...leaf, [c.key]: leaf[c.key].filter((x) => x !== c.id) })}
-                  className="text-slate-500 hover:text-red-300"
+                  className="text-slate-400 hover:text-crit"
                 >
                   <X className="h-3 w-3" />
                 </button>
@@ -444,9 +444,9 @@ function LeafFields({
         </div>
       );
     case "fully_shared":
-      return <p className="text-xs text-slate-500">Every character has a working token and shares every Requested category.</p>;
+      return <p className="text-xs text-slate-400">Every character has a working token and shares every Requested category.</p>;
     case "discord":
-      return <p className="text-xs text-slate-500">The pilot has linked Discord.</p>;
+      return <p className="text-xs text-slate-400">The pilot has linked Discord.</p>;
   }
 }
 
@@ -487,10 +487,10 @@ function EntitySearch({ onPick }: { onPick: (hit: LookupHit) => void }) {
           {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Search className="h-3.5 w-3.5" />}
         </button>
       </div>
-      {error && <p className="text-xs text-red-300">{error}</p>}
+      {error && <p className="text-xs text-crit">{error}</p>}
       {hits && (
         <div className="flex flex-wrap gap-1.5">
-          {hits.length === 0 && <span className="text-xs text-slate-500">Nothing found.</span>}
+          {hits.length === 0 && <span className="text-xs text-slate-400">Nothing found.</span>}
           {hits.map((h) => (
             <button
               key={`${h.category}-${h.id}`}
@@ -502,7 +502,7 @@ function EntitySearch({ onPick }: { onPick: (hit: LookupHit) => void }) {
               }}
               className={ghostBtn}
             >
-              <Plus className="h-3 w-3" /> {h.name} <span className="text-slate-500 capitalize">{h.category}</span>
+              <Plus className="h-3 w-3" /> {h.name} <span className="text-slate-400 capitalize">{h.category}</span>
             </button>
           ))}
         </div>

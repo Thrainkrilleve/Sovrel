@@ -19,9 +19,9 @@ import {
 import { MFA_CHANGED, type MfaStatus } from "../components/StepUp";
 import { useMe } from "../lib/me";
 
-const card = "rounded-2xl border border-line bg-surface p-4 space-y-3";
+const card = "rounded-xl border border-line bg-surface p-4 space-y-3";
 const input =
-  "rounded-lg border border-line bg-canvas px-3 py-1.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-accent focus:outline-none";
+  "rounded-lg border border-line bg-canvas px-3 py-1.5 text-sm text-slate-100 placeholder:text-slate-400 focus:border-accent focus:outline-none";
 const button =
   "inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-xs text-slate-200 hover:border-accent disabled:opacity-50";
 const when = (s: string | null) =>
@@ -49,14 +49,14 @@ export function Security() {
   }, []);
   useEffect(reload, [reload]);
 
-  if (error) return <p className="text-sm text-red-300">{error}</p>;
+  if (error) return <p className="text-sm text-crit">{error}</p>;
   if (!status)
     return (
-      <Loader2 className="mx-auto mt-16 h-5 w-5 animate-spin text-slate-500" />
+      <Loader2 className="mx-auto mt-16 h-5 w-5 animate-spin text-slate-400" />
     );
   const none = status.credentials.length === 0 && !status.totp;
   return (
-    <div className="nx-quick mx-auto max-w-3xl space-y-4">
+    <div className="nx-quick page space-y-4">
       <header>
         <h1 className="text-xl font-bold text-slate-100">Security</h1>
         <p className="mt-1 text-sm text-slate-400">
@@ -67,19 +67,19 @@ export function Security() {
         </p>
       </header>
       {me?.recovery && (
-        <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2 text-xs text-amber-200">
+        <p className="rounded-xl border border-warn/30 bg-warn/10 px-4 py-2 text-xs text-warn">
           You signed in with a recovery code. Add a passkey or a new authenticator app before anything else.
         </p>
       )}
       {none && status.is_superadmin && !me?.local && (
-        <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2 text-xs text-amber-200">
+        <p className="rounded-xl border border-warn/30 bg-warn/10 px-4 py-2 text-xs text-warn">
           {status.required
             ? "Admin actions are refused until you add a passkey or security key."
             : "You're a superadmin with no second factor. Add a passkey or security key now: once MFA is required, admin actions need one."}
         </p>
       )}
       {status.fresh_until && (
-        <p className="text-xs text-emerald-300">
+        <p className="text-xs text-ok">
           Confirmed with{" "}
           {status.fresh_method === "webauthn"
             ? "a passkey"
@@ -117,7 +117,7 @@ function useAction() {
   };
   const view = message && (
     <p
-      className={`text-xs ${message.ok ? "text-emerald-300" : "text-red-300"}`}
+      className={`text-xs ${message.ok ? "text-ok" : "text-crit"}`}
     >
       {message.text}
     </p>
@@ -150,11 +150,11 @@ function Passkeys({
           {status.credentials.map((c) => (
             <li key={c.id} className="flex items-center gap-2 py-1.5">
               <span className="flex-1 text-slate-100">{c.name}</span>
-              <span className="text-xs text-slate-500">
+              <span className="text-xs text-slate-400">
                 added {when(c.created_at)} · last used {when(c.last_used_at)}
               </span>
               <button
-                className="text-slate-500 hover:text-red-300"
+                className="text-slate-400 hover:text-crit"
                 aria-label={`Remove ${c.name}`}
                 disabled={a.busy}
                 onClick={() =>
@@ -172,11 +172,11 @@ function Passkeys({
         </ul>
       )}
       {!status.passkeys_available ? (
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-slate-400">
           Passkeys need Sovrel on https (PUBLIC_URL).
         </p>
       ) : !supported ? (
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-slate-400">
           This browser doesn't support passkeys.
         </p>
       ) : (
@@ -237,7 +237,7 @@ function Authenticator({
       </p>
       {status.totp ? (
         <div className="flex items-center gap-3">
-          <span className="flex items-center gap-1 text-sm text-emerald-300">
+          <span className="flex items-center gap-1 text-sm text-ok">
             <Check className="h-4 w-4" /> Set up
           </span>
           <button
@@ -362,7 +362,7 @@ function Required({
         and every superadmin a passkey.
       </p>
       {!status.required && !hasPasskey && (
-        <p className="text-xs text-amber-300">
+        <p className="text-xs text-warn">
           Add a passkey or security key above first. An authenticator app alone
           isn&apos;t enough, because the most sensitive actions only accept a
           passkey.

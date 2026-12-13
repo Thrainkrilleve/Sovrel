@@ -3,11 +3,12 @@
 
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle, ChevronRight, Download, Info, Loader2, ShieldAlert, SlidersHorizontal } from "lucide-react";
+import { AlertTriangle, ChevronRight, Download, Info, ShieldAlert, SlidersHorizontal } from "lucide-react";
 import { apiGet, errorMessage } from "../lib/api";
 import { evePortrait } from "../lib/eveImages";
 import { OrgLogo } from "../components/OrgLogo";
 import { ListSearch, Pager, usePaged } from "../components/Pager";
+import { ListSkeleton } from "../components/Skeleton";
 
 /** Mirrors crates/core-api/src/leadership.rs. */
 interface UnitSummary {
@@ -77,11 +78,11 @@ const ANSWER_LABEL: Record<Answer, string> = {
   no_token: "No token",
 };
 const ANSWER_STYLE: Record<Answer, string> = {
-  granted: "text-emerald-300/80",
+  granted: "text-ok/80",
   declined: "text-slate-400",
-  no_answer: "text-amber-300",
+  no_answer: "text-warn",
   switched_off: "text-slate-400",
-  no_token: "text-red-300",
+  no_token: "text-crit",
 };
 interface MembersPage {
   unit: UnitSummary;
@@ -258,10 +259,10 @@ export function Members() {
     return { ships: count((c) => c.ship_type_id), systems: count((c) => c.solar_system_id), homes: count((c) => c.home_location_id) };
   }, [page]);
 
-  if (error) return <div className="mx-auto max-w-3xl rounded-2xl border border-line bg-surface p-6 text-sm text-slate-300">{error}</div>;
+  if (error) return <div className="page rounded-xl border border-line bg-surface p-6 text-sm text-slate-300">{error}</div>;
   if (leads && leads.length === 0)
     return (
-      <div className="mx-auto max-w-3xl rounded-2xl border border-line bg-surface p-6 text-sm text-slate-300">
+      <div className="page rounded-xl border border-line bg-surface p-6 text-sm text-slate-300">
         You don't lead any page. CEOs, directors, executor-corp leaders and leadership groups set on Admin → Organisation see their members here.
       </div>
     );
@@ -275,7 +276,7 @@ export function Members() {
   const select = "rounded-lg border border-line bg-canvas px-2 py-1.5 text-xs text-slate-200";
 
   return (
-    <div className="nx-quick mx-auto max-w-7xl space-y-5">
+    <div className="nx-quick page-wide space-y-5">
       <header className="flex flex-wrap items-center gap-3">
         {page && <OrgLogo unit={page.unit} />}
         <div className="flex-1">
@@ -302,7 +303,7 @@ export function Members() {
         {page && (
           <a
             href={`/api/v1/leadership/units/${page.unit.id}/members.csv`}
-            className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-2 text-xs text-slate-300 hover:text-slate-100"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-2 text-xs text-slate-300 hover:text-slate-100"
             title="Download as a spreadsheet. Each export is recorded in the audit log."
           >
             <Download className="h-3.5 w-3.5" /> Export CSV
@@ -311,13 +312,11 @@ export function Members() {
       </header>
 
       {!page ? (
-        <div className="grid place-items-center py-20 text-slate-500">
-          <Loader2 className="h-5 w-5 animate-spin" />
-        </div>
+        <ListSkeleton />
       ) : (
         <>
           {page.corporations.length > 0 && (
-            <section className="rounded-2xl border border-line bg-surface p-4">
+            <section className="rounded-xl border border-line bg-surface p-4">
               <h2 className="mb-2 flex items-center gap-1.5 text-xs font-semibold tracking-wide text-slate-400 uppercase">
                 Registration by corporation
                 <span title="In-game members come from EVE's public data, read hourly. Registered counts every character (mains and alts) signed in to Sovrel.">
@@ -338,11 +337,11 @@ export function Members() {
                       </div>
                       <div className="mt-1 h-1 rounded bg-canvas">
                         <div
-                          className={`h-1 rounded ${pct == null ? "" : pct >= 90 ? "bg-emerald-400/70" : pct >= 60 ? "bg-accent/70" : "bg-amber-400/70"}`}
+                          className={`h-1 rounded ${pct == null ? "" : pct >= 90 ? "bg-ok/70" : pct >= 60 ? "bg-accent/70" : "bg-warn/70"}`}
                           style={{ width: `${pct ?? 0}%` }}
                         />
                       </div>
-                      <div className="mt-0.5 text-[11px] text-slate-500">
+                      <div className="mt-0.5 text-[13px] text-slate-400">
                         {pct == null ? "In-game count not read yet" : `${pct}% registered`} · {c.registered_mains} main
                         {c.registered_mains === 1 ? "" : "s"}
                       </div>
@@ -353,7 +352,7 @@ export function Members() {
             </section>
           )}
 
-          <section className="rounded-2xl border border-line bg-surface p-4">
+          <section className="rounded-xl border border-line bg-surface p-4">
             <div className="mb-3 flex flex-wrap items-center gap-2">
               <ListSearch value={query} onChange={setQuery} placeholder="Find a pilot or alt" />
               <button
@@ -381,7 +380,7 @@ export function Members() {
                             : k.startsWith("noanswer:")
                               ? `No answer: ${page.requested.find((r) => `noanswer:${r.key}` === k)?.label ?? k}`
                               : CHECK_LABELS[k]}{" "}
-                    <span className="font-mono-tabular text-slate-500">{counts[k] ?? 0}</span>
+                    <span className="font-mono-tabular text-slate-400">{counts[k] ?? 0}</span>
                   </button>
                 ),
               )}
@@ -437,17 +436,17 @@ export function Members() {
                     Clear
                   </button>
                 )}
-                <p className="w-full text-[11px] text-slate-500">
+                <p className="w-full text-[13px] text-slate-400">
                   Ship, location and home match any of a pilot's characters. Age and time in corp are the main's. Characters that don't share
                   that data don't match a set filter.
                 </p>
               </div>
             )}
-            {page.truncated && <p className="mb-2 text-xs text-amber-300">Showing the first 5,000 pilots. Pick a page lower down to see the rest.</p>}
+            {page.truncated && <p className="mb-2 text-xs text-warn">Showing the first 5,000 pilots. Pick a page lower down to see the rest.</p>}
 
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
-                <thead className="text-left text-[11px] tracking-wide text-slate-500 uppercase">
+                <thead className="text-left text-[13px] tracking-wide text-slate-400 uppercase">
                   <tr>
                     <th className="py-2 pr-3">Pilot</th>
                     <th className="py-2 pr-3">Corporation</th>
@@ -474,7 +473,7 @@ export function Members() {
                             <div className="flex items-center gap-2">
                               <button
                                 onClick={() => setOpen(expanded ? null : m.account_id)}
-                                className="text-slate-500 hover:text-slate-200"
+                                className="text-slate-400 hover:text-slate-200"
                                 aria-label={expanded ? "Hide characters" : "Show characters"}
                                 aria-expanded={expanded}
                               >
@@ -484,13 +483,13 @@ export function Members() {
                               <Link to={`/pilot/${m.main.character_id}`} className="font-semibold text-slate-100 hover:text-accent">
                                 {m.main.character_name}
                               </Link>
-                              {m.characters.length > 1 && <span className="text-[11px] text-slate-500">+{m.characters.length - 1}</span>}
-                              {m.online && <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" title="Online" />}
+                              {m.characters.length > 1 && <span className="text-[13px] text-slate-400">+{m.characters.length - 1}</span>}
+                              {m.online && <span className="h-1.5 w-1.5 rounded-full bg-ok" title="Online" />}
                             </div>
                           </td>
                           <td className="py-2 pr-3 text-xs text-slate-300">
                             {name(m.main.corporation_id)}
-                            {m.main.alliance_id && <div className="text-slate-500">{name(m.main.alliance_id)}</div>}
+                            {m.main.alliance_id && <div className="text-slate-400">{name(m.main.alliance_id)}</div>}
                           </td>
                           <td className="py-2 pr-3 text-xs text-slate-300">{m.state ?? "—"}</td>
                           <td className="py-2 pr-3 text-xs text-slate-400">{age(m.main.birthday)}</td>
@@ -511,7 +510,7 @@ export function Members() {
                                 <Link
                                   to={`/account/${m.account_id}?tab=report`}
                                   title={m.report.top || "Open the report"}
-                                  className="inline-flex items-center gap-1 rounded-full bg-red-500/20 px-2 py-0.5 text-[11px] font-semibold text-red-200 hover:bg-red-500/30"
+                                  className="inline-flex items-center gap-1 rounded-full bg-crit/20 px-2 py-0.5 text-[13px] font-semibold text-crit hover:bg-crit/30"
                                 >
                                   <ShieldAlert className="h-3 w-3" />
                                   {[
@@ -523,12 +522,12 @@ export function Members() {
                                     .join(" · ")}
                                 </Link>
                               )}
-                              {m.checks.length === 0 && !flagged(m) && <span className="text-xs text-emerald-300/80">All good</span>}
+                              {m.checks.length === 0 && !flagged(m) && <span className="text-xs text-ok/80">All good</span>}
                               {m.checks.map((k) => (
                                 <span
                                   key={k.key}
                                   title={k.text}
-                                  className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] ${k.severity === "problem" ? "bg-red-500/15 text-red-300" : "bg-warn/15 text-amber-300"}`}
+                                  className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[13px] ${k.severity === "problem" ? "bg-crit/15 text-crit" : "bg-warn/15 text-warn"}`}
                                 >
                                   {k.severity === "problem" && <AlertTriangle className="h-3 w-3" />}
                                   {CHECK_LABELS[k.key] ?? k.key}
@@ -542,7 +541,7 @@ export function Members() {
                             <td colSpan={8 + page.requested.length} className="bg-canvas/50 px-3 py-2">
                               <ul className="space-y-1 text-xs">
                                 {m.report?.top && (
-                                  <li className="text-red-200">
+                                  <li className="text-crit">
                                     Report: {m.report.top}{" "}
                                     <Link to={`/account/${m.account_id}?tab=report`} className="text-accent hover:underline">
                                       Open report
@@ -550,7 +549,7 @@ export function Members() {
                                   </li>
                                 )}
                                 {m.checks.map((k) => (
-                                  <li key={k.key} className={k.severity === "problem" ? "text-red-300" : "text-amber-300"}>
+                                  <li key={k.key} className={k.severity === "problem" ? "text-crit" : "text-warn"}>
                                     {k.text}
                                   </li>
                                 ))}
@@ -563,13 +562,13 @@ export function Members() {
                                         <Link to={`/pilot/${c.character_id}`} className="flex items-center gap-2 text-slate-200 hover:text-accent">
                                           <img src={evePortrait("characters", c.character_id, 32)} alt="" className="h-5 w-5 rounded-full" />
                                           {c.character_name}
-                                          {c.is_main && <span className="text-[10px] font-bold text-accent">MAIN</span>}
+                                          {c.is_main && <span className="text-[13px] font-bold text-accent">MAIN</span>}
                                         </Link>
                                       </td>
                                       <td className="py-1 pr-3 text-slate-400">
                                         {name(c.corporation_id)}
                                         {c.alliance_id && ` · ${name(c.alliance_id)}`}
-                                        {!c.in_org && <span className="ml-1 text-amber-300">(outside)</span>}
+                                        {!c.in_org && <span className="ml-1 text-warn">(outside)</span>}
                                       </td>
                                       <td className="py-1 pr-3 text-slate-400">
                                         {c.token_status === "valid"
@@ -584,7 +583,7 @@ export function Members() {
                                         {c.ship_type_id != null && shipName(c.ship_type_id)}
                                         {c.solar_system_id != null && ` · ${place(c.solar_system_id)}`}
                                       </td>
-                                      <td className="py-1 pr-3 text-slate-500">
+                                      <td className="py-1 pr-3 text-slate-400">
                                         {page.requested
                                           .filter((r) => c.answers[r.key] && c.answers[r.key] !== "granted")
                                           .map((r) => {
@@ -594,12 +593,12 @@ export function Members() {
                                           })
                                           .join(" · ")}
                                       </td>
-                                      <td className="py-1 text-slate-500">{c.restricted.length > 0 && `Off: ${c.restricted.join(", ")}`}</td>
+                                      <td className="py-1 text-slate-400">{c.restricted.length > 0 && `Off: ${c.restricted.join(", ")}`}</td>
                                     </tr>
                                   ))}
                                 </tbody>
                               </table>
-                              <p className="mt-1 text-[11px] text-slate-500">
+                              <p className="mt-1 text-[13px] text-slate-400">
                                 Registered {new Date(m.joined_at).toLocaleDateString()} · Discord {m.discord_linked ? "linked" : "not linked"}
                               </p>
                             </td>
@@ -610,7 +609,7 @@ export function Members() {
                   })}
                   {shown.length === 0 && (
                     <tr>
-                      <td colSpan={8 + page.requested.length} className="py-6 text-center text-xs text-slate-500">
+                      <td colSpan={8 + page.requested.length} className="py-6 text-center text-xs text-slate-400">
                         No pilots match.
                       </td>
                     </tr>

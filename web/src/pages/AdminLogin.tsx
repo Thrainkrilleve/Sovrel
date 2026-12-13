@@ -6,7 +6,7 @@ import { KeyRound, Loader2 } from "lucide-react";
 import { errorMessage } from "../lib/api";
 
 const input =
-  "w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-accent focus:outline-none";
+  "w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-slate-100 placeholder:text-slate-400 focus:border-accent focus:outline-none";
 
 /**
  * Sign-in for the local admin account (docs/design/admin-mfa.md): for when EVE sign-in is
@@ -46,7 +46,7 @@ export function AdminLogin() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-canvas p-6">
-      <form onSubmit={(e) => void submit(e)} className="w-full max-w-sm space-y-4 rounded-2xl border border-line bg-surface p-6">
+      <form onSubmit={(e) => void submit(e)} className="w-full max-w-sm space-y-4 rounded-xl border border-line bg-surface p-6">
         <header>
           <h1 className="flex items-center gap-2 text-base font-bold text-slate-100">
             <KeyRound className="h-4 w-4 text-accent" /> Local admin sign-in
@@ -94,7 +94,7 @@ export function AdminLogin() {
             onChange={(e) => setCode(e.target.value)}
           />
         </label>
-        {error && <p className="text-xs text-red-300">{error}</p>}
+        {error && <p className="text-xs text-crit">{error}</p>}
         <button
           type="submit"
           disabled={busy}

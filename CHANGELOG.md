@@ -24,6 +24,16 @@
 
 ### Changed
 
+- **Web interface.** Status colours use the ok, warn, crit and info tokens, so a warning
+  never depends on a one-off amber or red class. A corporation accent whose hue would look
+  like a warning or a critical state is nudged clear of those hues, or falls back to the
+  default sky accent. Cards use one corner radius, inputs and buttons another, and badges
+  stay pills. Pages share one width, and wide tables use the full main column. Sidebar
+  headings, table headers and other 10–11px or low-contrast text are at least 13px and
+  meet WCAG AA on the navy background. Inter and JetBrains Mono are bundled with the app
+  (SIL Open Font License, see NOTICE) instead of being named but not loaded. On a narrow
+  screen the sidebar is a drawer opened from the top bar. List pages show a shared
+  skeleton while they load.
 - **Background checks are set up on Admin → Background Checks.** Thresholds, the Discord
   webhook, the blacklist sheet, the hostile and friendly lists, and the digest are all on
   that page. No JSON file or environment variable is required. A fresh install starts from

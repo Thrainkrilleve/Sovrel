@@ -113,9 +113,9 @@ function StepUpDialog({
       aria-modal="true"
       aria-labelledby="stepup-title"
     >
-      <div className="w-full max-w-sm space-y-4 rounded-2xl border border-line bg-surface p-5 shadow-xl">
+      <div className="w-full max-w-sm space-y-4 rounded-xl border border-line bg-surface p-5 shadow-xl">
         <div className="flex items-start gap-3">
-          <ShieldAlert className="mt-0.5 h-5 w-5 text-amber-300" />
+          <ShieldAlert className="mt-0.5 h-5 w-5 text-warn" />
           <div>
             <h2
               id="stepup-title"
@@ -129,7 +129,7 @@ function StepUpDialog({
                 : "This change needs your passkey, security key or authenticator code."}{" "}
               It stays confirmed for 5 minutes.
               {action && (
-                <span className="block pt-1 font-mono text-[11px] text-slate-500">
+                <span className="block pt-1 font-mono text-[13px] text-slate-400">
                   {action}
                 </span>
               )}
@@ -137,7 +137,7 @@ function StepUpDialog({
           </div>
         </div>
         {!status && !error && (
-          <Loader2 className="mx-auto h-5 w-5 animate-spin text-slate-500" />
+          <Loader2 className="mx-auto h-5 w-5 animate-spin text-slate-400" />
         )}
         {status && hasKey && (
           <button
@@ -200,11 +200,11 @@ function StepUpDialog({
           </p>
         )}
         {status?.locked && (
-          <p className="text-xs text-red-300">
+          <p className="text-xs text-crit">
             Too many wrong tries. Wait 15 minutes.
           </p>
         )}
-        {error && <p className="text-xs text-red-300">{error}</p>}
+        {error && <p className="text-xs text-crit">{error}</p>}
         <div className="flex justify-end">
           <button
             className="text-xs text-slate-400 hover:text-slate-200"
@@ -235,7 +235,7 @@ export function MfaNag() {
   }, [superadmin]);
   if (!status || status.credentials.length > 0) return null;
   return (
-    <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2 text-xs text-amber-200">
+    <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-warn/30 bg-warn/10 px-4 py-2 text-xs text-warn">
       <ShieldAlert className="h-4 w-4" />
       <span className="flex-1">
         {status.required
@@ -244,7 +244,7 @@ export function MfaNag() {
       </span>
       <Link
         to="/security"
-        className="font-semibold text-amber-100 hover:underline"
+        className="font-semibold text-warn hover:underline"
       >
         Set it up
       </Link>

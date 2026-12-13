@@ -3,9 +3,10 @@
 
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { ChevronLeft, ChevronRight, Loader2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { apiGet, errorMessage } from "../lib/api";
 import { AuditList, actionText, type AuditEntry } from "../components/AuditList";
+import { ListSkeleton } from "../components/Skeleton";
 import { ListSearch } from "../components/Pager";
 
 interface AuditPage {
@@ -55,13 +56,13 @@ export function AuditLog() {
   const actor = params.get("actor");
 
   return (
-    <div className="mx-auto max-w-6xl space-y-4">
+    <div className="page space-y-4">
       <header>
         <h1 className="text-xl font-bold text-slate-100">Audit log</h1>
         <p className="text-xs text-slate-400">Everything Sovrel and its admins changed, and every leader view of a pilot's data. Entries can't be edited or deleted.</p>
       </header>
 
-      <section className="flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-surface p-3">
+      <section className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface p-3">
         <ListSearch value={q} onChange={setQ} placeholder="Search IDs and details" />
         <select
           value={params.get("action") ?? ""}
@@ -109,12 +110,8 @@ export function AuditLog() {
         )}
       </section>
 
-      {error && <p className="rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-200">{error}</p>}
-      {!data && !error && (
-        <div className="grid place-items-center py-16 text-slate-500">
-          <Loader2 className="h-5 w-5 animate-spin" />
-        </div>
-      )}
+      {error && <p className="rounded-lg border border-crit/30 bg-crit/10 px-3 py-2 text-xs text-crit">{error}</p>}
+      {!data && !error && <ListSkeleton />}
       {data && (
         <>
           <AuditList entries={data.entries} onAccount={(id) => navigate(`/admin/users/${id}`)} empty="No entries match." />
@@ -122,7 +119,7 @@ export function AuditLog() {
             <button
               onClick={() => set("page", page > 1 ? String(page - 1) : null)}
               disabled={page === 0}
-              className="rounded-md p-1.5 hover:bg-raised hover:text-slate-100 disabled:opacity-30"
+              className="rounded-lg p-1.5 hover:bg-raised hover:text-slate-100 disabled:opacity-30"
               aria-label="Newer entries"
             >
               <ChevronLeft className="h-4 w-4" />
@@ -131,7 +128,7 @@ export function AuditLog() {
             <button
               onClick={() => set("page", String(page + 1))}
               disabled={!data.has_more}
-              className="rounded-md p-1.5 hover:bg-raised hover:text-slate-100 disabled:opacity-30"
+              className="rounded-lg p-1.5 hover:bg-raised hover:text-slate-100 disabled:opacity-30"
               aria-label="Older entries"
             >
               <ChevronRight className="h-4 w-4" />

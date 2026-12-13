@@ -13,6 +13,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { apiGet, apiSend, errorMessage } from "../lib/api";
+import { ListSkeleton } from "../components/Skeleton";
 import { APPS_CHANGED } from "../lib/apps";
 
 interface Rule {
@@ -82,11 +83,11 @@ interface Overview {
 }
 
 const input =
-  "w-full rounded-md border border-line bg-canvas px-2.5 py-1.5 text-sm text-slate-100 placeholder:text-slate-600 focus:border-accent focus:outline-none";
+  "w-full rounded-lg border border-line bg-canvas px-2.5 py-1.5 text-sm text-slate-100 placeholder:text-slate-400 focus:border-accent focus:outline-none";
 const primary =
-  "inline-flex items-center gap-1.5 rounded-md bg-accent px-3.5 py-1.5 text-xs font-semibold text-canvas hover:brightness-110 disabled:opacity-40";
+  "inline-flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-1.5 text-xs font-semibold text-canvas hover:brightness-110 disabled:opacity-40";
 const ghost =
-  "inline-flex items-center gap-1.5 rounded-md border border-line px-3 py-1.5 text-xs text-slate-200 hover:border-slate-600 disabled:opacity-40";
+  "inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-xs text-slate-200 hover:border-slate-600 disabled:opacity-40";
 
 function lines(value: string): string[] {
   return value
@@ -139,7 +140,7 @@ export function OidcClients() {
   };
 
   return (
-    <div className="mx-auto max-w-4xl space-y-5">
+    <div className="page space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-slate-100">OIDC Client Registry</h1>
@@ -185,17 +186,17 @@ export function OidcClients() {
         />
       )}
 
-      {error && <p className="text-xs text-red-300">{error}</p>}
+      {error && <p className="text-xs text-crit">{error}</p>}
       {secret && (
         <div className="rounded-xl border border-warn/40 bg-warn/10 p-4">
-          <p className="text-sm font-semibold text-amber-200">Copy this secret now. Sovrel only stores a hash of it.</p>
+          <p className="text-sm font-semibold text-warn">Copy this secret now. Sovrel only stores a hash of it.</p>
           <div className="mt-2 flex items-center gap-2">
             <input readOnly value={secret} onFocus={(e) => e.target.select()} className={`${input} font-mono-tabular`} />
             <CopyButton value={secret} label="secret" />
           </div>
           {setupUrl && (
             <div className="mt-3 border-t border-warn/30 pt-3">
-              <p className="text-xs text-amber-100">
+              <p className="text-xs text-warn">
                 Or let {setupUrl.app} pick up its client ID and secret by
                 itself. The link works once, for 15 minutes.
               </p>
@@ -213,11 +214,11 @@ export function OidcClients() {
         </div>
       )}
 
-      <section className="rounded-2xl border border-line bg-surface p-4">
+      <section className="rounded-xl border border-line bg-surface p-4">
         <div className="flex items-center gap-2 text-sm font-semibold text-slate-100">
           <KeyRound className="h-4 w-4 text-accent" /> Signing key
         </div>
-        <p className="mt-1 text-xs text-slate-500">
+        <p className="mt-1 text-xs text-slate-400">
           ID tokens are signed here. Rotating keeps the previous key published until those tokens expire (about 10 minutes).
         </p>
         <ul className="mt-3 space-y-1 text-xs text-slate-300">
@@ -226,7 +227,7 @@ export function OidcClients() {
               {k.kid} {k.active ? "· signs new tokens" : "· previous, still published"}
             </li>
           ))}
-          {data && data.signing_keys.length === 0 && <li className="text-slate-500">Created automatically the first time an app signs in.</li>}
+          {data && data.signing_keys.length === 0 && <li className="text-slate-400">Created automatically the first time an app signs in.</li>}
         </ul>
         <button
           className={`${ghost} mt-3`}
@@ -240,7 +241,7 @@ export function OidcClients() {
         </button>
       </section>
 
-      {data && <p className="text-xs text-slate-500">{data.access_default}</p>}
+      {data && <p className="text-xs text-slate-400">{data.access_default}</p>}
 
       {editing && data && (
         <Editor
@@ -266,16 +267,16 @@ export function OidcClients() {
       )}
 
       <div className="space-y-3">
-        {!data && !error && <p className="text-xs text-slate-500">Loading…</p>}
+        {!data && !error && <ListSkeleton />}
         {data?.clients.map((c) => (
-          <article key={c.id} className="rounded-2xl border border-line bg-surface p-4">
+          <article key={c.id} className="rounded-xl border border-line bg-surface p-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h2 className="font-semibold text-slate-100">
                   {c.name}{" "}
                   {!c.enabled && <span className="text-xs font-normal text-warn">disabled</span>}
                 </h2>
-                <p className="flex items-center gap-1 font-mono-tabular text-xs text-slate-500">
+                <p className="flex items-center gap-1 font-mono-tabular text-xs text-slate-400">
                   {c.client_id} <CopyButton value={c.client_id} label="client ID" />
                 </p>
               </div>
@@ -323,7 +324,7 @@ export function OidcClients() {
                   <RotateSecret id={c.id} onDone={(result) => void act(async () => result)} />
                 )}
                 <button
-                  className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs text-red-300 hover:bg-red-500/10"
+                  className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs text-crit hover:bg-crit/10"
                   onClick={() => {
                     if (window.confirm(`Delete ${c.name}? Pilots will no longer be able to sign in to it.`)) {
                       void act(() => apiSend("DELETE", `/api/v1/admin/oidc/clients/${c.id}`));
@@ -371,7 +372,7 @@ export function OidcClients() {
           </article>
         ))}
         {data && data.clients.length === 0 && !editing && (
-          <p className="text-sm text-slate-500">No clients yet. Register one before another app can use Sign in with Sovrel.</p>
+          <p className="text-sm text-slate-400">No clients yet. Register one before another app can use Sign in with Sovrel.</p>
         )}
       </div>
     </div>
@@ -451,7 +452,7 @@ function Editor({
 
   return (
     <form
-      className="space-y-4 rounded-2xl border border-line bg-surface p-4"
+      className="space-y-4 rounded-xl border border-line bg-surface p-4"
       onSubmit={(e) => {
         e.preventDefault();
         setBusy(true);
@@ -514,7 +515,7 @@ function Editor({
               </ul>
             ))}
           {draft.notes.map((n) => (
-            <p key={n} className="text-amber-300">
+            <p key={n} className="text-warn">
               {n}
             </p>
           ))}
@@ -550,7 +551,7 @@ function Editor({
             />
             <span>
               <span className="font-medium">{s.label}</span>
-              <span className="block text-xs text-slate-500">{s.description}</span>
+              <span className="block text-xs text-slate-400">{s.description}</span>
             </span>
           </label>
         ))}
@@ -598,7 +599,7 @@ function Editor({
         <legend className="text-xs text-slate-400">Who may sign in. Leave both empty and only superadmins can.</legend>
         <div className="mt-2 grid gap-3 sm:grid-cols-2">
           <div>
-            <p className="mb-1 text-[11px] font-semibold tracking-wider text-slate-500 uppercase">States</p>
+            <p className="mb-1 text-[13px] font-semibold tracking-wider text-slate-400 uppercase">States</p>
             {overview.states.map((s) => (
               <label key={s.id} className="flex items-center gap-2 text-sm text-slate-200">
                 <input type="checkbox" checked={states.includes(s.id)} onChange={() => toggle(states, setStates, s.id)} />
@@ -607,7 +608,7 @@ function Editor({
             ))}
           </div>
           <div>
-            <p className="mb-1 text-[11px] font-semibold tracking-wider text-slate-500 uppercase">Groups</p>
+            <p className="mb-1 text-[13px] font-semibold tracking-wider text-slate-400 uppercase">Groups</p>
             {overview.groups.map((g) => (
               <label key={g.id} className="flex items-center gap-2 text-sm text-slate-200">
                 <input type="checkbox" checked={groups.includes(g.id)} onChange={() => toggle(groups, setGroups, g.id)} />
@@ -678,7 +679,7 @@ function AddFromManifest({
   const [error, setError] = useState<string | null>(null);
   return (
     <form
-      className="space-y-3 rounded-2xl border border-line bg-surface p-4"
+      className="space-y-3 rounded-xl border border-line bg-surface p-4"
       onSubmit={(e) => {
         e.preventDefault();
         setBusy(true);
@@ -704,7 +705,7 @@ function AddFromManifest({
           autoFocus
         />
       </label>
-      {error && <p className="text-xs text-red-300">{error}</p>}
+      {error && <p className="text-xs text-crit">{error}</p>}
       <div className="flex justify-end gap-2">
         <button type="button" className={ghost} onClick={onCancel}>
           Cancel
@@ -736,7 +737,7 @@ function CopyButton({ value, label }: { value: string; label: string }) {
         void navigator.clipboard.writeText(value).then(() => setCopied(true));
       }}
     >
-      {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+      {copied ? <Check className="h-3.5 w-3.5 text-ok" /> : <Copy className="h-3.5 w-3.5" />}
     </button>
   );
 }

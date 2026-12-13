@@ -36,13 +36,13 @@ interface Report {
   status: string;
 }
 
-const input = "w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-slate-200 placeholder:text-slate-500";
-const btn = "inline-flex items-center gap-1.5 rounded-lg border border-red-500/40 px-3 py-1.5 text-xs text-red-200 hover:bg-red-500/10 disabled:opacity-50";
+const input = "w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-slate-200 placeholder:text-slate-400";
+const btn = "inline-flex items-center gap-1.5 rounded-lg border border-crit/40 px-3 py-1.5 text-xs text-crit hover:bg-crit/10 disabled:opacity-50";
 
 function ReportView({ report, job }: { report: Report; job: Job | null }) {
   const progress = job && job.id === report.job_id ? job : null;
   return (
-    <div className="rounded-md border border-line bg-canvas px-3 py-2 text-xs text-slate-300">
+    <div className="rounded-lg border border-line bg-canvas px-3 py-2 text-xs text-slate-300">
       <p>
         Local kill is done: {report.wiped} ciphertext wiped, {report.sessions} sessions ended, {report.oidc_access} OIDC access tokens and {report.oidc_refresh} refresh tokens revoked. Maintenance: {report.maintenance ? "on" : "off"}.
       </p>
@@ -100,15 +100,15 @@ export function Emergency() {
 
   if (!status)
     return error ? (
-      <div className="mx-auto max-w-3xl rounded-2xl border border-line bg-surface p-6 text-sm text-slate-300">{error}</div>
+      <div className="page rounded-xl border border-line bg-surface p-6 text-sm text-slate-300">{error}</div>
     ) : (
-      <div className="grid place-items-center py-20 text-slate-500">
+      <div className="grid place-items-center py-20 text-slate-400">
         <Loader2 className="h-5 w-5 animate-spin" />
       </div>
     );
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
+    <div className="page space-y-4">
       <header>
         <h1 className="text-xl font-bold text-slate-100">Emergency revoke</h1>
         <p className="text-xs text-slate-400">
@@ -116,14 +116,14 @@ export function Emergency() {
         </p>
       </header>
 
-      {error && <p className="rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-200">{error}</p>}
+      {error && <p className="rounded-lg border border-crit/30 bg-crit/10 px-3 py-2 text-xs text-crit">{error}</p>}
       {status.maintenance && (
-        <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">Maintenance mode is on. Pilots cannot use Sovrel until it is turned off.</p>
+        <p className="rounded-lg border border-warn/30 bg-warn/10 px-3 py-2 text-xs text-warn">Maintenance mode is on. Pilots cannot use Sovrel until it is turned off.</p>
       )}
       {report && <ReportView report={report} job={status.job} />}
 
-      <section className="space-y-3 rounded-2xl border border-red-500/30 bg-surface p-5">
-        <h2 className="flex items-center gap-2 text-sm font-semibold text-red-200">
+      <section className="space-y-3 rounded-xl border border-crit/30 bg-surface p-5">
+        <h2 className="flex items-center gap-2 text-sm font-semibold text-crit">
           <AlertTriangle className="h-4 w-4" /> Every pilot
         </h2>
         <p className="text-xs text-slate-400">
@@ -148,7 +148,7 @@ export function Emergency() {
         </button>
       </section>
 
-      <section className="space-y-3 rounded-2xl border border-line bg-surface p-5">
+      <section className="space-y-3 rounded-xl border border-line bg-surface p-5">
         <h2 className="text-sm font-semibold text-slate-100">One pilot</h2>
         <p className="text-xs text-slate-400">
           Search by character name. The name and main are shown before the confirmation is accepted. The server checks the account id again when the revoke runs. Type <code className="text-slate-200">{status.account_phrase}</code>.
@@ -187,14 +187,14 @@ export function Emergency() {
                   }}
                 >
                   {hit.character_name}
-                  <span className="ml-2 text-xs text-slate-500">main {hit.main_name}</span>
+                  <span className="ml-2 text-xs text-slate-400">main {hit.main_name}</span>
                 </button>
               </li>
             ))}
           </ul>
         )}
         {picked && (
-          <p className="rounded-md border border-line bg-canvas px-3 py-2 text-sm text-slate-200">
+          <p className="rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-slate-200">
             {picked.character_name}
             <span className="ml-2 text-xs text-slate-400">main {picked.main_name}</span>
           </p>
@@ -217,7 +217,7 @@ export function Emergency() {
         </button>
       </section>
 
-      <section className="space-y-3 rounded-2xl border border-line bg-surface p-5">
+      <section className="space-y-3 rounded-xl border border-line bg-surface p-5">
         <h2 className="text-sm font-semibold text-slate-100">Maintenance mode</h2>
         <p className="text-xs text-slate-400">
           While it is on, pilots get 503. Health and this page stay up. Only a superadmin, or someone with permission to run this page, can finish signing in. Type <code>ENABLE MAINTENANCE</code> or <code>DISABLE MAINTENANCE</code>.

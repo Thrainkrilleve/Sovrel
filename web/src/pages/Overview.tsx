@@ -24,7 +24,7 @@ export function Overview() {
   const needsAttention = me.characters.filter((c) => c.token_status !== "valid");
 
   return (
-    <div className={`mx-auto max-w-6xl space-y-8 ${firstVisit ? "nx-reveal" : "nx-quick"}`}>
+    <div className={`page space-y-8 ${firstVisit ? "nx-reveal" : "nx-quick"}`}>
       <Hero me={me} main={main} />
       <Filmstrip characters={[main, ...alts]} />
       {needsAttention.length > 0 && <Attention characters={needsAttention} />}
@@ -82,7 +82,7 @@ function Hero({ me, main }: { me: Me; main: CharacterInfo }) {
                 {main.alliance_name ?? `#${main.alliance_id}`}
               </span>
             )}
-            {main.faction_id !== null && <span className="text-amber-300/90">{main.faction_name ?? `#${main.faction_id}`}</span>}
+            {main.faction_id !== null && <span className="text-warn/90">{main.faction_name ?? `#${main.faction_id}`}</span>}
           </div>
         </div>
 
@@ -95,7 +95,7 @@ function Hero({ me, main }: { me: Me; main: CharacterInfo }) {
             tone={me.token_health.attention_needed ? "warn" : "ok"}
           />
           <div>
-            <dt className="text-[11px] font-semibold tracking-widest text-slate-500 uppercase">Access</dt>
+            <dt className="text-[13px] font-semibold tracking-widest text-slate-400 uppercase">Access</dt>
             <dd className="mt-1 truncate text-lg font-bold text-slate-100">{access}</dd>
           </div>
         </dl>
@@ -105,23 +105,23 @@ function Hero({ me, main }: { me: Me; main: CharacterInfo }) {
 }
 
 function Stat({ label, value, suffix, tone }: { label: string; value: number; suffix?: string; tone?: "ok" | "warn" }) {
-  const color = tone === "warn" ? "text-amber-300" : tone === "ok" ? "text-emerald-300" : "text-white";
+  const color = tone === "warn" ? "text-warn" : tone === "ok" ? "text-ok" : "text-white";
   return (
     <div>
-      <dt className="text-[11px] font-semibold tracking-widest text-slate-500 uppercase">{label}</dt>
+      <dt className="text-[13px] font-semibold tracking-widest text-slate-400 uppercase">{label}</dt>
       <dd className={`font-mono-tabular mt-1 text-3xl font-bold ${color}`}>
         {value}
-        {suffix && <span className="text-lg text-slate-500">{suffix}</span>}
+        {suffix && <span className="text-lg text-slate-400">{suffix}</span>}
       </dd>
     </div>
   );
 }
 
 const RING: Record<string, string> = {
-  valid: "ring-emerald-400/70",
-  missing_scopes: "ring-amber-400/80",
-  revoked: "ring-red-500/80",
-  owner_changed: "ring-red-500/80",
+  valid: "ring-ok/70",
+  missing_scopes: "ring-warn/80",
+  revoked: "ring-crit/80",
+  owner_changed: "ring-crit/80",
 };
 
 function Filmstrip({ characters }: { characters: CharacterInfo[] }) {
@@ -138,7 +138,7 @@ function Filmstrip({ characters }: { characters: CharacterInfo[] }) {
         {characters.map((c, i) => (
           <li key={c.character_id} className="nx-rise w-32 shrink-0" style={stagger(4 + i)}>
             <Link viewTransition to="/characters" className="group block" title={tokenLabel(c)}>
-              <div className={`relative overflow-hidden rounded-2xl ring-2 ${ringFor(c)}`}>
+              <div className={`relative overflow-hidden rounded-xl ring-2 ${ringFor(c)}`}>
                 <img
                   src={evePortrait("characters", c.character_id, 256)}
                   alt=""
@@ -146,20 +146,20 @@ function Filmstrip({ characters }: { characters: CharacterInfo[] }) {
                   className="aspect-square w-full object-cover transition-transform duration-500 group-hover:scale-105"
                 />
                 {c.is_main && (
-                  <span className="absolute top-2 left-2 rounded-full bg-black/60 px-2 py-0.5 text-[10px] font-bold tracking-wider text-accent backdrop-blur">
+                  <span className="absolute top-2 left-2 rounded-full bg-black/60 px-2 py-0.5 text-[13px] font-bold tracking-wider text-accent backdrop-blur">
                     MAIN
                   </span>
                 )}
               </div>
               <div className="mt-2 truncate text-sm font-semibold text-slate-100">{c.character_name}</div>
-              <div className="truncate text-xs text-slate-500">{tokenLabel(c)}</div>
+              <div className="truncate text-xs text-slate-400">{tokenLabel(c)}</div>
             </Link>
           </li>
         ))}
         <li className="nx-rise w-32 shrink-0" style={stagger(4 + characters.length)}>
           <button
             onClick={() => setLinking(true)}
-            className="grid aspect-square w-full place-items-center rounded-2xl border-2 border-dashed border-white/10 text-slate-500 transition-colors hover:border-accent hover:text-accent"
+            className="grid aspect-square w-full place-items-center rounded-xl border-2 border-dashed border-white/10 text-slate-400 transition-colors hover:border-accent hover:text-accent"
           >
             <span className="flex flex-col items-center gap-1 text-xs font-semibold">
               <Plus className="h-6 w-6" /> Link an alt
@@ -199,12 +199,12 @@ function tokenLabel(c: CharacterInfo): string {
 
 function Attention({ characters }: { characters: CharacterInfo[] }) {
   return (
-    <section className="nx-rise rounded-2xl border border-amber-400/20 bg-amber-400/[0.04] p-5" style={stagger(6)}>
+    <section className="nx-rise rounded-xl border border-warn/20 bg-warn/[0.04] p-5" style={stagger(6)}>
       <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-amber-200">
+        <h2 className="text-sm font-semibold text-warn">
           {characters.length} pilot{characters.length === 1 ? " needs" : "s need"} attention
         </h2>
-        <Link viewTransition to="/characters" className="text-xs font-semibold text-amber-200 hover:text-amber-100">
+        <Link viewTransition to="/characters" className="text-xs font-semibold text-warn hover:text-warn">
           Fix on Characters →
         </Link>
       </div>
@@ -213,7 +213,7 @@ function Attention({ characters }: { characters: CharacterInfo[] }) {
           <li key={c.character_id} className="flex items-center gap-2 rounded-full bg-black/30 py-1 pr-3 pl-1 text-xs text-slate-200">
             <img src={evePortrait("characters", c.character_id, 32)} alt="" className="h-6 w-6 rounded-full" />
             {c.character_name}
-            <span className="text-amber-300/80">· {tokenLabel(c)}</span>
+            <span className="text-warn/80">· {tokenLabel(c)}</span>
           </li>
         ))}
       </ul>

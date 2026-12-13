@@ -149,10 +149,10 @@ export function Structures() {
     }
   };
 
-  if (error) return <div className="mx-auto max-w-3xl rounded-2xl border border-line bg-surface p-6 text-sm text-slate-300">{error}</div>;
+  if (error) return <div className="page rounded-xl border border-line bg-surface p-6 text-sm text-slate-300">{error}</div>;
   if (leads && leads.length === 0)
     return (
-      <div className="mx-auto max-w-3xl rounded-2xl border border-line bg-surface p-6 text-sm text-slate-300">
+      <div className="page rounded-xl border border-line bg-surface p-6 text-sm text-slate-300">
         You don't lead any page. CEOs, directors and leadership groups set on Admin → Organisation see their corporation structures here.
       </div>
     );
@@ -165,7 +165,7 @@ export function Structures() {
   const connected = data?.corporations.filter((c) => c.character_id != null) ?? [];
 
   return (
-    <div className="nx-quick mx-auto max-w-7xl space-y-5">
+    <div className="nx-quick page-wide space-y-5">
       <header className="flex flex-wrap items-center gap-3">
         {data && <OrgLogo unit={data.unit} />}
         <div className="flex-1">
@@ -186,7 +186,7 @@ export function Structures() {
 
       {notice && (
         <div
-          className={`flex items-start gap-2 rounded-xl border px-4 py-3 text-sm ${notice === "connected" ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200" : "border-amber-500/30 bg-amber-500/10 text-amber-200"}`}
+          className={`flex items-start gap-2 rounded-xl border px-4 py-3 text-sm ${notice === "connected" ? "border-ok/30 bg-ok/10 text-ok" : "border-warn/30 bg-warn/10 text-warn"}`}
         >
           {notice === "connected" ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" /> : <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />}
           <span className="flex-1">
@@ -253,27 +253,27 @@ export function Structures() {
                                 <img src={typeIcon(s.type_id)} alt="" className="h-6 w-6 rounded" />
                                 <div>
                                   <div className="text-slate-100">{s.name ?? typeName(s.type_id)}</div>
-                                  <div className="text-[11px] text-slate-500">{typeName(s.type_id)}</div>
+                                  <div className="text-[13px] text-slate-400">{typeName(s.type_id)}</div>
                                 </div>
                               </div>
                             </td>
                             <td className={`${td} text-slate-300`}>{system(s.system_id)}</td>
-                            <td className={`${td} ${reinforced(s.state) ? "text-red-300" : "text-slate-300"}`}>{STATES[s.state] ?? s.state}</td>
+                            <td className={`${td} ${reinforced(s.state) ? "text-crit" : "text-slate-300"}`}>{STATES[s.state] ?? s.state}</td>
                             <td className={`${td} text-slate-300`}>
                               {s.state_timer_end ? (
                                 <>
                                   {eveTime(s.state_timer_end)}
-                                  <div className="text-[11px] text-slate-500">in {left(s.state_timer_end).text}</div>
+                                  <div className="text-[13px] text-slate-400">in {left(s.state_timer_end).text}</div>
                                 </>
                               ) : s.unanchors_at ? (
                                 <>Unanchors {eveTime(s.unanchors_at)}</>
                               ) : s.reinforce_hour != null ? (
-                                <span className="text-slate-500">Reinforces at {String(s.reinforce_hour).padStart(2, "0")}:00</span>
+                                <span className="text-slate-400">Reinforces at {String(s.reinforce_hour).padStart(2, "0")}:00</span>
                               ) : (
                                 "—"
                               )}
                             </td>
-                            <td className={`${td} font-mono-tabular ${!fuel ? "text-red-300" : fuel.hours <= 24 ? "text-red-300" : fuel.hours <= 168 ? "text-amber-300" : "text-slate-300"}`}>
+                            <td className={`${td} font-mono-tabular ${!fuel ? "text-crit" : fuel.hours <= 24 ? "text-crit" : fuel.hours <= 168 ? "text-warn" : "text-slate-300"}`}>
                               {fuel ? fuel.text : "No fuel (low power)"}
                             </td>
                             <td className={`${td} text-slate-300`} title={s.services.map((v) => `${v.name}: ${v.state}`).join("\n")}>
@@ -285,26 +285,26 @@ export function Structures() {
                       })}
                     </tbody>
                   </table>
-                  {data.structures.length === 0 && <p className="py-6 text-center text-xs text-slate-500">No structures read yet.</p>}
+                  {data.structures.length === 0 && <p className="py-6 text-center text-xs text-slate-400">No structures read yet.</p>}
                 </div>
               </section>
 
               <section className={card}>
                 <h2 className="mb-2 text-sm font-semibold text-slate-100">Recent notifications</h2>
                 {data.events.length === 0 ? (
-                  <p className="py-4 text-center text-xs text-slate-500">No structure notifications in the last 90 days.</p>
+                  <p className="py-4 text-center text-xs text-slate-400">No structure notifications in the last 90 days.</p>
                 ) : (
                   <ul className="divide-y divide-line/60">
                     {data.events.map((e) => {
                       const who = [e.details.corpName, e.details.allianceName].filter(Boolean).join(" / ");
                       return (
                         <li key={`${e.corporation_id}-${e.notification_id}`} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 py-2 text-sm">
-                          <span className={`font-semibold ${e.severity === "attack" ? "text-red-300" : e.severity === "warning" ? "text-amber-300" : "text-sky-300"}`}>{e.label}</span>
+                          <span className={`font-semibold ${e.severity === "attack" ? "text-crit" : e.severity === "warning" ? "text-warn" : "text-info"}`}>{e.label}</span>
                           <span className="text-slate-200">{structureName(e.structure_id) || typeName(e.type_id) || "Structure"}</span>
                           <span className="text-slate-400">{system(e.system_id)}</span>
                           {who && <span className="text-slate-400">by {who}</span>}
                           {e.timer_ends && <span className="text-slate-300">timer {eveTime(e.timer_ends)}</span>}
-                          <span className="ml-auto text-[11px] text-slate-500" title={e.post_error ?? (e.posted_at ? "Sent to Discord" : "Not sent yet")}>
+                          <span className="ml-auto text-[13px] text-slate-400" title={e.post_error ?? (e.posted_at ? "Sent to Discord" : "Not sent yet")}>
                             {ago(e.timestamp)}
                             {e.posted_at && !e.post_error && " · sent"}
                           </span>
@@ -346,26 +346,26 @@ function CorpCard({ corp: c, onConnect, onDisconnect, onChanged }: { corp: Corp;
       <div className="flex items-center gap-2">
         <img src={evePortrait("corporations", c.corporation_id, 32)} alt="" className="h-7 w-7 rounded" />
         <span className="flex-1 truncate text-sm font-semibold text-slate-100">{c.name}</span>
-        {c.webhook_set && <Bell className="h-3.5 w-3.5 text-emerald-300" aria-label="Discord alerts on" />}
+        {c.webhook_set && <Bell className="h-3.5 w-3.5 text-ok" aria-label="Discord alerts on" />}
       </div>
-      <div className="mt-2 text-[11px] text-slate-500">
+      <div className="mt-2 text-[13px] text-slate-400">
         {c.character_id == null ? "Not connected" : <>Read with {c.character_name} · {c.fetched_at ? `updated ${ago(c.fetched_at)}` : "waiting for the first read"}</>}
       </div>
       {[c.last_error, c.notify_error].filter(Boolean).map((e) => (
-        <p key={e} className="mt-1.5 flex items-start gap-1.5 text-[11px] text-amber-300">
+        <p key={e} className="mt-1.5 flex items-start gap-1.5 text-[13px] text-warn">
           <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" /> {e}
         </p>
       ))}
       <div className="mt-3 flex flex-wrap gap-2">
-        <button onClick={onConnect} className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs text-slate-300 hover:text-slate-100">
+        <button onClick={onConnect} className="inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1 text-xs text-slate-300 hover:text-slate-100">
           <Building2 className="h-3.5 w-3.5" /> {c.character_id == null ? "Connect structures" : "Reconnect"}
         </button>
         {c.character_id != null && (
           <>
-            <button onClick={() => setEditing((v) => !v)} className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs text-slate-300 hover:text-slate-100">
+            <button onClick={() => setEditing((v) => !v)} className="inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1 text-xs text-slate-300 hover:text-slate-100">
               <Bell className="h-3.5 w-3.5" /> {c.webhook_set ? "Discord alerts" : "Add Discord alerts"}
             </button>
-            <button onClick={onDisconnect} className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs text-slate-500 hover:text-red-300">
+            <button onClick={onDisconnect} className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs text-slate-400 hover:text-crit">
               <Unplug className="h-3.5 w-3.5" /> Disconnect
             </button>
           </>
@@ -373,7 +373,7 @@ function CorpCard({ corp: c, onConnect, onDisconnect, onChanged }: { corp: Corp;
       </div>
       {editing && c.character_id != null && (
         <div className="mt-3 space-y-2 border-t border-line pt-3">
-          <p className="text-[11px] text-slate-400">
+          <p className="text-[13px] text-slate-400">
             Paste a Discord webhook link (channel settings → Integrations → Webhooks). Attacks, reinforcement timers and fuel under 7, 3 and 1 days are posted there.
           </p>
           <input
@@ -396,7 +396,7 @@ function CorpCard({ corp: c, onConnect, onDisconnect, onChanged }: { corp: Corp;
                   return "Saved. Send a test message to check it.";
                 })
               }
-              className="rounded-full bg-accent px-3 py-1 text-xs font-semibold text-slate-950 hover:brightness-110 disabled:opacity-40"
+              className="rounded-lg bg-accent px-3 py-1 text-xs font-semibold text-slate-950 hover:brightness-110 disabled:opacity-40"
             >
               Save
             </button>
@@ -410,7 +410,7 @@ function CorpCard({ corp: c, onConnect, onDisconnect, onChanged }: { corp: Corp;
                       return "Test message sent.";
                     })
                   }
-                  className="inline-flex items-center gap-1 rounded-full border border-line px-3 py-1 text-xs text-slate-300 hover:text-slate-100 disabled:opacity-40"
+                  className="inline-flex items-center gap-1 rounded-lg border border-line px-3 py-1 text-xs text-slate-300 hover:text-slate-100 disabled:opacity-40"
                 >
                   <Send className="h-3 w-3" /> Send a test
                 </button>
@@ -423,14 +423,14 @@ function CorpCard({ corp: c, onConnect, onDisconnect, onChanged }: { corp: Corp;
                       return "Discord alerts turned off.";
                     })
                   }
-                  className="rounded-full px-3 py-1 text-xs text-slate-500 hover:text-red-300 disabled:opacity-40"
+                  className="rounded-full px-3 py-1 text-xs text-slate-400 hover:text-crit disabled:opacity-40"
                 >
                   Remove
                 </button>
               </>
             )}
           </div>
-          {message && <p className={`text-[11px] ${message.ok ? "text-emerald-300" : "text-red-300"}`}>{message.text}</p>}
+          {message && <p className={`text-[13px] ${message.ok ? "text-ok" : "text-crit"}`}>{message.text}</p>}
         </div>
       )}
     </div>
@@ -441,7 +441,7 @@ function CorpCard({ corp: c, onConnect, onDisconnect, onChanged }: { corp: Corp;
 function ConnectDialog({ corp, policyVersion, onClose }: { corp: Corp; policyVersion: string; onClose: () => void }) {
   return (
     <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-slate-950/80 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="connect-title">
-      <form method="post" action="/sso/start" className="nx-rise w-full max-w-lg rounded-2xl border border-line bg-surface text-left">
+      <form method="post" action="/sso/start" className="nx-rise w-full max-w-lg rounded-xl border border-line bg-surface text-left">
         <header className="flex items-start gap-3 border-b border-line px-6 py-5">
           <img src={evePortrait("corporations", corp.corporation_id, 64)} alt="" className="h-10 w-10 rounded-lg" />
           <div className="flex-1">
@@ -450,7 +450,7 @@ function ConnectDialog({ corp, policyVersion, onClose }: { corp: Corp; policyVer
             </h2>
             <p className="mt-0.5 text-xs text-slate-400">You'll sign in with EVE once, as a character who manages the structures in game.</p>
           </div>
-          <button type="button" onClick={onClose} className="rounded-md p-1 text-slate-500 hover:text-slate-200" aria-label="Close">
+          <button type="button" onClick={onClose} className="rounded-lg p-1 text-slate-400 hover:text-slate-200" aria-label="Close">
             <X className="h-4 w-4" />
           </button>
         </header>
@@ -473,10 +473,10 @@ function ConnectDialog({ corp, policyVersion, onClose }: { corp: Corp; policyVer
         <input type="hidden" name="link" value="1" />
         <input type="hidden" name="corp_structures" value={corp.unit_id} />
         <footer className="flex justify-end gap-2 border-t border-line px-6 py-4">
-          <button type="button" onClick={onClose} className="rounded-full px-4 py-2 text-sm text-slate-400 hover:text-slate-200">
+          <button type="button" onClick={onClose} className="rounded-lg px-4 py-2 text-sm text-slate-400 hover:text-slate-200">
             Cancel
           </button>
-          <button type="submit" className="inline-flex items-center gap-1.5 rounded-full bg-accent px-4 py-2 text-sm font-semibold text-slate-950 hover:brightness-110">
+          <button type="submit" className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-slate-950 hover:brightness-110">
             <Building2 className="h-4 w-4" /> Sign in with EVE
           </button>
         </footer>

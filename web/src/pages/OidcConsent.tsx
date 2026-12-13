@@ -55,7 +55,7 @@ export function OidcConsent() {
 
   return (
     <div className="mx-auto max-w-lg">
-      <section className="nx-rise rounded-2xl border border-line bg-surface">
+      <section className="nx-rise rounded-xl border border-line bg-surface">
         <header className="flex items-start gap-3 border-b border-line px-6 py-5">
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-accent/12 text-accent">
             <ShieldCheck className="h-5 w-5" />
@@ -74,8 +74,8 @@ export function OidcConsent() {
           </div>
         </header>
         <div className="space-y-3 px-6 py-5">
-          {error && <p className="text-sm text-red-300">{error}</p>}
-          {!view && !error && <p className="text-xs text-slate-500">Loading…</p>}
+          {error && <p className="text-sm text-crit">{error}</p>}
+          {!view && !error && <p className="text-xs text-slate-400">Loading…</p>}
           {view?.needs_consent &&
             view.scopes.map((s) => (
               <div key={s.scope} className="rounded-xl border border-line px-3.5 py-2.5">
@@ -96,7 +96,7 @@ export function OidcConsent() {
                   </li>
                 ))}
               </ul>
-              <p className="mt-1.5 text-xs text-slate-500">
+              <p className="mt-1.5 text-xs text-slate-400">
                 Only categories a character shares are lent, never your EVE sign-in itself. Switch a category off on
                 Characters, or revoke the app on Connected Services, and it stops.
               </p>
@@ -112,7 +112,7 @@ export function OidcConsent() {
               type="button"
               disabled={busy}
               onClick={() => void decide(false)}
-              className="rounded-md border border-line px-3 py-1.5 text-xs text-slate-200 hover:border-slate-600 disabled:opacity-40"
+              className="rounded-lg border border-line px-3 py-1.5 text-xs text-slate-200 hover:border-slate-600 disabled:opacity-40"
             >
               Deny
             </button>
@@ -120,7 +120,7 @@ export function OidcConsent() {
               type="button"
               disabled={busy}
               onClick={() => void decide(true)}
-              className="rounded-md bg-accent px-3.5 py-1.5 text-xs font-semibold text-canvas hover:brightness-110 disabled:opacity-40"
+              className="rounded-lg bg-accent px-3.5 py-1.5 text-xs font-semibold text-canvas hover:brightness-110 disabled:opacity-40"
             >
               Allow
             </button>

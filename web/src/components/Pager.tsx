@@ -29,7 +29,7 @@ export function Pager({ page, pages, total, setPage }: { page: number; pages: nu
   if (pages <= 1) return null;
   const from = page * PAGE_SIZE + 1;
   const to = Math.min(total, (page + 1) * PAGE_SIZE);
-  const btn = "rounded-md p-1.5 text-slate-400 hover:bg-raised hover:text-slate-100 disabled:opacity-30 disabled:hover:bg-transparent";
+  const btn = "rounded-lg p-1.5 text-slate-400 hover:bg-raised hover:text-slate-100 disabled:opacity-30 disabled:hover:bg-transparent";
   return (
     <nav className="mt-3 flex items-center justify-end gap-2 text-xs text-slate-400" aria-label="Pages">
       <span className="font-mono-tabular">
@@ -62,13 +62,13 @@ export function ListSearch({
 }) {
   return (
     <label className="relative block">
-      <Search className="pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5 text-slate-500" />
+      <Search className="pointer-events-none absolute top-2 left-2.5 h-3.5 w-3.5 text-slate-400" />
       <input
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         aria-label={placeholder}
-        className={`${className} rounded-lg border border-line bg-canvas py-1.5 pr-3 pl-8 text-sm text-slate-200 placeholder:text-slate-500`}
+        className={`${className} rounded-lg border border-line bg-canvas py-1.5 pr-3 pl-8 text-sm text-slate-200 placeholder:text-slate-400`}
       />
     </label>
   );

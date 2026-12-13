@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Thrainkrilleve
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { matchPath, NavLink, Outlet, useLocation } from "react-router-dom";
-import { ChevronDown, ChevronLeft, ChevronRight, Clock, ExternalLink, LogOut, Search, SlidersHorizontal } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Clock, ExternalLink, LogOut, Menu, Search, SlidersHorizontal, X } from "lucide-react";
 import { CommandPalette } from "./CommandPalette";
 import { useNavSectionState } from "../lib/navSections";
 import { useMe } from "../lib/me";
@@ -17,6 +17,7 @@ import { useT, type MessageKey } from "../i18n";
 import { useResumeApply } from "../pages/Recruitment";
 import { MenuEditor } from "./MenuEditor";
 import { applyLayout, MENU_CHANGED, useAvailableMenu, useMenuLayouts, type MenuSection } from "../lib/menuLayout";
+import { ListSkeleton } from "./Skeleton";
 
 export function AppShell() {
   useResumeApply();
@@ -29,6 +30,9 @@ export function AppShell() {
   const [collapsed, setCollapsed] = useState(false);
   const [compact, setCompact] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
+  const [drawer, setDrawer] = useState(false);
+  const [narrow, setNarrow] = useState(false);
+  const asideRef = useRef<HTMLElement>(null);
   const { pathname } = useLocation();
   const navSections = useNavSectionState(me?.account_id);
   const [utcTime, setUtcTime] = useState(() => new Date().toISOString().slice(11, 19));
@@ -43,11 +47,32 @@ export function AppShell() {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setCmdOpen((prev) => !prev);
+      } else if (e.key === "Escape") {
+        setDrawer(false);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 767px)");
+    const apply = () => {
+      setNarrow(mq.matches);
+      if (!mq.matches) setDrawer(false);
+    };
+    apply();
+    mq.addEventListener("change", apply);
+    return () => mq.removeEventListener("change", apply);
+  }, []);
+
+  useEffect(() => {
+    setDrawer(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (drawer) asideRef.current?.focus();
+  }, [drawer]);
 
   // The pages and apps this pilot may open, arranged by their own layout, else the org's.
   const available = useAvailableMenu();
@@ -61,6 +86,8 @@ export function AppShell() {
     ...menu.sections,
   ];
 
+  const iconRail = collapsed && !narrow;
+
   if (state.status === "signed_out") {
     return <SignInShowcase ssoCancelled={new URLSearchParams(window.location.search).get("sso_error") === "cancelled"} />;
   }
@@ -68,15 +95,27 @@ export function AppShell() {
   return (
     <div className={`flex h-screen flex-col overflow-hidden bg-canvas ${compact ? "density-compact" : ""}`}>
       {/* Top 54px Command Bar */}
-      <header className="flex h-[54px] shrink-0 items-center justify-between border-b border-line bg-rail px-4">
-        <div className="flex items-center gap-3">
-          <div className="grid h-7 w-7 place-items-center rounded-md bg-accent text-xs font-extrabold text-canvas">
+      <header className="flex h-[54px] shrink-0 items-center justify-between gap-2 border-b border-line bg-rail px-3 sm:px-4">
+        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+          {me && (
+            <button
+              type="button"
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-slate-300 hover:bg-raised hover:text-slate-100 md:hidden"
+              aria-expanded={drawer}
+              aria-controls="app-sidebar"
+              onClick={() => setDrawer((open) => !open)}
+              aria-label={drawer ? t("shell.closeMenu") : t("shell.openMenu")}
+            >
+              {drawer ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            </button>
+          )}
+          <div className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-accent text-xs font-extrabold text-canvas">
             S
           </div>
-          <span className="text-sm font-bold tracking-wider text-slate-100">SOVREL</span>
+          <span className="truncate text-sm font-bold tracking-wider text-slate-100">SOVREL</span>
           <button
             onClick={() => setCollapsed((c) => !c)}
-            className="ml-2 rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
+            className="ml-1 hidden rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-100 md:inline-flex"
             title={collapsed ? t("shell.expandSidebar") : t("shell.collapseSidebar")}
             aria-label={collapsed ? t("shell.expandSidebar") : t("shell.collapseSidebar")}
           >
@@ -94,38 +133,42 @@ export function AppShell() {
               <Search className="h-3.5 w-3.5" />
               {t("shell.jump")}
             </span>
-            <kbd className="rounded border border-slate-700 bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300">
+            <kbd className="rounded border border-slate-700 bg-slate-800 px-1.5 py-0.5 text-[13px] text-slate-300">
               Ctrl+K
             </kbd>
           </button>
         )}
 
         {/* Right Telemetry Strip */}
-        <div className="flex items-center gap-3">
+        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
           <button
             onClick={() => setCompact((d) => !d)}
-            className="rounded-md border border-line bg-surface px-2.5 py-1 text-xs font-medium text-slate-300 hover:border-slate-600"
+            className="hidden rounded-lg border border-line bg-surface px-2.5 py-1 text-xs font-medium text-slate-300 hover:border-slate-600 md:inline-flex"
             title={t("shell.density.toggle")}
           >
             {compact ? t("shell.density.compact") : t("shell.density.comfortable")}
           </button>
 
           {me?.local && (
-            <span className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-xs text-amber-200">
+            <span className="rounded-lg border border-warn/30 bg-warn/10 px-2 py-0.5 text-xs text-warn">
               {t("shell.localAdmin", { name: me.username ?? "" })}
             </span>
           )}
-          {me && !me.local && <TokenHealthPill valid={me.token_health.valid_tokens} total={me.token_health.total_characters} />}
+          {me && !me.local && (
+            <span className="hidden md:contents">
+              <TokenHealthPill valid={me.token_health.valid_tokens} total={me.token_health.total_characters} />
+            </span>
+          )}
 
-          <div className="font-mono-tabular flex items-center gap-1.5 text-xs whitespace-nowrap text-slate-400">
-            <Clock className="h-3.5 w-3.5 text-slate-500" />
+          <div className="font-mono-tabular hidden items-center gap-1.5 text-xs whitespace-nowrap text-slate-400 md:flex">
+            <Clock className="h-3.5 w-3.5 text-slate-400" />
             {t("shell.utc", { time: utcTime })}
           </div>
 
           {me && !me.local && (
             <button
               type="button"
-              className="rounded px-2 py-1 text-xs whitespace-nowrap text-slate-400 hover:bg-slate-800 hover:text-slate-100"
+              className="hidden rounded-lg px-2 py-1 text-xs whitespace-nowrap text-slate-400 hover:bg-slate-800 hover:text-slate-100 lg:inline"
               title={t("shell.otherDevices.hint")}
               onClick={() => void apiSend("POST", "/api/v1/me/sessions/revoke-others")}
             >
@@ -135,7 +178,7 @@ export function AppShell() {
           {me?.local && (
             <button
               type="button"
-              className="rounded p-1.5 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
+              className="grid h-11 w-11 place-items-center rounded-lg text-slate-400 hover:bg-slate-800 hover:text-slate-100"
               title={t("shell.signOut")}
               aria-label={t("shell.signOut")}
               onClick={() =>
@@ -149,7 +192,7 @@ export function AppShell() {
             <form method="post" action="/sso/logout">
               <button
                 type="submit"
-                className="rounded p-1.5 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
+                className="grid h-11 w-11 place-items-center rounded-lg text-slate-400 hover:bg-slate-800 hover:text-slate-100"
                 title={t("shell.signOut")}
                 aria-label={t("shell.signOut")}
               >
@@ -160,23 +203,38 @@ export function AppShell() {
         </div>
       </header>
 
-      <div className="flex flex-1 overflow-hidden">
-        {/* Collapsible 220px Left Rail */}
+      <div className="relative flex flex-1 overflow-hidden">
+        {me && narrow && drawer && (
+          <button
+            type="button"
+            className="absolute inset-0 z-30 bg-canvas/70 md:hidden"
+            aria-label={t("shell.closeMenu")}
+            onClick={() => setDrawer(false)}
+          />
+        )}
+        {/* 220px rail; a drawer below the md breakpoint. */}
         {me && (
           <aside
-            className={`shrink-0 overflow-y-auto border-r border-line bg-rail transition-all duration-150 ${
-              collapsed ? "w-14 px-2 py-4" : "w-[220px] px-3 py-4"
+            id="app-sidebar"
+            ref={asideRef}
+            tabIndex={-1}
+            inert={narrow && !drawer ? true : undefined}
+            aria-hidden={narrow && !drawer ? true : undefined}
+            className={`fixed top-[54px] bottom-0 left-0 z-40 w-[220px] overflow-y-auto border-r border-line bg-rail px-3 py-4 transition-transform duration-150 motion-reduce:transition-none ${
+              drawer ? "translate-x-0" : "-translate-x-full"
+            } md:static md:z-auto md:translate-x-0 md:transition-none ${
+              iconRail ? "md:w-14 md:px-2" : "md:w-[220px]"
             }`}
           >
             {sections.map((section) => {
               // The section holding the current page always stays open, and the icon-only
               // rail shows every item since it has no headings to click.
               const holdsCurrent = section.entries.some((e) => e.to && matchPath({ path: e.to, end: e.to === "/" }, pathname));
-              const open = collapsed || holdsCurrent || navSections.isOpen(section.title);
+              const open = iconRail || holdsCurrent || navSections.isOpen(section.title);
               const listId = `nav-section-${section.id}`;
               return (
               <div key={section.id} className={open ? "mb-5" : "mb-2"}>
-                {!collapsed && (
+                {!iconRail && (
                   <button
                     type="button"
                     aria-expanded={open}
@@ -184,7 +242,7 @@ export function AppShell() {
                     aria-disabled={holdsCurrent || undefined}
                     title={holdsCurrent ? t("shell.sectionHoldsCurrent") : undefined}
                     onClick={() => !holdsCurrent && navSections.toggle(section.title)}
-                    className={`flex w-full items-center justify-between rounded px-2.5 pb-1.5 text-[10px] font-bold tracking-widest text-slate-500 uppercase focus-visible:ring-1 focus-visible:ring-accent focus-visible:outline-none ${
+                    className={`flex w-full items-center justify-between rounded px-2.5 pb-1.5 text-[13px] font-bold tracking-widest text-slate-400 uppercase focus-visible:ring-1 focus-visible:ring-accent focus-visible:outline-none max-md:min-h-11 ${
                       holdsCurrent ? "cursor-default" : "hover:text-slate-300"
                     }`}
                   >
@@ -200,7 +258,7 @@ export function AppShell() {
                 <nav id={listId} hidden={!open} className="space-y-0.5" aria-label={t(section.title)}>
                   {section.entries.map((entry) => {
                     const Icon = entry.icon;
-                    const spacing = collapsed ? "justify-center px-0" : "px-2.5";
+                    const spacing = iconRail ? "justify-center px-0 max-md:px-2.5" : "px-2.5";
                     if (entry.href) {
                       return (
                         <a
@@ -208,11 +266,11 @@ export function AppShell() {
                           href={entry.href}
                           target="_blank"
                           rel="noopener noreferrer"
-                          title={collapsed ? entry.label : t("nav.appOpensNewTab")}
-                          className={`group flex items-center gap-2.5 rounded-md py-1.5 text-[13px] text-slate-400 transition-colors hover:bg-raised hover:text-slate-100 ${spacing}`}
+                          title={iconRail ? entry.label : t("nav.appOpensNewTab")}
+                          className={`group flex items-center gap-2.5 rounded-lg py-1.5 text-[13px] text-slate-400 transition-colors hover:bg-raised hover:text-slate-100 max-md:min-h-11 ${spacing}`}
                         >
                           <Icon className="h-4 w-4 shrink-0" />
-                          {!collapsed && (
+                          {!iconRail && (
                             <>
                               <span className="truncate">{entry.label}</span>
                               <ExternalLink aria-hidden="true" className="ml-auto h-3 w-3 shrink-0 opacity-0 group-hover:opacity-60" />
@@ -227,10 +285,10 @@ export function AppShell() {
                         to={entry.to!}
                         end={entry.to === "/"}
                         viewTransition
-                        title={collapsed ? entry.label : undefined}
+                        title={iconRail ? entry.label : undefined}
                         aria-label={entry.label}
                         className={({ isActive }) =>
-                          `flex items-center gap-2.5 rounded-md py-1.5 text-[13px] transition-colors ${spacing} ${
+                          `flex items-center gap-2.5 rounded-lg py-1.5 text-[13px] transition-colors max-md:min-h-11 ${spacing} ${
                             isActive
                               ? "bg-accent/12 font-semibold text-accent"
                               : "text-slate-400 hover:bg-raised hover:text-slate-100"
@@ -238,7 +296,7 @@ export function AppShell() {
                         }
                       >
                         <Icon className="h-4 w-4 shrink-0" />
-                        {!collapsed && <span className="truncate">{entry.label}</span>}
+                        {!iconRail && <span className="truncate">{entry.label}</span>}
                       </NavLink>
                     );
                   })}
@@ -249,20 +307,20 @@ export function AppShell() {
             <button
               type="button"
               onClick={() => setEditingMenu(true)}
-              title={collapsed ? t("menu.customize") : undefined}
+              title={iconRail ? t("menu.customize") : undefined}
               aria-label={t("menu.customize")}
-              className={`flex w-full items-center gap-2.5 rounded-md py-1.5 text-[12px] text-slate-500 hover:bg-raised hover:text-slate-200 ${
-                collapsed ? "justify-center px-0" : "px-2.5"
+              className={`flex w-full items-center gap-2.5 rounded-lg py-1.5 text-[13px] text-slate-400 hover:bg-raised hover:text-slate-200 max-md:min-h-11 ${
+                iconRail ? "justify-center px-0 max-md:px-2.5" : "px-2.5"
               }`}
             >
               <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" />
-              {!collapsed && <span>{t("menu.customize")}</span>}
+              {!iconRail && <span>{t("menu.customize")}</span>}
             </button>
           </aside>
         )}
 
         {/* Primary Workspace */}
-        <main className="flex-1 overflow-y-auto p-6">
+        <main className="min-w-0 flex-1 overflow-y-auto p-4 md:p-6">
           {me && <MfaNag />}
           <SessionGate />
         </main>
@@ -288,7 +346,7 @@ export function AppShell() {
         />
       )}
 
-      <footer className="flex shrink-0 items-center justify-between gap-4 border-t border-line bg-rail px-4 py-1 text-[10px] text-slate-500">
+      <footer className="flex shrink-0 items-center justify-between gap-4 border-t border-line bg-rail px-4 py-1 text-[13px] text-slate-400">
         <p className="min-w-0 truncate">
           {t("shell.trademark")}
         </p>
@@ -315,13 +373,13 @@ function TokenHealthPill({ valid, total }: { valid: number; total: number }) {
       discover="none"
       className={`flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold whitespace-nowrap ${
         healthy
-          ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-400"
-          : "border-amber-500/40 bg-amber-500/15 text-amber-300"
+          ? "border-ok/35 bg-ok/10 text-ok"
+          : "border-warn/40 bg-warn/15 text-warn"
       }`}
     >
       <span
         className={`h-2 w-2 rounded-full ${
-          healthy ? "bg-emerald-400 shadow-[0_0_8px_var(--color-ok)]" : "bg-amber-400 shadow-[0_0_8px_var(--color-warn)]"
+          healthy ? "bg-ok shadow-[0_0_8px_var(--color-ok)]" : "bg-warn shadow-[0_0_8px_var(--color-warn)]"
         }`}
       />
       <span>
@@ -336,13 +394,13 @@ function SessionGate() {
   const { t } = useT();
   const { state, reload } = useMe();
   if (state.status === "loading") {
-    return <div className="text-xs text-slate-500">{t("shell.loadingSession")}</div>;
+    return <ListSkeleton label={t("shell.loadingSession")} />;
   }
   if (state.status === "error") {
     return (
       <Panel title={t("error.unreachable")}>
         <p className="text-xs text-slate-400">{state.message}</p>
-        <button onClick={reload} className="mt-3 rounded-md border border-line px-3 py-1.5 text-xs text-slate-200 hover:border-slate-600">
+        <button onClick={reload} className="mt-3 rounded-lg border border-line px-3 py-1.5 text-xs text-slate-200 hover:border-slate-600">
           {t("common.retry")}
         </button>
       </Panel>
