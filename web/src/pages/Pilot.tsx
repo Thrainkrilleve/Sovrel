@@ -3,7 +3,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { AlertTriangle, Loader2, Lock, RefreshCw } from "lucide-react";
+import { AlertTriangle, Loader2, Lock } from "lucide-react";
 import { apiGet, apiSend, errorMessage } from "../lib/api";
 import { evePortrait, typeRender } from "../lib/eveImages";
 import { Disclosure, type GrantTarget, type ScopeCategory } from "../components/Disclosure";
@@ -66,13 +66,6 @@ function ago(s: string | null | undefined): string {
   if (mins < 48 * 60) return `${Math.round(mins / 60)} h ago`;
   return `${Math.round(mins / 1440)} days ago`;
 }
-function age(birthday: string): string {
-  const days = (Date.now() - new Date(birthday).getTime()) / 864e5;
-  const years = Math.floor(days / 365.25);
-  const months = Math.floor((days - years * 365.25) / 30.44);
-  return years > 0 ? `${years} y ${months} mo` : `${months} mo`;
-}
-
 /** Old character links (`/pilot/<id>`) open the account overview with that character selected. */
 export function Pilot() {
   const { id } = useParams();
@@ -97,10 +90,9 @@ export function Pilot() {
 }
 
 /** One character's summary cards and corporation history (the account overview's Overview tab). */
-export function PilotView({ id }: { id: number }) {
+export function PilotView({ id, reloadToken = 0 }: { id: number; reloadToken?: number }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
   const [grant, setGrant] = useState<GrantTarget | null>(null);
 
   const load = useCallback(() => {
@@ -115,21 +107,9 @@ export function PilotView({ id }: { id: number }) {
     setProfile(null);
     load();
   }, [load]);
-
-  const refresh = async () => {
-    setRefreshing(true);
-    try {
-      await apiSend("POST", `/api/v1/characters/${id}/refresh`);
-      // The sweep runs in the background; look again after it has had a moment.
-      setTimeout(() => {
-        load();
-        setRefreshing(false);
-      }, 8000);
-    } catch (e) {
-      setError(errorMessage(e));
-      setRefreshing(false);
-    }
-  };
+  useEffect(() => {
+    if (reloadToken > 0) load();
+  }, [reloadToken, load]);
 
   if (error)
     return (
@@ -154,54 +134,6 @@ export function PilotView({ id }: { id: number }) {
 
   return (
     <div className="space-y-5">
-      <header className="flex flex-wrap items-center gap-5 rounded-xl border border-line bg-surface p-5">
-        <img
-          src={evePortrait("characters", c.character_id, 256)}
-          alt=""
-          style={{ viewTransitionName: `pilot-${c.character_id}` }}
-          className="h-24 w-24 rounded-xl"
-        />
-        <div className="min-w-0 flex-1">
-          <h1 className="flex items-center gap-2 text-2xl font-bold text-slate-100">
-            {c.character_name}
-            {c.is_main && <span className="rounded bg-accent/15 px-1.5 py-0.5 text-[13px] font-bold text-accent">MAIN</span>}
-          </h1>
-          <div className="mt-1 flex flex-wrap items-center gap-3 text-sm text-slate-300">
-            <span className="flex items-center gap-1.5">
-              <img src={evePortrait("corporations", c.corporation_id, 32)} alt="" className="h-5 w-5 rounded" />
-              {name(c.corporation_id)}
-            </span>
-            {c.alliance_id && (
-              <span className="flex items-center gap-1.5">
-                <img src={evePortrait("alliances", c.alliance_id, 32)} alt="" className="h-5 w-5 rounded" />
-                {name(c.alliance_id)}
-              </span>
-            )}
-          </div>
-          {pub && (
-            <div className="mt-2 flex flex-wrap gap-4 text-xs text-slate-400">
-              <span>
-                Born {date(pub.birthday)} <span className="text-slate-400">({age(pub.birthday)})</span>
-              </span>
-              {pub.security_status != null && (
-                <span>
-                  Security <strong className={pub.security_status < 0 ? "text-crit" : "text-slate-200"}>{Number(pub.security_status).toFixed(2)}</strong>
-                </span>
-              )}
-            </div>
-          )}
-        </div>
-        {profile.own && (
-          <button
-            onClick={refresh}
-            disabled={refreshing}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-xs text-slate-300 hover:text-slate-100 disabled:opacity-50"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} /> {refreshing ? "Refreshing…" : "Refresh now"}
-          </button>
-        )}
-      </header>
-
       {unshared.length > 1 && (
         <div className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-surface px-5 py-3 text-xs text-slate-300">
           <span className="flex-1">{unshared.length} sections below aren&apos;t shared yet. Share them all with one EVE sign-in, or pick them one by one.</span>

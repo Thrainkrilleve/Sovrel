@@ -3,8 +3,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { AlertTriangle, ArrowLeft, Box, Check, ChevronRight, Eye, Lock, Rocket, Search, X } from "lucide-react";
-import { apiGet, errorMessage } from "../lib/api";
+import { AlertTriangle, ArrowLeft, Box, Check, ChevronRight, Eye, Lock, RefreshCw, Rocket, Search, X } from "lucide-react";
+import { apiGet, apiSend, errorMessage } from "../lib/api";
 import { evePortrait, typeRender } from "../lib/eveImages";
 import { PAGE_SIZE, Pager } from "../components/Pager";
 import { PilotView } from "./Pilot";
@@ -72,6 +72,12 @@ export const isk = (n: number) =>
 const sp = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}m` : `${Math.round(n / 1000)}k`);
 const date = (s: string | null | undefined) => (s ? new Date(s).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" }) : "—");
 const dateTime = (s: string) => new Date(s).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+function age(birthday: string): string {
+  const days = (Date.now() - new Date(birthday).getTime()) / 864e5;
+  const years = Math.floor(days / 365.25);
+  const months = Math.floor((days - years * 365.25) / 30.44);
+  return years > 0 ? `${years} y ${months} mo` : `${months} mo`;
+}
 function ago(s: string | null | undefined): string {
   if (!s) return "never";
   const mins = Math.round((Date.now() - new Date(s).getTime()) / 60000);
@@ -129,6 +135,9 @@ export function Account() {
   const character = params.get("character") ? Number(params.get("character")) : null;
   const [data, setData] = useState<Overview | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshError, setRefreshError] = useState<string | null>(null);
+  const [reloadToken, setReloadToken] = useState(0);
   const { state: meState } = useMe();
   const isSuperadmin = meState.status === "ready" && meState.me.is_superadmin;
 
@@ -158,6 +167,23 @@ export function Account() {
     [params, setParams],
   );
 
+  const refreshCharacter = async () => {
+    if (character == null) return;
+    setRefreshing(true);
+    setRefreshError(null);
+    try {
+      await apiSend("POST", `/api/v1/characters/${character}/refresh`);
+      // The sweep runs in the background; look again after it has had a moment.
+      setTimeout(() => {
+        setReloadToken((n) => n + 1);
+        setRefreshing(false);
+      }, 8000);
+    } catch (e) {
+      setRefreshError(errorMessage(e));
+      setRefreshing(false);
+    }
+  };
+
   if (error)
     return (
       <div className="page rounded-xl border border-line bg-surface p-6 text-sm text-slate-300">
@@ -167,6 +193,7 @@ export function Account() {
   if (!data) return <ListSkeleton />;
 
   const main = data.characters.find((c) => c.is_main) ?? data.characters[0];
+  const shown = (character != null ? data.characters.find((c) => c.character_id === character) : null) ?? main;
   // The server decides (404 for anyone else); this only hides the tab from the pilot themself.
   const showReport = !data.own || isSuperadmin;
   const name = (n: number | null | undefined) => (n == null ? "—" : (data.names[n] ?? `#${n}`));
@@ -187,24 +214,57 @@ export function Account() {
         </div>
       )}
 
-      {main && (
+      {shown && (
         <header className="flex flex-wrap items-center gap-5 rounded-xl border border-line bg-surface p-5">
-          <img src={evePortrait("characters", main.character_id, 128)} alt="" className="h-20 w-20 rounded-xl" />
+          <img
+            src={evePortrait("characters", shown.character_id, 128)}
+            alt=""
+            style={{ viewTransitionName: `pilot-${shown.character_id}` }}
+            className="h-20 w-20 rounded-xl"
+          />
           <div className="min-w-0 flex-1">
-            <h1 className="text-2xl font-bold text-slate-100">{main.character_name}</h1>
+            <h1 className="flex flex-wrap items-center gap-2 text-2xl font-bold text-slate-100">
+              {shown.character_name}
+              {shown.is_main && <span className="rounded bg-accent/15 px-1.5 py-0.5 text-[13px] font-bold text-accent">MAIN</span>}
+            </h1>
             <div className="mt-1 flex flex-wrap items-center gap-3 text-sm text-slate-300">
               <span className="flex items-center gap-1.5">
-                <img src={evePortrait("corporations", main.corporation_id, 32)} alt="" className="h-5 w-5 rounded" />
-                {name(main.corporation_id)}
+                <img src={evePortrait("corporations", shown.corporation_id, 32)} alt="" className="h-5 w-5 rounded" />
+                {name(shown.corporation_id)}
               </span>
-              {main.alliance_id && (
+              {shown.alliance_id && (
                 <span className="flex items-center gap-1.5">
-                  <img src={evePortrait("alliances", main.alliance_id, 32)} alt="" className="h-5 w-5 rounded" />
-                  {name(main.alliance_id)}
+                  <img src={evePortrait("alliances", shown.alliance_id, 32)} alt="" className="h-5 w-5 rounded" />
+                  {name(shown.alliance_id)}
                 </span>
               )}
             </div>
+            {(shown.birthday || shown.security_status != null) && (
+              <div className="mt-2 flex flex-wrap gap-4 text-sm text-slate-400">
+                {shown.birthday && (
+                  <span>
+                    Born {date(shown.birthday)} <span>({age(shown.birthday)})</span>
+                  </span>
+                )}
+                {shown.security_status != null && (
+                  <span>
+                    Security <strong className={shown.security_status < 0 ? "text-crit" : "text-slate-200"}>{Number(shown.security_status).toFixed(2)}</strong>
+                  </span>
+                )}
+              </div>
+            )}
+            {refreshError && <p className="mt-2 text-sm text-crit">{refreshError}</p>}
           </div>
+          {data.own && character != null && (
+            <button
+              type="button"
+              onClick={() => void refreshCharacter()}
+              disabled={refreshing}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-sm text-slate-300 hover:text-slate-100 disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} /> {refreshing ? "Refreshing…" : "Refresh now"}
+            </button>
+          )}
           <dl className="grid w-full grid-cols-2 gap-x-6 gap-y-1 sm:w-auto sm:grid-cols-5">
             <Total label="Characters" value={data.characters.length} />
             <Total label="Skill points" value={sp(data.totals.total_sp)} />
@@ -241,7 +301,7 @@ export function Account() {
       </nav>
 
       {tab === "overview" &&
-        (character != null ? <PilotView key={character} id={character} /> : <OverviewTab data={data} select={(c) => go({ character: c }, true)} />)}
+        (character != null ? <PilotView key={character} id={character} reloadToken={reloadToken} /> : <OverviewTab data={data} select={(c) => go({ character: c }, true)} />)}
       {tab === "skills" && <SkillsTab account={data} character={character} />}
       {tab === "clones" && <ClonesTab account={data} character={character} />}
       {tab === "assets" && <AssetsTab account={data} character={character} params={params} go={go} />}

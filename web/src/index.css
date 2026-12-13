@@ -116,10 +116,16 @@ body {
   outline-offset: 2px;
 }
 
-/* Selected rows: a raised surface and a thin theme rail, not a saturated colour wash. */
+/* Selected rows: a raised surface and a thin theme rail at the row edge.
+   Tables that use the rail pad the first cell on every row, selected or not,
+   so the rail stays clear of the label and the column still lines up. */
 .is-selected {
   background-color: var(--color-raised);
   box-shadow: inset 3px 0 0 var(--nx-accent);
+}
+table.rail > thead > tr > :first-child,
+table.rail > tbody > tr > :first-child {
+  padding-left: 0.875rem;
 }
 .chip-on {
   background-color: var(--color-raised);

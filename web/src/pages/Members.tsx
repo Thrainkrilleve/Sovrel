@@ -466,7 +466,7 @@ export function Members() {
             {page.truncated && <p className="mb-2 text-xs text-warn">Showing the first 5,000 pilots. Pick a page lower down to see the rest.</p>}
 
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="rail w-full text-sm">
                 <thead className="text-left text-[13px] tracking-wide text-slate-400 uppercase">
                   <tr>
                     <th className="py-2 pr-3">Pilot</th>

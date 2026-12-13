@@ -825,7 +825,7 @@ function GroupsTab({
           </div>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="rail w-full text-sm">
             <thead>
               <tr className="border-b border-line text-left text-[13px] font-semibold tracking-wide text-slate-400 uppercase">
                 <th className="py-2 pr-3">{t("groups.col.name")}</th>
