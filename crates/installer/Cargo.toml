@@ -1,0 +1,32 @@
+# SPDX-FileCopyrightText: 2026 Thrainkrilleve
+# SPDX-License-Identifier: AGPL-3.0-only
+
+# The Sovrel installer (docs/design/installer.md): a page in the browser, menus in the terminal,
+# and plain commands, all running the same steps. It lives in the sovrel-installer image and
+# drives Docker Compose through the Docker socket mounted into that container.
+[package]
+name = "sovrel-installer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[[bin]]
+name = "sovrel-installer"
+path = "src/main.rs"
+
+[features]
+# CI only: lets SOVREL_TEST_COSIGN_KEY replace the release signing identity, so the update
+# test can sign images in a local registry. Release builds never enable it.
+test-signing = []
+
+[dependencies]
+axum.workspace = true
+dialoguer = { version = "0.12", default-features = false }
+rand.workspace = true
+regex.workspace = true
+semver.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true }

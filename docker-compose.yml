@@ -77,9 +77,9 @@ services:
       # whole network: connections to the published port arrive from the network's gateway.
       # TRUSTED_PROXIES_EXTRA adds a proxy of your own, such as nginx on this host (Admin → IT
       # shows its address as "Connecting peer").
-      TRUSTED_PROXIES: 127.0.0.1/32,172.31.250.10/32,172.31.250.11/32,${TRUSTED_PROXIES_EXTRA:-}
+      TRUSTED_PROXIES: 127.0.0.1/32,${SOVREL_EDGE_NET:-172.31.250}.10/32,${SOVREL_EDGE_NET:-172.31.250}.11/32,${TRUSTED_PROXIES_EXTRA:-}
       # CF-Connecting-IP is accepted from the connector, not from Caddy (.10).
-      CF_HEADER_PEERS: 127.0.0.1/32,::1/128,172.31.250.11/32
+      CF_HEADER_PEERS: 127.0.0.1/32,::1/128,${SOVREL_EDGE_NET:-172.31.250}.11/32
       # Set when a connector token is configured. The token itself is not passed in.
       TUNNEL_CONNECTOR: ${CLOUDFLARE_TUNNEL_TOKEN:+external}
       TUNNEL_ORIGIN: http://sovrel:8080
@@ -222,7 +222,7 @@ services:
       - /var/lib/cloudflared:size=8m,mode=700,uid=65532,gid=65532
     networks:
       edge:
-        ipv4_address: 172.31.250.11
+        ipv4_address: ${SOVREL_EDGE_NET:-172.31.250}.11
 
   caddy:
     profiles: [caddy]
@@ -238,19 +238,21 @@ services:
       - caddy_data:/data
     networks:
       edge:
-        ipv4_address: 172.31.250.10
+        ipv4_address: ${SOVREL_EDGE_NET:-172.31.250}.10
 
+# The two networks' address ranges. A second install on the same computer (the installer's
+# test install) sets SOVREL_EDGE_NET and SOVREL_INTERNAL_NET to other ranges.
 networks:
   # Postgres and the API. The connector is not on this network.
   internal:
     ipam:
       config:
-        - subnet: 172.31.251.0/24
+        - subnet: ${SOVREL_INTERNAL_NET:-172.31.251}.0/24
   # Caddy, cloudflared, and the API. Postgres is not on this network.
   edge:
     ipam:
       config:
-        - subnet: 172.31.250.0/24
+        - subnet: ${SOVREL_EDGE_NET:-172.31.250}.0/24
 
 volumes:
   pgdata:

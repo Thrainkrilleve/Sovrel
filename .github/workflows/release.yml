@@ -146,9 +146,39 @@ jobs:
       context: .
       file: docker/cloudflared/Dockerfile
 
+  # The installer program (crates/installer), built natively per platform like the others. The
+  # installer image copies it in, so that image still builds without emulation.
+  installer-tool-amd64:
+    name: Build installer program linux/amd64
+    needs: versions
+    uses: ./.github/workflows/release-build.yml
+    permissions:
+      contents: read
+      packages: write
+    with:
+      platform: linux/amd64
+      runner: ubuntu-24.04
+      image: sovrel-installer-tool
+      context: .
+      file: docker/installer/tool.Dockerfile
+
+  installer-tool-arm64:
+    name: Build installer program linux/arm64
+    needs: versions
+    uses: ./.github/workflows/release-build.yml
+    permissions:
+      contents: read
+      packages: write
+    with:
+      platform: linux/arm64
+      runner: ubuntu-24.04-arm
+      image: sovrel-installer-tool
+      context: .
+      file: docker/installer/tool.Dockerfile
+
   publish:
     name: Publish images, installer and draft release
-    needs: [build-amd64, build-arm64, backup-amd64, backup-arm64, cloudflared-amd64, cloudflared-arm64]
+    needs: [build-amd64, build-arm64, backup-amd64, backup-arm64, cloudflared-amd64, cloudflared-arm64, installer-tool-amd64, installer-tool-arm64]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -203,6 +233,8 @@ jobs:
           BACKUP_ARM64: ${{ needs.backup-arm64.outputs.digest }}
           CLOUDFLARED_AMD64: ${{ needs.cloudflared-amd64.outputs.digest }}
           CLOUDFLARED_ARM64: ${{ needs.cloudflared-arm64.outputs.digest }}
+          TOOL_AMD64: ${{ needs.installer-tool-amd64.outputs.digest }}
+          TOOL_ARM64: ${{ needs.installer-tool-arm64.outputs.digest }}
         run: |
           set -euo pipefail
           join() {
@@ -215,6 +247,7 @@ jobs:
           join sovrel "$SOVREL_AMD64" "$SOVREL_ARM64" sovrel
           join sovrel-backup "$BACKUP_AMD64" "$BACKUP_ARM64" backup
           join sovrel-cloudflared "$CLOUDFLARED_AMD64" "$CLOUDFLARED_ARM64" cloudflared
+          join sovrel-installer-tool "$TOOL_AMD64" "$TOOL_ARM64" tool
 
       - name: Write the release's compose file
         env:
@@ -241,6 +274,7 @@ jobs:
           platforms: linux/amd64,linux/arm64
           build-contexts: |
             backup=docker-image://${{ steps.registry.outputs.name }}/sovrel-backup@${{ steps.join.outputs.backup }}
+            tool=docker-image://${{ steps.registry.outputs.name }}/sovrel-installer-tool@${{ steps.join.outputs.tool }}
           tags: ${{ steps.registry.outputs.name }}/sovrel-installer:${{ github.ref_name }}
           push: true
           sbom: true

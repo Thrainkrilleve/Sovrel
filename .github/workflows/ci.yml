@@ -567,3 +567,10 @@ jobs:
       - name: Install with the installer image
         if: steps.scope.outputs.run == 'true'
         run: scripts/test-installer.sh
+
+      # A local registry, a throwaway signing key and fake releases: a good update, a broken
+      # one that must roll back the images and the database, and an unsigned one that must be
+      # refused.
+      - name: Update and roll back with the installer
+        if: steps.scope.outputs.run == 'true'
+        run: scripts/test-installer-update.sh

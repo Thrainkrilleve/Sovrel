@@ -6,23 +6,64 @@
 
 ## 升级
 
-三条命令，在安装程序写入的文件夹中运行。先阅读[版本发布页面](https://github.com/Thrainkrilleve/Sovrel/releases)上的发布说明。
+先阅读[发布页面](https://github.com/Thrainkrilleve/Sovrel/releases)上的发布说明。然后在安装程序
+写入的文件夹中，用与安装时相同的命令启动最新的安装程序：
 
-1. 做一次备份：
+```bash
+docker run --rm -it --pull always -p 127.0.0.1:9000:9000 -v "${PWD}:/work" -v /var/run/docker.sock:/var/run/docker.sock ghcr.io/thrainkrilleve/sovrel-installer:latest
+```
+
+选择**更新**（在菜单中或浏览器页面上）。它会显示将要发生的变化，询问每个需要你填写值的新设置，
+然后：
+
+1. 检查每个新的 Sovrel 镜像都由 Sovrel 发布工作流签名，在任何更改之前拒绝未签名的镜像；
+2. 下载新镜像；
+3. 进行一次备份，如已配置则同时生成异地副本；
+4. 在安装程序内部为数据库生成回滚副本，用仅供本次更新使用、只保存在内存中的密钥加密。更新结束
+   时两者都会被删除；
+5. 写入新的 `docker-compose.yml`（旧文件变为 `docker-compose.yml.bak`），并把新设置添加到
+   `.env`；
+6. 启动新版本，只重建镜像发生变化的服务，并等待每个服务变为健康；
+7. 如果有任何失败，恢复 `docker-compose.yml` 和 `.env`；如果新的数据库更改已经执行，则从回滚
+   副本恢复数据库，并重新启动旧版本。
+
+结果会写入文件夹中的 `updates.log`，如果设置了 `OPS_DISCORD_WEBHOOK`，还会发送到运维 Discord
+webhook。然后检查 **Admin → IT**。
+
+没有终端时，同样的操作只需一条命令：`update --check` 查看将要发生的变化，`update --yes` 执行
+更新。新的必填设置通过 `-e 名称=值` 提供，`--keep-image yes|no` 回答关于 `SOVREL_IMAGE` 的
+问题。
+
+在以下情况下，更新会停止且不做任何更改：
+
+- 发布说明中的手动步骤适用（安装程序会显示），
+- 新版本将 PostgreSQL 升级到新的主版本（这需要转储和恢复），
+- 该安装没有备份密钥（先选择**设置备份密钥**），
+- 该文件夹是 git 检出（见下文）。
+
+**继续使用同一个文件夹。** 数据库卷在任何文件夹中都能找到，因为项目名称是固定的
+（`name: sovrel`）。但备份会存放在 compose 文件旁边的 `./backups` 中，除非 `BACKUP_DIR` 另有
+设置。换到新文件夹，旧备份会被留在原处，IT 页面也不会显示任何备份。
+
+**之后回滚**（在一次已完成的更新之后）意味着恢复第 3 步的备份，并用上一个版本的安装程序运行
+`upgrade`。较新的数据库更改不会自动撤销，因此备份是唯一的回退方式。
+
+### 手动操作
+
+更新所执行的步骤，不含其检查和回滚：
+
+1. 进行备份：
 
     ```bash
     docker compose exec backup backup.sh now
     ```
 
-2. 用 `upgrade` 运行新版本的安装程序（bash 和 PowerShell 中是同一行）：
+2. 用新版本的安装程序运行 `upgrade`。它会写入新的 `docker-compose.yml`，列出每个新设置，并询问
+   需要填写值的设置：
 
     ```bash
     docker run --rm -it -v "${PWD}:/work" ghcr.io/thrainkrilleve/sovrel-installer:<release> upgrade
     ```
-
-    它会写入新的 `docker-compose.yml`（旧文件变成 `docker-compose.yml.bak`），并列出每一项新设置及其用途。
-    对需要你填写值的新设置，它会询问。如果 `.env` 设置了 `SOVREL_IMAGE`，它会询问是否保留，因为旧的固定值会让
-    Sovrel 停留在旧版本。在没有备份密钥的安装上，它会提议生成一个。
 
 3. 拉取并启动：
 
@@ -30,16 +71,6 @@
     docker compose pull
     docker compose up -d
     ```
-
-新版本启动时会应用数据库变更（`docker compose logs sovrel` 中出现“migrations verified”）。然后检查**系统管理 → IT 运维**。
-
-**继续使用同一个文件夹。** 数据库卷在任何文件夹中都能找到，因为项目名是固定的（`name: sovrel`）。但备份会写到 compose
-文件旁边的 `./backups`，除非 `BACKUP_DIR` 另有指定。换到新文件夹后，旧备份会被留在原处，IT 页面也不会显示任何备份。
-
-**要回滚，** 恢复第 1 步的备份，并用 `upgrade` 运行上一个版本的安装程序。较新的数据库变更不会被自动撤销，
-所以备份是唯一的回退途径。
-
-这是权宜之计。这里没有任何步骤会在升级后检查健康状态或自动回滚。那将由服务器上的 `sovrel update` 命令负责，它会替你执行这些步骤。
 
 ### 作为 git 检出的安装
 

@@ -7,8 +7,56 @@ Move an install to a new Sovrel release.
 
 ## Upgrading
 
-Three commands, in the folder the installer wrote. Read the release notes on the
-[releases page](https://github.com/Thrainkrilleve/Sovrel/releases) first.
+Read the release notes on the [releases page](https://github.com/Thrainkrilleve/Sovrel/releases)
+first. Then, in the folder the installer wrote, start the newest installer with the same line
+as for the install:
+
+```bash
+docker run --rm -it --pull always -p 127.0.0.1:9000:9000 -v "${PWD}:/work" -v /var/run/docker.sock:/var/run/docker.sock ghcr.io/thrainkrilleve/sovrel-installer:latest
+```
+
+Choose **Update** (in the menu, or on the browser page). It shows what will change, asks for
+any new setting that needs a value of yours, and then:
+
+1. checks that every new Sovrel image is signed by the Sovrel release workflow, and refuses any
+   that isn't, before anything changes;
+2. downloads the new images;
+3. takes a backup, with its offsite copy when one is set up;
+4. takes a rollback copy of the database inside the installer, encrypted to a key made for
+   this update and kept only in memory. Both are deleted when the update ends;
+5. writes the new `docker-compose.yml` (the old one becomes `docker-compose.yml.bak`) and adds
+   new settings to `.env`;
+6. starts the new release, recreating only the services whose image changed, and waits until
+   every service is healthy;
+7. if anything fails, puts `docker-compose.yml` and `.env` back, restores the database from the
+   rollback copy if new database changes ran, and starts the old release again.
+
+The result is added to `updates.log` in the folder, and sent to the operations Discord webhook
+when `OPS_DISCORD_WEBHOOK` is set. Then check **Admin → IT**.
+
+Without a terminal, the same is one command: add `update --check` to see what would change, or
+`update --yes` to run it. New required settings come from `-e NAME=value`, and
+`--keep-image yes|no` answers the `SOVREL_IMAGE` question.
+
+The update stops, and changes nothing, when:
+
+- the release notes' manual step applies (the installer shows it),
+- the new release moves PostgreSQL to a new major version (that needs a dump and restore),
+- the install has no backup key (choose **Set up the backup key** first),
+- the folder is a git checkout (below).
+
+**Keep using the same folder.** The database volume is found from any folder, because the
+project name is fixed (`name: sovrel`). But backups go to `./backups` next to the compose file
+unless `BACKUP_DIR` says otherwise. In a new folder, the old backups would be left behind and
+the IT page would show none.
+
+**Rolling back later,** after an update that finished, means restoring the backup from step 3
+and running the previous release's installer with `upgrade`. Newer database changes are not
+undone automatically, so the backup is the only way back.
+
+### By hand
+
+The steps the update runs, without its checks and rollback:
 
 1. Take a backup:
 
@@ -16,16 +64,12 @@ Three commands, in the folder the installer wrote. Read the release notes on the
     docker compose exec backup backup.sh now
     ```
 
-2. Run the new release's installer with `upgrade` (the same line in bash and PowerShell):
+2. Run the new release's installer with `upgrade`. It writes the new `docker-compose.yml`, lists
+   every new setting, and asks for the ones that need a value:
 
     ```bash
     docker run --rm -it -v "${PWD}:/work" ghcr.io/thrainkrilleve/sovrel-installer:<release> upgrade
     ```
-
-    It writes the new `docker-compose.yml` (the old one becomes `docker-compose.yml.bak`) and
-    lists every new setting with what it is for. It asks for any new setting that needs a value
-    of yours. If `.env` sets `SOVREL_IMAGE`, it asks whether to keep it, because an old pin
-    keeps Sovrel on the old version. On an install with no backup key, it offers to make one.
 
 3. Pull and start:
 
@@ -33,21 +77,6 @@ Three commands, in the folder the installer wrote. Read the release notes on the
     docker compose pull
     docker compose up -d
     ```
-
-Database changes apply when the new version starts ("migrations verified" in
-`docker compose logs sovrel`). Then check **Admin → IT**.
-
-**Keep using the same folder.** The database volume is found from any folder, because the
-project name is fixed (`name: sovrel`). But backups go to `./backups` next to the compose file
-unless `BACKUP_DIR` says otherwise. In a new folder, the old backups would be left behind and
-the IT page would show none.
-
-**To roll back,** restore the backup from step 1 and run the previous release's installer with
-`upgrade`. Newer database changes are not undone automatically, so the backup is the only way
-back.
-
-This is a stopgap. Nothing here checks health afterwards or rolls back on its own. That will be
-the job of a `sovrel update` command on the server, which runs these steps for you.
 
 ### An install that is a git checkout
 

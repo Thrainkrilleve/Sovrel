@@ -58,53 +58,94 @@ bekannt wird, erzeuge ihn auf derselben Seite neu und aktualisiere `EVE_CLIENT_S
 
 ## 2. Den Installer ausführen
 
-Leg einen leeren Ordner für Sovrel an und führe darin den Installer aus. Nimm das neueste
-`v*`-Release von der [Release-Seite](https://github.com/Thrainkrilleve/Sovrel/releases). Dieselbe
-Zeile funktioniert in bash und PowerShell:
+Lege einen leeren Ordner für Sovrel an und starte den Installer darin. Es ist eine Zeile, gleich
+in bash und PowerShell:
 
 ```bash
 mkdir sovrel && cd sovrel
-docker run --rm -it -v "${PWD}:/work" ghcr.io/thrainkrilleve/sovrel-installer:<release> init
+docker run --rm -it --pull always -p 127.0.0.1:9000:9000 -v "${PWD}:/work" -v /var/run/docker.sock:/var/run/docker.sock ghcr.io/thrainkrilleve/sovrel-installer:latest
 ```
 
-Er fragt nach:
+Unter Linux setze `sudo` davor, wenn dein Konto nicht in der Gruppe `docker` ist.
 
-- der **Client ID** und dem **Secret Key** der EVE-Anwendung (Schritt 1),
-- der Adresse, die Piloten benutzen (`PUBLIC_URL`),
-- wie HTTPS bereitgestellt wird: `tunnel`, `caddy`, `proxy` oder `none` für einen Test auf
-  diesem PC,
-- bei `tunnel` nach dem Connector-Token, falls du schon eines hast (leer lassen, um den Tunnel
+Er öffnet ein Menü im Terminal (Pfeiltasten und Enter). Wähle, was dir lieber ist:
+
+- **Stattdessen die Browserseite nutzen.** Der Installer gibt einen Link aus. Öffne ihn in einem
+  Browser auf diesem Computer, unter Windows oder auf einem Linux-Desktop. Auf einem Server ohne
+  Bildschirm führe zuerst auf deinem PC `ssh -L 9000:localhost:9000 du@server` aus und öffne den
+  Link dort. Die Seite funktioniert nur von diesem Computer aus und nur mit diesem Link. Belegt
+  schon etwas anderes Port 9000, ändere die erste Zahl in `-p 127.0.0.1:9000:9000` (etwa
+  `9009:9000`); der angezeigte Link passt sich an.
+- **Sovrel in diesem Ordner installieren,** direkt im Terminal.
+
+So oder so fragt er nach:
+
+- **Client ID** und **Secret Key** der EVE-Anwendung (Schritt 1),
+- der Adresse, die Piloten nutzen (`PUBLIC_URL`),
+- wie HTTPS bereitgestellt wird: Cloudflare Tunnel, das eingebaute Caddy, ein eigener Proxy oder
+  keins für einen Test auf diesem PC,
+- beim Tunnel nach dem Connector-Token, falls du schon einen hast (leer lassen, um den Tunnel
   später aus Sovrel heraus anzulegen).
 
-Er schreibt drei Dinge in den Ordner: `docker-compose.yml`, `.env` und einen leeren Ordner
-`backups/`. `.env` bekommt zufällige Datenbankpasswörter, den Vault-Schlüssel, die öffentliche
-Hälfte eines neuen Backup-Schlüssels und ein einmaliges Setup-Token. Bei `caddy` setzt er auch
-`SOVREL_DOMAIN` und `COMPOSE_PROFILES=caddy`. Bei `tunnel` setzt er `TRUST_CLOUDFLARE_IPS=true`.
-Die Dateien gehören dir, nicht root, und nur du kannst `.env` lesen.
+Er schreibt drei Dinge in den Ordner: `docker-compose.yml`, `.env` und ein leeres `backups/`.
+`.env` bekommt zufällige Datenbankpasswörter, den Vault-Schlüssel, die öffentliche Hälfte eines
+neuen Backup-Schlüssels und ein einmaliges Setup-Token. Mit Caddy setzt er außerdem
+`SOVREL_DOMAIN` und `COMPOSE_PROFILES=caddy`. Mit dem Tunnel setzt er
+`TRUST_CLOUDFLARE_IPS=true`. Die Dateien gehören dir, nicht root, und `.env` kannst nur du
+lesen.
 
-Dann zeigt er zwei Geheimnisse **ein einziges Mal**:
+Dann zeigt er zwei Geheimnisse **einmal**:
 
-- den **geheimen Backup-Schlüssel** (`AGE-SECRET-KEY-PQ-1…`). Nur er kann deine Backups
-  entschlüsseln. Er wird in keine Datei geschrieben.
+- den **geheimen Backup-Schlüssel** (`AGE-SECRET-KEY-PQ-1…`), das Einzige, was deine Backups
+  entschlüsseln kann. Er wird in keine Datei geschrieben.
 - den **Vault-Schlüssel** (`VAULT_MASTER_KEYS`, auch in `.env`). Geht er verloren, muss sich
   jeder Pilot neu anmelden.
 
-Leg beide in einen Passwortmanager, nicht auf diesen Server, und tippe dann `saved`. Es sind
-zwei verschiedene Schlüssel, und eine Wiederherstellung braucht beide ([Backups](Backups.md)).
-Am Ende zeigt der Installer den Setup-Link für Schritt 5.
+Lege beide in einem Passwortmanager ab, nicht auf diesem Server, und bestätige. Es sind
+verschiedene Schlüssel, und eine Wiederherstellung braucht beide ([Backups](Backups.md)).
 
-Jede spätere Änderung machst du in `.env`. [Konfiguration](Configuration.md) erklärt jede
+**Eine zweite Testinstallation auf demselben Computer** („Testinstallation neben einer anderen“
+auf der Seite, oder `-e INSTALL_NAME=test` mit `init`) bekommt eigene
+Container, eine eigene Datenbank, einen eigenen Port und einen eigenen Netzbereich, sodass sie
+die erste nicht berührt. Nimm dafür einen eigenen Ordner. Der Installer wählt einen freien Port
+ab 8091, wenn du keinen angibst (`-e INSTALL_PORT=8093`), lehnt einen Port ab, den schon ein
+anderer Container nutzt, und setzt eine `http://localhost`-Adresse auf diesen Port. Läuft auf
+diesem Docker schon eine andere Installation, wird eine Installation ohne Namen abgelehnt; das
+Terminalmenü fragt dann nach Name und Port.
+
+**Ohne Menüs oder Seite** nimmt dasselbe Image Befehle an. Mit `-e`-Antworten läuft es ohne
+Fragen:
+
+| Befehl | Was er tut |
+|---|---|
+| `init` | Neue Installation in diesem Ordner (fragt, oder liest `-e EVE_CLIENT_ID=… -e EVE_CLIENT_SECRET=… -e PUBLIC_URL=… -e HTTPS=…`) |
+| `start` | Lädt die Images, startet Sovrel und wartet, bis es gesund ist |
+| `status` | Was läuft, und das neueste Backup |
+| `update [--check] [--yes]` | Auf die Version dieses Installers aktualisieren ([Upgrading](Upgrading.md)) |
+| `backup` | Jetzt ein Backup, mit Offsite-Kopie |
+| `backup-key` | Ein Backup-Schlüsselpaar für eine Installation ohne |
+| `logs [--tail N]` | Das Log von Sovrel |
+| `ui` | Die Browserseite |
+| `menu` | Die Menüs |
+
+Zum Beispiel: `docker run --rm -v "${PWD}:/work" -v /var/run/docker.sock:/var/run/docker.sock ghcr.io/thrainkrilleve/sovrel-installer:latest status`.
+
+`.env` ist der Ort für jede spätere Änderung. [Configuration](Configuration.md) erklärt jede
 Einstellung.
 
 ## 3. Erster Start
+
+Der Installer bietet an, Sovrel zu starten, sobald die Installation geschrieben ist
+(**Sovrel starten** auf der Seite, oder die Frage im Menü). Er lädt die signierten Images,
+startet sie und wartet, bis jeder Dienst gesund ist. Von Hand geht das so:
 
 ```bash
 docker compose up -d
 docker compose logs -f sovrel
 ```
 
-Compose lädt die signierten Images und startet sie. Sovrel wartet, bis PostgreSQL gesund meldet,
-und legt seine Tabellen an. Ein gesunder erster Start loggt der Reihe nach:
+Sovrel wartet, bis PostgreSQL gesund meldet, und legt seine Tabellen an. Ein gesunder erster
+Start schreibt der Reihe nach:
 
 ```text
 EVE SSO configured client_id=…
@@ -115,13 +156,14 @@ New CCP SDE release detected; importing …
 SDE import committed release=… types=… systems=…
 ```
 
-Der Import der statischen Daten dauert 10–60 Sekunden. Bis er fertig ist, erscheinen Items und
-Systeme als Nummern. Sovrel läuft jetzt auf `http://localhost:8080`, nur auf diesem Rechner. Der
-Backup-Dienst macht sofort sein erstes Backup. `docker compose ps` zeigt ihn als `healthy`,
+Der Import der statischen Daten dauert 10–60 Sekunden. Bis er fertig ist, erscheinen Gegenstände
+und Systeme als Zahlen. Sovrel läuft jetzt auf `http://localhost:8080`, nur auf diesem Rechner.
+Der Backup-Dienst macht sofort sein erstes Backup. `docker compose ps` zeigt ihn als `healthy`,
 sobald er läuft.
 
-Bricht der Start stattdessen mit einem Fehler ab, schlag ihn in der
-[Fehlerbehebung](Troubleshooting.md#server-wont-start) nach.
+Bricht er stattdessen mit einem Fehler ab, zeigt der Installer den Fehler. Schlag ihn unter
+[Troubleshooting](Troubleshooting.md#server-wont-start) nach. Am häufigsten ist ein Port, der
+schon belegt ist: Setze `SOVREL_PORT` in `.env` und starte erneut.
 
 ## 4. Hinter HTTPS stellen
 

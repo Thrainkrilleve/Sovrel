@@ -49,44 +49,80 @@ Cloudflare Tunnel 连接器。安装程序会写好 Compose 需要的两个文�
 
 ## 2. 运行安装程序
 
-为 Sovrel 新建一个空文件夹，并在其中运行安装程序。从[发布页面](https://github.com/Thrainkrilleve/Sovrel/releases)
-选择最新的 `v*` 版本。同一行命令在 bash 和 PowerShell 中都能用：
+为 Sovrel 新建一个空文件夹，并在其中启动安装程序。只需一行，bash 和 PowerShell 通用：
 
 ```bash
 mkdir sovrel && cd sovrel
-docker run --rm -it -v "${PWD}:/work" ghcr.io/thrainkrilleve/sovrel-installer:<release> init
+docker run --rm -it --pull always -p 127.0.0.1:9000:9000 -v "${PWD}:/work" -v /var/run/docker.sock:/var/run/docker.sock ghcr.io/thrainkrilleve/sovrel-installer:latest
 ```
 
-它会询问：
+在 Linux 上，如果你的账户不在 `docker` 组中，请在前面加上 `sudo`。
+
+它会在终端中打开一个菜单（方向键和回车）。选择适合你的方式：
+
+- **改用浏览器页面。** 安装程序会打印一个链接。在这台电脑的浏览器中打开它，Windows 或 Linux
+  桌面均可。在没有屏幕的服务器上，先在你的电脑上运行
+  `ssh -L 9000:localhost:9000 你@服务器`，然后在那里打开链接。该页面只能从这台电脑、并且只能
+  通过这个链接使用。如果端口 9000 已被占用，请修改 `-p 127.0.0.1:9000:9000` 中的第一个数字
+  （例如 `9009:9000`）；打印出的链接会随之改变。
+- **在此文件夹中安装 Sovrel**，直接在终端中完成。
+
+无论哪种方式，它都会询问：
 
 - EVE 应用的 **Client ID** 和 **Secret Key**（第 1 步），
 - 飞行员将使用的地址（`PUBLIC_URL`），
-- HTTPS 由谁提供：`tunnel`、`caddy`、`proxy`，或在这台电脑上测试时选 `none`，
-- 选 `tunnel` 时，如果你已经有连接器令牌就填上（留空则之后在 Sovrel 中创建隧道）。
+- HTTPS 的提供方式：Cloudflare Tunnel、内置 Caddy、你自己的代理，或者不用（在这台电脑上试用），
+- 使用隧道时，如果已有连接器令牌则填入（留空可稍后在 Sovrel 中创建隧道）。
 
-它会在文件夹中写入三样东西：`docker-compose.yml`、`.env` 和一个空的 `backups/`。`.env` 中包含随机生成的数据库密码、
-保险库密钥、新备份密钥的公钥部分，以及一个一次性的设置令牌。选 `caddy` 时，它还会设置 `SOVREL_DOMAIN` 和
-`COMPOSE_PROFILES=caddy`。选 `tunnel` 时，它会设置 `TRUST_CLOUDFLARE_IPS=true`。这些文件属于你而不是 root，
-而且 `.env` 只有你能读取。
+它会在文件夹中写入三样东西：`docker-compose.yml`、`.env` 和一个空的 `backups/`。`.env`
+中包含随机生成的数据库密码、保管库密钥、新备份密钥的公钥部分，以及一次性的设置令牌。使用
+Caddy 时，它还会设置 `SOVREL_DOMAIN` 和 `COMPOSE_PROFILES=caddy`。使用隧道时，它会设置
+`TRUST_CLOUDFLARE_IPS=true`。这些文件属于你而不是 root，并且 `.env` 只有你能读取。
 
 然后它会**只显示一次**两个机密：
 
 - **备份私钥**（`AGE-SECRET-KEY-PQ-1…`），这是唯一能解密备份的东西。它不会写入任何文件。
-- **保险库密钥**（`VAULT_MASTER_KEYS`，也在 `.env` 中）。如果丢失，所有飞行员都必须重新登录。
+- **保管库密钥**（`VAULT_MASTER_KEYS`，也在 `.env` 中）。如果丢失，每个飞行员都需要重新登录。
 
-把两者都存进密码管理器，放在这台服务器之外，然后输入 `saved`。它们是不同的密钥，恢复时两者都需要
-（[备份](Backups.md)）。安装程序最后会显示第 5 步要用的设置链接。
+把两者都存进密码管理器，不要放在这台服务器上，然后确认。它们是不同的密钥，恢复时两者都需要
+（[Backups](Backups.md)）。
 
-以后的所有修改都在 `.env` 中进行。[配置](Configuration.md)解释了每一项设置。
+**同一台电脑上的第二个测试安装**（页面上的“与另一个安装并存的测试安装”，或在 `init` 时使用
+`-e INSTALL_NAME=test`）会拥有自己的容器、数据库、端口和网络范围，因此
+不会影响第一个安装。请为它使用单独的文件夹。如果你没有指定端口（`-e INSTALL_PORT=8093`），
+安装程序会从 8091 起选一个空闲端口；已被其他容器占用的端口会被拒绝；`http://localhost`
+地址会改用该端口。如果这个 Docker 上已经运行着另一个安装，没有名称的安装会被拒绝，终端菜单
+会改为询问名称和端口。
+
+**不使用菜单或页面时**，同一个镜像也接受命令。加上 `-e` 提供答案即可无需提问地运行：
+
+| 命令 | 作用 |
+|---|---|
+| `init` | 在此文件夹中新建安装（会提问，或读取 `-e EVE_CLIENT_ID=… -e EVE_CLIENT_SECRET=… -e PUBLIC_URL=… -e HTTPS=…`） |
+| `start` | 下载镜像并启动 Sovrel，然后等待它变为健康状态 |
+| `status` | 正在运行的服务和最新的备份 |
+| `update [--check] [--yes]` | 更新到此安装程序对应的版本（[Upgrading](Upgrading.md)） |
+| `backup` | 立即备份，并生成异地副本 |
+| `backup-key` | 为没有备份密钥的安装生成密钥对 |
+| `logs [--tail N]` | Sovrel 的日志 |
+| `ui` | 浏览器页面 |
+| `menu` | 菜单 |
+
+例如：`docker run --rm -v "${PWD}:/work" -v /var/run/docker.sock:/var/run/docker.sock ghcr.io/thrainkrilleve/sovrel-installer:latest status`。
+
+之后的所有更改都在 `.env` 中进行。[Configuration](Configuration.md) 解释了每项设置。
 
 ## 3. 首次启动
+
+安装写入完成后，安装程序会提示启动 Sovrel（页面上的**启动 Sovrel**，或菜单中的提问）。它会
+下载已签名的镜像、启动它们，并等待每个服务报告健康。手动操作如下：
 
 ```bash
 docker compose up -d
 docker compose logs -f sovrel
 ```
 
-Compose 会拉取签名镜像并启动它们。Sovrel 会等待 PostgreSQL 报告健康，然后创建数据表。正常的首次启动会依次记录：
+Sovrel 会等待 PostgreSQL 报告健康，然后创建数据表。正常的首次启动会依次输出：
 
 ```text
 EVE SSO configured client_id=…
@@ -97,10 +133,12 @@ New CCP SDE release detected; importing …
 SDE import committed release=… types=… systems=…
 ```
 
-静态数据导入需要 10–60 秒。完成之前，物品和星系会显示为数字。现在 Sovrel 运行在 `http://localhost:8080`，
-只有这台机器能访问。备份服务会立即进行第一次备份。运行之后，`docker compose ps` 会把它显示为 `healthy`。
+静态数据导入需要 10–60 秒。完成之前，物品和星系会显示为数字。Sovrel 现在运行在
+`http://localhost:8080`，仅限本机访问。备份服务会立即进行第一次备份。运行后，
+`docker compose ps` 会显示它为 `healthy`。
 
-如果它报错停止，请在[故障排除](Troubleshooting.md#server-wont-start)中查找。
+如果它因错误而停止，安装程序会显示该错误。请在 [Troubleshooting](Troubleshooting.md#server-wont-start)
+中查找。最常见的是端口已被占用：在 `.env` 中设置 `SOVREL_PORT` 后重新启动。
 
 ## 4. 放到 HTTPS 后面
 

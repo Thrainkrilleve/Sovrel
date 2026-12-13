@@ -25,7 +25,7 @@ SHARE=/opt/sovrel
 WORK=/work
 COMPOSE_SRC=$SHARE/docker-compose.yml
 EXAMPLE=$SHARE/.env.example
-VERSION=$(sed -n 's|.*ghcr\.io/thrainkrilleve/sovrel:\(v[^@}]*\).*|\1|p' "$COMPOSE_SRC" | head -n 1)
+VERSION=$(sed -n 's|.*/sovrel:\(v[^@}]*\).*|\1|p' "$COMPOSE_SRC" | head -n 1)
 KEYFILE=/tmp/backup-key.txt
 
 say() { printf '%s\n' "$*"; }
@@ -222,6 +222,24 @@ cmd_init() {
         IFS= read -r CLOUDFLARE_TUNNEL_TOKEN || CLOUDFLARE_TUNNEL_TOKEN=""
     fi
 
+    # A separate test install next to another one on this computer: its own project name
+    # (containers, volumes), port and network ranges, so it can't touch the other install.
+    INSTALL_NAME=${INSTALL_NAME:-}
+    if [ -n "$INSTALL_NAME" ]; then
+        case "$INSTALL_NAME" in
+            *[!a-z0-9-]* | -*) die "INSTALL_NAME must be lowercase letters, digits and dashes" ;;
+        esac
+        [ "$INSTALL_NAME" != sovrel ] || die "INSTALL_NAME must not be sovrel, the name of a normal install"
+        INSTALL_PORT=${INSTALL_PORT:-8090}
+        case "$INSTALL_PORT" in
+            '' | *[!0-9]*) die "INSTALL_PORT must be a number" ;;
+        esac
+        # Two /24 ranges picked from the name, away from the normal install's 172.31.250-251.
+        slot=$(( $(printf '%s' "$INSTALL_NAME" | cksum | cut -d ' ' -f 1) % 50 ))
+        edge_net="172.31.$(( 100 + slot * 2 ))"
+        internal_net="172.31.$(( 101 + slot * 2 ))"
+    fi
+
     make_backup_key
     vault="1:$(random_hex32)"
     token=$(random_alnum 43)
@@ -236,6 +254,12 @@ cmd_init() {
     env_set "$env" PUBLIC_URL "$PUBLIC_URL"
     env_set "$env" BACKUP_AGE_RECIPIENT "$RECIPIENT"
     env_set "$env" SOVREL_SETUP_TOKEN "$token"
+    if [ -n "$INSTALL_NAME" ]; then
+        env_set "$env" COMPOSE_PROJECT_NAME "$INSTALL_NAME"
+        env_set "$env" SOVREL_PORT "$INSTALL_PORT"
+        env_set "$env" SOVREL_EDGE_NET "$edge_net"
+        env_set "$env" SOVREL_INTERNAL_NET "$internal_net"
+    fi
     case "$HTTPS" in
         tunnel)
             env_set "$env" CLOUDFLARE_TUNNEL_TOKEN "${CLOUDFLARE_TUNNEL_TOKEN:-}"

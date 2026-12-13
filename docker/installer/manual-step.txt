@@ -1,0 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Thrainkrilleve
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# When a release needs a step done by hand before it can be installed (a PostgreSQL major, a
+# setting that must change first), write that step below in plain words, without a leading #.
+# The installer's update then stops and shows it instead of updating. Empty it again in the
+# release after that one. Lines starting with # are ignored.
