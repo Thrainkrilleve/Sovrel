@@ -25,7 +25,7 @@ import starlightTags from 'starlight-tags';
 import starlightTelescope from 'starlight-telescope';
 import { pageMarkdown } from './src/integrations/page-markdown.mjs';
 import { LOCALES, idOf } from './src/pages.mjs';
-import { sovrelHeadingIds, sovrelMarkdown } from './src/plugins/sovrel-markdown.mjs';
+import { sovrelEmailOff, sovrelHeadingIds, sovrelMarkdown } from './src/plugins/sovrel-markdown.mjs';
 
 const base = process.env.DOCS_BASE ?? '/';
 
@@ -100,6 +100,19 @@ export default defineConfig({
                 item('wiki/Installation.md', 'sidebar.installation'),
                 item('wiki/Configuration.md', 'sidebar.configuration'),
                 item('wiki/Operations.md', 'sidebar.operations'),
+                item('wiki/Upgrading.md', 'sidebar.upgrading'),
+                item('wiki/Backups.md', 'sidebar.backups'),
+                item('wiki/Keys.md', 'sidebar.keys'),
+                item('wiki/Server-Health.md', 'sidebar.server-health'),
+                item('wiki/Background.md', 'sidebar.background'),
+                item('wiki/Organisation.md', 'sidebar.organisation'),
+                item('wiki/Alliance-Auth.md', 'sidebar.alliance-auth'),
+                item('wiki/Add-ons.md', 'sidebar.addons'),
+                item('wiki/Access-Control.md', 'sidebar.access-control'),
+                item('wiki/Admin-MFA.md', 'sidebar.admin-mfa'),
+                item('wiki/Local-Admin.md', 'sidebar.local-admin'),
+                item('wiki/Tunnel.md', 'sidebar.tunnel'),
+                item('wiki/Emergency.md', 'sidebar.emergency'),
                 item('wiki/Troubleshooting.md', 'sidebar.troubleshooting'),
                 item('security/incident-runbook.md', 'sidebar.incident-runbook'),
                 item('wiki/Architecture.md', 'sidebar.architecture'),
@@ -189,14 +202,14 @@ export default defineConfig({
               id: 'postgres-18-upgrade',
               variant: 'caution',
               content: {
-                en: 'The next release moves to PostgreSQL 18. Run the upgrade script before you start it.',
-                de: 'Das nächste Release wechselt zu PostgreSQL 18. Führe vor dem Start das Upgrade-Skript aus.',
-                ru: 'Следующий релиз переходит на PostgreSQL 18. Перед запуском выполни скрипт обновления.',
-                'zh-CN': '下一个版本将升级到 PostgreSQL 18。启动前请先运行升级脚本。',
+                en: 'Upgrading from v0.4.0 or older? Run scripts/upgrade-postgres.sh before docker compose up. A new install already uses PostgreSQL 18.',
+                de: 'Upgrade von v0.4.0 oder älter? Führe scripts/upgrade-postgres.sh aus, bevor du docker compose up startest. Eine neue Installation nutzt bereits PostgreSQL 18.',
+                ru: 'Обновляешься с v0.4.0 или старше? Запусти scripts/upgrade-postgres.sh до docker compose up. Новая установка уже на PostgreSQL 18.',
+                'zh-CN': '从 v0.4.0 或更早版本升级？请在 docker compose up 之前运行 scripts/upgrade-postgres.sh。新安装已经使用 PostgreSQL 18。',
               },
               link: {
                 text: { en: 'How to upgrade', de: 'So geht das Upgrade', ru: 'Как обновить', 'zh-CN': '升级方法' },
-                href: '/wiki/Operations/#upgrading-postgresql',
+                href: '/wiki/Upgrading/#upgrading-postgresql',
               },
             },
           ],
@@ -207,6 +220,9 @@ export default defineConfig({
     pageMarkdown(),
   ],
   markdown: {
-    processor: satteri({ mdastPlugins: [sovrelMarkdown({ base })], hastPlugins: [sovrelHeadingIds()] }),
+    processor: satteri({
+      mdastPlugins: [sovrelMarkdown({ base })],
+      hastPlugins: [sovrelHeadingIds(), sovrelEmailOff()],
+    }),
   },
 });

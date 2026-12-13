@@ -10,6 +10,7 @@
 
 ## Auf Discord fragen
 
+Der Projekt-Discord ist [Sovrel Discord](https://discord.gg/SpJGhxCha2).
 Poste im Forum **#sovrel-help**, **ein Beitrag pro Problem**, mit dieser Vorlage:
 
 ```
@@ -34,7 +35,7 @@ Poste im Forum **#sovrel-help**, **ein Beitrag pro Problem**, mit dieser Vorlage
 **What I've tried:**
 ```
 
-Wähle den passenden Tag (siehe [die Forum-Tags](#discord-help-section-setup)). Wenn das Problem
+Wähle einen Tag: `install`, `sign-in`, `names-data`, `proxy-network`, `upgrade`, `bug-report`, `question`, `urgent` oder `solved`. Wenn das Problem
 gelöst ist, antworte mit der Lösung und setze den Tag **solved**, damit die nächste Person die
 Antwort findet.
 
@@ -100,36 +101,3 @@ Vorlage. Eine Absturz- oder Panic-Meldung ist das Nützlichste, was du mitschick
 Hilfe kommt von Freiwilligen. Ein klarer Beitrag mit ausgefüllter Vorlage wird zuerst
 beantwortet. Bei etwas Dringendem („niemand in der Allianz kann sich anmelden“) schreib das in
 den Titel und setze den Tag **urgent**.
-
----
-
-## Einrichtung des Discord-Hilfebereichs
-
-Für Server-Admins, die den Hilfebereich einrichten. Vorgeschlagener Aufbau:
-
-**Kategorie: SOVREL SUPPORT**
-
-| Kanal | Typ | Wer posten darf | Zweck |
-|---|---|---|---|
-| `#sovrel-announcements` | Ankündigungen | IT-Leitung | Releases, geplante Ausfälle, inkompatible Änderungen |
-| `#sovrel-wiki` | Text, nur lesen | IT-Leitung | Angeheftete Links zu den Seiten dieses Wikis |
-| `#sovrel-help` | **Forum** | Alle | Ein Beitrag pro Problem, mit der Vorlage oben |
-| `#sovrel-it` | Text, privat | IT-Team | Abstimmung, und alles, was Geheimnisse betrifft |
-
-**Forum-Tags für `#sovrel-help`** (Forum-Einstellungen → Tags, und einen Tag für neue Beiträge
-verlangen):
-
-`install` · `sign-in` · `names-data` · `proxy-network` · `upgrade` · `bug-report` · `question` · `urgent` · `solved`
-
-**Forum-Einstellungen:**
-- *Richtlinien für Beiträge:* die Vorlage und die Liste „Niemals teilen“ einfügen.
-- *Standardlayout:* Listenansicht; *sortieren nach:* letzte Aktivität.
-- *Automatisch archivieren:* nach 1 Woche ohne Aktivität.
-
-**Angeheftet in `#sovrel-wiki`:** Links zu [Start](Home.md), [Installation](Installation.md),
-[Fehlerbehebung](Troubleshooting.md) und dieser Seite. Sobald das Wiki veröffentlicht ist
-(GitHub-Wiki oder die Sovrel-Seite), hefte die veröffentlichten URLs statt der Dateien im
-Repository an.
-
-**Rollen:** Gib `@Sovrel IT` die Aufgabe, `#sovrel-help` täglich zu sichten, `solved` zu setzen
-und wiederkehrende Fragen in neue Einträge der Fehlerbehebung zu verwandeln.

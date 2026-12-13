@@ -1,0 +1,30 @@
+# Sovrel docs allow crawlers, including the AI crawlers this site publishes /llms.txt for.
+# If Cloudflare's managed robots.txt (Bot Fight / AI Scrapers block) is on, it replaces this
+# file. Turn that off for docs.thrainkrill.space so this file is the one that is served.
+
+User-agent: *
+Allow: /
+
+User-agent: GPTBot
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: anthropic-ai
+Allow: /
+
+User-agent: Applebot-Extended
+Allow: /
+
+User-agent: CCBot
+Allow: /
+
+User-agent: Bytespider
+Allow: /
+
+User-agent: Meta-ExternalAgent
+Allow: /

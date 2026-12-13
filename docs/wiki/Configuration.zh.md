@@ -27,7 +27,7 @@ Sovrel 从环境变量读取设置。使用 Docker Compose 时，把它们写在
 | `DATABASE_URL` | **是** | 由 Compose 设置 | API 角色的 PostgreSQL 连接字符串。Compose 设为 `postgres://sovrel_app:<POSTGRES_APP_PASSWORD>@postgres:5432/sovrel`。该角色不拥有数据表。**机密**（包含密码）。 |
 | `DATABASE_MIGRATE_URL` | **是** | 由 Compose 设置 | 表结构所有者的连接字符串。启动时以该角色运行迁移；之后只使用 `DATABASE_URL`。Compose 设为 `postgres://sovrel_owner:<POSTGRES_PASSWORD>@postgres:5432/sovrel`。没有它 Sovrel 不会启动（只有开发数据库可以只用一个角色，见[开发](Development.md#running-locally)）。**机密。** |
 | `VAULT_MASTER_KEYS` | **是** | — | 已存储 ESI 令牌的加密密钥，格式 `1:<64 hex chars>`。多个密钥用逗号分隔：`1:<hex>,2:<hex>`。版本号最高的用于加密；列出的所有版本都可用于解密。登录 cookie 的密钥也由它派生。**机密。务必备份。** |
-| `EVE_CLIENT_ID` | **是** | 空 | 你的 EVE 应用的 Client ID。为空时无法登录（IT 运维会发出警告）。 |
+| `EVE_CLIENT_ID` | **是** | 无；未设置时 Compose 不会启动 | 你的 EVE 应用的 Client ID。为空时无法登录（IT 运维会发出警告）。 |
 | `EVE_CLIENT_SECRET` | **是** | — | 你的 EVE 应用的 Secret Key。没有它 Sovrel 不会启动。**机密。** |
 | `PUBLIC_URL` | **是** | — | 飞行员使用的确切地址（本地测试用 `http://localhost:8080`），末尾不带斜杠。它决定 SSO 回调（`PUBLIC_URL/sso/callback`）、OIDC issuer、安全 cookie（以 `https://` 开头时开启），以及登出和同意时的跨站检查。 |
 | `SOURCE_URL` | 否 | `https://github.com/Thrainkrilleve/Sovrel` | 网页界面中链接的仓库，让使用这个安装的人可以获取其源代码（AGPL 第 13 条）。必须是不含用户名和密码的 `http` 或 `https` URL。否则该值会被忽略。 |

@@ -96,7 +96,7 @@ Working roadmap for the repository.
 
 | Item | Review | Status |
 |---|---|---|
-| `docker-compose.yml` + `Dockerfile`: Sovrel + PostgreSQL 17 with a `pg_isready` healthcheck, required settings checked up front, pinned image tags, `TRUSTED_PROXIES` set to the edge containers only; `caddy` profile (the Cloudflare Tunnel is built in) | 1.3 | Done; image built and the stack booted from an empty database |
+| `docker-compose.yml` + `Dockerfile`: Sovrel + PostgreSQL (18 since v0.5.0; the first cut used 17) with a `pg_isready` healthcheck, required settings checked up front, pinned image tags, `TRUSTED_PROXIES` set to the edge containers only; `caddy` profile (the Cloudflare Tunnel is built in) | 1.3 | Done; image built and the stack booted from an empty database |
 | Sign-in rate limit: 30 requests a minute per client IP on `/sso/*` and `/discord/*`, in every topology | 2.7 | Done, tested live (31st request gets 429) |
 | Access-token cache per character until a minute before the JWT `exp`; single flight on a cache miss; the daily sweep still checks every refresh token at CCP | 2.1 | Done (unit tested; no ESI module calls it often yet) |
 | Consent withdrawal on Characters; consent records kept and stamped; retention and erasure policy written down (audit entries pseudonymised, not deleted) | 2.4 | Done, endpoint tested live on a test account |
@@ -255,7 +255,7 @@ Inspired by the Alliance Auth + CorpTools test install; Reporter is ported in (i
 - [x] Skills and wallet charts: skill points by group with what each skill leads to; wallet Breakdown (ISK in and out by day, by type and by counterparty)
 - [x] Corporation and alliance wallets (Management → Corp Wallets): a leader connects a corporation once with an accountant or director; alliances and coalitions add up their connected corporations
 - [x] 3. Account overview, rest: Market and contracts, Mail (leaders may read, audited), Notifications, Contacts, Kills, History. Done: new categories **Market orders** and **Notifications**; mail text read from EVE on open, never stored, each leader open audit-logged
-- [x] 4. Members filters and the Reporter port (checks, report, hostile and watch lists, blacklist, Discord alerts), with HR. Done: 16 checks every 30 minutes, a plain-language Report tab, filters and flags on Members, Admin → Background Checks and Blacklist (blacklisted characters can't sign in), Discord alerts and digest, and the HR queue
+- [x] 4. Members filters and the Reporter port (checks, report, hostile and watch lists, blacklist, Discord alerts), with HR. Done: the report, filters and flags on Members, Admin → Background Checks and Blacklist (blacklisted characters can't sign in), Discord alerts and digest, and the HR queue
 
 ## Build order (agreed 2026-12-05)
 

@@ -1,6 +1,6 @@
 <!-- Home.md 的简体中文译文（草稿，尚未经母语者审校）。修改 Home.md 时请同步更新此页。 -->
 
-# Sovrel IT 维基
+# 运行 Sovrel
 
 写给为联盟或军团安装和运行 Sovrel 的人。飞行员不需要看这些内容，他们只需用 EVE Online 登录。
 
@@ -38,8 +38,8 @@ Caddy 或 Cloudflare Tunnel 连接器来提供 HTTPS。Sovrel 与 CCP 的四项�
 
 ## 哪个版本
 
-这些页面跟随 `main` 分支。每个版本改了什么、如何升级到该版本，见
-[更新日志](https://github.com/Thrainkrilleve/Sovrel/blob/main/CHANGELOG.md)。
+这些页面描述的是 `main` 分支，它可能比最新发布版更新。安装和升级时检出一个发布标签。命令里的 `<release>` 就是那个标签。只在 `main` 上的内容会在该节里标明。每个版本改了什么见
+[更新日志](https://docs.thrainkrill.space/zh/changelog/)。
 
 ## 本站约定
 

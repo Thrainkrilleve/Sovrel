@@ -13,6 +13,18 @@ the [Requirements](Requirements.md) first.
 6. [Put it behind HTTPS](#6-put-it-behind-https)
 7. [Final checks](#7-final-checks)
 
+Pick how pilots will reach Sovrel **before** step 5. EVE sends them back to `PUBLIC_URL`, so
+sign-in with EVE only works once that address reaches this machine.
+
+| Path | You open | Sign in with EVE |
+|---|---|---|
+| Try it on this PC | Nothing. `PUBLIC_URL` is `http://localhost:8080`. | Step 5, in a browser on this PC. |
+| [Cloudflare Tunnel](#option-a-cloudflare-tunnel-no-open-ports) | No inbound ports. A domain on Cloudflare. | After the tunnel exists, or sooner with the [local admin account](Local-Admin.md) on the server. |
+| [Built-in Caddy](#option-b-caddy-built-in-automatic-certificates) | Ports 80 and 443, and DNS pointing here. | After Caddy has a certificate. |
+| [A proxy you already run](#option-c-a-reverse-proxy-you-already-run) | That proxy, forwarding to `127.0.0.1:8080`. | After the proxy serves `PUBLIC_URL`. |
+
+> **Screenshot to add:** the EVE application form, with the scopes and the callback URL highlighted.
+
 ## 1. Register an EVE application
 
 1. Go to <https://developers.eveonline.com>, sign in, open **Applications** and choose **Create new application**.
@@ -44,12 +56,14 @@ same page and update `EVE_CLIENT_SECRET`.
 ## 2. Get Sovrel and check the image
 
 Clone the repository and check out the release you want to run, so the compose file matches
-the image:
+the image. `<release>` below is a tag from the
+[releases page](https://github.com/Thrainkrilleve/Sovrel/releases), usually the newest `v*` tag.
+These pages are built from `main`, which can be ahead of that tag; a section says so when it is.
 
 ```bash
 git clone https://github.com/Thrainkrilleve/Sovrel.git
 cd Sovrel
-git checkout v0.5.1
+git checkout <release>
 ```
 
 Release tags are protected and can't be moved or deleted. The
@@ -58,13 +72,13 @@ Release tags are protected and can't be moved or deleted. The
 Sovrel runs from the signed release image: Compose pulls it, and nothing is built on your
 server except the small `cloudflared` connector image (from `docker/cloudflared/Dockerfile`).
 Each release publishes the image to `ghcr.io/thrainkrilleve/sovrel` for `linux/amd64` and
-`linux/arm64`, tagged with the version (for example `v0.5.1`). The release workflow signs it
-with [cosign](https://docs.sigstore.dev/) using GitHub's OIDC identity, so there is no key to
-download: the signature proves the image was built by this repository's release workflow from a
-`v*` tag. Check it before you run it:
+`linux/arm64`, tagged with the version (the same `<release>` tag). The release workflow signs it
+with [cosign](https://docs.sigstore.dev/). cosign is a small checker: it asks a public log whether
+this repository's release workflow built that image from a `v*` tag. There is no key to download.
+Check it before you run it:
 
 ```bash
-cosign verify ghcr.io/thrainkrilleve/sovrel:v0.5.1 \
+cosign verify ghcr.io/thrainkrilleve/sovrel:<release> \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-identity-regexp '^https://github.com/Thrainkrilleve/Sovrel/\.github/workflows/release\.yml@refs/tags/v'
 ```
@@ -165,31 +179,21 @@ If it stops with an error instead, look it up in [Troubleshooting](Troubleshooti
    works once that address reaches Sovrel: on a test install with `http://localhost:8080`, or
    after [step 6](#6-put-it-behind-https). To create the Cloudflare tunnel from Sovrel before
    that (step 6, Option A), sign in on the server with the
-   [local admin account](Operations.md#local-admin-account) instead.
+   [local admin account](Local-Admin.md) instead.
 2. Choose **Sign in with EVE Online** and log in with your main character.
-3. New accounts start as **Guest** with no admin rights. Promote your own account once, from the
-   database (replace `Your Main Name`):
+3. New accounts start as **Guest** with no admin rights. Promote your own account once, on the
+   server (replace `Your Main Name`). The same line works in bash and PowerShell. A name with an
+   apostrophe is safe: it is passed as data, not pasted into SQL.
 
 ```bash
-docker compose exec postgres psql -U sovrel_owner -d sovrel -c \
- "WITH promoted AS (
-    UPDATE accounts SET is_superadmin = TRUE
-    WHERE id = (
-      SELECT account_id FROM characters
-      WHERE character_name = 'Your Main Name' AND is_main
-    )
-    RETURNING id
-  )
-  INSERT INTO audit_logs (actor_account_id, action, target_type, target_id, metadata)
-  SELECT id, 'account.superadmin_granted', 'account', id::text, '{\"via\":\"install\"}'::jsonb
-  FROM promoted;"
+docker compose exec sovrel core-api superadmin grant "Your Main Name"
 ```
 
-The output should say `INSERT 0 1`. Refresh the page and the **Admin** section appears in the menu.
+The command prints that superadmin was granted. Refresh the page and the **Admin** section appears in the menu.
 Only do this for people who should have full control. A superadmin bypasses every permission check.
 The `is_main` match means a renamed alt is not enough. Then open **Security** and add a passkey
 or security key: granting superadmin to anyone else from the web asks for it
-([Admin MFA](Operations.md#admin-mfa-passkeys-and-authenticator-app)).
+([Admin MFA](Admin-MFA.md)).
 
 ## 6. Put it behind HTTPS
 
@@ -200,7 +204,16 @@ it must provide HTTPS. Pick **one**.
 
 `cloudflared` runs as its own Compose service, with only the connector token: no vault key, no
 database password, and no route to PostgreSQL. Sovrel can create the tunnel, its public
-hostname and the DNS record for you. You need a domain on Cloudflare.
+hostname and the DNS record for you. You need a domain whose DNS is on Cloudflare (the
+domain's nameservers are Cloudflare's). You do not open any port on your router. Outbound
+HTTPS from the server is enough; the connector calls out to Cloudflare.
+
+Do this before step 5 if pilots will use the public name. Until the tunnel is up, EVE cannot
+send them back to `https://auth.example.com`. On the server itself, `http://localhost:8080`
+still works, which is how you create the tunnel: sign in there with the
+[local admin account](Local-Admin.md), not with EVE.
+
+> **Screenshot to add:** Admin → Tunnel, with the hostname filled in and the API token field visible.
 
 1. Create a Cloudflare API token at <https://dash.cloudflare.com/profile/api-tokens>
    (**Create Token → Create Custom Token**) with these three permissions, and limit
@@ -218,7 +231,7 @@ hostname and the DNS record for you. You need a domain on Cloudflare.
     Compose already trusts the connector's address; you don't set `TRUSTED_PROXIES`.
 
 3. On the server, open `http://localhost:8080`, sign in as a superadmin (or with the
-   [local admin account](Operations.md#local-admin-account) at `/admin-login`) and open
+   [local admin account](Local-Admin.md) at `/admin-login`) and open
    **Admin → Tunnel**.
    Enter the hostname (`auth.example.com`) and paste the API token, then **Create the tunnel**.
    If that name already has a DNS record, Sovrel stops and says so; choose **Replace the record**
@@ -305,13 +318,15 @@ Option B avoids this step.
 application's callback must be `PUBLIC_URL/sso/callback`. After the switch, open
 **Admin → IT**. It should report `Detected protocol: https` and no warnings.
 
+> **Screenshot to add:** Admin → IT with status, database, static data and protocol all clear.
+
 ## 7. Final checks
 
 - [ ] `https://auth.example.com` loads, and **Sign in with EVE Online** works from a phone on mobile data (outside your network).
 - [ ] **Admin → IT** shows Status `ok`, Database `connected`, an SDE release, protocol `https`, and no warnings.
 - [ ] Linking an alt works: **Characters & Tokens → + Link Alt Character**.
 - [ ] `VAULT_MASTER_KEYS` and the EVE secret are in your password manager.
-- [ ] The `backup` service has written its first backup, and the backup folder is copied off the server ([Operations → Backups](Operations.md#backups)).
+- [ ] The `backup` service has written its first backup, and the backup folder is copied off the server ([Backups](Backups.md)).
 - [ ] Sovrel comes back after a reboot. Every service has `restart: unless-stopped`, so this only needs Docker itself to start at boot (in Docker Desktop, turn on starting it when you sign in).
 
 Done. Pilots can now sign in at your public address.

@@ -2,6 +2,7 @@
 title: A new home for the docs
 date: 2026-12-11
 excerpt: The docs moved to a new site, in four languages, with a changelog, a glossary and a printable copy.
+editUrl: https://github.com/Thrainkrilleve/Sovrel/edit/main/docs-site/src/content/docs/blog/2026-12-11-new-docs-site.md
 ---
 <!-- SPDX-FileCopyrightText: 2026 Thrainkrilleve -->
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
@@ -17,7 +18,8 @@ What's new:
 - **A sidebar for each kind of reader.** Pick *Using Sovrel*, *Running Sovrel* or *Building on
   Sovrel* at the top of the sidebar, and tags show who each page is for.
 - **The [changelog](/changelog/) is on the site**, and a banner at the top of each page carries
-  upgrade steps you must not miss, such as the move to PostgreSQL 18 in the next release.
+  upgrade steps you must not miss. PostgreSQL 18 shipped in v0.5.0; the banner is only for
+  installs still on v0.4.0 or older.
 - **A glossary.** EVE and Sovrel terms such as ESI, SRP and the vault key link to a short
   definition wherever they appear.
 - **For AI tools,** the whole site is in [`/llms.txt`](/llms.txt), and every page has a button to

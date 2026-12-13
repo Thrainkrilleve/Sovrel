@@ -80,9 +80,6 @@ CCP hat den Login-Code abgelehnt. Meist ist `EVE_CLIENT_ID` oder `EVE_CLIENT_SEC
 das Secret wurde auf der Seite von CCP neu erzeugt, ohne `.env` zu aktualisieren. Kopiere beide
 noch einmal, führe `docker compose up -d` aus und versuch es erneut.
 
-### `Client credentials should only be provided once`
-In aktuellen Versionen behoben. [Aktualisiere](Operations.md#upgrading).
-
 ### `EVE SSO token was issued to a different application`
 `EVE_CLIENT_ID` passt nicht zu der Anwendung, die den Login ausgestellt hat. Prüfe, ob es eine
 zweite EVE-Anwendung mit ähnlichem Namen gibt.
@@ -159,10 +156,6 @@ Häufige Fälle: der Dev-Server auf Port 5173, oder der Server wird über die IP
 die Adresse aus `PUBLIC_URL`, oder setze für den Vite-Dev-Server
 `PUBLIC_URL=http://localhost:5173`.
 
-### `The consent policy has changed; please review the current version and try again`
-Ein Admin hat `CONSENT_POLICY_VERSION` erhöht, während der Zustimmungsbildschirm offen war. Lade
-die Seite neu und stimme noch einmal zu.
-
 ### Ich sehe das Admin-Menü nicht
 Das Konto ist kein Superadmin und hat keine Admin-Berechtigungen. Siehe
 [Installation, Schritt 5](Installation.md#5-sign-in-and-make-yourself-superadmin).
@@ -186,9 +179,11 @@ yet“. Prüfe das Log:
 ### Corporation oder Allianz erscheint als Zahl oder als „syncing…“
 - **Zahl:** ESI war beim Laden der Seite nicht erreichbar. Es wird beim nächsten Laden der Seite
   erneut versucht.
-- **„syncing…“:** Die Abfrage der Corporation ist bei der Anmeldung gescheitert, und der
-  Retry-Worker läuft noch nicht ([bekannte Einschränkung](Operations.md#background-behaviour)).
-  Sich mit diesem Charakter neu anzumelden behebt es.
+- **„syncing…“:** Die Corporation ist noch nicht eingetragen. Die Anmeldung stellt einen
+  Affiliation-Job in die Warteschlange, der sie innerhalb von Sekunden füllt und bei einem
+  ESI-Fehler mit Wartezeit erneut versucht
+  ([Hintergrundverhalten](Operations.md#background-behaviour)). Eine neue Anmeldung stellt ihn
+  noch einmal ein. Bleibt es so, schau unter **Failed jobs** auf Admin → IT.
 
 ### Spielerstrukturen (Citadels, Fortizars …) haben keine Namen
 Strukturnamen brauchen `esi-universe.read_structures.v1` für diesen Charakter, und der Charakter

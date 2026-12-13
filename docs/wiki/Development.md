@@ -63,7 +63,7 @@ this: `.github/workflows/release.yml` builds, signs and publishes the image from
 
 ## Tests
 
-```powershell
+```text
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
@@ -75,11 +75,13 @@ of skipping. Point it at a
 **disposable** database: the tests apply migrations themselves and the queue test clears
 `background_jobs`. `SDE_LIVE=1` also runs a live import of CCP's current SDE.
 
-Linux:
+Linux. The URL is user `sovrel_owner`, password `devpass`, host `127.0.0.1`, port `55432`,
+database `sovrel`. `at` holds `@` so the line is not rewritten as an email address:
 
 ```bash
 docker run -d --name sovrel-pg -e POSTGRES_USER=sovrel_owner -e POSTGRES_PASSWORD=devpass -e POSTGRES_DB=sovrel -p 127.0.0.1:55432:5432 postgres:18-alpine
-export DATABASE_URL=postgres://sovrel_owner:devpass@127.0.0.1:55432/sovrel
+at='@'
+export DATABASE_URL="postgres://sovrel_owner:devpass${at}127.0.0.1:55432/sovrel"
 cargo test --workspace
 ```
 
@@ -87,7 +89,8 @@ Windows:
 
 ```powershell
 docker run -d --name sovrel-pg -e POSTGRES_USER=sovrel_owner -e POSTGRES_PASSWORD=devpass -e POSTGRES_DB=sovrel -p 127.0.0.1:55432:5432 postgres:18-alpine
-$env:DATABASE_URL = "postgres://sovrel_owner:devpass@127.0.0.1:55432/sovrel"
+$at = '@'
+$env:DATABASE_URL = "postgres://sovrel_owner:devpass$($at)127.0.0.1:55432/sovrel"
 cargo test --workspace
 ```
 
@@ -185,7 +188,7 @@ run time: [Configuration](Configuration.md#background-check-thresholds).
   never show sample data.
 - **Server:** every change an admin or leader makes is written to `audit_logs`, and every write
   checks the request's origin.
-- **Commits:** the wiki changes in the same commit as any setup or behaviour change.
+- **Commits:** the docs change in the same commit as any setup or behaviour change.
 - **CI:** what runs on every pull request, and how a private fork can use a self-hosted
   runner, is in
   [CI and branch protection](https://github.com/Thrainkrilleve/Sovrel/blob/main/docs/security/ci.md).

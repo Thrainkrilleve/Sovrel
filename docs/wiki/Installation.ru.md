@@ -51,7 +51,7 @@ Sovrel работает через Docker Compose: `docker-compose.yml` из р�
 ```bash
 git clone https://github.com/Thrainkrilleve/Sovrel.git
 cd Sovrel
-git checkout v0.5.1
+git checkout <release>
 ```
 
 Теги релизов защищены, их нельзя переместить или удалить. Они перечислены на
@@ -60,13 +60,13 @@ git checkout v0.5.1
 Sovrel запускается из подписанного релизного образа: Compose скачивает его, и на твоём сервере ничего не собирается,
 кроме маленького образа коннектора `cloudflared` (из `docker/cloudflared/Dockerfile`).
 Каждый релиз публикует образ в `ghcr.io/thrainkrilleve/sovrel` для `linux/amd64` и
-`linux/arm64` с тегом версии (например, `v0.5.1`). Процесс релиза подписывает его
+`linux/arm64` с тегом версии (тот же тег `<release>`). Процесс релиза подписывает его
 через [cosign](https://docs.sigstore.dev/) с OIDC-идентичностью GitHub, так что скачивать ключ не нужно:
 подпись доказывает, что образ собран процессом релиза этого репозитория из тега
 `v*`. Проверь его перед запуском:
 
 ```bash
-cosign verify ghcr.io/thrainkrilleve/sovrel:v0.5.1 \
+cosign verify ghcr.io/thrainkrilleve/sovrel:<release> \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-identity-regexp '^https://github.com/Thrainkrilleve/Sovrel/\.github/workflows/release\.yml@refs/tags/v'
 ```
@@ -169,25 +169,15 @@ SDE import committed release=… types=… systems=…
    (шаг 6, вариант A), войди на сервере через
    [локальную учётную запись админа](Operations.md#local-admin-account).
 2. Выбери **Sign in with EVE Online** и войди своим основным персонажем.
-3. Новые аккаунты начинают как **Guest** без прав админа. Повысь свой аккаунт один раз, через
-   базу данных (замени `Your Main Name`):
+3. Новые аккаунты начинают как **Guest** без прав админа. Повысь свой аккаунт один раз на
+   сервере (замени `Your Main Name`). Та же строка работает в bash и PowerShell. Апостроф в
+   имени безопасен.
 
 ```bash
-docker compose exec postgres psql -U sovrel_owner -d sovrel -c \
- "WITH promoted AS (
-    UPDATE accounts SET is_superadmin = TRUE
-    WHERE id = (
-      SELECT account_id FROM characters
-      WHERE character_name = 'Your Main Name' AND is_main
-    )
-    RETURNING id
-  )
-  INSERT INTO audit_logs (actor_account_id, action, target_type, target_id, metadata)
-  SELECT id, 'account.superadmin_granted', 'account', id::text, '{\"via\":\"install\"}'::jsonb
-  FROM promoted;"
+docker compose exec sovrel core-api superadmin grant "Your Main Name"
 ```
 
-Вывод должен быть `INSERT 0 1`. Обнови страницу, и в меню появится раздел **Администрирование**.
+Команда сообщает, что суперадмин выдан. Обнови страницу, и в меню появится раздел **Администрирование**.
 Делай это только для тех, у кого должен быть полный контроль. Суперадмин обходит все проверки разрешений.
 Условие `is_main` значит, что переименованного твинка недостаточно. Затем открой **Безопасность** и добавь ключ доступа
 или ключ безопасности: выдача суперадмина кому-либо ещё через веб требует его

@@ -55,7 +55,7 @@ Compose-Datei zum Image passt:
 ```bash
 git clone https://github.com/Thrainkrilleve/Sovrel.git
 cd Sovrel
-git checkout v0.5.1
+git checkout <release>
 ```
 
 Release-Tags sind geschützt und können nicht verschoben oder gelöscht werden. Die
@@ -65,13 +65,13 @@ Sovrel läuft aus dem signierten Release-Image: Compose lädt es, und auf deinem
 gebaut außer dem kleinen Image des Connectors `cloudflared` (aus
 `docker/cloudflared/Dockerfile`). Jedes Release veröffentlicht das Image unter
 `ghcr.io/thrainkrilleve/sovrel` für `linux/amd64` und `linux/arm64`, getaggt mit der Version
-(zum Beispiel `v0.5.1`). Der Release-Workflow signiert es mit
+(derselbe Tag `<release>`). Der Release-Workflow signiert es mit
 [cosign](https://docs.sigstore.dev/) über die OIDC-Identität von GitHub, es gibt also keinen
 Schlüssel zum Herunterladen: Die Signatur beweist, dass das Image vom Release-Workflow dieses
 Repositorys aus einem `v*`-Tag gebaut wurde. Prüfe es, bevor du es ausführst:
 
 ```bash
-cosign verify ghcr.io/thrainkrilleve/sovrel:v0.5.1 \
+cosign verify ghcr.io/thrainkrilleve/sovrel:<release> \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-identity-regexp '^https://github.com/Thrainkrilleve/Sovrel/\.github/workflows/release\.yml@refs/tags/v'
 ```
@@ -179,25 +179,15 @@ Wenn es stattdessen mit einem Fehler anhält, schlag ihn in der
    stattdessen auf dem Server mit dem [lokalen Admin-Konto](Operations.md#local-admin-account)
    an.
 2. Wähle **Sign in with EVE Online** und melde dich mit deinem Main an.
-3. Neue Konten starten als **Guest** ohne Admin-Rechte. Befördere dein eigenes Konto einmal über
-   die Datenbank (ersetze `Your Main Name`):
+3. Neue Konten starten als **Guest** ohne Admin-Rechte. Befördere dein eigenes Konto einmal auf
+   dem Server (ersetze `Your Main Name`). Dieselbe Zeile gilt in bash und PowerShell. Ein
+   Apostroph im Namen ist ungefährlich.
 
 ```bash
-docker compose exec postgres psql -U sovrel_owner -d sovrel -c \
- "WITH promoted AS (
-    UPDATE accounts SET is_superadmin = TRUE
-    WHERE id = (
-      SELECT account_id FROM characters
-      WHERE character_name = 'Your Main Name' AND is_main
-    )
-    RETURNING id
-  )
-  INSERT INTO audit_logs (actor_account_id, action, target_type, target_id, metadata)
-  SELECT id, 'account.superadmin_granted', 'account', id::text, '{\"via\":\"install\"}'::jsonb
-  FROM promoted;"
+docker compose exec sovrel core-api superadmin grant "Your Main Name"
 ```
 
-Die Ausgabe sollte `INSERT 0 1` lauten. Lade die Seite neu, und der Bereich **Admin** erscheint
+Der Befehl meldet, dass Superadmin vergeben wurde. Lade die Seite neu, und der Bereich **Admin** erscheint
 im Menü. Tu das nur für Leute, die volle Kontrolle haben sollen. Ein Superadmin umgeht jede
 Berechtigungsprüfung. Der Abgleich mit `is_main` bedeutet, dass ein umbenannter Twink nicht
 reicht. Öffne dann **Sicherheit** und füge einen Passkey oder Sicherheitsschlüssel hinzu: Wer

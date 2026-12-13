@@ -38,6 +38,7 @@ Everything is on the [documentation site](https://docs.thrainkrill.space/).
 |---|---|
 | See what pilots, leaders and admins can do | [Using Sovrel](https://docs.thrainkrill.space/wiki/Using-Sovrel/) |
 | Install it | [Installation](https://docs.thrainkrill.space/wiki/Installation/) |
+| Move from Alliance Auth | [Moving from Alliance Auth](https://docs.thrainkrill.space/wiki/Alliance-Auth/) |
 | Run, upgrade or back it up | [Operations](https://docs.thrainkrill.space/wiki/Operations/) |
 | Connect another app | [Connecting apps](https://docs.thrainkrill.space/wiki/Connecting-Apps/) |
 | Write an add-on | [Writing add-ons](https://docs.thrainkrill.space/wiki/Writing-Add-ons/) |
@@ -60,8 +61,10 @@ cp .env.example .env    # then fill in the settings the installation guide lists
 docker compose up -d
 ```
 
-The [Installation guide](https://docs.thrainkrill.space/wiki/Installation/) covers the settings, HTTPS and making yourself
-superadmin. Each release is also a [signed container image](https://github.com/Thrainkrilleve/Sovrel/releases/latest).
+This quick start is for a look on your own PC. A real install follows the
+[Installation guide](https://docs.thrainkrill.space/wiki/Installation/): the settings, checking the
+signed image, HTTPS and making yourself superadmin. Each release is also a
+[signed container image](https://github.com/Thrainkrilleve/Sovrel/releases/latest).
 
 ## Contributing
 

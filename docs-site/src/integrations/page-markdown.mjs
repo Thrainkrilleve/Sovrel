@@ -15,9 +15,11 @@ import { DOCS_DIR, idOf, patterns } from '../pages.mjs';
 
 /** The served path of a page's Markdown copy, from its content id. */
 export function markdownPathOf(id) {
+  // The English home page's content id is an empty string. `${base}${''}/index.md` with
+  // base `/` was the protocol-relative URL `//index.md`.
+  if (!id || id === 'index') return 'index.md';
   const parts = id.split('/');
-  const isLocaleHome = parts.length === 1 && id !== 'index' && !id.includes('.');
-  if (id === 'index') return 'index.md';
+  const isLocaleHome = parts.length === 1 && !id.includes('.');
   if (isLocaleHome) return `${id}/index.md`;
   return `${id}.md`;
 }

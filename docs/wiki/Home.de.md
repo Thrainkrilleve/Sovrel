@@ -1,6 +1,6 @@
 <!-- Übersetzung von Home.md (Entwurf, noch nicht von Muttersprachlern geprüft). Bei Änderungen an Home.md bitte hier nachziehen. -->
 
-# Sovrel IT-Wiki
+# Sovrel betreiben
 
 Für alle, die Sovrel für eine Allianz oder Corporation installieren und betreiben. Piloten
 brauchen nichts davon; sie melden sich einfach mit EVE Online an.
@@ -42,8 +42,10 @@ Cloudflare Tunnel sind optional.
 
 ## Welche Version
 
-Diese Seiten folgen dem Branch `main`. Was sich in jedem Release geändert hat und wie du darauf
-aktualisierst, steht im [Changelog](https://github.com/Thrainkrilleve/Sovrel/blob/main/CHANGELOG.md).
+Diese Seiten beschreiben den Branch `main`, der dem letzten Release voraus sein kann. Installiere
+und aktualisiere, indem du einen Release-Tag auscheckst. `<release>` in einem Befehl ist dieser Tag.
+Was nur auf `main` liegt, ist im Abschnitt selbst markiert. Was jedes Release geändert hat, steht im
+[Changelog](https://docs.thrainkrill.space/de/changelog/).
 
 ## Konventionen auf diesen Seiten
 

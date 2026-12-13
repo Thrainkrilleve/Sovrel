@@ -62,6 +62,33 @@ one maintainer, so this is a plan, not yet a guarantee.
 4. If the maintainer is unreachable for 90 days and a co-maintainer exists, the co-maintainer
    takes over the maintainer role and updates this page.
 
+## Discord help section
+
+For the people who run the project's Discord, not for someone asking for help. Suggested layout:
+
+**Category: SOVREL SUPPORT**
+
+| Channel | Type | Who can post | Purpose |
+|---|---|---|---|
+| `#sovrel-announcements` | Announcement | IT leads | Releases, planned downtime, breaking changes |
+| `#sovrel-wiki` | Text, read-only | IT leads | Pinned links to the docs |
+| `#sovrel-help` | **Forum** | Everyone | One post per problem, using the template on the Getting Help page |
+| `#sovrel-it` | Text, private | IT team | Coordination, and anything that involves secrets |
+
+**Forum tags for `#sovrel-help`** (Forum settings → Tags, and require a tag on new posts):
+
+`install` · `sign-in` · `names-data` · `proxy-network` · `upgrade` · `bug-report` · `question` · `urgent` · `solved`
+
+**Forum settings:**
+
+- *Post guidelines:* paste the template and the "Never share" list from [Getting Help](https://docs.thrainkrill.space/wiki/Getting-Help/).
+- *Default layout:* list view; *sort by:* recent activity.
+- *Auto-archive:* after 1 week of inactivity.
+
+**Pinned in `#sovrel-wiki`:** links to the docs home, [Installation](https://docs.thrainkrill.space/wiki/Installation/), [Troubleshooting](https://docs.thrainkrill.space/wiki/Troubleshooting/) and [Getting Help](https://docs.thrainkrill.space/wiki/Getting-Help/).
+
+**Roles:** give `@Sovrel IT` the job of triaging `#sovrel-help` daily, adding `solved`, and turning repeated questions into new Troubleshooting entries.
+
 ## Changing this document
 
 Changes to this page go through a pull request like any other change, and the maintainer

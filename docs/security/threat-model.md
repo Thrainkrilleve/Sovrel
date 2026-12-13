@@ -41,8 +41,9 @@ Browser ──► Edge (Cloudflare / Caddy / nginx / tunnel) ──► Sovrel co
   the old account.
 - **Core → Discord.** Discord OAuth only proves which Discord user a pilot is; it never grants
   anything in Sovrel. The bot only adds or removes roles mapped in Access Control.
-- **Plugins (Phase 4).** Not built yet. They will run out of process and get scoped, short-lived
-  credentials from core, never the vault key or the database password.
+- **Add-ons.** Built. An add-on is a WebAssembly component in a sandbox. It gets only the
+  capabilities an admin approved when it was installed, never the vault key or the database
+  password. Installing one needs a passkey. See [Writing add-ons](../wiki/Writing-Add-ons.md).
 
 ## Cookies and tokens
 
@@ -178,9 +179,10 @@ same transaction as the membership change.
 
 Dangerous admin actions need a second factor proven in the last 5 minutes on that session
 (`mfa.rs`, design in [admin-mfa.md](../design/admin-mfa.md)): a passkey or security key for
-superadmin grants, the tunnel, OIDC key and secret rotation, the emergency revoke and the MFA
-requirement itself; any factor for blacklisting, the webhook and sheet link, OIDC client deletion
-and scope categories. A copied session cookie alone no longer does these once the person has a
+superadmin grants, installing an add-on, the tunnel, OIDC key and secret rotation, the emergency
+revoke and the MFA requirement itself; any factor for enabling, disabling or uninstalling an
+add-on, turning a module on or off, applying an Alliance Auth import, turning the usage report
+on or off, blacklisting, the webhook and sheet link, OIDC client deletion and scope categories. A copied session cookie alone no longer does these once the person has a
 factor. WebAuthn requires user verification, uses `PUBLIC_URL` as the relying party, and stores
 only the public key; ceremonies are single use, five minutes, and bound to the session that
 started them. Authenticator secrets are sealed with the vault and each code is accepted once.
@@ -204,12 +206,16 @@ Userinfo accepts a bearer token only. The consent page cannot be framed. See
   phished authenticator code can enroll the first passkey. That passkey then owns the passkey
   tier: an authenticator code can no longer add or remove one. Recovery is
   `core-api mfa-reset <main character name>` on the server, which removes every factor.
-- There is no account that works without EVE SSO yet (the local install account, MFA part 2).
 
 - Rate-limit and token-cache state is per process: fine for one instance, not for several.
 - A database superuser can still disable the audit trigger; ship logs off-box if that matters.
 - The vault key sits in the process environment. Losing the server means rotating it.
-- Plugin isolation is a design goal only until Phase 4 exists.
+- The local admin account signs in without EVE (`core-api admin init`). It is a superadmin.
+  Shell access to the server is what creates it. Its sessions are shorter, and admin actions
+  ask it for a second factor with no grace period. See [Local admin account](../wiki/Local-Admin.md).
+- An add-on runs in a sandbox with the capabilities an admin approved. It does not receive the
+  vault key or the database password. A bad package is still third-party code: install needs a
+  passkey, and an unsigned package has to be explicitly trusted.
 - An audit entry whose actor account was deleted shows "Sovrel" as the actor; the entry and its
   IP remain.
 - A leader can still note down what they saw; the audit log records that they looked, not what

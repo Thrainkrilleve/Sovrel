@@ -188,7 +188,7 @@ CEO и директоров Sovrel узнаёт из игры. Админы та
 **Администрирование → Импорт** загружает экспорт из Alliance Auth: аккаунты, персонажей, States, группы
 и их участников, заявки в группы, привязки Discord и умные группы. Данные из других приложений Alliance Auth
 пока не переносятся. См.
-[Импорт из Alliance Auth](Operations.md#importing-from-alliance-auth).
+[Переезд с Alliance Auth](Alliance-Auth.md).
 
 ### Выведи в интернет
 

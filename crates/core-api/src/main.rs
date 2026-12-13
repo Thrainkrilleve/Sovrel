@@ -45,6 +45,7 @@ mod srp;
 mod sso;
 mod state_engine;
 mod structures;
+mod superadmin_cli;
 mod telemetry;
 mod throttle;
 mod timers;
@@ -196,6 +197,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         // Character names can hold spaces; quoting is optional.
         let name = std::env::args().skip(2).collect::<Vec<_>>().join(" ");
         std::process::exit(tokio::runtime::Runtime::new()?.block_on(mfa_reset(name)));
+    }
+    if std::env::args().nth(1).as_deref() == Some("superadmin") {
+        // Character names can hold spaces; quoting is optional.
+        let args: Vec<String> = std::env::args().skip(2).collect();
+        std::process::exit(tokio::runtime::Runtime::new()?.block_on(superadmin_cli::run(&args)));
     }
     // Load .env before the async runtime starts. A host file would otherwise leave the
     // tunnel token in this process for the lifetime of the runtime's threads.

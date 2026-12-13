@@ -18,16 +18,27 @@ export function sovrelMarkdown({ base }) {
   const root = base.endsWith('/') ? base : `${base}/`;
   return ({ fileURL }) => {
     const abs = fileURL && fileURLToPath(fileURL);
-    if (!abs || !abs.startsWith(DOCS_DIR)) return null;
-    const rel = path.relative(DOCS_DIR, abs).split(path.sep).join('/');
-    const { locale } = splitLocale(rel);
+    const inDocs = Boolean(abs && abs.startsWith(DOCS_DIR));
+    // The changelog is rendered from a string (no file under docs/), and its links are
+    // repo-root paths such as docs/wiki/Operations.md. Rewrite those too.
+    const isChangelog = Boolean(abs && path.basename(abs) === 'CHANGELOG.md');
+    if (!inDocs && !isChangelog && abs) return null;
+    const rel = inDocs ? path.relative(DOCS_DIR, abs).split(path.sep).join('/') : '';
+    const { locale } = inDocs ? splitLocale(rel) : { locale: undefined };
     let titleDropped = false;
 
     const rewrite = (url) => {
       if (!url || /^[a-z][a-z0-9+.-]*:/i.test(url) || url.startsWith('#') || url.startsWith('/')) return;
       const [target, hash] = url.split('#');
       if (!target.endsWith('.md')) return;
-      const resolved = path.posix.normalize(path.posix.join(path.posix.dirname(rel), target));
+      let resolved;
+      if (inDocs) {
+        resolved = path.posix.normalize(path.posix.join(path.posix.dirname(rel), target));
+      } else if (target.startsWith('docs/')) {
+        resolved = target.slice('docs/'.length);
+      } else {
+        return;
+      }
       const { source } = splitLocale(resolved);
       const anchor = hash ? `#${hash}` : '';
       if (!PAGES.includes(source)) return `${GITHUB}${resolved}${anchor}`;
@@ -38,6 +49,8 @@ export function sovrelMarkdown({ base }) {
     return {
       name: 'sovrel-markdown',
       heading(node, ctx) {
+        // Only the how-to pages use their first heading as the Starlight title.
+        if (!inDocs) return;
         if (node.depth === 1 && !titleDropped) {
           titleDropped = true;
           ctx.removeNode(node);
@@ -52,6 +65,29 @@ export function sovrelMarkdown({ base }) {
         if (url) ctx.setProperty(node, 'url', url);
       },
     };
+  };
+}
+
+/**
+ * Cloudflare Email Obfuscation rewrites text that looks like `user@host` inside code samples
+ * (`devpass@127.0.0.1`, `host@0.1.2`). The HTML comments are the switch Cloudflare documents
+ * for leaving a region alone. They only help once the page is served through Cloudflare.
+ */
+export function sovrelEmailOff() {
+  return {
+    name: 'sovrel-email-off',
+    element: {
+      filter: ['pre', 'code'],
+      visit(node, ctx) {
+        if (!ctx.textContent(node).includes('@')) return;
+        if (node.tagName === 'code') {
+          const parent = ctx.parent(node);
+          if (parent && parent.type === 'element' && parent.tagName === 'pre') return;
+        }
+        ctx.insertBefore(node, { type: 'comment', value: 'email_off' });
+        ctx.insertAfter(node, { type: 'comment', value: 'email_on' });
+      },
+    },
   };
 }
 
