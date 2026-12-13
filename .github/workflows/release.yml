@@ -16,10 +16,56 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # v0.6.0 was tagged while the crates and the web package still said 0.5.1, so the
+  # running app reported the wrong version. Refuse to build that again.
+  versions:
+    name: Tag matches crate and web versions
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out (SHA-256 repository)
+        env:
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          # actions/checkout creates a SHA-1 repository and cannot fetch this one.
+          git init --quiet --object-format=sha256 .
+          git remote add origin "https://github.com/${REPO}"
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          git -c "http.extraheader=AUTHORIZATION: basic ${auth}" fetch --quiet --depth 1 origin "$SHA"
+          git checkout --quiet --detach FETCH_HEAD
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # stable
+        with:
+          toolchain: "1.100.1"
+
+      - name: Require the tag to match core-api and web/package.json
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME#v}"
+          server=$(cargo metadata --format-version 1 --no-deps --locked \
+            | python3 -c 'import json,sys; pkgs=json.load(sys.stdin)["packages"]; print(next(p["version"] for p in pkgs if p["name"]=="core-api"))')
+          web=$(python3 -c 'import json; print(json.load(open("web/package.json"))["version"])')
+          echo "tag=${tag}"
+          echo "core-api=${server}"
+          echo "web/package.json=${web}"
+          if [ -z "${tag}" ] || [ "${tag}" = "${GITHUB_REF_NAME}" ]; then
+            echo "::error::Release tag '${GITHUB_REF_NAME}' must start with v and name the version, for example v0.6.1."
+            exit 1
+          fi
+          if [ "${tag}" != "${server}" ] || [ "${tag}" != "${web}" ]; then
+            echo "::error::Refusing to build ${GITHUB_REF_NAME}. The tag without the leading v is '${tag}', the core-api crate is '${server}', and web/package.json is '${web}'. They must match before an image is published."
+            exit 1
+          fi
+          echo "Tag ${GITHUB_REF_NAME} matches core-api and web/package.json."
+
   # Each platform builds on a native runner: no QEMU, so arm64 isn't emulated.
   # Stays on GitHub-hosted runners, so a tag still publishes when the dev PC is off.
   build-amd64:
     name: Build linux/amd64
+    needs: versions
     uses: ./.github/workflows/release-build.yml
     permissions:
       contents: read
@@ -30,6 +76,7 @@ jobs:
 
   build-arm64:
     name: Build linux/arm64
+    needs: versions
     uses: ./.github/workflows/release-build.yml
     permissions:
       contents: read

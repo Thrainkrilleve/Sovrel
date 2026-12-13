@@ -59,9 +59,9 @@ hostname's service must be `http://sovrel:8080`; see
 > built from a modified checkout. See
 > [Troubleshooting → migration was modified](Troubleshooting.md#migration--was-previously-applied-but-has-been-modified).
 
-### Upgrading to 0.6.0
+### Upgrading to 0.6.0 and 0.6.1
 
-From 0.5.1 (or 0.5.0). There is no PostgreSQL upgrade step. Do the steps above, and these as well.
+From 0.5.x (0.5.1 or 0.5.0). There is no PostgreSQL upgrade step. These steps apply to 0.6.0 and 0.6.1. Do the steps above, and these as well.
 
 1. **Backup key, before `docker compose up`.** Set `BACKUP_AGE_RECIPIENT` as in
    [Backups](Backups.md#before-you-update-an-existing-install). Until it is set, every backup
@@ -83,8 +83,8 @@ From 0.5.1 (or 0.5.0). There is no PostgreSQL upgrade step. Do the steps above, 
     - Admin → IT adds the build line (version, commit, and whether the image is the signed
       release), the tunnel connector's connection count, **Recent IT actions**, free space on
       the backup disk, and whether the last backup is encrypted and copied off-site.
-    - `docker-compose.yml` names `ghcr.io/thrainkrilleve/sovrel:v0.6.0`, and the locally built
-      connector image is `sovrel-cloudflared:0.6.0`.
+    - `docker-compose.yml` names `ghcr.io/thrainkrilleve/sovrel:v0.6.1`, and the locally built
+      connector image is `sovrel-cloudflared:0.6.1`.
     - The public build ships with no Background Checks rules enabled, so reports stay empty
       until an admin adds some. Build rules, or add the optional starter pack, under Admin →
       Background Checks → Rules. The starter pack stays off until you enable it. Packs import

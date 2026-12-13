@@ -46,9 +46,9 @@ docker compose up -d --build
 > 所以只有用修改过的代码构建的镜像才会遇到这个问题。见
 > [故障排除 → migration was modified](Troubleshooting.md#migration--was-previously-applied-but-has-been-modified)。
 
-### 升级到 0.6.0
+### 升级到 0.6.0 和 0.6.1
 
-从 0.5.1（或 0.5.0）升级。没有单独的 PostgreSQL 升级步骤。先做上面的步骤，再做这些。
+从 0.5.x（0.5.1 或 0.5.0）升级到 0.6.0 或 0.6.1。没有单独的 PostgreSQL 升级步骤。先做上面的步骤，再做这些。
 
 1. **备份密钥，在 `docker compose up` 之前。** 按[备份](Backups.md#before-you-update-an-existing-install)设置 `BACKUP_AGE_RECIPIENT`。没设置之前，每次备份都会故意失败。没有明文退路。私钥放在密码管理器里，不要留在服务器上，也不要放进备份服务的环境。它不是 `VAULT_MASTER_KEYS`。
 2. **重新构建备份镜像。** `docker compose pull` 不会更新它。这个镜像在服务器上构建，不在已签名的 Sovrel 镜像里。接收者写入 `.env` 之后：
@@ -61,6 +61,6 @@ docker compose up -d --build
 3. **变了什么。**
     - 备份用 age 加密。可选的 S3 兼容副本（包括 Cloudflare R2）只上传加密文件。
     - Admin → IT 增加构建行（版本、提交，以及是否为已签名的发布镜像）、隧道连接器的连接数、**Recent IT actions**、备份磁盘剩余空间，以及最近一次备份是否已加密并复制到站外。
-    - `docker-compose.yml` 指向 `ghcr.io/thrainkrilleve/sovrel:v0.6.0`，本地构建的连接器镜像是 `sovrel-cloudflared:0.6.0`。
+    - `docker-compose.yml` 指向 `ghcr.io/thrainkrilleve/sovrel:v0.6.1`，本地构建的连接器镜像是 `sovrel-cloudflared:0.6.1`。
     - 公开发布的构建没有启用任何 Background Checks 规则，所以在管理员添加之前，报告一直是空的。在系统管理 → 背景审查 → 规则里编写规则，或加入可选的起始包。起始包在你启用之前保持关闭。规则包以 JSON 导入和导出。阈值在该页设置。
     - 从 Alliance Auth 导入时，还会带上黑名单条目、舰队与 PAP、装配、SRP 和 Buyback 项目设置。

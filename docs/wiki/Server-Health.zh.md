@@ -45,7 +45,7 @@ RUST_LOG=core_api=debug,esi_engine=debug,tower_http=debug,sqlx=warn
 **系统管理 → IT 运维**显示这个安装的运行情况。它只读；恢复、备份拷贝和更新都在服务器上用本指南中的命令完成，
 从不通过网页。它的 **Host commands** 部分列出了常用命令，可以直接复制。
 
-> **v0.6.0。** 构建信息、隧道连接状态、**Recent IT actions**、备份磁盘剩余空间，以及最近一次备份是否已加密并复制到站外，随 v0.6.0 发布。这就是 `docker-compose.yml` 里 `SOVREL_IMAGE` 默认指向的版本（`ghcr.io/thrainkrilleve/sovrel:v0.6.0`）。仍在 v0.5.1 上的安装看不到它们。
+> **v0.6.0。** 构建信息、隧道连接状态、**Recent IT actions**、备份磁盘剩余空间，以及最近一次备份是否已加密并复制到站外，随 v0.6.0 发布。`docker-compose.yml` 里 `SOVREL_IMAGE` 默认指向 `ghcr.io/thrainkrilleve/sovrel:v0.6.1`。仍在 v0.5.1 上的安装看不到它们。
 
 - **Background jobs：**每个队列中有多少任务在等待、在失败后重试、正在运行和已失败。失败的任务会再试，
   每次等待更久。用完尝试次数的任务会连同最后的错误列在 **Failed jobs** 下，一周后删除。
