@@ -196,6 +196,9 @@ services:
     environment:
       TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
       TUNNEL_URL: http://sovrel:8080
+      # cloudflared reads this itself and listens on every interface. Sovrel asks
+      # http://cloudflared:20241/ready and /metrics on the edge network. No port is published.
+      TUNNEL_METRICS: 0.0.0.0:20241
     tmpfs:
       - /tmp:size=16m,mode=1777
       - /var/lib/cloudflared:size=8m,mode=700,uid=65532,gid=65532

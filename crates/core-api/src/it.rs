@@ -259,9 +259,12 @@ async fn overview(
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .clone();
-    let tunnel = match &state.config.tunnel_metrics_url {
-        Some(url) => Some(crate::tunnel::probe(&state.http, url).await),
-        None => None,
+    let tunnel = if let Some(url) = &state.config.tunnel_metrics_url {
+        Some(crate::tunnel::probe(&state.http, url).await)
+    } else if state.config.tunnel_external {
+        Some(crate::tunnel::metrics_unset())
+    } else {
+        None
     };
     let recent = if account.has_permission(crate::audit::PERMISSION) {
         Some(recent_actions(&state.db).await?)

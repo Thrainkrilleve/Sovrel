@@ -227,6 +227,8 @@ struct MembersPage {
     /// Memorials tied to a corporation on this page. Not included in the counts above.
     ascended: i64,
     names: HashMap<i64, String>,
+    /// Solar system of a home location that is a player structure with no name.
+    structure_systems: HashMap<i64, String>,
     /// Ship type names for the ship filter.
     types: HashMap<i32, crate::account::TypeView>,
 }
@@ -533,6 +535,7 @@ async fn load(
         .map_err(db_error)?;
 
     let mut ids: BTreeSet<i64> = corporations.iter().map(|c| c.corporation_id).collect();
+    let mut homes = Vec::new();
     let mut ship_types: BTreeSet<i32> = BTreeSet::new();
     let mut members = Vec::with_capacity(account_ids.len());
     for account_id in &account_ids {
@@ -613,6 +616,13 @@ async fn load(
             ids.extend(c.alliance_id);
             ids.extend(c.solar_system_id);
             ids.extend(c.home_location_id);
+            if let Some(home) = c.home_location_id {
+                homes.push(crate::account::StructurePlace {
+                    character_id: c.character_id,
+                    structure_id: home,
+                    solar_system_id: None,
+                });
+            }
             ship_types.extend(c.ship_type_id);
         }
         // The detection results are never shown to the pilot they're about.
@@ -649,7 +659,9 @@ async fn load(
         });
     }
 
-    let names = crate::account::names_for(state, ids).await?;
+    let mut names = crate::account::names_for(state, ids).await?;
+    let (_, structure_systems) =
+        crate::account::resolve_structure_names(state, &mut names, &homes).await?;
     let types = crate::account::types_for(state, ship_types).await?;
 
     Ok(MembersPage {
@@ -667,6 +679,7 @@ async fn load(
         discord_configured,
         ascended,
         names,
+        structure_systems,
         types,
     })
 }

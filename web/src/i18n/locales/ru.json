@@ -345,5 +345,13 @@
   "audit.hideDetails": "Скрыть подробности",
   "audit.aboutAccount": "Об одном аккаунте",
   "audit.byAccount": "От одного аккаунта",
-  "audit.clearAccount": "Сбросить фильтр аккаунта"
+  "audit.clearAccount": "Сбросить фильтр аккаунта",
+
+  "place.unknownStructure": "Неизвестная структура",
+  "place.unknownStructureIn": "Неизвестная структура в {{system}}",
+  "place.structureId": "Структура {{id}}",
+  "place.systemId": "Система #{{id}}",
+  "discord.nickOwner": "Discord не позволяет ботам переименовывать владельца сервера.",
+  "discord.nickHierarchy": "Поставьте роль бота выше ролей этого участника.",
+  "discord.nickRefused": "Discord не разрешил сменить ник. Если этот аккаунт владеет сервером, боты не могут его переименовать. Иначе поставьте роль бота выше ролей этого участника."
 }

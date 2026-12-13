@@ -8,6 +8,7 @@ import { apiGet, apiSend, errorMessage } from "../lib/api";
 import { evePortrait } from "../lib/eveImages";
 import { OrgLogo } from "../components/OrgLogo";
 import { Loading, Note, ago, card, input, td, th, typeIcon } from "./Account";
+import { preferredUnit, rememberUnit } from "../lib/defaultUnit";
 
 /** Mirrors crates/core-api/src/structures.rs. */
 interface Unit {
@@ -241,17 +242,19 @@ function left(s: string): { text: string; hours: number } {
 export function Structures() {
   const [params, setParams] = useSearchParams();
   const [leads, setLeads] = useState<Unit[] | null>(null);
+  const [mainId, setMainId] = useState<string | null>(null);
   const [data, setData] = useState<StructuresView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [connecting, setConnecting] = useState<Corp | null>(null);
   const [reload, setReload] = useState(0);
-  const unitId = params.get("unit") ?? leads?.[0]?.id ?? null;
+  const unitId = preferredUnit(leads ?? [], "structures", mainId, params.get("unit"));
 
   useEffect(() => {
-    apiGet<{ leads: Unit[] }>("/api/v1/org")
+    apiGet<{ leads: Unit[]; main_unit_id: string | null }>("/api/v1/org")
       .then((o) => {
         const order = { coalition: 0, alliance: 1, corporation: 2 };
         setLeads([...o.leads].sort((a, b) => order[a.kind] - order[b.kind] || a.name.localeCompare(b.name)));
+        setMainId(o.main_unit_id);
       })
       .catch((e) => setError(errorMessage(e)));
   }, []);
@@ -302,7 +305,15 @@ export function Structures() {
           <p className="text-xs text-slate-400">Fuel, timers and attacks for the connected corporations' Upwell structures. Times are EVE time.</p>
         </div>
         {leads && leads.length > 1 && (
-          <select value={unitId ?? ""} onChange={(e) => setParams(new URLSearchParams({ unit: e.target.value }))} className={input} aria-label="Page">
+          <select
+            value={unitId ?? ""}
+            onChange={(e) => {
+              rememberUnit("structures", e.target.value);
+              setParams(new URLSearchParams({ unit: e.target.value }));
+            }}
+            className={input}
+            aria-label="Page"
+          >
             {leads.map((u) => (
               <option key={u.id} value={u.id}>
                 {u.kind === "coalition" ? "" : u.kind === "alliance" ? "· " : "·· "}

@@ -23,6 +23,8 @@ interface ItOverview {
     since: string | null;
     restarts: number;
     error: string | null;
+    requests: number | null;
+    request_errors: number | null;
   } | null;
   /** Null without admin.audit.view. */
   recent:
@@ -80,12 +82,18 @@ function tunnelText(t: NonNullable<ItOverview["tunnel"]>): string {
     t.restarts > 0
       ? `, ${t.restarts} restart${t.restarts === 1 ? "" : "s"} seen`
       : "";
+  const traffic =
+    t.requests != null
+      ? `, ${t.requests} request${t.requests === 1 ? "" : "s"} proxied${
+          t.request_errors ? `, ${t.request_errors} failed` : ""
+        }`
+      : "";
   if (t.state === "connected") {
     const n = `${t.connections} connection${t.connections === 1 ? "" : "s"}`;
-    return `connected, ${n}${t.since ? ` since ${when(t.since)}` : ""}${restarts}`;
+    return `connected, ${n}${t.since ? ` since ${when(t.since)}` : ""}${restarts}${traffic}`;
   }
-  if (t.state === "down") return `not connected to Cloudflare${restarts}`;
-  return `no answer from the connector: ${t.error ?? "unknown error"}`;
+  if (t.state === "down") return `cloudflared is up, but it has no connection to Cloudflare${restarts}${traffic}`;
+  return t.error ?? "no answer from the connector";
 }
 
 /** One line for an IT action in the audit log. */

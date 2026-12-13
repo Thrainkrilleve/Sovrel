@@ -17,6 +17,7 @@ interface Tab<T, E = Record<string, never>> {
   total: number;
   page: number;
   names: Record<string, string>;
+  structure_systems?: Record<string, string>;
   types: Record<string, { name: string; group: string | null }>;
   extra: E;
 }
@@ -98,6 +99,20 @@ function Frame<T, E>({
 }
 
 const charName = (account: Overview, id: number) => account.characters.find((c) => c.character_id === id)?.character_name ?? `#${id}`;
+
+function Zkill({ kind, id, label }: { kind: "character" | "corporation" | "alliance"; id: number; label: string }) {
+  return (
+    <a
+      href={`https://zkillboard.com/${kind}/${id}/`}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="hover:text-accent"
+      title="Open on zKillboard"
+    >
+      {label}
+    </a>
+  );
+}
 const nameOf = (names: Record<string, string>, account: Overview) => (id: number | null | undefined) =>
   id == null ? "—" : (names[id] ?? account.characters.find((c) => c.character_id === id)?.character_name ?? `#${id}`);
 const words = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, " ");
@@ -177,7 +192,7 @@ export function MarketTab(props: Props) {
                 <td className={`${td} text-right font-mono-tabular text-slate-400`}>
                   {o.volume_remain.toLocaleString()} / {o.volume_total.toLocaleString()}
                 </td>
-                <td className={`${td} text-xs text-slate-400`}>{placeName(data.names, o.location_id)}</td>
+                <td className={`${td} text-xs text-slate-400`}>{placeName(data.names, o.location_id, data.structure_systems)}</td>
                 <td className={`${td} text-xs whitespace-nowrap text-slate-400`}>{date(o.issued)}</td>
                 {!open && <td className={`${td} text-xs text-slate-400`}>{words(o.state)}</td>}
               </tr>
@@ -265,7 +280,7 @@ export function ContractsTab(props: Props) {
                     {c.title || <span className="text-slate-400">(no title)</span>}
                     {c.kind === "courier" && c.start_location_id && (
                       <span className="block text-[13px] text-slate-400">
-                        {placeName(data.names, c.start_location_id)} → {c.end_location_id ? placeName(data.names, c.end_location_id) : "—"}
+                        {placeName(data.names, c.start_location_id, data.structure_systems)} → {c.end_location_id ? placeName(data.names, c.end_location_id, data.structure_systems) : "—"}
                         {c.collateral ? ` · collateral ${isk(c.collateral)}` : ""}
                       </span>
                     )}
@@ -624,14 +639,35 @@ export function KillsTab(props: Props) {
                   <span className="flex items-center gap-1.5">
                     {k.loss ? <Skull className="h-3.5 w-3.5 text-crit" aria-label="Loss" /> : <Swords className="h-3.5 w-3.5 text-ok" aria-label="Kill" />}
                     <img src={typeIcon(k.ship_type_id)} alt="" className="h-5 w-5 rounded" loading="lazy" />
-                    {data.types[k.ship_type_id]?.name ?? `#${k.ship_type_id}`}
+                    <a
+                      href={`https://zkillboard.com/kill/${k.killmail_id}/`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="hover:text-accent"
+                      title="Open this killmail on zKillboard"
+                    >
+                      {data.types[k.ship_type_id]?.name ?? `#${k.ship_type_id}`}
+                    </a>
                   </span>
                 </td>
                 <td className={`${td} text-xs text-slate-300`}>
-                  {k.victim_character_id ? name(k.victim_character_id) : "(structure or NPC)"}
+                  {k.victim_character_id ? (
+                    <Zkill kind="character" id={k.victim_character_id} label={name(k.victim_character_id)} />
+                  ) : (
+                    "(structure or NPC)"
+                  )}
                   <span className="block text-[13px] text-slate-400">
-                    {name(k.victim_corporation_id)}
-                    {k.victim_alliance_id ? ` · ${name(k.victim_alliance_id)}` : ""}
+                    {k.victim_corporation_id ? (
+                      <Zkill kind="corporation" id={k.victim_corporation_id} label={name(k.victim_corporation_id)} />
+                    ) : (
+                      name(k.victim_corporation_id)
+                    )}
+                    {k.victim_alliance_id ? (
+                      <>
+                        {" · "}
+                        <Zkill kind="alliance" id={k.victim_alliance_id} label={name(k.victim_alliance_id)} />
+                      </>
+                    ) : null}
                   </span>
                 </td>
                 <td className={`${td} text-xs text-slate-400`}>

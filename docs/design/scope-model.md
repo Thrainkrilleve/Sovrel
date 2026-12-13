@@ -94,7 +94,9 @@ Today switching a category off deletes that category's stored data at once
   tokens to apps through the read API is a separate, later change (decided 2026-12-08): the scopes the app declares (an admin may adjust them), of
   categories the pilot shares, after the pilot agreed to that app.
 - The corporation wallet scope: still asked for from the corp wallet page by its leader.
-- The structure-names scope: still part of *Skills & clones*, with its existing hint.
+- The structure-names scope: not part of the first sign-in. It is requested with Skills &
+  clones, Location & ship, Assets, Contracts, Market orders, and Find stations and structures.
+  An older token without it still opens those pages.
 
 ## Build slices
 

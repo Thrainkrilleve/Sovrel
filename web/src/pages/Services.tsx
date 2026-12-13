@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, Loader2, RefreshCw, Unlink } from "lucide-react";
 import { apiGet, apiSend, errorMessage } from "../lib/api";
+import { useT } from "../i18n";
 import { ListSkeleton } from "../components/Skeleton";
 import { type AddonConsent, laterKey, needsConsent } from "../lib/addonConsents";
 import { useMe } from "../lib/me";
@@ -64,7 +65,38 @@ interface ConnectedApp {
  * Connected Services: Discord, apps the pilot has allowed to sign in with Sovrel, and add-ons
  * the pilot lends EVE access to.
  */
+/** A stored nickname refusal, or the raw 403 this used to save, in the pilot's language. */
+function nickNote(raw: string, t: ReturnType<typeof useT>["t"]): string {
+  if (raw === "nick:owner") return t("discord.nickOwner");
+  if (raw === "nick:hierarchy") return t("discord.nickHierarchy");
+  if (/nickname not set/i.test(raw) && /403|missing permissions/i.test(raw)) return t("discord.nickRefused");
+  return raw;
+}
+
+function DiscordAvatar({ url }: { url: string | null }) {
+  const [failed, setFailed] = useState(false);
+  if (!url || failed) {
+    return (
+      <span className="grid h-14 w-14 place-items-center rounded-full bg-[#5865F2] text-white">
+        <DiscordMark className="h-7 w-7" />
+      </span>
+    );
+  }
+  return (
+    <img
+      src={url}
+      alt=""
+      // Discord's CDN answers the picture. A referrer makes some of those answers fail,
+      // which is the broken-image icon. no-referrer is the request the CDN accepts.
+      referrerPolicy="no-referrer"
+      className="h-14 w-14 rounded-full bg-[#5865F2]"
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
 export function Services() {
+  const { t } = useT();
   const [status, setStatus] = useState<DiscordStatus | null>(null);
   const [apps, setApps] = useState<ConnectedApp[] | null>(null);
   const [addons, setAddons] = useState<AddonConsent[] | null>(null);
@@ -170,13 +202,7 @@ export function Services() {
           {status?.enabled && d && (
             <div className="space-y-4">
               <div className="flex items-center gap-4">
-                {d.avatar_url ? (
-                  <img src={d.avatar_url} alt="" className="h-14 w-14 rounded-full" />
-                ) : (
-                  <span className="grid h-14 w-14 place-items-center rounded-full bg-[#5865F2] text-white">
-                    <DiscordMark className="h-7 w-7" />
-                  </span>
-                )}
+                <DiscordAvatar url={d.avatar_url} />
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-lg font-semibold text-slate-100">{d.username ?? "Discord user"}</div>
                   <div className="font-mono-tabular text-xs text-slate-400">{d.discord_id}</div>
@@ -202,7 +228,7 @@ export function Services() {
 
               {d.sync_error && (
                 <p className="flex gap-2 rounded-lg border border-warn/30 bg-warn/10 px-3 py-2 text-xs text-warn">
-                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {d.sync_error}
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {nickNote(d.sync_error, t)}
                 </p>
               )}
 

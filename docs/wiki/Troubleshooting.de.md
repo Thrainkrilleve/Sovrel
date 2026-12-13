@@ -186,11 +186,14 @@ yet“. Prüfe das Log:
   noch einmal ein. Bleibt es so, schau unter **Failed jobs** auf Admin → IT.
 
 ### Spielerstrukturen (Citadels, Fortizars …) haben keine Namen
-Strukturnamen brauchen `esi-universe.read_structures.v1` für diesen Charakter, und der Charakter
-muss andocken dürfen. Melde dich mit dem Charakter neu an und erteile den Scope, wenn die Seite
-danach fragt. Eine Struktur, an der der Charakter nicht andocken darf, wird als Name des
-Sonnensystems plus „structure“ angezeigt. NPC-Stationen werden ohne diese Berechtigung aus ESI
-benannt.
+Zuerst zählt ein Name aus der Strukturenliste der Corporation, dann ESI.
+`esi-universe.read_structures.v1` wird nicht bei der ersten Anmeldung gefragt, sondern beim
+Erteilen von Skills & Clones, Standort & Schiff, Assets, Verträgen, Marktorders oder „Stationen
+und Strukturen suchen“. Ein älteres Token öffnet die Seite, Namen kommen erst nach einer
+weiteren Anmeldung mit diesem Charakter. Der Charakter muss andocken dürfen, oder ein anderes
+Mitglied mit dem Scope, das andocken darf, wird gefragt. Sonst steht „Unbekannte Struktur in
+&lt;System&gt;“, die ID im Tooltip. NPC-Stationen brauchen den Scope nicht. Fehlt der Scope in
+der EVE-Anwendung auf developers.eveonline.com, dort ergänzen, dann neu anmelden.
 
 ### `ESI /universe/names failed; showing raw IDs` im Log
 ESI war kurz ausgefallen oder hat gedrosselt. Seiten zeigen dann IDs und versuchen es später

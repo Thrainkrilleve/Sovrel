@@ -347,14 +347,48 @@ pub(crate) struct StructurePlace {
     pub solar_system_id: Option<i64>,
 }
 
-/// Fills `names` with structure labels. `true` when a structure is still unnamed because
-/// that character has not granted `esi-universe.read_structures.v1`. ESI or token trouble
-/// leaves the ID unnamed and does not fail the page. A database error does.
+/// A structure name already stored by the corporation structures sweep.
+#[derive(Debug, Clone)]
+pub(crate) struct StoredStructure {
+    pub structure_id: i64,
+    pub name: Option<String>,
+    pub system_id: Option<i32>,
+}
+
+/// Puts stored corporation-structure names into `names`. A row with no name still records
+/// the solar system, so an unnamed structure can say which system it is in.
+pub(crate) fn apply_stored_structures(
+    names: &mut HashMap<i64, String>,
+    systems: &mut HashMap<i64, i32>,
+    rows: &[StoredStructure],
+) {
+    for row in rows {
+        if let Some(system) = row.system_id {
+            systems.entry(row.structure_id).or_insert(system);
+        }
+        if let Some(name) = row.name.as_deref().map(str::trim).filter(|n| !n.is_empty()) {
+            names.insert(row.structure_id, name.to_string());
+        }
+    }
+}
+
+/// How many other members' tokens to try after the structure's own character. Each one is a
+/// character who granted structure names and might be allowed to dock.
+const STRUCTURE_HELPERS: i64 = 3;
+
+/// Fills `names` with real structure names. Returns whether a structure is still unnamed
+/// because nobody we could ask has granted `esi-universe.read_structures.v1`, and the solar
+/// system name of each structure that stayed unnamed when that system is known.
+///
+/// Order: names already in `names`, then the corporation structures sweep, then the cache,
+/// then ESI with the asset owner's token, then other members of this install who granted the
+/// scope. A 403 is remembered per character. ESI or token trouble leaves the ID unnamed and
+/// does not fail the page. A database error does.
 pub(crate) async fn resolve_structure_names(
     state: &AppState,
     names: &mut HashMap<i64, String>,
     places: &[StructurePlace],
-) -> Result<bool, AdminError> {
+) -> Result<(bool, HashMap<i64, String>), AdminError> {
     let mut by_char: HashMap<i64, Vec<esi_engine::structures::StructureAsk>> = HashMap::new();
     for place in places {
         if !esi_engine::structures::is_player_structure(place.structure_id)
@@ -371,50 +405,175 @@ pub(crate) async fn resolve_structure_names(
             });
     }
     if by_char.is_empty() {
-        return Ok(false);
+        return Ok((false, HashMap::new()));
     }
-    let char_ids: Vec<i64> = by_char.keys().copied().collect();
-    let scope_rows: Vec<(i64, Vec<String>)> = sqlx::query_as(
-        "SELECT character_id, granted_scopes FROM esi_tokens
-         WHERE character_id = ANY($1) AND status IN ('valid', 'missing_scopes')",
+    let ids: Vec<i64> = by_char
+        .values()
+        .flatten()
+        .map(|a| a.structure_id)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let stored: Vec<(i64, Option<String>, i32)> = sqlx::query_as(
+        "SELECT structure_id, name, system_id FROM corp_structures WHERE structure_id = ANY($1)",
     )
-    .bind(&char_ids)
+    .bind(&ids)
     .fetch_all(&state.db)
     .await
     .map_err(db_error)?;
-    let granted: HashMap<i64, Vec<String>> = scope_rows.into_iter().collect();
-
-    let mut missing_scope = false;
-    for (character_id, asks) in by_char {
-        let has_scope = granted
-            .get(&character_id)
-            .is_some_and(|list| list.iter().any(|s| s == scopes::STRUCTURE_NAMES_SCOPE));
-        let held = if has_scope {
-            match tokens::access_token(state, character_id).await {
-                Ok(token) => Some(token),
-                Err(e) => {
-                    tracing::warn!(
-                        character_id,
-                        reason = structure_token_reason(&e),
-                        "Structure names skipped"
-                    );
-                    None
-                }
+    let stored: Vec<StoredStructure> = stored
+        .into_iter()
+        .map(|(structure_id, name, system_id)| StoredStructure {
+            structure_id,
+            name,
+            system_id: Some(system_id),
+        })
+        .collect();
+    let mut system_ids: HashMap<i64, i32> = HashMap::new();
+    apply_stored_structures(names, &mut system_ids, &stored);
+    for asks in by_char.values_mut() {
+        for ask in asks.iter_mut() {
+            if ask.solar_system_id.is_none() {
+                ask.solar_system_id = system_ids.get(&ask.structure_id).copied();
             }
-        } else {
-            None
-        };
-        let resolved = state
-            .names
-            .resolve_structures(character_id, held.as_ref().map(|t| t.token.as_str()), &asks)
-            .await
-            .map_err(db_error)?;
-        if !has_scope && !resolved.unresolved.is_empty() {
-            missing_scope = true;
         }
-        names.extend(resolved.names);
+        asks.retain(|a| !names.contains_key(&a.structure_id));
     }
-    Ok(missing_scope)
+    by_char.retain(|_, asks| !asks.is_empty());
+
+    let mut systems: HashMap<i64, String> = HashMap::new();
+    let mut any_scope = false;
+    let mut still_unresolved = false;
+    if !by_char.is_empty() {
+        let char_ids: Vec<i64> = by_char.keys().copied().collect();
+        let granted = structure_scopes(state, &char_ids).await?;
+        for (character_id, asks) in &by_char {
+            let resolved =
+                ask_structures(state, *character_id, asks, granted.contains(character_id)).await?;
+            any_scope |= granted.contains(character_id);
+            systems.extend(resolved.systems);
+            names.extend(resolved.names);
+        }
+        let pending: Vec<esi_engine::structures::StructureAsk> = by_char
+            .values()
+            .flatten()
+            .filter(|a| !names.contains_key(&a.structure_id))
+            .cloned()
+            .collect();
+        if !pending.is_empty() {
+            let helpers = structure_helpers(state, &char_ids).await?;
+            any_scope |= !helpers.is_empty();
+            let mut left = pending;
+            for helper in helpers {
+                if left.is_empty() {
+                    break;
+                }
+                let resolved = ask_structures(state, helper, &left, true).await?;
+                systems.extend(resolved.systems);
+                names.extend(resolved.names);
+                left.retain(|a| !names.contains_key(&a.structure_id));
+            }
+            still_unresolved = !left.is_empty();
+        }
+    }
+    // Systems known from the corporation sweep, for structures that stayed unnamed.
+    let extra: Vec<i64> = system_ids
+        .iter()
+        .filter(|(id, _)| !names.contains_key(id) && !systems.contains_key(id))
+        .map(|(_, system)| i64::from(*system))
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    if !extra.is_empty() {
+        let named = state.names.resolve(&extra).await.map_err(db_error)?;
+        for (structure, system) in &system_ids {
+            if names.contains_key(structure) || systems.contains_key(structure) {
+                continue;
+            }
+            if let Some(name) = named.get(&i64::from(*system)) {
+                systems.insert(*structure, name.name.clone());
+            }
+        }
+    }
+    Ok((still_unresolved && !any_scope, systems))
+}
+
+async fn structure_scopes(
+    state: &AppState,
+    character_ids: &[i64],
+) -> Result<BTreeSet<i64>, AdminError> {
+    let rows: Vec<i64> = sqlx::query_scalar(
+        "SELECT character_id FROM esi_tokens
+         WHERE character_id = ANY($1)
+           AND status IN ('valid', 'missing_scopes')
+           AND $2 = ANY(granted_scopes)",
+    )
+    .bind(character_ids)
+    .bind(scopes::STRUCTURE_NAMES_SCOPE)
+    .fetch_all(&state.db)
+    .await
+    .map_err(db_error)?;
+    Ok(rows.into_iter().collect())
+}
+
+/// Other characters on this install who granted structure names, same corporation first.
+async fn structure_helpers(state: &AppState, already: &[i64]) -> Result<Vec<i64>, AdminError> {
+    let rows: Vec<i64> = sqlx::query_scalar(
+        "SELECT t.character_id
+         FROM esi_tokens t
+         JOIN characters c ON c.character_id = t.character_id
+         WHERE t.status IN ('valid', 'missing_scopes')
+           AND $1 = ANY(t.granted_scopes)
+           AND NOT (t.character_id = ANY($2))
+         ORDER BY
+           CASE
+             WHEN c.corporation_id IN (
+                 SELECT o.corporation_id FROM characters o WHERE o.character_id = ANY($2)
+             ) THEN 0
+             WHEN c.alliance_id IS NOT NULL AND c.alliance_id IN (
+                 SELECT o.alliance_id FROM characters o
+                 WHERE o.character_id = ANY($2) AND o.alliance_id IS NOT NULL
+             ) THEN 1
+             ELSE 2
+           END,
+           t.character_id
+         LIMIT $3",
+    )
+    .bind(scopes::STRUCTURE_NAMES_SCOPE)
+    .bind(already)
+    .bind(STRUCTURE_HELPERS)
+    .fetch_all(&state.db)
+    .await
+    .map_err(db_error)?;
+    Ok(rows)
+}
+
+async fn ask_structures(
+    state: &AppState,
+    character_id: i64,
+    asks: &[esi_engine::structures::StructureAsk],
+    has_scope: bool,
+) -> Result<esi_engine::structures::StructureNames, AdminError> {
+    let held = if has_scope {
+        match tokens::access_token(state, character_id).await {
+            Ok(token) => Some(token),
+            Err(e) => {
+                tracing::warn!(
+                    character_id,
+                    reason = structure_token_reason(&e),
+                    "Structure names skipped"
+                );
+                None
+            }
+        }
+    } else {
+        None
+    };
+    state
+        .names
+        .resolve_structures(character_id, held.as_ref().map(|t| t.token.as_str()), asks)
+        .await
+        .map_err(db_error)
 }
 
 fn structure_token_reason(e: &RefreshError) -> &'static str {
@@ -952,8 +1111,10 @@ struct CharacterClones {
 struct ClonesView {
     characters: Vec<CharacterClones>,
     names: HashMap<i64, String>,
+    /// Solar system of a player structure that could not be named.
+    structure_systems: HashMap<i64, String>,
     types: HashMap<i32, TypeView>,
-    /// A player structure is shown and that character has not granted structure names.
+    /// A player structure is shown and nobody we could ask has granted structure names.
     structure_scope_missing: bool,
 }
 
@@ -1076,10 +1237,12 @@ async fn clones(
         }
     }
     let mut names = names_for(&state, name_ids).await?;
-    let structure_scope_missing = resolve_structure_names(&state, &mut names, &places).await?;
+    let (structure_scope_missing, structure_systems) =
+        resolve_structure_names(&state, &mut names, &places).await?;
     Ok(Json(ClonesView {
         characters: out,
         names,
+        structure_systems,
         types: types_for(&state, type_ids).await?,
         structure_scope_missing,
     }))
@@ -1145,6 +1308,8 @@ struct AssetsView {
     total_value: f64,
     page: i64,
     names: HashMap<i64, String>,
+    /// Solar system of a player structure that could not be named.
+    structure_systems: HashMap<i64, String>,
 }
 
 const ITEM_COLS: &str =
@@ -1203,6 +1368,7 @@ async fn assets(
         total_value: 0.0,
         page,
         names: HashMap::new(),
+        structure_systems: HashMap::new(),
     };
     let order = format!("({VALUE}) + COALESCE(k.v, 0) DESC, a.item_id");
 
@@ -1308,7 +1474,42 @@ async fn assets(
     name_ids.extend(view.items.iter().map(|i| i.root_location_id));
     name_ids.extend(view.path.iter().map(|i| i.root_location_id));
     name_ids.extend(q.location);
+    let mut places = Vec::new();
+    for item in view.items.iter().chain(view.path.iter()) {
+        places.push(StructurePlace {
+            character_id: item.character_id,
+            structure_id: item.root_location_id,
+            solar_system_id: None,
+        });
+        places.push(StructurePlace {
+            character_id: item.character_id,
+            structure_id: item.location_id,
+            solar_system_id: None,
+        });
+    }
+    if !view.places.is_empty() {
+        // The location list has no character on the row. Pair each place with the character
+        // who has assets there, so that character's token is asked first.
+        let pairs: Vec<(i64, i64)> = sqlx::query_as(
+            "SELECT DISTINCT character_id, root_location_id FROM character_assets
+             WHERE character_id = ANY($1) AND root_location_id = ANY($2)",
+        )
+        .bind(&ids)
+        .bind(name_ids.iter().copied().collect::<Vec<_>>())
+        .fetch_all(db)
+        .await
+        .map_err(db_error)?;
+        for (character_id, structure_id) in pairs {
+            places.push(StructurePlace {
+                character_id,
+                structure_id,
+                solar_system_id: None,
+            });
+        }
+    }
     view.names = names_for(&state, name_ids).await?;
+    let (_, systems) = resolve_structure_names(&state, &mut view.names, &places).await?;
+    view.structure_systems = systems;
     Ok(Json(view))
 }
 
@@ -1413,6 +1614,9 @@ struct WalletView {
     total: i64,
     page: i64,
     names: HashMap<i64, String>,
+    /// Solar system of a player structure that could not be named.
+    #[serde(default)]
+    structure_systems: HashMap<i64, String>,
     keep_days: i32,
 }
 
@@ -1469,6 +1673,7 @@ async fn wallet(
         total: 0,
         page,
         names: HashMap::new(),
+        structure_systems: HashMap::new(),
         keep_days: pilot::KEEP_DAYS,
     };
     let mut name_ids: BTreeSet<i64> = BTreeSet::new();
@@ -1614,6 +1819,19 @@ async fn wallet(
     .await
     .map_err(db_error)?;
     out.names = names_for(&state, name_ids).await?;
+    if out.view == "transactions" {
+        let places: Vec<StructurePlace> = out
+            .transactions
+            .iter()
+            .map(|t| StructurePlace {
+                character_id: t.character_id,
+                structure_id: t.location_id,
+                solar_system_id: None,
+            })
+            .collect();
+        let (_, systems) = resolve_structure_names(&state, &mut out.names, &places).await?;
+        out.structure_systems = systems;
+    }
     Ok(Json(out))
 }
 
@@ -1621,6 +1839,39 @@ async fn wallet(
 mod tests {
     use super::*;
     use std::collections::HashSet;
+
+    #[test]
+    fn stored_corporation_structures_are_named_without_esi() {
+        let keep = 1_000_000_000_001;
+        let unnamed = 1_000_000_000_002;
+        let mut names = HashMap::new();
+        let mut systems = HashMap::new();
+        apply_stored_structures(
+            &mut names,
+            &mut systems,
+            &[
+                StoredStructure {
+                    structure_id: keep,
+                    name: Some("  Example Keep  ".into()),
+                    system_id: Some(30_000_142),
+                },
+                StoredStructure {
+                    structure_id: unnamed,
+                    name: Some("  ".into()),
+                    system_id: Some(30_000_143),
+                },
+                StoredStructure {
+                    structure_id: 1_000_000_000_003,
+                    name: None,
+                    system_id: None,
+                },
+            ],
+        );
+        assert_eq!(names.get(&keep).map(String::as_str), Some("Example Keep"));
+        assert!(!names.contains_key(&unnamed));
+        assert_eq!(systems.get(&unnamed).copied(), Some(30_000_143));
+        assert_eq!(systems.get(&keep).copied(), Some(30_000_142));
+    }
 
     #[test]
     fn pick_only_shared_characters() {

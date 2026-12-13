@@ -10,6 +10,7 @@ import { OrgLogo } from "../components/OrgLogo";
 import { PAGE_SIZE, Pager } from "../components/Pager";
 import { Chip, Loading, Note, QueryBox, WalletBreakdown, ago, card, dateTime, date, input, isk, refLabel, td, th } from "./Account";
 import type { Go } from "./Account";
+import { preferredUnit, rememberUnit } from "../lib/defaultUnit";
 
 /** Mirrors crates/core-api/src/corp_wallet.rs. */
 interface Unit {
@@ -76,19 +77,21 @@ const sum = (c: Corp) => c.balances.reduce((n, [, b]) => n + b, 0);
 export function Wallets() {
   const [params, setParams] = useSearchParams();
   const [leads, setLeads] = useState<Unit[] | null>(null);
+  const [mainId, setMainId] = useState<string | null>(null);
   const [data, setData] = useState<CorpWallet | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [connecting, setConnecting] = useState<Corp | null>(null);
   const [reload, setReload] = useState(0);
-  const unitId = params.get("unit") ?? leads?.[0]?.id ?? null;
+  const unitId = preferredUnit(leads ?? [], "wallets", mainId, params.get("unit"));
   const view = params.get("view") ?? "breakdown";
   const page = Number(params.get("page") ?? 0);
 
   useEffect(() => {
-    apiGet<{ leads: Unit[] }>("/api/v1/org")
+    apiGet<{ leads: Unit[]; main_unit_id: string | null }>("/api/v1/org")
       .then((o) => {
         const order = { coalition: 0, alliance: 1, corporation: 2 };
         setLeads([...o.leads].sort((a, b) => order[a.kind] - order[b.kind] || a.name.localeCompare(b.name)));
+        setMainId(o.main_unit_id);
       })
       .catch((e) => setError(errorMessage(e)));
   }, []);
@@ -171,7 +174,15 @@ export function Wallets() {
           </p>
         </div>
         {leads && leads.length > 1 && (
-          <select value={unitId ?? ""} onChange={(e) => setParams(new URLSearchParams({ unit: e.target.value }))} className={input} aria-label="Page">
+          <select
+            value={unitId ?? ""}
+            onChange={(e) => {
+              rememberUnit("wallets", e.target.value);
+              setParams(new URLSearchParams({ unit: e.target.value }));
+            }}
+            className={input}
+            aria-label="Page"
+          >
             {leads.map((u) => (
               <option key={u.id} value={u.id}>
                 {u.kind === "coalition" ? "" : u.kind === "alliance" ? "· " : "·· "}

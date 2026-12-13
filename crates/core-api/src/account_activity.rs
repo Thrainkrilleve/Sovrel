@@ -14,8 +14,8 @@
 use crate::{
     AppState,
     account::{
-        PAGE_SIZE, TypeView, access, audit_view, leader_scope, names_for, page_of, pick, types_for,
-        visible,
+        PAGE_SIZE, StructurePlace, TypeView, access, audit_view, leader_scope, names_for, page_of,
+        pick, resolve_structure_names, types_for, visible,
     },
     admin::{AdminError, audit, db_error, not_found},
     client_ip::ClientIp,
@@ -79,6 +79,9 @@ struct Tab<T: Serialize> {
     total: i64,
     page: i64,
     names: HashMap<i64, String>,
+    /// Solar system of a player structure that could not be named.
+    #[serde(default)]
+    structure_systems: HashMap<i64, String>,
     types: HashMap<i32, TypeView>,
     /// Tab-specific totals and filter choices.
     extra: Value,
@@ -162,7 +165,16 @@ async fn market(
     .await
     .map_err(db_error)?;
     let total = rows.first().map(|r| r.total).unwrap_or(0);
-    let names = names_for(&state, rows.iter().map(|r| r.location_id)).await?;
+    let mut names = names_for(&state, rows.iter().map(|r| r.location_id)).await?;
+    let places: Vec<StructurePlace> = rows
+        .iter()
+        .map(|r| StructurePlace {
+            character_id: r.character_id,
+            structure_id: r.location_id,
+            solar_system_id: None,
+        })
+        .collect();
+    let (_, structure_systems) = resolve_structure_names(&state, &mut names, &places).await?;
     let types = types_for(&state, rows.iter().map(|r| r.type_id)).await?;
     Ok(Json(Tab {
         characters,
@@ -170,6 +182,7 @@ async fn market(
         total,
         page,
         names,
+        structure_systems,
         types,
         extra: json!({ "sell_value": sell, "buy_escrow": escrow, "open": open_count }),
     }))
@@ -259,13 +272,28 @@ async fn contracts(
         ids_to_name.extend(r.start_location_id);
         ids_to_name.extend(r.end_location_id);
     }
-    let names = names_for(&state, ids_to_name).await?;
+    let mut names = names_for(&state, ids_to_name).await?;
+    let mut places = Vec::new();
+    for r in &rows {
+        for structure_id in [r.start_location_id, r.end_location_id]
+            .into_iter()
+            .flatten()
+        {
+            places.push(StructurePlace {
+                character_id: r.character_id,
+                structure_id,
+                solar_system_id: None,
+            });
+        }
+    }
+    let (_, structure_systems) = resolve_structure_names(&state, &mut names, &places).await?;
     Ok(Json(Tab {
         characters,
         rows,
         total,
         page,
         names,
+        structure_systems,
         types: HashMap::new(),
         extra: json!({}),
     }))
@@ -336,6 +364,7 @@ async fn mail(
         total,
         page,
         names,
+        structure_systems: HashMap::new(),
         types: HashMap::new(),
         extra: json!({ "opening_is_logged": leader }),
     }))
@@ -513,6 +542,7 @@ async fn notifications(
         total,
         page,
         names,
+        structure_systems: HashMap::new(),
         types: HashMap::new(),
         extra: json!({ "kinds": kinds }),
     }))
@@ -586,6 +616,7 @@ async fn contacts(
         total,
         page,
         names,
+        structure_systems: HashMap::new(),
         types: HashMap::new(),
         extra: json!({
             "contacts": counts.0, "positive": counts.1, "negative": counts.2, "standings": counts.3,
@@ -648,6 +679,7 @@ fn kills_unavailable_quiet(characters: Vec<i64>, page: i64) -> Tab<KillRow> {
         total: 0,
         page,
         names: HashMap::new(),
+        structure_systems: HashMap::new(),
         types: HashMap::new(),
         extra: json!({
             "kills": 0,
@@ -727,6 +759,7 @@ async fn kills(
         total,
         page,
         names,
+        structure_systems: HashMap::new(),
         types,
         extra: json!({
             "kills": sums.0, "kills_value": sums.1, "losses": sums.2, "losses_value": sums.3,

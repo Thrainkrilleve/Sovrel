@@ -339,5 +339,13 @@
   "audit.hideDetails": "Details verbergen",
   "audit.aboutAccount": "Zu einem Konto",
   "audit.byAccount": "Von einem Konto",
-  "audit.clearAccount": "Kontofilter löschen"
+  "audit.clearAccount": "Kontofilter löschen",
+
+  "place.unknownStructure": "Unbekannte Struktur",
+  "place.unknownStructureIn": "Unbekannte Struktur in {{system}}",
+  "place.structureId": "Struktur {{id}}",
+  "place.systemId": "System #{{id}}",
+  "discord.nickOwner": "Discord lässt Bots den Serverbesitzer nicht umbenennen.",
+  "discord.nickHierarchy": "Setze die Rolle des Bots über die Rollen dieses Mitglieds.",
+  "discord.nickRefused": "Discord hat die Umbenennung abgelehnt. Gehört dieses Konto dem Server, können Bots es nicht umbenennen. Sonst setze die Rolle des Bots über die Rollen dieses Mitglieds."
 }

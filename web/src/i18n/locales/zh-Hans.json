@@ -336,5 +336,13 @@
   "audit.hideDetails": "隐藏详情",
   "audit.aboutAccount": "关于一个账户",
   "audit.byAccount": "由一个账户",
-  "audit.clearAccount": "清除账户筛选"
+  "audit.clearAccount": "清除账户筛选",
+
+  "place.unknownStructure": "未知建筑",
+  "place.unknownStructureIn": "{{system}} 中的未知建筑",
+  "place.structureId": "建筑 {{id}}",
+  "place.systemId": "星系 #{{id}}",
+  "discord.nickOwner": "Discord 不允许机器人修改服务器拥有者的昵称。",
+  "discord.nickHierarchy": "把机器人的身份组移到该成员的身份组之上。",
+  "discord.nickRefused": "Discord 拒绝了昵称修改。如果这个账号是服务器拥有者，机器人无法改名。否则把机器人的身份组移到该成员的身份组之上。"
 }

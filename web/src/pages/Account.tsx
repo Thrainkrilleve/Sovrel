@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Thrainkrilleve
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { AlertTriangle, ArrowLeft, Box, Check, ChevronRight, Eye, Lock, RefreshCw, Rocket, Search, X } from "lucide-react";
 import { apiGet, apiSend, errorMessage } from "../lib/api";
@@ -13,6 +13,7 @@ import { ReportTab } from "./Report";
 import { HrSnapshotTab } from "./HrSnapshot";
 import { useMe } from "../lib/me";
 import { StructureHint } from "../components/StructureHint";
+import { useT } from "../i18n";
 import { ListSkeleton } from "../components/Skeleton";
 import { TrainingQueue, queueProgress } from "../components/TrainingQueue";
 
@@ -86,8 +87,30 @@ function ago(s: string | null | undefined): string {
   if (mins < 48 * 60) return `${Math.round(mins / 60)} h ago`;
   return `${Math.round(mins / 1440)} days ago`;
 }
-const placeName = (names: Record<string, string>, id: number) =>
-  names[id] ?? (id > 1e12 ? `Player structure #${id}` : id >= 30000000 && id < 33000000 ? `System #${id}` : `#${id}`);
+function PlaceLabel({
+  names,
+  id,
+  systems,
+}: {
+  names: Record<string, string>;
+  id: number;
+  systems?: Record<string, string>;
+}) {
+  const { t } = useT();
+  const known = names[id];
+  if (id > 1e12 && !known) {
+    const system = systems?.[id];
+    const label = system ? t("place.unknownStructureIn", { system }) : t("place.unknownStructure");
+    return <span title={t("place.structureId", { id: String(id) })}>{label}</span>;
+  }
+  if (known) return <>{known}</>;
+  if (id >= 30_000_000 && id < 33_000_000) return <>{t("place.systemId", { id: String(id) })}</>;
+  return <>{`#${id}`}</>;
+}
+
+const placeName = (names: Record<string, string>, id: number, systems?: Record<string, string>): ReactNode => (
+  <PlaceLabel names={names} id={id} systems={systems} />
+);
 const typeIcon = (typeId: number) => `https://images.evetech.net/types/${typeId}/icon?size=32`;
 
 const STATE_TEXT: Record<SectionState, string> = {
@@ -1010,6 +1033,7 @@ interface ClonesView {
     fetched_at: string | null;
   }[];
   names: Record<string, string>;
+  structure_systems?: Record<string, string>;
   types: Record<string, { name: string; group: string | null }>;
   structure_scope_missing: boolean;
 }
@@ -1045,7 +1069,7 @@ function ClonesTab({ account, character }: { account: Overview; character: numbe
             <img src={evePortrait("characters", c.character_id, 32)} alt="" className="h-8 w-8 rounded-full" />
             <h2 className="flex-1 text-sm font-semibold text-slate-100">{charName(c.character_id)}</h2>
             <span className="text-xs text-slate-400">
-              Home: <span className="text-slate-200">{c.home_location_id ? placeName(data.names, c.home_location_id) : "—"}</span>
+              Home: <span className="text-slate-200">{c.home_location_id ? placeName(data.names, c.home_location_id, data.structure_systems) : "—"}</span>
             </span>
             <span className="text-xs text-slate-400">Last jump: {c.last_clone_jump ? ago(c.last_clone_jump) : "never"}</span>
           </header>
@@ -1064,7 +1088,7 @@ function ClonesTab({ account, character }: { account: Overview; character: numbe
                     {c.jump_clones.map((j) => (
                       <tr key={j.jump_clone_id} className="border-b border-line/50 align-top">
                         <td className={`${td} text-slate-200`}>
-                          {placeName(data.names, j.location_id)}
+                          {placeName(data.names, j.location_id, data.structure_systems)}
                           {j.name && <span className="block text-slate-400">“{j.name}”</span>}
                         </td>
                         <td className={`${td} text-slate-300`}>{implants(j.implants)}</td>
@@ -1114,6 +1138,7 @@ interface AssetsView {
   total_value: number;
   page: number;
   names: Record<string, string>;
+  structure_systems?: Record<string, string>;
 }
 
 type Go = (changes: Record<string, string | number | null>, keep?: boolean) => void;
@@ -1177,7 +1202,7 @@ function AssetsTab({ account, character, params, go }: { account: Overview; char
             <>
               <ChevronRight className="h-3 w-3" />
               <button className="hover:text-slate-200" onClick={() => go({ location: location ?? data.path[0].root_location_id })}>
-                {placeName(data.names, (location ?? data.path[0].root_location_id)!)}
+                {placeName(data.names, (location ?? data.path[0].root_location_id)!, data.structure_systems)}
               </button>
             </>
           )}
@@ -1213,7 +1238,7 @@ function AssetsTab({ account, character, params, go }: { account: Overview; char
                 <tr key={p.location_id} className="border-b border-line/50 hover:bg-canvas">
                   <td className={td}>
                     <button className="text-left text-slate-100 hover:text-accent" onClick={() => go({ location: p.location_id })}>
-                      {placeName(data.names, p.location_id)}
+                      {placeName(data.names, p.location_id, data.structure_systems)}
                     </button>
                   </td>
                   <td className={`${td} text-right font-mono-tabular text-slate-300`}>{p.stacks.toLocaleString()}</td>
@@ -1267,7 +1292,7 @@ function AssetsTab({ account, character, params, go }: { account: Overview; char
                   {character == null && <td className={`${td} text-xs text-slate-400`}>{charName(i.character_id)}</td>}
                   <td className={`${td} text-right font-mono-tabular text-slate-300`}>{i.quantity.toLocaleString()}</td>
                   <td className={`${td} text-xs text-slate-400`}>
-                    {location == null && !params.get("container") ? placeName(data.names, i.root_location_id) : i.location_flag.replace(/([a-z])([A-Z0-9])/g, "$1 $2")}
+                    {location == null && !params.get("container") ? placeName(data.names, i.root_location_id, data.structure_systems) : i.location_flag.replace(/([a-z])([A-Z0-9])/g, "$1 $2")}
                   </td>
                   <td className={`${td} text-right font-mono-tabular text-slate-300`}>{i.value > 0 ? isk(i.value) : "—"}</td>
                 </tr>
@@ -1329,6 +1354,7 @@ interface WalletView {
   total: number;
   page: number;
   names: Record<string, string>;
+  structure_systems?: Record<string, string>;
   keep_days: number;
 }
 
@@ -1682,7 +1708,7 @@ function WalletTab({ account, character, params, go }: { account: Overview; char
                     <td className={`${td} text-right font-mono-tabular text-slate-300`}>{isk(t.unit_price)}</td>
                     <td className={`${td} text-right font-mono-tabular`}>{amount((t.is_buy ? -1 : 1) * t.unit_price * t.quantity)}</td>
                     <td className={`${td} text-xs text-slate-400`}>{name(t.client_id)}</td>
-                    <td className={`${td} text-xs text-slate-400`}>{placeName(data.names, t.location_id)}</td>
+                    <td className={`${td} text-xs text-slate-400`}>{placeName(data.names, t.location_id, data.structure_systems)}</td>
                   </tr>
                 ))}
               </tbody>

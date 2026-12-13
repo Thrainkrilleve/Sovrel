@@ -70,9 +70,11 @@ pub struct StructureAsk {
     pub solar_system_id: Option<i32>,
 }
 
-/// Names that can be shown, and structure IDs that still have no label.
+/// Real structure names, the solar system of one that could not be named, and IDs with no name.
 pub struct StructureNames {
     pub names: HashMap<i64, String>,
+    /// Solar system name for a structure ESI would not name, when the system is known.
+    pub systems: HashMap<i64, String>,
     pub unresolved: Vec<i64>,
 }
 
@@ -177,8 +179,9 @@ fn is_station_ref(id: &i64) -> bool {
 impl NameResolver {
     /// Names for player structures. `token` is that character's access token. `None` reads
     /// the cache only (the scope is missing, or the token could not be refreshed).
-    /// A cached 403 becomes [`denied_structure_label`]. Database errors are returned;
-    /// ESI trouble leaves the ID in `unresolved`.
+    /// A cached 403 does not become a display name: the solar system, when known, is returned
+    /// in [`StructureNames::systems`] so the page can say the structure is unknown there.
+    /// Database errors are returned; ESI trouble leaves the ID in `unresolved`.
     pub async fn resolve_structures(
         &self,
         character_id: i64,
@@ -189,6 +192,7 @@ impl NameResolver {
         if asks.is_empty() {
             return Ok(StructureNames {
                 names: HashMap::new(),
+                systems: HashMap::new(),
                 unresolved: Vec::new(),
             });
         }
@@ -312,14 +316,17 @@ impl NameResolver {
         } else {
             self.resolve(&system_ids).await?
         };
+        let mut systems = HashMap::new();
         for (id, cached_system) in &denied_system {
             if names.contains_key(id) {
                 continue;
             }
             let system_id = cached_system.or_else(|| known_system.get(id).copied());
-            let system =
-                system_id.and_then(|s| system_names.get(&i64::from(s)).map(|n| n.name.as_str()));
-            names.insert(*id, denied_structure_label(system));
+            if let Some(system) =
+                system_id.and_then(|s| system_names.get(&i64::from(s)).map(|n| n.name.clone()))
+            {
+                systems.insert(*id, system);
+            }
         }
 
         let unresolved: Vec<i64> = asks
@@ -327,7 +334,11 @@ impl NameResolver {
             .map(|a| a.structure_id)
             .filter(|id| !names.contains_key(id))
             .collect();
-        Ok(StructureNames { names, unresolved })
+        Ok(StructureNames {
+            names,
+            systems,
+            unresolved,
+        })
     }
 }
 
@@ -557,11 +568,12 @@ mod tests {
             got.names.get(&structure_id).map(String::as_str),
             Some("Example Keep")
         );
+        assert!(!got.names.contains_key(&denied_id));
         assert_eq!(
-            got.names.get(&denied_id).map(String::as_str),
-            Some("Example System structure")
+            got.systems.get(&denied_id).map(String::as_str),
+            Some("Example System")
         );
-        assert!(got.unresolved.is_empty());
+        assert_eq!(got.unresolved, vec![denied_id]);
 
         // No token: the cache is still used, and an unknown structure stays unresolved
         // instead of being reported as an error.

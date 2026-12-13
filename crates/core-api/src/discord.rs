@@ -35,7 +35,11 @@ use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use rand::Rng;
 use reqwest::{Method, RequestBuilder, Response};
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeSet, time::Duration};
+use std::{
+    collections::{BTreeSet, HashMap},
+    sync::Mutex,
+    time::{Duration, Instant},
+};
 use uuid::Uuid;
 
 const AUTHORIZE_URL: &str = "https://discord.com/oauth2/authorize";
@@ -48,6 +52,11 @@ const RESYNC_AFTER_SECS: f64 = 3600.0;
 const SWEEP_LIMIT: i64 = 200;
 /// Discord nicknames are at most 32 characters.
 const MAX_NICK: usize = 32;
+/// How long a refused nickname is left alone. Discord will refuse the same way until the
+/// server owner changes or the bot's role moves, so a sweep must not PATCH it every hour.
+const NICK_SKIP_FOR: Duration = Duration::from_secs(24 * 3600);
+/// How often one account's avatar is re-read from Discord while the Services page is open.
+const AVATAR_REFRESH_FOR: Duration = Duration::from_secs(10 * 60);
 
 /// Routes under `/discord` (browser redirects).
 pub fn oauth_router() -> Router<AppState> {
@@ -116,12 +125,79 @@ fn bot(state: &AppState, cfg: &DiscordConfig, method: Method, path: &str) -> Req
 async fn discord_error(res: Response) -> String {
     let status = res.status();
     let body = res.text().await.unwrap_or_default();
-    let message = serde_json::from_str::<serde_json::Value>(&body)
+    discord_error_text(status.as_u16(), &body)
+}
+
+fn discord_error_text(status: u16, body: &str) -> String {
+    let message = serde_json::from_str::<serde_json::Value>(body)
         .ok()
         .and_then(|v| v.get("message").and_then(|m| m.as_str()).map(str::to_owned));
     match message {
         Some(m) => format!("Discord said {status}: {m}"),
         None => format!("Discord returned {status}"),
+    }
+}
+
+/// CDN URL for a Discord user avatar.
+///
+/// A hash is `https://cdn.discordapp.com/avatars/{id}/{hash}.png`, or `.gif` when the hash
+/// starts with `a_` (an animated avatar). No hash means the default avatar. Discord's new
+/// username system picks that picture with `(user_id >> 22) % 6`, not the old discriminator.
+pub fn avatar_url(user_id: i64, avatar: Option<&str>) -> String {
+    let id = user_id as u64;
+    match avatar.map(str::trim).filter(|h| !h.is_empty()) {
+        Some(hash) => {
+            let ext = if hash.starts_with("a_") { "gif" } else { "png" };
+            format!("https://cdn.discordapp.com/avatars/{id}/{hash}.{ext}?size=128")
+        }
+        None => {
+            let index = default_avatar_index(id);
+            format!("https://cdn.discordapp.com/embed/avatars/{index}.png")
+        }
+    }
+}
+
+/// Default-avatar index for a user on Discord's new username system.
+fn default_avatar_index(user_id: u64) -> u64 {
+    (user_id >> 22) % 6
+}
+
+/// Why a nickname change must not be sent. `nick:owner` and `nick:hierarchy` are stable
+/// codes the web app translates. Discord never lets a bot rename the server owner, and it
+/// also refuses when the member's highest role is at or above the bot's highest role.
+pub fn nick_block(
+    member_id: &str,
+    owner_id: &str,
+    member_roles: &[String],
+    role_position: &std::collections::HashMap<String, i64>,
+    bot_top: i64,
+) -> Option<&'static str> {
+    if !owner_id.is_empty() && member_id == owner_id {
+        return Some("nick:owner");
+    }
+    let member_top = member_roles
+        .iter()
+        .filter_map(|id| role_position.get(id).copied())
+        .max()
+        .unwrap_or(0);
+    if member_top >= bot_top {
+        Some("nick:hierarchy")
+    } else {
+        None
+    }
+}
+
+/// A nickname PATCH that Discord refused with missing permissions. The caller has already
+/// ruled out the server owner, so what is left is the role order (or the bot missing
+/// Manage Nicknames, which is the same fix: the bot's role).
+pub fn nick_refusal(status: u16, body: &str) -> Option<&'static str> {
+    let code = serde_json::from_str::<serde_json::Value>(body)
+        .ok()
+        .and_then(|v| v.get("code").and_then(|c| c.as_i64()));
+    if status == 403 || code == Some(50013) {
+        Some("nick:hierarchy")
+    } else {
+        None
     }
 }
 
@@ -405,7 +481,7 @@ pub struct StatusResponse {
     linked: Option<LinkedView>,
 }
 
-#[derive(Serialize, sqlx::FromRow)]
+#[derive(Serialize)]
 struct LinkedView {
     discord_id: String,
     username: Option<String>,
@@ -416,15 +492,23 @@ struct LinkedView {
     sync_error: Option<String>,
 }
 
+#[derive(sqlx::FromRow)]
+struct LinkedRow {
+    discord_id: i64,
+    username: Option<String>,
+    avatar: Option<String>,
+    linked_at: Option<chrono::DateTime<chrono::Utc>>,
+    synced_at: Option<chrono::DateTime<chrono::Utc>>,
+    in_guild: Option<bool>,
+    sync_error: Option<String>,
+}
+
 pub async fn status(
     State(state): State<AppState>,
     account: CurrentAccount,
 ) -> Result<Json<StatusResponse>, AdminError> {
-    let linked: Option<LinkedView> = sqlx::query_as(
-        "SELECT discord_id::text AS discord_id, discord_username AS username,
-                CASE WHEN discord_avatar IS NOT NULL
-                     THEN 'https://cdn.discordapp.com/avatars/' || discord_id || '/' || discord_avatar || '.png?size=128'
-                END AS avatar_url,
+    let mut row: Option<LinkedRow> = sqlx::query_as(
+        "SELECT discord_id, discord_username AS username, discord_avatar AS avatar,
                 discord_linked_at AS linked_at, discord_synced_at AS synced_at,
                 discord_in_guild AS in_guild, discord_sync_error AS sync_error
          FROM accounts WHERE id = $1 AND discord_id IS NOT NULL",
@@ -433,10 +517,66 @@ pub async fn status(
     .fetch_optional(&state.db)
     .await
     .map_err(db_error)?;
+    if let Some(row) = row.as_mut()
+        && state.config.discord.is_some()
+        && claim_avatar_refresh(row.discord_id, Instant::now())
+        && let Ok(Some((username, avatar))) = tokio::time::timeout(
+            Duration::from_secs(3),
+            refresh_discord_profile(&state, row.discord_id),
+        )
+        .await
+    {
+        row.username = username;
+        row.avatar = avatar;
+    }
+    let linked = row.map(|row| LinkedView {
+        avatar_url: Some(avatar_url(row.discord_id, row.avatar.as_deref())),
+        discord_id: row.discord_id.to_string(),
+        username: row.username,
+        linked_at: row.linked_at,
+        synced_at: row.synced_at,
+        in_guild: row.in_guild,
+        sync_error: row.sync_error,
+    });
     Ok(Json(StatusResponse {
         enabled: state.config.discord.is_some(),
         linked,
     }))
+}
+
+/// Reads the member from Discord and stores the current username and avatar hash.
+/// `None` when Discord can't be asked; the stored row is left as it is.
+async fn refresh_discord_profile(
+    state: &AppState,
+    discord_id: i64,
+) -> Option<(Option<String>, Option<String>)> {
+    let cfg = state.config.discord.as_ref()?;
+    let path = format!("/guilds/{}/members/{discord_id}", cfg.guild_id);
+    let res = send(|| bot(state, cfg, Method::GET, &path)).await.ok()?;
+    if !res.status().is_success() {
+        return None;
+    }
+    let member: Member = res.json().await.ok()?;
+    let user = member.user?;
+    let username = user
+        .global_name
+        .clone()
+        .filter(|n| !n.is_empty())
+        .or(user.username.filter(|n| !n.is_empty()));
+    let saved = sqlx::query(
+        "UPDATE accounts SET discord_avatar = $2,
+                discord_username = COALESCE($3, discord_username)
+         WHERE discord_id = $1",
+    )
+    .bind(discord_id)
+    .bind(&user.avatar)
+    .bind(&username)
+    .execute(&state.db)
+    .await;
+    if let Err(e) = saved {
+        tracing::warn!(error = %e, "Could not store the Discord avatar");
+    }
+    Some((username, user.avatar))
 }
 
 pub async fn unlink(
@@ -593,9 +733,70 @@ struct Guild {
 }
 
 #[derive(Deserialize)]
+struct MemberUser {
+    username: Option<String>,
+    global_name: Option<String>,
+    avatar: Option<String>,
+}
+
+#[derive(Deserialize)]
 struct Member {
     roles: Vec<String>,
     nick: Option<String>,
+    #[serde(default)]
+    user: Option<MemberUser>,
+}
+
+#[derive(Deserialize)]
+struct GuildFactsBody {
+    owner_id: String,
+}
+
+/// Guild owner and role positions, reused across a sweep.
+struct GuildFacts {
+    owner_id: String,
+    positions: HashMap<String, i64>,
+    bot_top: i64,
+    at: Instant,
+}
+
+fn nick_skip() -> &'static Mutex<HashMap<i64, (&'static str, Instant)>> {
+    static SKIP: std::sync::OnceLock<Mutex<HashMap<i64, (&'static str, Instant)>>> =
+        std::sync::OnceLock::new();
+    SKIP.get_or_init(Mutex::default)
+}
+
+fn avatar_refresh() -> &'static Mutex<HashMap<i64, Instant>> {
+    static SEEN: std::sync::OnceLock<Mutex<HashMap<i64, Instant>>> = std::sync::OnceLock::new();
+    SEEN.get_or_init(Mutex::default)
+}
+
+fn guild_facts_slot() -> &'static Mutex<Option<GuildFacts>> {
+    static FACTS: std::sync::OnceLock<Mutex<Option<GuildFacts>>> = std::sync::OnceLock::new();
+    FACTS.get_or_init(Mutex::default)
+}
+
+/// A nickname refusal remembered for this process. `None` when it is time to try again.
+fn nick_skipped(discord_id: i64, now: Instant) -> Option<&'static str> {
+    let guard = nick_skip().lock().unwrap_or_else(|e| e.into_inner());
+    let (code, until) = guard.get(&discord_id)?;
+    if now < *until { Some(*code) } else { None }
+}
+
+fn remember_nick_skip(discord_id: i64, code: &'static str, now: Instant) {
+    let mut guard = nick_skip().lock().unwrap_or_else(|e| e.into_inner());
+    guard.insert(discord_id, (code, now + NICK_SKIP_FOR));
+}
+
+fn claim_avatar_refresh(discord_id: i64, now: Instant) -> bool {
+    let mut guard = avatar_refresh().lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(at) = guard.get(&discord_id)
+        && now.duration_since(*at) < AVATAR_REFRESH_FOR
+    {
+        return false;
+    }
+    guard.insert(discord_id, now);
+    true
 }
 
 /// Manage Roles + Manage Nicknames + Create Instant Invite (needed to add members).
@@ -807,6 +1008,7 @@ async fn apply(
         return Err(discord_error(res).await);
     }
     let member: Member = res.json().await.map_err(|e| e.to_string())?;
+    store_member_profile(&state.db, discord_id, &member).await;
     let current: Vec<u64> = member.roles.iter().filter_map(|r| r.parse().ok()).collect();
     let mut applied = Applied {
         in_guild: true,
@@ -839,14 +1041,167 @@ async fn apply(
         && let Some(nick) = nick
         && member.nick.as_deref() != Some(nick)
     {
-        let body = serde_json::json!({ "nick": nick });
-        let res = send(|| bot(state, cfg, Method::PATCH, &path).json(&body)).await?;
-        if !res.status().is_success() {
-            // The server owner's nickname can't be changed by any bot; don't fail the sync.
-            applied.warning = Some(format!("Nickname not set: {}", discord_error(res).await));
-        }
+        applied.warning = set_nick(state, cfg, discord_id, &member.roles, nick, &path).await;
     }
     Ok(applied)
+}
+
+/// Stores the avatar hash and display name from a member object Discord already returned.
+async fn store_member_profile(db: &sqlx::PgPool, discord_id: i64, member: &Member) {
+    let Some(user) = &member.user else {
+        return;
+    };
+    let username = user
+        .global_name
+        .clone()
+        .filter(|n| !n.is_empty())
+        .or_else(|| user.username.clone().filter(|n| !n.is_empty()));
+    let saved = sqlx::query(
+        "UPDATE accounts SET discord_avatar = $2,
+                discord_username = COALESCE($3, discord_username)
+         WHERE discord_id = $1",
+    )
+    .bind(discord_id)
+    .bind(&user.avatar)
+    .bind(&username)
+    .execute(db)
+    .await;
+    if let Err(e) = saved {
+        tracing::warn!(error = %e, "Could not store the Discord avatar");
+    }
+}
+
+/// Sets the nickname, or returns a stable code when Discord will not allow it.
+/// A known refusal is not sent again for a day.
+async fn set_nick(
+    state: &AppState,
+    cfg: &DiscordConfig,
+    discord_id: i64,
+    member_roles: &[String],
+    nick: &str,
+    path: &str,
+) -> Option<String> {
+    let now = Instant::now();
+    if let Some(code) = nick_skipped(discord_id, now) {
+        return Some(code.to_string());
+    }
+    if let Some(facts) = guild_facts(state, cfg).await
+        && let Some(code) = nick_block(
+            &discord_id.to_string(),
+            &facts.owner_id,
+            member_roles,
+            &facts.positions,
+            facts.bot_top,
+        )
+    {
+        remember_nick_skip(discord_id, code, now);
+        return Some(code.to_string());
+    }
+    let body = serde_json::json!({ "nick": nick });
+    let res = match send(|| bot(state, cfg, Method::PATCH, path).json(&body)).await {
+        Ok(res) => res,
+        Err(e) => return Some(format!("Nickname not set: {e}")),
+    };
+    if res.status().is_success() {
+        return None;
+    }
+    let status = res.status().as_u16();
+    let body = res.text().await.unwrap_or_default();
+    if let Some(code) = nick_refusal(status, &body) {
+        remember_nick_skip(discord_id, code, now);
+        return Some(code.to_string());
+    }
+    Some(format!(
+        "Nickname not set: {}",
+        discord_error_text(status, &body)
+    ))
+}
+
+/// Owner id and role positions. Cached for a few minutes so a sweep does not ask once per member.
+/// `None` when Discord can't be asked; the nickname is then tried once.
+async fn guild_facts(state: &AppState, cfg: &DiscordConfig) -> Option<GuildFacts> {
+    {
+        let guard = guild_facts_slot().lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(facts) = guard.as_ref()
+            && facts.at.elapsed() < Duration::from_secs(10 * 60)
+        {
+            return Some(GuildFacts {
+                owner_id: facts.owner_id.clone(),
+                positions: facts.positions.clone(),
+                bot_top: facts.bot_top,
+                at: facts.at,
+            });
+        }
+    }
+    let guild = send(|| {
+        bot(
+            state,
+            cfg,
+            Method::GET,
+            &format!("/guilds/{}", cfg.guild_id),
+        )
+    })
+    .await
+    .ok()?;
+    if !guild.status().is_success() {
+        return None;
+    }
+    let owner: GuildFactsBody = guild.json().await.ok()?;
+    let roles_res = send(|| {
+        bot(
+            state,
+            cfg,
+            Method::GET,
+            &format!("/guilds/{}/roles", cfg.guild_id),
+        )
+    })
+    .await
+    .ok()?;
+    if !roles_res.status().is_success() {
+        return None;
+    }
+    let roles: Vec<GuildRole> = roles_res.json().await.ok()?;
+    let bot_res = send(|| {
+        bot(
+            state,
+            cfg,
+            Method::GET,
+            &format!("/guilds/{}/members/{}", cfg.guild_id, cfg.client_id),
+        )
+    })
+    .await
+    .ok()?;
+    let bot_roles: Vec<String> = if bot_res.status().is_success() {
+        bot_res
+            .json::<Member>()
+            .await
+            .map(|m| m.roles)
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    let positions: HashMap<String, i64> =
+        roles.iter().map(|r| (r.id.clone(), r.position)).collect();
+    let bot_top = bot_roles
+        .iter()
+        .filter_map(|id| positions.get(id).copied())
+        .max()
+        .unwrap_or(0);
+    let facts = GuildFacts {
+        owner_id: owner.owner_id,
+        positions,
+        bot_top,
+        at: Instant::now(),
+    };
+    if let Ok(mut slot) = guild_facts_slot().lock() {
+        *slot = Some(GuildFacts {
+            owner_id: facts.owner_id.clone(),
+            positions: facts.positions.clone(),
+            bot_top: facts.bot_top,
+            at: facts.at,
+        });
+    }
+    Some(facts)
 }
 
 /// Every role Sovrel manages: the ones configured on any State or group, plus recently
@@ -1052,6 +1407,8 @@ pub async fn resync_everyone(tx: &mut Tx<'_>) -> Result<(), sqlx::Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashMap;
+    use std::time::Instant;
 
     fn set(v: &[u64]) -> BTreeSet<u64> {
         v.iter().copied().collect()
@@ -1096,6 +1453,65 @@ mod tests {
         assert_eq!(next_roles(&[1, 10, 30], &managed, &set(&[])), Some(vec![1]));
         // A wanted role that isn't managed (stale config) is never added.
         assert_eq!(next_roles(&[1], &managed, &set(&[99])), None);
+    }
+
+    #[test]
+    fn avatar_url_handles_animation_and_the_default() {
+        // Placeholder snowflake. (id >> 22) % 6 is the new-username default index.
+        let id = 80_351_110_224_678_912_i64;
+        assert_eq!(default_avatar_index(id as u64), (id as u64 >> 22) % 6);
+        assert_eq!(
+            avatar_url(id, None),
+            format!(
+                "https://cdn.discordapp.com/embed/avatars/{}.png",
+                default_avatar_index(id as u64)
+            )
+        );
+        assert_eq!(
+            avatar_url(id, Some("abc123")),
+            format!("https://cdn.discordapp.com/avatars/{id}/abc123.png?size=128")
+        );
+        assert_eq!(
+            avatar_url(id, Some("a_deadbeef")),
+            format!("https://cdn.discordapp.com/avatars/{id}/a_deadbeef.gif?size=128")
+        );
+        assert_eq!(
+            avatar_url(id, Some("  ")),
+            avatar_url(id, None),
+            "a blank hash is the default avatar, not a broken URL"
+        );
+    }
+
+    #[test]
+    fn nickname_is_not_attempted_for_the_owner_or_a_higher_role() {
+        let mut positions = HashMap::new();
+        positions.insert("everyone".into(), 0);
+        positions.insert("member".into(), 5);
+        positions.insert("bot".into(), 3);
+        assert_eq!(
+            nick_block("100", "100", &["member".into()], &positions, 10),
+            Some("nick:owner")
+        );
+        assert_eq!(
+            nick_block("200", "100", &["member".into()], &positions, 3),
+            Some("nick:hierarchy")
+        );
+        assert_eq!(
+            nick_block("200", "100", &["everyone".into()], &positions, 3),
+            None
+        );
+        assert_eq!(
+            nick_refusal(403, r#"{"message":"Missing Permissions","code":50013}"#),
+            Some("nick:hierarchy")
+        );
+        assert_eq!(nick_refusal(500, "nope"), None);
+        let now = Instant::now();
+        remember_nick_skip(100, "nick:owner", now);
+        assert_eq!(nick_skipped(100, now), Some("nick:owner"));
+        assert_eq!(
+            nick_skipped(100, now + NICK_SKIP_FOR + Duration::from_secs(1)),
+            None
+        );
     }
 }
 

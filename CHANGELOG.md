@@ -127,6 +127,34 @@
 
 ### Fixed
 
+- **Player structure names.** Character → Assets (and clones, contracts, market orders, and
+  other places a structure ID is shown) named a citadel `Player structure #…`. Sovrel now
+  uses a name already stored by the corporation structures sweep, then
+  `GET /universe/structures/{id}/` with the asset owner's token, then another member's token
+  that has `esi-universe.read_structures.v1` and might be allowed to dock. A name is cached
+  for 7 days. A 403 is cached for that character for a day. When nobody can name it, the page
+  shows "Unknown structure in &lt;system&gt;" when the system is known, and the ID is in a
+  tooltip. The scope is not part of the first sign-in. It is requested when a pilot grants
+  Skills & clones, Location & ship, Assets, Contracts, Market orders, or Find stations and
+  structures. An older token still opens those pages; names appear after one more sign-in
+  with that character. See Development.
+- **Killmails link to zKillboard.** On the Kills tab each killmail, and the victim's
+  character, corporation and alliance, open the matching zKillboard page in a new tab.
+  On My SRP the ship name is that link.
+- **Discord avatars and nicknames.** The avatar URL is built from the user ID and hash
+  (animated hashes use gif; no hash uses Discord's default avatar). The hash is refreshed
+  from the guild member, and the content security policy allows `cdn.discordapp.com`. A
+  nickname Discord will not set — the server owner, or a member whose top role is above the
+  bot — is explained in plain language and is not tried again for a day.
+- **Structures, Corporation wallets and Members open on the main corporation.** The main
+  corporation is the alliance's executor when you lead it, otherwise the non-holding
+  corporation you lead with the most registered mains. The last choice on each page is
+  remembered in this browser.
+- **Admin → Tunnel showed no connector data** when cloudflared runs as its own service.
+  The metrics address has to be `0.0.0.0:20241` (`TUNNEL_METRICS`, which cloudflared reads),
+  and the page now shows whether the connector is up, how many edge connections it has, and
+  a few request counters. If Sovrel cannot reach that port, the page says why.
+
 - **Two unreleased migrations were both numbered 0054**, so the server and the tests
   refused to start (`VersionMismatch(54)`). Background-check rules stay `0054`. The
   Alliance Auth app-data import is `0055`. Neither has shipped.

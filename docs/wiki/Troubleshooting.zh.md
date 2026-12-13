@@ -143,8 +143,11 @@ CCP 的静态数据还没有导入。IT 运维显示“not imported yet”。查
   （[后台行为](Background.md#background-behaviour)）。用该角色再登录一次会再排一次。如果一直这样，看系统管理 → IT 的 **Failed jobs**。
 
 ### 玩家建筑（城堡、Fortizar……）没有名称
-建筑名称需要该角色拥有 `esi-universe.read_structures.v1`，并且该角色必须被允许停靠。用该角色重新登录，并在页面提示时授予。
-角色无法停靠的建筑会显示为星系名称加“structure”。NPC 空间站无需该权限即可从 ESI 获取名称。
+先用军团建筑列表里已有的名称，再问 ESI。首次登录不请求 `esi-universe.read_structures.v1`。
+授予 Skills & clones、Location & ship、Assets、Contracts、Market orders 或 Find stations and structures 时才会请求。
+旧令牌仍能打开页面，但要等该角色再登录一次、CCP 加上这个范围后才会出现名称。该角色必须被允许停靠，
+否则会问另一名已授予该范围且可以停靠的成员。谁都查不到时，如果知道星系，显示“&lt;星系&gt; 中的未知建筑”，ID 在提示里。
+NPC 空间站不需要这个范围。如果 developers.eveonline.com 上的 EVE 应用没有列出这个范围，先加上再重新登录。
 
 ### 日志中出现 `ESI /universe/names failed; showing raw IDs`
 ESI 暂时故障或触发了速率限制。页面会退回显示 ID，稍后重试。如果持续出现，查看 <https://status.eveonline.com>，

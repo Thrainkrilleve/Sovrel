@@ -138,12 +138,14 @@ IDs werden auf dem Server in Namen umgewandelt.
 - **Aus ESI `/universe/names`:** Charaktere, Corporations, Allianzen. Sie werden 7 Tage lang in
   `eve_entity_names` zwischengespeichert.
 - **Stationen:** `GET /universe/stations/{id}/` (öffentlich). Genauso zwischengespeichert.
-- **Spielerstrukturen:** `GET /universe/structures/{id}/` mit dem Token dieses Charakters. Die
-  Anmeldung fragt `esi-universe.read_structures.v1` zusammen mit Skills & Clones an. Ein Name
-  wird 7 Tage zwischengespeichert. Ein 403 (der Charakter darf nicht andocken) wird für diesen
-  Charakter einen Tag lang gespeichert und als Name des Sonnensystems plus „structure“ angezeigt,
-  wenn das System bekannt ist. Hat das Token den Scope nicht, bittet die Seite den Piloten, ihn
-  zu erteilen, und ruft ESI nicht auf.
+- **Spielerstrukturen:** Zuerst ein Name aus dem Strukturen-Lauf der Corporation, sonst
+  `GET /universe/structures/{id}/`. Die erste Anmeldung fragt `esi-universe.read_structures.v1`
+  nicht an (nur Identität). Der Scope kommt dazu, wenn Skills & Clones, Standort & Schiff,
+  Assets, Verträge, Marktorders oder „Stationen und Strukturen suchen“ erteilt werden. Ein
+  älteres Token öffnet die Seite weiter. Namen erscheinen nach einer weiteren Anmeldung mit
+  diesem Charakter. Zuerst das Token des Besitzers, dann bis zu drei andere Mitglieder. Ein
+  Name gilt 7 Tage für alle. Ein 403 gilt einen Tag nur für diesen Charakter. Sonst steht dort
+  „Unbekannte Struktur in &lt;System&gt;“, mit der ID im Tooltip.
 - **Für die Web-App:** angemeldete Clients können `GET /api/v1/universe/names?ids=…` und
   `GET /api/v1/universe/types?ids=…` aufrufen, mit bis zu 1000 IDs auf einmal.
 
