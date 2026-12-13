@@ -19,6 +19,7 @@
   doctrines and fits (Fittings), SRP requests (aasrp) and buyback program settings. The preview
   asks which corporation or alliance fleets, doctrines, SRP and buyback go to; the result lists
   what was left out. Importing again adds only what is new. See Moving from Alliance Auth.
+
 - **More on the IT page.** The Server card shows the build (version, the commit it came from,
   and whether it's the signed release image or an image built on the server) and, with a
   Cloudflare tunnel, whether the connector is connected, with how many connections and how often
