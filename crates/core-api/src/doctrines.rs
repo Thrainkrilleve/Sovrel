@@ -220,7 +220,7 @@ fn assign_flags(lines: &[(i32, i32, Rack, i32)]) -> Vec<FitItem> {
 }
 
 /// EFT text for a fit read from the game. Pure.
-fn to_eft(ship: &str, name: &str, items: &[(String, String, i32)]) -> String {
+pub(crate) fn to_eft(ship: &str, name: &str, items: &[(String, String, i32)]) -> String {
     let mut s = format!("[{ship}, {name}]\n");
     for (prefix, empty) in [
         ("LoSlot", Some("[Empty Low slot]")),

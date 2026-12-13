@@ -3,7 +3,7 @@
 
 # Alliance Auth import
 
-Status: **agreed** (2026-12-10). Slice 1 (identity) built, with smart groups; tested on a real AA 5.6 export. Slices 2 and 3 not started. Build order step 4 ([roadmap](../ROADMAP.md)).
+Status: **agreed** (2026-12-10). Slice 1 (identity) built, with smart groups; tested on a real AA 5.6 export. Slice 2 (app data) built for blacklist, AFAT, Fittings, aasrp and Buyback Program, tested the same way (2026-12-13). Timers and HR applications are dropped; BigBrother notes are not built yet. Slice 3 not started. Build order step 4 ([roadmap](../ROADMAP.md)).
 
 A corporation or alliance running Alliance Auth (AA) moves to Sovrel without starting over:
 the accounts, characters, States, groups and the history its apps hold come along. It also
@@ -73,13 +73,11 @@ Sovrel refuses a file with an unknown format version or a wrong checksum.
 | Group members, pending requests | Group memberships, group requests | |
 | Permissions on groups and States | Listed with a suggested Sovrel permission | The admin ticks which to apply; nothing is granted automatically. |
 | Discord service (`discord_discorduser`) | `accounts.discord_id` | Skipped when that Discord account is already linked elsewhere. |
-| Blacklist app | Blacklist | Characters, corporations, alliances, reasons. |
-| AFAT, or AA's own fleet tracker | Fleets and PAPs | History, with FC and ship type where known. |
-| Fittings (doctrines, fits) | Doctrines and fits | Fits as EFT. |
-| SRP (AA's own) | SRP claims | Amounts, status, killmail links. |
-| Timerboard, structures timers | Timer board | Only timers still in the future. |
-| HR applications (AA's own) | Applications | Questions and answers as text; closed ones as history. |
-| Buyback program | Buyback programs | Settings only; past contracts are listed, not imported. |
+| Blacklist (`aa-blacklist`) | Blacklist | Characters, corporations, alliances, reasons, restriction. A character on a Sovrel account is listed instead: its account is blacklisted by hand. |
+| AFAT | Fleets and PAPs | History, with FC and ship type where known. AFAT's free-text fleet type is matched to a Sovrel kind. |
+| Fittings (doctrines, fits) | Doctrines and fits | Fits as EFT; fits in no doctrine go to one doctrine of their own. |
+| SRP (`aasrp`) | SRP claims | Status and payout. The killmail is read from EVE when applying; zKillboard gives its hash when AA kept only a zKillboard link. |
+| Buyback program | Buyback programs | Name, contract character, rate (100 % minus the tax), imported turned off. Item rules and past contracts are listed, not imported. |
 | BigBrother (`aa_bb`) notes and compliance tickets | Notes in the HR history | Text and author, dated. |
 | CorpTools character history | Held history (see below) | Wallet journal, transactions, contracts, mail headers, notifications, contacts, killmails, corporation history. |
 
@@ -120,8 +118,9 @@ Audit log: `import.uploaded`, `import.previewed`, `import.applied` (with counts)
 
 1. **Identity.** The plugin with core AA; Sovrel import of accounts, characters, States,
    groups, memberships, requests, Discord links; the preview and the report.
-2. **App data.** Blacklist, fleets and PAPs, doctrines, SRP, timers, HR applications, buyback
-   settings, BigBrother notes.
+2. **App data.** Blacklist, fleets and PAPs, doctrines, SRP, buyback settings. Fleets,
+   doctrines, SRP and buyback go to the corporation or alliance picked in the preview. Nothing
+   Sovrel already has is changed; the result lists what was left out.
 3. **Held history** from CorpTools, with the privacy policy change.
 
 Each slice is tested on the export of a real AA install before it is merged.

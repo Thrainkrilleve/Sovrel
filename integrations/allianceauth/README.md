@@ -11,6 +11,10 @@ read-only transaction. The file never holds ESI tokens, passwords, sessions, sec
 bodies. It does hold character names, owner hashes and Discord IDs, so keep it private and
 delete it once imported.
 
+It reads core Alliance Auth and, when they are installed, Discord, Secure Groups, Blacklist
+(`aa-blacklist`), AFAT, Fittings, Ship Replacement (`aasrp`) and Buyback Program. An app whose
+version it can't read is named under `failed` in the file's header, and the rest still exports.
+
 This is not an Alliance Auth project and isn't supported by the Alliance Auth team. For help,
 use [Sovrel's issues](https://github.com/Thrainkrilleve/Sovrel/issues).
 
@@ -24,7 +28,7 @@ docker cp exporter.py allianceauth_gunicorn:/tmp/exporter.py
 docker exec -e SOVREL_EXPORT_OUT=/tmp/export.json.gz allianceauth_gunicorn \
   sh -c "cd /home/allianceauth/myauth && python manage.py shell < /tmp/exporter.py"
 docker cp allianceauth_gunicorn:/tmp/export.json.gz .
-docker exec allianceauth_gunicorn rm -f /tmp/exporter.py /tmp/export.json.gz
+docker exec -u root allianceauth_gunicorn rm -f /tmp/exporter.py /tmp/export.json.gz
 ```
 
 ## As an Alliance Auth app

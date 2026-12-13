@@ -18,22 +18,33 @@ Alliance Auth install skips this page and follows [Installation](Installation.md
 Accounts, characters, States, groups, memberships, pending group requests, Discord links and
 smart groups (Alliance Auth's Secure Groups, where Sovrel has a matching rule).
 
+From these Alliance Auth apps, when they are installed:
+
+| Alliance Auth app | In Sovrel |
+|---|---|
+| Blacklist (`aa-blacklist`) | **Admin → Blacklist**: blacklisted characters, corporations and alliances, with the reason, who added them and when, and the restricted or ultra restricted level. |
+| Fleet Activity Tracking (AFAT) | **Fleets & PAPs**: each fleet with its name, type, doctrine, FC and time, and every PAP with ship and system. |
+| Fittings | **Doctrines**: each doctrine with its fits. Fits that were in no doctrine go to a doctrine called *Fittings from Alliance Auth*. |
+| Ship Replacement (`aasrp`) | **SRP Payouts**: each request with its status and payout. |
+| Buyback Program | **Buyback Programs**: the program's name, contract character and rate (100 % minus the tax), turned off until you check it. |
+
+Fleets, doctrines, SRP and buyback belong to a corporation or alliance in Sovrel. The preview
+asks which one.
+
 ## What does not come across
 
-There are no ESI tokens in the export, and none are created. Data from Alliance Auth's other
-apps does not come across:
+There are no ESI tokens in the export, and none are created. Also left out, and listed in the
+preview or the result:
 
-- blacklist
-- fleets and PAPs
-- fittings
-- SRP
-- timers
-- HR applications
-- buyback
+- characters blacklisted in Alliance Auth that are on a Sovrel account: blacklist the account
+  from its page instead
+- buyback item rules (taxes per item, refused items) and past buyback contracts
+- SRP requests whose killmail can't be read, or whose pilot wasn't imported
+- data from Alliance Auth's other apps, which the export header lists as skipped. Set those up
+  in Sovrel by hand.
 
-The export header lists those apps as skipped. Set them up in Sovrel by hand. States that list
-single characters (often a *Blacklist* State) have no Sovrel equivalent: add those characters
-on **Admin → Blacklist** yourself.
+States that list single characters (often a *Blacklist* State) have no Sovrel equivalent: add
+those characters on **Admin → Blacklist** yourself.
 
 ## Pilots sign in again
 
@@ -61,9 +72,15 @@ in the export or in Sovrel.
 - groups and pending requests
 - Alliance Auth permissions in use. Tick the Sovrel permission that stands in for each one. Nothing is granted unless you tick it.
 - Secure Group filters Sovrel has no rule for. Those are listed and left out.
+- blacklist entries, fleets and PAPs, doctrines and fits, SRP requests and buyback programs, and
+  the corporation or alliance the last four go to
+
+SRP needs each loss's killmail. When you apply, Sovrel reads the ones it doesn't have yet from
+EVE, asking zKillboard for the killmail's key when Alliance Auth only kept a zKillboard link.
 
 Check the skipped characters and the permission ticks before you apply. Applying runs in one
-transaction. A later export adds what is new and leaves the rest.
+transaction. A later export adds what is new and leaves the rest: nothing already in Sovrel is
+changed. The result lists everything that was left out, to do by hand.
 
 ## Back out
 

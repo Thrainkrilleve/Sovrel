@@ -310,7 +310,7 @@ struct ClaimInput {
 }
 
 /// The killmail ID and, when present, hash in a pasted link. Pure.
-fn parse_link(link: &str) -> Option<(i64, Option<String>)> {
+pub(crate) fn parse_link(link: &str) -> Option<(i64, Option<String>)> {
     let parts: Vec<&str> = link
         .trim()
         .split(['/', '?', '#'])
