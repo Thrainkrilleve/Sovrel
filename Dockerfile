@@ -27,9 +27,8 @@ ARG TARGETPLATFORM
 # release image (the release workflow sets both). A build on the host is `local`.
 ARG SOVREL_COMMIT=""
 ARG SOVREL_BUILD=local
-# Private background checks (crates/core-api/build.rs): a path inside the build, such as
-# /src/crates/core-api/private/reporter_checks.rs. That folder is ignored by git. Empty builds
-# the public checks, which find nothing.
+# Retired. Detection rules are data, built under Admin → Background Checks → Rules.
+# If this is still set, the build prints a warning and does not compile the file in.
 ARG SOVREL_REPORTER_CHECKS=""
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./

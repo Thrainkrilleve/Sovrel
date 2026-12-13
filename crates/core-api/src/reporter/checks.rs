@@ -1,63 +1,20 @@
 // SPDX-FileCopyrightText: 2026 Thrainkrilleve
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! The detection checks. **Not included in this repository.**
+//! Shared types for a background-check run, and the entry points that evaluate saved rules.
 //!
-//! The rules that turn wallet, contract, contact, mail, kill and history rows into findings are
-//! kept private, so the people they look for can't read how to avoid them. This file keeps the
-//! shared types and helpers the rest of the background-check engine uses. The public build
-//! installs an empty provider, so the three entry points return no findings. Everything else
-//! (lists, blacklist, report building, alerts, HR) works as normal; reports stay empty until
-//! checks are added.
-//!
-//! Real checks live outside this repository. Set `SOVREL_REPORTER_CHECKS` to a Rust source file
-//! that is not in the git tree and rebuild. The file is compiled into this module (it can use
-//! [`Ctx`], [`Finding`], [`Checkpoint`] and the helpers here) and must define:
-//!
-//! ```ignore
-//! fn private_checks() -> Box<dyn CheckProvider> { Box::new(MyChecks) }
-//! ```
-//!
-//! [`CheckProvider`] is the whole plug-in surface: [`character_checks`], [`account_checks`] and
-//! [`superseded`] call whatever it returns. Each finding needs a stable `dedup_key` so repeated
-//! runs are idempotent, and a matching rule in `reporter_patterns` to reach the report.
-//! Thresholds come from [`super::Config::threshold`], not from numbers in this file. The file is
-//! trusted server code, the same as the rest of the binary, not a sandboxed add-on.
+//! Detection rules are rows in `reporter_rules` (`rules/`). This module turns one character's
+//! checkpoint into findings. Each finding keeps a stable `dedup_key` so a repeated run updates
+//! the same row, and a matching `reporter_patterns` row (written when the rule is saved) so it
+//! can reach the report. Thresholds come from [`super::Config::threshold`].
 
-// Helpers and constants below are used by the private checks.
-#![allow(dead_code, unused_imports)]
-
-use super::{
-    Config, HIGH, LOW, MEDIUM, is_npc, is_player_character,
-    lists::{EntityLists, HostileHit},
-};
-use chrono::{DateTime, Duration, Utc};
-use esi_engine::names::NameResolver;
-use serde_json::{Map, Value, json};
+use super::{Config, LOW, MEDIUM, lists::EntityLists};
+use chrono::{DateTime, Utc};
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
-
-pub const JOURNAL_TABLE: &str = "wallet_journal";
-pub const CONTRACT_TABLE: &str = "character_contracts";
-pub const CONTACT_TABLE: &str = "character_contacts";
-pub const MAIL_TABLE: &str = "character_mail";
-pub const HISTORY_TABLE: &str = "corp_history";
-pub const HEALTH_TABLE: &str = "character_snapshots";
-pub const MEMBER_TABLE: &str = "characters";
-pub const LOOKUP_TABLE: &str = "reporter_lookups";
-pub const KILL_TABLE: &str = "killmails";
-
-const TRANSFER_REF_TYPES: [&str; 2] = ["player_donation", "player_trading"];
-/// Contracts change status in place. A private check re-reads a recent window with
-/// [`super::Config::threshold`]; this file does not choose that window.
-const OPEN_STATUSES: [&str; 2] = ["outstanding", "in_progress"];
-/// Kills and pilots listed per finding.
-const KEEP: usize = 10;
-
-pub const SHARED: &str = "shared_watched_contact";
-pub const SINGLE: &str = "watched_contact_single";
 
 /// Account checks whose findings describe the present: rebuilt every run.
 pub const CURRENT_ONLY: &[&str] = &[
@@ -74,7 +31,7 @@ pub const CURRENT_ONLY: &[&str] = &[
 /// What a check returns; the runner stores it.
 #[derive(Debug, Clone)]
 pub struct Finding {
-    pub check_name: &'static str,
+    pub check_name: String,
     pub account_id: Uuid,
     pub character_id: Option<i64>,
     pub subject_id: Option<i64>,
@@ -139,14 +96,6 @@ pub fn dedup_key(check: &str, character: Option<i64>, table: &str, ids: &[i64]) 
     hex::encode(Sha256::digest(raw.as_bytes()))
 }
 
-/// Key for a finding about an account's relationship with one subject; ignores source rows,
-/// so it stays the same finding as characters add or drop the contact.
-pub fn subject_key(check: &str, account: Uuid, subject: i64) -> String {
-    hex::encode(Sha256::digest(
-        format!("{check}|account:{account}|subject:{subject}").as_bytes(),
-    ))
-}
-
 /// Medium for a large *donation*. A large contract payment or trade is usually a sale. A hostile
 /// party is recorded (and badged) but doesn't raise this finding: the report collects dealings
 /// with hostile groups into one item instead.
@@ -158,73 +107,14 @@ pub fn isk_severity(ref_type: &str, amount: f64, medium_at: f64) -> i16 {
     }
 }
 
-/// Groups date-ordered rows into clusters: every window [t, t + window] starting at a row is
-/// tested with `qualifies`; qualifying windows that overlap are merged.
-pub fn windows<T: Clone + PartialEq>(
-    rows: &[T],
-    date: impl Fn(&T) -> DateTime<Utc>,
-    window: Duration,
-    qualifies: impl Fn(&[T]) -> bool,
-) -> Vec<Vec<T>> {
-    let mut clusters = Vec::new();
-    let mut current: Vec<T> = Vec::new();
-    let mut current_end: Option<DateTime<Utc>> = None;
-    for (i, start) in rows.iter().enumerate() {
-        let in_window: Vec<T> = rows[i..]
-            .iter()
-            .filter(|r| date(r) - date(start) <= window)
-            .cloned()
-            .collect();
-        if !qualifies(&in_window) {
-            continue;
-        }
-        if !current.is_empty() && current_end.is_some_and(|end| date(start) <= end) {
-            for r in in_window {
-                if !current.contains(&r) {
-                    current.push(r);
-                }
-            }
-        } else {
-            if !current.is_empty() {
-                clusters.push(std::mem::take(&mut current));
-            }
-            current = in_window;
-        }
-        current_end = current.iter().map(&date).max();
-    }
-    if !current.is_empty() {
-        clusters.push(current);
-    }
-    clusters
-}
-
-fn hostile_flag(hit: &Option<HostileHit>) -> Value {
-    hit.as_ref().map(HostileHit::flag).unwrap_or(Value::Null)
-}
-
-fn flat_hostile(hit: &HostileHit) -> Value {
-    json!({
-        "hostile_via": hit.via.as_str(),
-        "hostile_source": hit.hit.source,
-        "hostile_entity_id": hit.entity_id,
-    })
-}
-
-fn merge(mut a: Value, b: Value) -> Value {
-    if let (Some(a), Value::Object(b)) = (a.as_object_mut(), b) {
-        a.extend(b);
-    }
-    a
-}
-
 // ---------------------------------------------------------------------------
 // Context
 // ---------------------------------------------------------------------------
 
-/// Everything the checks need for one account, with caches for owners and names.
+/// One account's rows for a check run. Names come from tables already stored. This does not
+/// call ESI.
 pub struct Ctx<'a> {
     pub db: &'a PgPool,
-    pub resolver: &'a NameResolver,
     pub config: &'a Config,
     pub lists: &'a EntityLists,
     pub account: Uuid,
@@ -232,14 +122,11 @@ pub struct Ctx<'a> {
     pub now: DateTime<Utc>,
     /// The account's characters: id → name.
     pub own: BTreeMap<i64, String>,
-    owners: HashMap<i64, Option<Uuid>>,
-    names: HashMap<i64, (String, Option<String>)>,
 }
 
 impl<'a> Ctx<'a> {
     pub async fn new(
         db: &'a PgPool,
-        resolver: &'a NameResolver,
         config: &'a Config,
         lists: &'a EntityLists,
         account: Uuid,
@@ -253,126 +140,13 @@ impl<'a> Ctx<'a> {
         .await?;
         Ok(Ctx {
             db,
-            resolver,
             config,
             lists,
             account,
             applicant: super::is_applicant(db, account).await?,
             now: Utc::now(),
-            owners: own.iter().map(|(i, _)| (*i, Some(account))).collect(),
             own: own.into_iter().collect(),
-            names: HashMap::new(),
         })
-    }
-
-    fn db(&self) -> &PgPool {
-        self.db
-    }
-
-    /// EVE character ID → the account that owns it, for those on Sovrel.
-    pub async fn owners(
-        &mut self,
-        ids: impl IntoIterator<Item = i64>,
-    ) -> Result<HashMap<i64, Uuid>, sqlx::Error> {
-        let ids: BTreeSet<i64> = ids.into_iter().collect();
-        let wanted: Vec<i64> = ids
-            .iter()
-            .copied()
-            .filter(|i| !self.owners.contains_key(i))
-            .collect();
-        if !wanted.is_empty() {
-            let rows: Vec<(i64, Uuid)> = sqlx::query_as(
-                "SELECT character_id, account_id FROM characters WHERE character_id = ANY($1)",
-            )
-            .bind(&wanted)
-            .fetch_all(self.db())
-            .await?;
-            for w in &wanted {
-                self.owners.insert(*w, None);
-            }
-            for (c, a) in rows {
-                self.owners.insert(c, Some(a));
-            }
-        }
-        Ok(ids
-            .into_iter()
-            .filter_map(|i| self.owners.get(&i).copied().flatten().map(|a| (i, a)))
-            .collect())
-    }
-
-    /// Names and categories for EVE IDs: Sovrel's characters, cached names, then ESI.
-    pub async fn names(
-        &mut self,
-        ids: impl IntoIterator<Item = i64>,
-    ) -> HashMap<i64, (String, Option<String>)> {
-        let ids: BTreeSet<i64> = ids.into_iter().filter(|i| *i > 0).collect();
-        let wanted: Vec<i64> = ids
-            .iter()
-            .copied()
-            .filter(|i| !self.names.contains_key(i))
-            .collect();
-        if !wanted.is_empty() {
-            let known: Vec<(i64, String, String)> = sqlx::query_as(
-                "SELECT character_id, character_name, 'character' FROM characters
-                 WHERE character_id = ANY($1)
-                 UNION ALL
-                 SELECT id, name, category FROM eve_entity_names
-                 WHERE id = ANY($1) AND name IS NOT NULL",
-            )
-            .bind(&wanted)
-            .fetch_all(self.db())
-            .await
-            .unwrap_or_default();
-            for (i, n, c) in known {
-                self.names.entry(i).or_insert((n, Some(c)));
-            }
-            let missing: Vec<i64> = wanted
-                .iter()
-                .copied()
-                .filter(|i| !self.names.contains_key(i))
-                .collect();
-            if !missing.is_empty()
-                && let Ok(found) = self.resolver.resolve(&missing).await
-            {
-                for (i, e) in found {
-                    self.names.insert(i, (e.name, Some(e.category)));
-                }
-            }
-        }
-        ids.into_iter()
-            .filter_map(|i| self.names.get(&i).cloned().map(|n| (i, n)))
-            .collect()
-    }
-
-    pub fn name_of(&self, id: i64) -> String {
-        self.names
-            .get(&id)
-            .map(|n| n.0.clone())
-            .unwrap_or_else(|| id.to_string())
-    }
-
-    fn category(&self, id: i64) -> Option<&str> {
-        self.names.get(&id).and_then(|n| n.1.as_deref())
-    }
-
-    fn finding(
-        &self,
-        check: &'static str,
-        character: Option<i64>,
-        subject: Option<i64>,
-        severity: i16,
-        evidence: Value,
-        key: String,
-    ) -> Finding {
-        Finding {
-            check_name: check,
-            account_id: self.account,
-            character_id: character,
-            subject_id: subject,
-            severity,
-            evidence,
-            dedup_key: key,
-        }
     }
 }
 
@@ -380,99 +154,49 @@ impl<'a> Ctx<'a> {
 #[derive(Debug, Clone, Default)]
 pub struct Checkpoint {
     pub character_id: i64,
+    /// Previous journal cursor. Rules use a time window; the field stays so the row can be written.
+    #[allow(dead_code)]
     pub since_ref: i64,
     pub ref_high: i64,
+    #[allow(dead_code)]
     pub since_mail: i64,
     pub mail_high: i64,
+    #[allow(dead_code)]
     pub last_run: Option<DateTime<Utc>>,
 }
 
 // ---------------------------------------------------------------------------
-// Entry points (no checks in the public build)
+// Entry points
 // ---------------------------------------------------------------------------
 
-/// What a private check file implements. The public build installs an empty provider.
-pub trait CheckProvider: Send + Sync {
-    fn character_checks<'a>(&'a self, ctx: &'a mut Ctx<'_>, cp: &'a Checkpoint) -> CheckFuture<'a>;
-
-    fn account_checks<'a>(&'a self, ctx: &'a mut Ctx<'_>) -> CheckFuture<'a>;
-
-    /// Findings that a newer finding of this run replaces: (check name, subject).
-    fn superseded(&self, _findings: &[Finding]) -> Vec<(&'static str, i64)> {
-        Vec::new()
-    }
-
-    /// Thresholds these checks read besides the public ones: (key, default, description).
-    /// They're listed on Admin → Background Checks and can be set there like the public ones.
-    /// `REPORTER_THRESHOLDS_FILE` or `REPORTER_THRESHOLD_<KEY>` can set them too. The defaults
-    /// here are the checks' own, so they stay out of this repository too.
-    fn thresholds(&self) -> &'static [(&'static str, f64, &'static str)] {
-        &[]
-    }
-}
-
-pub type CheckFuture<'a> = std::pin::Pin<
-    Box<dyn std::future::Future<Output = Result<Vec<Finding>, sqlx::Error>> + Send + 'a>,
->;
-
-/// No findings. This is what the public build ships.
-struct EmptyChecks;
-
-impl CheckProvider for EmptyChecks {
-    fn character_checks<'a>(
-        &'a self,
-        _ctx: &'a mut Ctx<'_>,
-        _cp: &'a Checkpoint,
-    ) -> CheckFuture<'a> {
-        Box::pin(async { Ok(Vec::new()) })
-    }
-
-    fn account_checks<'a>(&'a self, _ctx: &'a mut Ctx<'_>) -> CheckFuture<'a> {
-        Box::pin(async { Ok(Vec::new()) })
-    }
-}
-
-#[cfg(sovrel_private_reporter_checks)]
-include!(concat!(env!("OUT_DIR"), "/reporter_checks.rs"));
-
-fn provider() -> &'static dyn CheckProvider {
-    static CELL: std::sync::OnceLock<Box<dyn CheckProvider>> = std::sync::OnceLock::new();
-    CELL.get_or_init(|| {
-        #[cfg(sovrel_private_reporter_checks)]
-        {
-            private_checks()
-        }
-        #[cfg(not(sovrel_private_reporter_checks))]
-        {
-            Box::new(EmptyChecks)
-        }
-    })
-    .as_ref()
-}
-
-/// Checks for one character, reading rows newer than its checkpoint.
+/// Saved rules for one character. Account-wide facts (a cluster, a shared watch) are read
+/// inside the rule engine for this character.
 pub async fn character_checks(
     ctx: &mut Ctx<'_>,
     cp: &Checkpoint,
+    rules: &[super::rules::StoredRule],
 ) -> Result<Vec<Finding>, sqlx::Error> {
-    let checks = provider();
-    checks.character_checks(ctx, cp).await
+    super::rules::character_findings(ctx, cp, rules).await
 }
 
-/// Checks that compare an account's characters with each other.
-pub async fn account_checks(ctx: &mut Ctx<'_>) -> Result<Vec<Finding>, sqlx::Error> {
-    let checks = provider();
-    checks.account_checks(ctx).await
+/// Rules are evaluated per character. There is no separate account pass.
+pub async fn account_checks(
+    _ctx: &mut Ctx<'_>,
+    _rules: &[super::rules::StoredRule],
+) -> Result<Vec<Finding>, sqlx::Error> {
+    Ok(Vec::new())
 }
 
 /// Findings that a newer finding of this run replaces: (check name, subject).
-pub fn superseded(findings: &[Finding]) -> Vec<(&'static str, i64)> {
-    provider().superseded(findings)
+/// Rule findings are replaced by the runner's current-state delete instead.
+pub fn superseded(_findings: &[Finding]) -> Vec<(String, i64)> {
+    Vec::new()
 }
 
-/// The installed checks' own thresholds (none in the public build).
+/// Extra thresholds declared by compiled-in checks. Rules carry their own numbers, so this
+/// is always empty.
 pub fn declared_thresholds() -> &'static [(&'static str, f64, &'static str)] {
-    provider().thresholds()
+    &[]
 }
 
 /// One corporation stay from a character's public history.

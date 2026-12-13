@@ -155,15 +155,17 @@ what would clear it. The report is on the account page's **Report** tab.
   token, stops new checks on that data, but findings already made are kept as a record and
   expire the same way, counted from when each was last seen.
 
-The public build ships with the checks empty, so a new install's reports stay empty until
-detection rules are added at build time (`SOVREL_REPORTER_CHECKS`,
-[Development](Development.md#background-check-checks)). Set the thresholds on this page. No
-files needed. The page starts with values a typical corporation can run with. See
+Build detection rules under Admin → Background Checks → Rules. No code needed. They are stored
+as data in your database, and you never need to publish them. A fresh install has no rules
+until you add some, or add the starter pack, which stays off until you enable it. Set the
+thresholds on this page. No files needed. The page starts with values a typical corporation
+can run with. See [Development](Development.md#background-check-checks) and
 [Configuration](Configuration.md#background-check-thresholds).
 
 **Admin → Background Checks** (`reporter.manage`): run now; test; alerts for Medium items and
 new registrations; daily or weekly digest; the manual hostile and friendly lists (standings,
-our own units and both blacklists are added automatically); thresholds; and the report rules
+our own units and both blacklists are added automatically); thresholds; Rules (build, test,
+import and export detection rules); and the report rules
 (turn a rule off or change its score). A friendly entry that overrides a blacklist hit is
 called out on the lists page. The Discord webhook and the alliance sheet link are
 superadmin-only. Alerts post the pilot's name and a link, not the finding: evidence, blacklist

@@ -1,12 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Thrainkrilleve
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! Background checks: a port of Reporter (aa-reporter 0.17.1) into Sovrel. The detection rules
-//! themselves are not in the public repository; see `checks.rs`. The numbers in
-//! [`DEFAULT_THRESHOLDS`] are starting values a typical corporation can run with. Change them
-//! on Admin → Background Checks. `REPORTER_THRESHOLDS_FILE` and `REPORTER_THRESHOLD_*` are an
+//! Background checks: a port of Reporter (aa-reporter 0.17.1) into Sovrel. Detection rules are
+//! data in `reporter_rules`, built under Admin → Background Checks → Rules (`rules/`). The
+//! numbers in [`DEFAULT_THRESHOLDS`] are starting values a typical corporation can run with.
+//! Change them on that page. `REPORTER_THRESHOLDS_FILE` and `REPORTER_THRESHOLD_*` are an
 //! optional extra layer (see `docs/wiki/Configuration.md`). A value saved on the page wins.
 //!
+//! - **Rules** (`rules/`) are the detection checks: condition primitives combined with AND or
+//!   OR, stored in the database, evaluated by `checks.rs`.
 //! - **Checks** (`checks.rs`) read Sovrel's own detail tables (wallet journal, contracts,
 //!   contacts, mail headers, killmails, corp history) and store **findings** with evidence.
 //!   Each run only reads rows newer than a per-character checkpoint, plus look-back windows.
@@ -19,7 +21,7 @@
 //!
 //! Rules carried over from Reporter: no LLM; every finding keeps the IDs of the rows behind it;
 //! player-written text (mail subjects, contract titles, donation reasons) is data, never quoted
-//! at length and never a mail subject; the detection logic stays out of public places.
+//! at length and never a mail subject. An operator's saved rules stay in their database.
 
 // Row tuples straight from SQL read more plainly than one-off structs.
 #![allow(clippy::type_complexity)]
@@ -29,13 +31,14 @@ pub mod api;
 pub mod blacklist;
 pub mod checks;
 pub mod describe;
-// Helpers for the detection checks, which are not in the public repository.
+// List and lookup helpers. Some items are only used while a run is evaluating rules.
 #[allow(dead_code)]
 pub mod lists;
 #[allow(dead_code)]
 pub mod lookups;
 pub mod purge;
 pub mod report;
+pub mod rules;
 pub mod runner;
 
 #[cfg(test)]
@@ -227,14 +230,11 @@ impl Config {
     pub fn days(&self, key: &str) -> chrono::Duration {
         chrono::Duration::seconds((self.threshold(key) * 86_400.0) as i64)
     }
-    #[allow(dead_code)] // used by the private checks
-    pub fn minutes(&self, key: &str) -> chrono::Duration {
-        chrono::Duration::seconds((self.threshold(key) * 60.0) as i64)
-    }
 }
 
-/// Every threshold: [`DEFAULT_THRESHOLDS`], then the ones the installed checks declare
-/// ([`checks::CheckProvider::thresholds`]). A declared key that repeats a public one is ignored.
+/// Every threshold: [`DEFAULT_THRESHOLDS`], then any extra keys [`checks::declared_thresholds`]
+/// still reports. Rules carry their own numbers, so that list is empty. A declared key that
+/// repeats a public one is ignored.
 pub fn all_thresholds() -> impl Iterator<Item = &'static (&'static str, f64, &'static str)> {
     DEFAULT_THRESHOLDS.iter().chain(
         checks::declared_thresholds()
@@ -361,6 +361,22 @@ fn deployment_overrides() -> &'static BTreeMap<String, f64> {
     overrides_cell().get_or_init(|| {
         load_from_process_env().unwrap_or_else(|e| panic!("Reporter thresholds: {e}"))
     })
+}
+
+/// `SOVREL_REPORTER_CHECKS` used to compile a private Rust file into the binary. That hook is
+/// gone. A set variable is logged and ignored so an old install still boots.
+pub fn warn_retired_checks_hook() {
+    let Ok(path) = std::env::var("SOVREL_REPORTER_CHECKS") else {
+        return;
+    };
+    let path = path.trim();
+    if path.is_empty() {
+        return;
+    }
+    tracing::error!(
+        path,
+        "SOVREL_REPORTER_CHECKS is ignored. Detection rules are data in your database. Build them under Admin → Background Checks → Rules. See docs/wiki/Development.md."
+    );
 }
 
 /// Read `REPORTER_THRESHOLDS_FILE` and `REPORTER_THRESHOLD_*` once, at startup.
@@ -728,7 +744,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg(not(sovrel_private_reporter_checks))]
     fn the_public_build_declares_no_extra_thresholds() {
         assert_eq!(all_thresholds().count(), DEFAULT_THRESHOLDS.len());
         assert!(!known_threshold("donor_burst_min_payers"));

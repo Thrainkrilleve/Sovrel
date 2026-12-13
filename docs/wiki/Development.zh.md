@@ -130,51 +130,21 @@ ID 在服务器上转换成名称。
 
 ## 背景审查的检查
 
-公开发布的构建里，Reporter 的检查不返回任何发现
-（`crates/core-api/src/reporter/checks.rs`）。列表、报告、警报和黑名单仍照常运行。要编译进自己的检查，
-把 `SOVREL_REPORTER_CHECKS` 指向一个**不在**本仓库里的 Rust 文件，然后重新构建：
+在系统管理 → 背景审查 → 规则里编写规则。不需要写代码。
 
-```bash
-SOVREL_REPORTER_CHECKS=/path/outside/this/repo/reporter_checks.rs cargo build -p core-api
-```
+一条规则有名称、说明、严重程度（low、medium 或 high）、范围（applicant、member 或 both）以及是否启用。条件成立时规则成立。条件用 AND 或 OR 组合，可以分组一次。从列表里选条件类型并填写字段。金额或时间窗口可以是带单位的数字，也可以是同一页上的某个阈值。
 
-这个文件会被包含进 `checks` 模块。它必须定义 `private_checks`，并返回一个 `CheckProvider`。
-它可以使用 `Ctx`、`Finding`、`Checkpoint`、`CheckFuture` 以及该文件里的辅助函数。时间窗口和金额通过
-`Config::threshold` 读取（先用系统管理 → 背景审查里保存的值，再用环境变量，再用 JSON 文件，最后用起始值）。一条发现需要稳定的 `dedup_key`，
-以及 `reporter_patterns` 里对应的一行，才会出现在报告中。这是编译进二进制的受信任服务器代码，
-不是隔离运行的插件。
+条件类型包括：ISK 转账、邮件、军团跳槽、在列出的军团或联盟中的时间、联系人声望、多名角色聚在同一个外部军团、属于黑名单或敌对团体、合同、有资产行时的资产价值、存有生日时的角色年龄、存有技能时的技能点、被监视的联系人，以及击杀邮件。
 
-需要自己的数值的检查，在 `CheckProvider::thresholds` 中以 `(key, default, description)` 的形式声明。
-这些键会列在 Admin → Background Checks 上，可以在那里像公开的阈值一样设置。
-`REPORTER_THRESHOLDS_FILE` 或 `REPORTER_THRESHOLD_<KEY>` 也可以设置它们，默认值留在你的文件里。
-要用你的检查构建 Docker 镜像，把文件复制到
-`crates/core-api/private/`（git 会忽略它），并传入构建参数
-`SOVREL_REPORTER_CHECKS=/src/crates/core-api/private/reporter_checks.rs`。
+保存会把规则写入数据库。开关用来启用。测试针对一名角色运行，不会写入发现。导出下载带版本的 JSON 包。导入会先检查整个文件。未知的条件类型或超出范围的值会拒绝该文件，其中的内容都不会保存。
 
-```rust
-struct PrivateChecks;
+这个页面可以加入一套起始规则。它们是通用的，不是为某一个联盟写的，在你启用之前保持关闭。
 
-impl CheckProvider for PrivateChecks {
-    fn character_checks<'a>(
-        &'a self,
-        _ctx: &'a mut Ctx<'_>,
-        _cp: &'a Checkpoint,
-    ) -> CheckFuture<'a> {
-        Box::pin(async { Ok(Vec::new()) })
-    }
+规则作为数据存在你的数据库里。它们不会编译进二进制文件，也不需要公开。导出的文件由你自己保存。要不要把它导入另一套安装是可选的。
 
-    fn account_checks<'a>(&'a self, _ctx: &'a mut Ctx<'_>) -> CheckFuture<'a> {
-        Box::pin(async { Ok(Vec::new()) })
-    }
-}
+`SOVREL_REPORTER_CHECKS` 不再被编译进去。如果这个变量还在，构建会给出警告，Sovrel 启动时会记一条错误然后继续运行。可以的话请删掉它。阈值在同一页设置：[配置](Configuration.md#background-check-thresholds)。
 
-fn private_checks() -> Box<dyn CheckProvider> {
-    Box::new(PrivateChecks)
-}
-```
-
-公开发布的构建不要设置这个变量。阈值在系统管理 → 背景审查里设置：
-[配置](Configuration.md#background-check-thresholds)。
+一次运行只读取 Sovrel 已经存下的数据。它不调用 ESI，因此不消耗 ESI 错误预算。单独的公开军团历史查询在预算偏低时仍会停止。接口需要 `reporter.manage`。没有会话时返回 401。没有该权限时返回 403。
 
 ## 约定
 

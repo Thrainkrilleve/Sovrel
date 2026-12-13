@@ -154,16 +154,17 @@ was man den Piloten fragen sollte und was ihn entkräften würde. Der Bericht st
   Token zu verlieren stoppt neue Prüfungen auf diesen Daten, aber bereits erstellte Befunde bleiben als Nachweis und
   laufen genauso ab, gezählt ab ihrem jeweils letzten Auftreten.
 
-Der öffentliche Build liefert die Prüfungen leer aus, deshalb bleiben die Berichte einer neuen
-Installation leer, bis die Erkennungsregeln beim Bauen hinzugefügt werden
-(`SOVREL_REPORTER_CHECKS`,
-[Entwicklung](Development.md#background-check-checks)). Die Schwellen setzt du auf dieser Seite.
+Baue Erkennungsregeln unter Admin → Hintergrundprüfungen → Regeln. Es ist kein Code nötig.
+Sie liegen als Daten in deiner Datenbank, und du musst sie nicht veröffentlichen. Eine neue
+Installation hat keine Regeln, bis du welche anlegst oder das Startpaket hinzufügst, das aus
+bleibt, bis du es einschaltest. Die Schwellen setzt du auf dieser Seite.
 Es ist keine Datei nötig. Die Seite startet mit Werten, die eine typische Corporation nutzen
-kann. Siehe [Konfiguration](Configuration.md#background-check-thresholds).
+kann. Siehe [Entwicklung](Development.md#background-check-checks) und
+[Konfiguration](Configuration.md#background-check-thresholds).
 
 **Admin → Hintergrundprüfungen** (`reporter.manage`): jetzt ausführen; testen; Alarme für Medium-Punkte und
 neue Registrierungen; täglicher oder wöchentlicher Digest; die manuellen Listen feindlich und freundlich (Standings,
-unsere eigenen Einheiten und beide Blacklists werden automatisch hinzugefügt); Schwellenwerte; und die Berichtsregeln
+unsere eigenen Einheiten und beide Blacklists werden automatisch hinzugefügt); Schwellenwerte; Regeln (Erkennungsregeln bauen, testen, importieren und exportieren); und die Berichtsregeln
 (eine Regel abschalten oder ihre Punktzahl ändern). Ein freundlicher Eintrag, der einen Blacklist-Treffer überstimmt, wird
 auf der Listenseite hervorgehoben. Der Discord-Webhook und der Link zur Allianztabelle sind
 nur für Superadmins. Alarme posten den Namen des Piloten und einen Link, nicht den Befund: Belege, Blacklist-

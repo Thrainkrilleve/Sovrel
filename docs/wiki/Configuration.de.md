@@ -77,8 +77,9 @@ Setze sie unter Admin → Hintergrundprüfungen. Es ist keine Datei nötig.
 Die Seite startet mit Werten, die eine typische Corporation nutzen kann. Ändere sie dort und
 speichere. Der nächste Prüflauf benutzt, was du gespeichert hast.
 
-Berichte bleiben leer, bis die Erkennungsregeln beim Bauen hinzugefügt werden. Der öffentliche
-Build enthält diese Regeln nicht. Siehe [Entwicklung](Development.md#background-check-checks).
+Baue Erkennungsregeln unter Admin → Hintergrundprüfungen → Regeln. Es ist kein Code nötig.
+Sie liegen als Daten in deiner Datenbank, und du musst sie nicht veröffentlichen. Siehe
+[Entwicklung](Development.md#background-check-checks).
 
 Das sind Startwerte zum Anpassen. Sie sind kein fertiges Setup für jede Corporation.
 

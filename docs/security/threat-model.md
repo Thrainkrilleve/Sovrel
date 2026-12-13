@@ -148,9 +148,10 @@ path, now fixed.)
 - Opening the member list is audit-logged. It is the leadership view of who is in the unit,
   including location, ship, home station, last login, skill points and birthday for pilots
   who share those categories.
-- The detection rules are not in the public repository (`reporter/checks.rs` is an empty
-  provider). Installs that want background checks compile their own, from a file outside this
-  repository (`SOVREL_REPORTER_CHECKS`). Without those rules, reports stay empty. Thresholds
+- Detection rules are data in the operator's database (`reporter_rules`), edited on
+  Admin → Background Checks → Rules (`reporter.manage`). They are not compiled into the binary
+  and do not need to be published. A fresh install has no rules until an admin adds some or
+  enables the starter pack. Thresholds
   start at generic values and are changed on Admin → Background Checks (`reporter.manage`).
   `REPORTER_THRESHOLDS_FILE` or `REPORTER_THRESHOLD_*` can override a key that the page has not
   saved. A saved value wins. A bad file or variable refuses to boot.

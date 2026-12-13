@@ -7,6 +7,13 @@
 
 ### New
 
+- **Background-check rules are built in the browser.** Admin → Background Checks → Rules stores
+  detection rules as data in your database. No code, and nothing to publish: an export is a
+  versioned JSON pack you keep, and a bad import is rejected as a whole. A generic starter
+  pack can be added in one click and stays off until you enable it. `SOVREL_REPORTER_CHECKS`
+  is no longer compiled in. If the variable is still set, the build warns and startup logs an
+  error, then continues. See Development and Organisation. This is for v0.6.0.
+
 - **Encrypted backups and an optional off-site copy.** The `backup` service encrypts each dump
   with age (a post-quantum recipient; the secret key stays off the server) and can upload only
   that file to an S3-compatible store, including Cloudflare R2. Without a recipient the job
@@ -51,13 +58,8 @@
   -5, friendly standing +5, 90-day member windows, a 30-day corporation hop, and so on). A
   value saved on the page wins over `REPORTER_THRESHOLD_*`, which wins over
   `REPORTER_THRESHOLDS_FILE`, which wins over those starting values. A bad file or variable
-  still refuses to boot. Reports stay empty until detection rules are added at build time
-  (`SOVREL_REPORTER_CHECKS`). See Configuration and Development.
-- **Private checks can declare their own thresholds** (`CheckProvider::thresholds`): listed on
-  Admin → Background Checks and set there like the public ones. A config file or
-  `REPORTER_THRESHOLD_*` variable can set them too. Their defaults stay in the private file.
-  The Dockerfile takes `SOVREL_REPORTER_CHECKS` as a build argument, and
-  `crates/core-api/private/` is ignored by git for that file.
+  still refuses to boot. Detection rules are built on the Rules tab, not at build time.
+  See Configuration and Development.
 - **Minimum supported Rust is 1.97** (`rust-version` on the workspace), the floor of the
   locked tree (wasmtime 51). CI still builds with 1.100.1.
 - **The cloudflared connector reports its status** on the Compose network (`--metrics

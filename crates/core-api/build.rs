@@ -5,25 +5,14 @@
 // doesn't trigger a rebuild and the binary keeps applying the stale version.
 fn main() {
     println!("cargo:rerun-if-changed=../../migrations");
-    println!("cargo:rustc-check-cfg=cfg(sovrel_private_reporter_checks)");
-    // Unset in the public build. An operator points this at a Rust file outside the
-    // repository; that file is compiled into reporter::checks and supplies the real checks.
+    // Retired. An old install may still set this. The file is not compiled in. The server
+    // logs the same fact at startup. Build rules under Admin → Background Checks → Rules.
     println!("cargo:rerun-if-env-changed=SOVREL_REPORTER_CHECKS");
-    let Ok(path) = std::env::var("SOVREL_REPORTER_CHECKS") else {
-        return;
-    };
-    let path = path.trim();
-    if path.is_empty() {
-        return;
+    if let Ok(path) = std::env::var("SOVREL_REPORTER_CHECKS")
+        && !path.trim().is_empty()
+    {
+        println!(
+            "cargo:warning=SOVREL_REPORTER_CHECKS is no longer compiled in. Build rules under Admin → Background Checks → Rules."
+        );
     }
-    let src = std::path::Path::new(path);
-    if !src.is_file() {
-        panic!("SOVREL_REPORTER_CHECKS ({path}) is not a file");
-    }
-    println!("cargo:rerun-if-changed={path}");
-    let out =
-        std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("reporter_checks.rs");
-    std::fs::copy(src, &out)
-        .unwrap_or_else(|e| panic!("could not read SOVREL_REPORTER_CHECKS: {e}"));
-    println!("cargo:rustc-cfg=sovrel_private_reporter_checks");
 }
