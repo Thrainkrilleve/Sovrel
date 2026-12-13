@@ -3,9 +3,10 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 
 # Daily backups. The Postgres client tools must be the same major as the database
-# service: pg_dump refuses a server newer than itself. Keep this tag identical to
-# `postgres` in docker-compose.yml (Dependabot does not bump this file; see
-# .github/dependabot.yml).
+# service: pg_dump refuses a server newer than itself. The digest is the
+# multi-arch index for postgres:18.7-alpine. When that service's tag in
+# docker-compose.yml moves, update this digest with it (Dependabot does not
+# bump this file; see .github/dependabot.yml).
 #
 # age encrypts each dump to a public recipient. The AWS CLI uploads the encrypted
 # file to an S3-compatible store (Cloudflare R2 uses region "auto"). Both come from
@@ -13,7 +14,7 @@
 # checkout, so a pull updates them without a rebuild; a new package needs
 # `docker compose up -d --build backup`.
 
-FROM postgres:18.7-alpine
+FROM postgres:18.7-alpine@sha256:160c9d77c84f677c94b26bd4756374f9e5a482a2d225b727776e4d8ad864bf58
 
 RUN apk add --no-cache age aws-cli curl ca-certificates
 
