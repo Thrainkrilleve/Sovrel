@@ -98,6 +98,135 @@ const STATES: Record<string, string> = {
 const REINFORCED = ["armor_reinforce", "hull_reinforce", "armor_vulnerable", "hull_vulnerable"];
 const reinforced = (s: string) => REINFORCED.includes(s);
 
+/** No fuel or under a day is critical; under 7 days is a warning. The bar fills over 30 days. */
+const FUEL_CRIT_HOURS = 24;
+const FUEL_WARN_HOURS = 24 * 7;
+const FUEL_BAR_DAYS = 30;
+
+type Tone = "ok" | "warn" | "crit" | "info";
+const PILL: Record<Tone, string> = {
+  ok: "bg-ok/15 text-ok",
+  warn: "bg-warn/15 text-warn",
+  crit: "bg-crit/15 text-crit",
+  info: "bg-info/15 text-info",
+};
+const BAR: Record<Exclude<Tone, "info">, string> = { ok: "bg-ok", warn: "bg-warn", crit: "bg-crit" };
+
+function fuelTone(hours: number | null): Exclude<Tone, "info"> {
+  if (hours == null || hours <= FUEL_CRIT_HOURS) return "crit";
+  if (hours <= FUEL_WARN_HOURS) return "warn";
+  return "ok";
+}
+
+function stateTone(state: string): Tone {
+  if (reinforced(state)) return "crit";
+  if (state === "shield_vulnerable" || state === "online_deprecated") return "ok";
+  if (state === "unanchored" || state === "unknown") return "warn";
+  return "info";
+}
+
+function KpiStrip({ structures }: { structures: Structure[] }) {
+  const lowFuel = structures.filter((s) => fuelTone(s.fuel_expires ? left(s.fuel_expires).hours : null) !== "ok").length;
+  const reinforcedCount = structures.filter((s) => reinforced(s.state)).length;
+  const servicesOffline = structures.reduce((n, s) => n + s.services.filter((v) => v.state !== "online").length, 0);
+  const items: [string, number, string][] = [
+    ["Structures", structures.length, "text-slate-100"],
+    ["Low fuel", lowFuel, lowFuel > 0 ? "text-warn" : "text-slate-100"],
+    ["Reinforced", reinforcedCount, reinforcedCount > 0 ? "text-crit" : "text-slate-100"],
+    ["Services offline", servicesOffline, servicesOffline > 0 ? "text-warn" : "text-slate-100"],
+  ];
+  return (
+    <section className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      {items.map(([label, n, color]) => (
+        <div key={label} className="rounded-xl border border-line bg-surface px-3 py-2">
+          <div className="text-[13px] text-slate-400">{label}</div>
+          <div className={`font-mono-tabular text-xl font-semibold ${color}`}>{n}</div>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+function UpcomingTimers({
+  structures,
+  events,
+  system,
+  typeName,
+  structureName,
+}: {
+  structures: Structure[];
+  events: StructureEvent[];
+  system: (id: number | null) => string;
+  typeName: (id: number | null) => string;
+  structureName: (id: number | null) => string | null;
+}) {
+  const rows: { at: number; label: string; where: string; place: string }[] = [];
+  const push = (iso: string | null, label: string, where: string, place: string) => {
+    if (!iso) return;
+    const at = new Date(iso).getTime();
+    if (Number.isNaN(at) || at < Date.now() - 60_000) return;
+    rows.push({ at, label, where, place });
+  };
+  for (const s of structures) {
+    const name = s.name ?? typeName(s.type_id);
+    push(s.state_timer_end, STATES[s.state] ?? "Timer", name, system(s.system_id));
+    push(s.unanchors_at, "Unanchor", name, system(s.system_id));
+  }
+  for (const e of events) {
+    push(e.timer_ends, e.label, structureName(e.structure_id) || typeName(e.type_id) || "Structure", system(e.system_id));
+  }
+  rows.sort((a, b) => a.at - b.at);
+  const seen = new Set<string>();
+  const timers = rows.filter((r) => {
+    const key = `${r.at}|${r.label}|${r.where}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  return (
+    <section className={card}>
+      <h2 className="mb-2 text-sm font-semibold text-slate-100">Upcoming timers</h2>
+      {timers.length === 0 ? (
+        <p className="py-4 text-center text-[13px] text-slate-400">No timers coming up.</p>
+      ) : (
+        <ul className="divide-y divide-line/60">
+          {timers.map((t) => {
+            const soon = t.at - Date.now() <= FUEL_CRIT_HOURS * 3600 * 1000;
+            return (
+              <li key={`${t.at}-${t.label}-${t.where}`} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 py-2 text-sm">
+                <span className={`font-mono-tabular text-[13px] font-semibold ${soon ? "text-crit" : "text-slate-300"}`}>
+                  {left(new Date(t.at).toISOString()).text}
+                </span>
+                <span className="text-slate-100">{t.where}</span>
+                <span className="text-slate-400">{t.label}</span>
+                <span className="text-slate-400">{t.place}</span>
+                <span className="ml-auto text-[13px] text-slate-400">{eveTime(new Date(t.at).toISOString())}</span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function FuelMeter({ expires }: { expires: string | null }) {
+  const fuel = expires ? left(expires) : null;
+  const tone = fuelTone(fuel ? fuel.hours : null);
+  const days = fuel ? Math.max(0, fuel.hours / 24) : 0;
+  const width = Math.min(100, (days / FUEL_BAR_DAYS) * 100);
+  return (
+    <div className="min-w-32">
+      <div className={`font-mono-tabular text-[13px] ${tone === "ok" ? "text-slate-300" : tone === "warn" ? "text-warn" : "text-crit"}`}>
+        {fuel ? fuel.text : "No fuel"}
+      </div>
+      <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-canvas" title={fuel ? `${days.toFixed(1)} days` : "Low power"}>
+        <div className={`h-full rounded-full ${BAR[tone]}`} style={{ width: fuel ? `max(0.4rem, ${width}%)` : "0%" }} />
+      </div>
+    </div>
+  );
+}
+
 /** A timer in EVE time (UTC), which is what pilots plan by. */
 const eveTime = (s: string) => `${new Date(s).toISOString().slice(0, 16).replace("T", " ")} EVE`;
 function left(s: string): { text: string; hours: number } {
@@ -215,7 +344,9 @@ export function Structures() {
         <Note>There are no corporations on this page yet. Admins add them on Admin → Organisation.</Note>
       ) : (
         <>
-          <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <KpiStrip structures={data.structures} />
+
+          <section className="flex flex-col gap-2">
             {data.corporations.map((c) => (
               <CorpCard key={c.corporation_id} corp={c} onConnect={() => setConnecting(c)} onDisconnect={() => void disconnect(c)} onChanged={refresh} />
             ))}
@@ -244,7 +375,6 @@ export function Structures() {
                     </thead>
                     <tbody>
                       {data.structures.map((s) => {
-                        const fuel = s.fuel_expires ? left(s.fuel_expires) : null;
                         const online = s.services.filter((v) => v.state === "online").length;
                         return (
                           <tr key={s.structure_id} className="border-t border-line/60">
@@ -258,7 +388,11 @@ export function Structures() {
                               </div>
                             </td>
                             <td className={`${td} text-slate-300`}>{system(s.system_id)}</td>
-                            <td className={`${td} ${reinforced(s.state) ? "text-crit" : "text-slate-300"}`}>{STATES[s.state] ?? s.state}</td>
+                            <td className={td}>
+                              <span className={`inline-flex rounded-full px-2 py-0.5 text-[13px] font-medium ${PILL[stateTone(s.state)]}`}>
+                                {STATES[s.state] ?? s.state}
+                              </span>
+                            </td>
                             <td className={`${td} text-slate-300`}>
                               {s.state_timer_end ? (
                                 <>
@@ -273,8 +407,8 @@ export function Structures() {
                                 "—"
                               )}
                             </td>
-                            <td className={`${td} font-mono-tabular ${!fuel ? "text-crit" : fuel.hours <= 24 ? "text-crit" : fuel.hours <= 168 ? "text-warn" : "text-slate-300"}`}>
-                              {fuel ? fuel.text : "No fuel (low power)"}
+                            <td className={td}>
+                              <FuelMeter expires={s.fuel_expires} />
                             </td>
                             <td className={`${td} text-slate-300`} title={s.services.map((v) => `${v.name}: ${v.state}`).join("\n")}>
                               {s.services.length ? `${online}/${s.services.length} online` : "—"}
@@ -288,6 +422,14 @@ export function Structures() {
                   {data.structures.length === 0 && <p className="py-6 text-center text-xs text-slate-400">No structures read yet.</p>}
                 </div>
               </section>
+
+              <UpcomingTimers
+                structures={data.structures}
+                events={data.events}
+                system={system}
+                typeName={typeName}
+                structureName={structureName}
+              />
 
               <section className={card}>
                 <h2 className="mb-2 text-sm font-semibold text-slate-100">Recent notifications</h2>
@@ -341,26 +483,25 @@ function CorpCard({ corp: c, onConnect, onDisconnect, onChanged }: { corp: Corp;
       setBusy(false);
     }
   };
+  const linked = c.character_id != null;
   return (
-    <div className={card}>
-      <div className="flex items-center gap-2">
-        <img src={evePortrait("corporations", c.corporation_id, 32)} alt="" className="h-7 w-7 rounded" />
-        <span className="flex-1 truncate text-sm font-semibold text-slate-100">{c.name}</span>
+    <div className="rounded-xl border border-line bg-surface px-3 py-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <img src={evePortrait("corporations", c.corporation_id, 32)} alt="" className="h-6 w-6 rounded" />
+        <span className="min-w-32 flex-1 truncate text-sm font-semibold text-slate-100">{c.name}</span>
+        <span className={`rounded-full px-2 py-0.5 text-[13px] font-medium ${linked ? PILL.ok : "bg-raised text-slate-300"}`}>
+          {linked ? "Connected" : "Not connected"}
+        </span>
+        <span className="text-[13px] text-slate-400">
+          {linked ? (c.fetched_at ? `Updated ${ago(c.fetched_at)}` : "Waiting for the first read") : "—"}
+          {linked && c.character_name ? ` · ${c.character_name}` : ""}
+        </span>
         {c.webhook_set && <Bell className="h-3.5 w-3.5 text-ok" aria-label="Discord alerts on" />}
-      </div>
-      <div className="mt-2 text-[13px] text-slate-400">
-        {c.character_id == null ? "Not connected" : <>Read with {c.character_name} · {c.fetched_at ? `updated ${ago(c.fetched_at)}` : "waiting for the first read"}</>}
-      </div>
-      {[c.last_error, c.notify_error].filter(Boolean).map((e) => (
-        <p key={e} className="mt-1.5 flex items-start gap-1.5 text-[13px] text-warn">
-          <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" /> {e}
-        </p>
-      ))}
-      <div className="mt-3 flex flex-wrap gap-2">
-        <button onClick={onConnect} className="inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1 text-xs text-slate-300 hover:text-slate-100">
-          <Building2 className="h-3.5 w-3.5" /> {c.character_id == null ? "Connect structures" : "Reconnect"}
+        <div className="flex flex-wrap gap-1">
+        <button onClick={onConnect} className="inline-flex items-center gap-1.5 rounded-lg border border-line px-2.5 py-1 text-xs text-slate-300 hover:text-slate-100">
+          <Building2 className="h-3.5 w-3.5" /> {linked ? "Reconnect" : "Connect"}
         </button>
-        {c.character_id != null && (
+        {linked && (
           <>
             <button onClick={() => setEditing((v) => !v)} className="inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1 text-xs text-slate-300 hover:text-slate-100">
               <Bell className="h-3.5 w-3.5" /> {c.webhook_set ? "Discord alerts" : "Add Discord alerts"}
@@ -370,8 +511,14 @@ function CorpCard({ corp: c, onConnect, onDisconnect, onChanged }: { corp: Corp;
             </button>
           </>
         )}
+        </div>
       </div>
-      {editing && c.character_id != null && (
+      {[c.last_error, c.notify_error].filter(Boolean).map((e) => (
+        <p key={e} className="mt-1.5 flex items-start gap-1.5 text-[13px] text-warn">
+          <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" /> {e}
+        </p>
+      ))}
+      {editing && linked && (
         <div className="mt-3 space-y-2 border-t border-line pt-3">
           <p className="text-[13px] text-slate-400">
             Paste a Discord webhook link (channel settings → Integrations → Webhooks). Attacks, reinforcement timers and fuel under 7, 3 and 1 days are posted there.
@@ -423,7 +570,7 @@ function CorpCard({ corp: c, onConnect, onDisconnect, onChanged }: { corp: Corp;
                       return "Discord alerts turned off.";
                     })
                   }
-                  className="rounded-full px-3 py-1 text-xs text-slate-400 hover:text-crit disabled:opacity-40"
+                  className="rounded-lg px-3 py-1 text-xs text-slate-400 hover:text-crit disabled:opacity-40"
                 >
                   Remove
                 </button>

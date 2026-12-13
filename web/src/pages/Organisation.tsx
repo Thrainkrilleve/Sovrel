@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { useCallback, useEffect, useState } from "react";
-import { Building2, Crown, Loader2, Plus, RefreshCw, Search, Trash2, Users } from "lucide-react";
+import { ChevronDown, Crown, Loader2, Plus, RefreshCw, Search, Trash2, Users } from "lucide-react";
 import { apiGet, apiSend, errorMessage } from "../lib/api";
 import { OrgLogo as Logo } from "../components/OrgLogo";
 import { ListSkeleton } from "../components/Skeleton";
@@ -213,10 +213,14 @@ function Leaders({ leaders }: { leaders: Leader[] }) {
   );
 }
 
-function UnitCard({ unit, data, children, onChanged }: { unit: Unit; data: AdminOrg; children?: React.ReactNode; onChanged: () => void }) {
+function OrgNode({ unit, data, onChanged, depth }: { unit: Unit; data: AdminOrg; onChanged: () => void; depth: number }) {
   const [name, setName] = useState(unit.name);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [open, setOpen] = useState(true);
+  const [editing, setEditing] = useState(false);
+  const children = data.units.filter((u) => u.parent_id === unit.id);
+  const canEdit = unit.kind !== "corporation";
 
   const save = async (body: { name?: string; leader_group_id: string | null }) => {
     setBusy(true);
@@ -249,11 +253,41 @@ function UnitCard({ unit, data, children, onChanged }: { unit: Unit; data: Admin
   const kindLabel = unit.kind === "coalition" ? "Coalition" : unit.kind === "alliance" ? "Alliance" : "Corporation";
 
   return (
-    <section className="nx-rise overflow-hidden rounded-xl border border-line bg-surface">
-      <div className="flex flex-wrap items-center gap-3 border-b border-line px-5 py-4">
-        <Logo unit={unit} />
+    <div>
+      <div className="flex flex-wrap items-center gap-2 border-b border-line/70 py-2 pr-3" style={{ paddingLeft: 12 + depth * 20 }}>
+        {children.length > 0 ? (
+          <button
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            aria-expanded={open}
+            aria-label={open ? `Collapse ${unit.name}` : `Expand ${unit.name}`}
+            className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-400 hover:bg-raised hover:text-slate-100"
+          >
+            <ChevronDown className={`h-4 w-4 transition-transform ${open ? "" : "-rotate-90"}`} />
+          </button>
+        ) : (
+          <span className="w-8 shrink-0" />
+        )}
+        <Logo unit={unit} size="h-7 w-7" />
         <div className="min-w-0 flex-1">
-          {unit.kind === "coalition" ? (
+          <div className="truncate text-sm font-semibold text-slate-100">{unit.name}</div>
+          <p className="text-[13px] text-slate-400">
+            {kindLabel} · <Users className="inline h-3 w-3" /> {unit.member_count} pilot{unit.member_count === 1 ? "" : "s"}
+            {unit.kind !== "coalition" && !unit.info_synced_at && " · CEO not read from EVE yet"}
+          </p>
+        </div>
+        <span className="hidden max-w-xs truncate text-[13px] sm:block">
+          <Leaders leaders={unit.leaders} />
+        </span>
+        {canEdit && (
+          <button type="button" onClick={() => setEditing((v) => !v)} className={ghostBtn} aria-expanded={editing}>
+            {editing ? "Close" : "Edit"}
+          </button>
+        )}
+      </div>
+      {editing && canEdit && (
+        <div className="space-y-3 border-b border-line bg-canvas/40 px-4 py-3" style={{ marginLeft: depth * 20 }}>
+          {unit.kind === "coalition" && (
             <form
               className="flex max-w-sm gap-2"
               onSubmit={(e) => {
@@ -261,67 +295,44 @@ function UnitCard({ unit, data, children, onChanged }: { unit: Unit; data: Admin
                 void save({ name, leader_group_id: unit.leader_group_id });
               }}
             >
-              <input className={`${input} font-semibold`} value={name} onChange={(e) => setName(e.target.value)} />
+              <input className={`${input} font-semibold`} value={name} onChange={(e) => setName(e.target.value)} aria-label="Coalition name" />
               {name.trim() !== unit.name && (
                 <button className={primaryBtn} disabled={busy || !name.trim()}>
                   Save
                 </button>
               )}
             </form>
-          ) : (
-            <h2 className="truncate font-semibold text-slate-100">{unit.name}</h2>
           )}
-          <p className="text-xs text-slate-400">
-            {kindLabel} · <Users className="inline h-3 w-3" /> {unit.member_count} pilot{unit.member_count === 1 ? "" : "s"}
-            {unit.kind !== "coalition" && !unit.info_synced_at && " · CEO not read from EVE yet"}
-          </p>
+          <div>
+            <div className="mb-1 text-[13px] font-semibold tracking-wide text-slate-400 uppercase">Leaders</div>
+            <Leaders leaders={unit.leaders} />
+          </div>
+          <label className="block max-w-sm text-[13px] text-slate-400">
+            Leadership group
+            <select
+              className={`${input} mt-1`}
+              value={unit.leader_group_id ?? ""}
+              disabled={busy}
+              onChange={(e) => void save({ leader_group_id: e.target.value || null })}
+            >
+              <option value="">None</option>
+              {data.groups.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name}
+                </option>
+              ))}
+            </select>
+            <span className="mt-1 block">Members of this group lead this page and everything below it, on top of the in-game leaders.</span>
+          </label>
+          {(unit.kind !== "corporation" || !unit.parent_id) && (
+            <button onClick={remove} disabled={busy} className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs text-crit hover:bg-crit/10">
+              <Trash2 className="h-3.5 w-3.5" /> Remove
+            </button>
+          )}
+          {error && <p className="text-xs text-crit">{error}</p>}
         </div>
-        {(unit.kind !== "corporation" || !unit.parent_id) && (
-          <button onClick={remove} disabled={busy} className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs text-crit hover:bg-crit/10">
-            <Trash2 className="h-3.5 w-3.5" /> Remove
-          </button>
-        )}
-      </div>
-      <dl className="grid gap-3 px-5 py-4 text-xs sm:grid-cols-[10rem_1fr]">
-        <dt className="font-semibold tracking-wider text-slate-400 uppercase">Leaders</dt>
-        <dd>
-          <Leaders leaders={unit.leaders} />
-        </dd>
-        <dt className="pt-1.5 font-semibold tracking-wider text-slate-400 uppercase">Leadership group</dt>
-        <dd className="max-w-sm">
-          <select
-            className={input}
-            value={unit.leader_group_id ?? ""}
-            disabled={busy}
-            onChange={(e) => void save({ leader_group_id: e.target.value || null })}
-          >
-            <option value="">None</option>
-            {data.groups.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.name}
-              </option>
-            ))}
-          </select>
-          <p className="mt-1 text-slate-400">Members of this group lead this page and everything below it, on top of the in-game leaders.</p>
-        </dd>
-      </dl>
-      {error && <p className="px-5 pb-3 text-xs text-crit">{error}</p>}
-      {children && <div className="space-y-3 border-t border-line bg-canvas/40 px-5 py-4">{children}</div>}
-    </section>
-  );
-}
-
-function CorpRow({ unit }: { unit: Unit }) {
-  return (
-    <div className="flex flex-wrap items-center gap-3 rounded-lg border border-line bg-surface px-3 py-2 text-xs">
-      <Logo unit={unit} size="h-7 w-7" />
-      <span className="min-w-40 font-medium text-slate-100">{unit.name}</span>
-      <span className="text-slate-400">
-        {unit.member_count} pilot{unit.member_count === 1 ? "" : "s"}
-      </span>
-      <span className="flex-1">
-        <Leaders leaders={unit.leaders} />
-      </span>
+      )}
+      {open && children.map((child) => <OrgNode key={child.id} unit={child} data={data} onChanged={onChanged} depth={depth + 1} />)}
     </div>
   );
 }
@@ -743,6 +754,9 @@ export function Organisation() {
 
       {data && root && (
         <>
+          <p className="rounded-xl border border-info/30 bg-info/10 px-4 py-3 text-sm text-info">
+            Alliances see only their own data; coalition leadership sees all.
+          </p>
           <p className="rounded-xl border border-line bg-surface px-4 py-3 text-xs text-slate-400">
             <Crown className="mr-1 inline h-3.5 w-3.5 text-accent" />
             In-game leaders are recognised automatically: each corporation's CEO from public data, and directors once they grant{" "}
@@ -750,43 +764,37 @@ export function Organisation() {
             alliance is led by its executor corporation's CEO and directors. Corporation pages appear by themselves when a pilot from a member alliance signs in.
           </p>
 
-          <UnitCard key={root.id} unit={root} data={data} onChanged={load}>
-            {root.kind === "coalition" && (
-              <>
-                <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-semibold tracking-wider text-slate-400 uppercase">Member alliances</h3>
-                  <button className={ghostBtn} onClick={() => setAdding((a) => !a)}>
-                    <Plus className="h-3.5 w-3.5" /> Add alliance
-                  </button>
-                </div>
-                {adding && (
-                  <div className="rounded-xl border border-line bg-surface p-3">
-                    <EvePicker
-                      want="alliance"
-                      busy={busy}
-                      known={data.known}
-                      exclude={data.units.flatMap((u) => (u.kind === "alliance" && u.eve_id ? [u.eve_id] : []))}
-                      onPick={(h) =>
-                        void act(async () => {
-                          await apiSend("POST", "/api/v1/admin/org/alliances", { eve_id: h.id, name: h.name });
-                          setAdding(false);
-                        })
-                      }
-                    />
-                  </div>
-                )}
-                {childrenOf(root.id).length === 0 && !adding && <p className="text-xs text-slate-400">No member alliances yet.</p>}
-              </>
-            )}
-            {root.kind === "alliance" && <CorpList corps={childrenOf(root.id)} />}
-          </UnitCard>
+          {root.kind === "coalition" && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold text-slate-100">Structure</h2>
+              <button className={ghostBtn} onClick={() => setAdding((a) => !a)}>
+                <Plus className="h-3.5 w-3.5" /> Add alliance
+              </button>
+            </div>
+          )}
+          {adding && (
+            <div className="rounded-xl border border-line bg-surface p-3">
+              <EvePicker
+                want="alliance"
+                busy={busy}
+                known={data.known}
+                exclude={data.units.flatMap((u) => (u.kind === "alliance" && u.eve_id ? [u.eve_id] : []))}
+                onPick={(h) =>
+                  void act(async () => {
+                    await apiSend("POST", "/api/v1/admin/org/alliances", { eve_id: h.id, name: h.name });
+                    setAdding(false);
+                  })
+                }
+              />
+            </div>
+          )}
+          {root.kind === "coalition" && childrenOf(root.id).length === 0 && !adding && (
+            <p className="text-xs text-slate-400">No member alliances yet.</p>
+          )}
 
-          {root.kind === "coalition" &&
-            childrenOf(root.id).map((alliance) => (
-              <UnitCard key={alliance.id} unit={alliance} data={data} onChanged={load}>
-                <CorpList corps={childrenOf(alliance.id)} />
-              </UnitCard>
-            ))}
+          <div className="overflow-hidden rounded-xl border border-line bg-surface">
+            <OrgNode unit={root} data={data} onChanged={load} depth={0} />
+          </div>
 
           <ModuleSettings onChanged={() => setScopesKey((k) => k + 1)} />
           <DefaultMenu />
@@ -797,17 +805,3 @@ export function Organisation() {
   );
 }
 
-function CorpList({ corps }: { corps: Unit[] }) {
-  return (
-    <>
-      <h3 className="flex items-center gap-1.5 text-xs font-semibold tracking-wider text-slate-400 uppercase">
-        <Building2 className="h-3.5 w-3.5" /> Corporations
-      </h3>
-      {corps.length === 0 ? (
-        <p className="text-xs text-slate-400">None yet. A corporation appears as soon as a pilot whose main is in it signs in or is re-checked.</p>
-      ) : (
-        corps.map((c) => <CorpRow key={c.id} unit={c} />)
-      )}
-    </>
-  );
-}
