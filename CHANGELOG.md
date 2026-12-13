@@ -79,6 +79,9 @@
 
 ### Fixed
 
+- **Two unreleased migrations were both numbered 0054**, so the server and the tests
+  refused to start (`VersionMismatch(54)`). Background-check rules stay `0054`. The
+  Alliance Auth app-data import is `0055`. Neither has shipped.
 - **MFA:** a TOTP-only account can still enroll its first passkey from a stolen session plus a
   phished authenticator code. That case, and recovery with `core-api mfa-reset`, is documented.
   Tests cover passkey registration and assertion, `set_required` and `keep_last_factor`.
