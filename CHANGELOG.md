@@ -5,6 +5,14 @@
 
 ## Unreleased
 
+## [0.6.1] - 2026-12-13
+
+### Fixed
+
+- Version numbers now report 0.6.1. v0.6.0 was published with 0.5.1 version metadata.
+
+## [0.6.0] - 2026-12-13
+
 ### New
 
 - **Background-check rules are built in the browser.** Admin → Background Checks → Rules stores

@@ -8,7 +8,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.5.1"
+version = "0.6.1"
 edition = "2024"
 # Minimum rustc that can build the locked tree. wasmtime 51 and cranelift 0.138
 # declare 1.97. aes 0.9 needs 1.89 and sqlx 0.9 needs 1.94, both lower.

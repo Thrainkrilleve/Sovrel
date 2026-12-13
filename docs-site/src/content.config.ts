@@ -33,15 +33,20 @@ export const collections = {
     }),
   }),
   // The changelog section (/changelog/), read from CHANGELOG.md at the repository root.
-  // Its version headings are "v0.4.0 (2026-12-10)"; the date in brackets is dropped from the
-  // title. "Unreleased" is left out: the plugin would mark it as the latest release.
+  // Older headings are "v0.5.1 (2026-12-12)". From 0.6.0 they are Keep a Changelog
+  // "[0.6.0] - 2026-12-13". Either way the title is "v0.6.0". "Unreleased" is left out:
+  // the plugin would mark it as the latest release.
   changelogs: defineCollection({
     loader: changelogsLoader([
       {
         provider: 'keep-a-changelog',
         base: 'changelog',
         changelog: '../CHANGELOG.md',
-        process: ({ title }) => title.replace(/\s*\(.*\)\s*$/, ''),
+        process: ({ title }) => {
+          const keep = title.match(/^\[(\d+\.\d+\.\d+)\] - \d{4}-\d{2}-\d{2}$/);
+          if (keep) return `v${keep[1]}`;
+          return title.replace(/\s*\(.*\)\s*$/, '');
+        },
       },
     ]),
   }),
