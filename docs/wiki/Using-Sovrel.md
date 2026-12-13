@@ -187,7 +187,7 @@ See [Add-ons](Operations.md#add-ons), or [Writing add-ons](Writing-Add-ons.md) t
 **Admin → Import** brings in an export from Alliance Auth: accounts, characters, States, groups
 and their members, group requests, Discord links and smart groups. Data from Alliance Auth's
 other apps doesn't come across yet. See
-[Importing from Alliance Auth](Operations.md#importing-from-alliance-auth).
+[Moving from Alliance Auth](Alliance-Auth.md).
 
 ### Put it online
 

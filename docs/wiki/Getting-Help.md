@@ -8,6 +8,7 @@
 
 ## Ask on Discord
 
+The project Discord is [Sovrel Discord](https://discord.gg/SpJGhxCha2).
 Post in the **#sovrel-help** forum, **one post per problem**, using this template:
 
 ```
@@ -32,7 +33,7 @@ Post in the **#sovrel-help** forum, **one post per problem**, using this templat
 **What I've tried:**
 ```
 
-Pick the tag that fits (see [the forum tags](#discord-help-section-setup)). When it's fixed, reply
+Pick a tag: `install`, `sign-in`, `names-data`, `proxy-network`, `upgrade`, `bug-report`, `question`, `urgent` or `solved`. When it's fixed, reply
 with what solved it and add the **solved** tag, so the next person finds the answer.
 
 ## Open a GitHub issue
@@ -96,34 +97,3 @@ template. A crash or panic message is the most useful single thing to include.
 
 Help is given by volunteers. A clear post with the template filled in gets answered first. For
 something urgent ("nobody in the alliance can sign in"), say so in the title and tag **urgent**.
-
----
-
-## Discord help section setup
-
-For server admins setting up the help area. Suggested layout:
-
-**Category: SOVREL SUPPORT**
-
-| Channel | Type | Who can post | Purpose |
-|---|---|---|---|
-| `#sovrel-announcements` | Announcement | IT leads | Releases, planned downtime, breaking changes |
-| `#sovrel-wiki` | Text, read-only | IT leads | Pinned links to this wiki's pages |
-| `#sovrel-help` | **Forum** | Everyone | One post per problem, using the template above |
-| `#sovrel-it` | Text, private | IT team | Coordination, and anything that involves secrets |
-
-**Forum tags for `#sovrel-help`** (Forum settings → Tags, and require a tag on new posts):
-
-`install` · `sign-in` · `names-data` · `proxy-network` · `upgrade` · `bug-report` · `question` · `urgent` · `solved`
-
-**Forum settings:**
-- *Post guidelines:* paste the template and the "Never share" list.
-- *Default layout:* list view; *sort by:* recent activity.
-- *Auto-archive:* after 1 week of inactivity.
-
-**Pinned in `#sovrel-wiki`:** links to [Home](Home.md), [Installation](Installation.md),
-[Troubleshooting](Troubleshooting.md) and this page. Once the wiki is published (GitHub Wiki or the
-Sovrel site), pin the published URLs instead of repository files.
-
-**Roles:** give `@Sovrel IT` the job of triaging `#sovrel-help` daily, adding `solved`, and turning
-repeated questions into new Troubleshooting entries.

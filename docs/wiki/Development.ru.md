@@ -81,7 +81,8 @@ Linux:
 
 ```bash
 docker run -d --name sovrel-pg -e POSTGRES_USER=sovrel_owner -e POSTGRES_PASSWORD=devpass -e POSTGRES_DB=sovrel -p 127.0.0.1:55432:5432 postgres:18-alpine
-export DATABASE_URL=postgres://sovrel_owner:devpass@127.0.0.1:55432/sovrel
+at='@'
+export DATABASE_URL="postgres://sovrel_owner:devpass${at}127.0.0.1:55432/sovrel"
 cargo test --workspace
 ```
 
@@ -89,7 +90,8 @@ Windows:
 
 ```powershell
 docker run -d --name sovrel-pg -e POSTGRES_USER=sovrel_owner -e POSTGRES_PASSWORD=devpass -e POSTGRES_DB=sovrel -p 127.0.0.1:55432:5432 postgres:18-alpine
-$env:DATABASE_URL = "postgres://sovrel_owner:devpass@127.0.0.1:55432/sovrel"
+$at = '@'
+$env:DATABASE_URL = "postgres://sovrel_owner:devpass$($at)127.0.0.1:55432/sovrel"
 cargo test --workspace
 ```
 

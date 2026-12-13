@@ -64,9 +64,6 @@ Compose 在启动任何东西之前就停止了：`.env` 中某个每个安装�
 CCP 拒绝了登录码。通常是 `EVE_CLIENT_ID` 或 `EVE_CLIENT_SECRET` 错误，或者在 CCP 网站上重新生成了密钥却没有更新 `.env`。
 重新复制两者，运行 `docker compose up -d`，再试一次。
 
-### `Client credentials should only be provided once`
-已在当前版本中修复。请[升级](Operations.md#upgrading)。
-
 ### `EVE SSO token was issued to a different application`
 `EVE_CLIENT_ID` 与签发这次登录的应用不一致。检查是否有第二个名字相似的 EVE 应用。
 
@@ -124,9 +121,6 @@ EVE 应用不允许 Sovrel 请求的某个权限范围。打开**系统管理 �
 浏览器的地址与 `PUBLIC_URL` 不一致（协议、主机或端口不同）。常见情况：端口 5173 上的开发服务器，或用 IP 访问服务器。
 请使用 `PUBLIC_URL` 的地址；使用 Vite 开发服务器时设置 `PUBLIC_URL=http://localhost:5173`。
 
-### `The consent policy has changed; please review the current version and try again`
-同意界面打开期间，管理员提高了 `CONSENT_POLICY_VERSION`。重新加载页面并再次授予同意。
-
 ### 我看不到系统管理菜单
 该账户不是超级管理员，也没有管理权限。见[安装，第 5 步](Installation.md#5-sign-in-and-make-yourself-superadmin)。
 
@@ -145,8 +139,8 @@ CCP 的静态数据还没有导入。IT 运维显示“not imported yet”。查
 
 ### 军团或联盟显示为数字，或显示“syncing…”
 - **数字**：加载页面时 ESI 无法访问。下次加载页面时会重试。
-- **“syncing…”**：登录时军团查询失败，而重试工作进程还没有运行（[已知限制](Operations.md#background-behaviour)）。
-  用该角色重新登录即可解决。
+- **“syncing…”**：军团还没有填上。登录会排队一个 affiliation 任务，几秒内填上；ESI 失败时会退避重试
+  （[后台行为](Operations.md#background-behaviour)）。用该角色再登录一次会再排一次。如果一直这样，看系统管理 → IT 的 **Failed jobs**。
 
 ### 玩家建筑（城堡、Fortizar……）没有名称
 建筑名称需要该角色拥有 `esi-universe.read_structures.v1`，并且该角色必须被允许停靠。用该角色重新登录，并在页面提示时授予。

@@ -73,9 +73,6 @@ CCP refused the login code. Usually the wrong `EVE_CLIENT_ID` or `EVE_CLIENT_SEC
 secret was regenerated on CCP's site without updating `.env`. Copy both again, run
 `docker compose up -d`, and retry.
 
-### `Client credentials should only be provided once`
-Fixed in current versions. [Upgrade](Operations.md#upgrading).
-
 ### `EVE SSO token was issued to a different application`
 `EVE_CLIENT_ID` doesn't match the application that issued the login. Check for a second EVE
 application with a similar name.
@@ -143,10 +140,6 @@ The browser's address doesn't match `PUBLIC_URL` (different scheme, host or port
 the dev server on port 5173, or reaching the server by IP. Use the `PUBLIC_URL` address, or for
 the Vite dev server set `PUBLIC_URL=http://localhost:5173`.
 
-### `The consent policy has changed; please review the current version and try again`
-An admin raised `CONSENT_POLICY_VERSION` while the consent screen was open. Reload the page and
-grant again.
-
 ### I don't see the Admin menu
 The account isn't a superadmin and has no admin permissions. See
 [Installation, step 5](Installation.md#5-sign-in-and-make-yourself-superadmin).
@@ -167,8 +160,10 @@ CCP's static data hasn't been imported. The IT page shows "not imported yet". Ch
 
 ### Corporation or alliance shows as a number, or as "syncing…"
 - **Number:** ESI was unreachable when the page loaded. It's retried on the next page load.
-- **"syncing…":** the corporation lookup failed at sign-in and the retry worker isn't running yet
-  ([known limitation](Operations.md#background-behaviour)). Signing in again with that character fixes it.
+- **"syncing…":** the corporation is not filled in yet. Sign-in queues an affiliation job, which
+  fills it in within seconds and retries with backoff if ESI failed
+  ([Background behaviour](Operations.md#background-behaviour)). Signing in again queues it once
+  more. If it stays, look under **Failed jobs** on Admin → IT.
 
 ### Player structures (citadels, Fortizars…) have no names
 Structure names need `esi-universe.read_structures.v1` on that character, and the character

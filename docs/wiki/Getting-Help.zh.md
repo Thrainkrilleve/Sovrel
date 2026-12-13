@@ -10,6 +10,7 @@
 
 ## 在 Discord 上提问
 
+项目 Discord：[Sovrel Discord](https://discord.gg/SpJGhxCha2)。
 在 **#sovrel-help** 论坛发帖，**每个问题一个帖子**，使用这个模板：
 
 ```
@@ -34,7 +35,7 @@
 **What I've tried:**
 ```
 
-选择合适的标签（见[论坛标签](#discord-help-section-setup)）。问题解决后，回复说明是怎么解决的，并加上
+选一个标签：`install`、`sign-in`、`names-data`、`proxy-network`、`upgrade`、`bug-report`、`question`、`urgent` 或 `solved`。问题解决后，回复说明是怎么解决的，并加上
 **solved** 标签，方便下一个人找到答案。
 
 ## 在 GitHub 上提交 issue
@@ -92,32 +93,3 @@ docker compose logs --no-color --since 15m sovrel | ForEach-Object { $_ -replace
 
 帮助来自志愿者。模板填写完整、描述清楚的帖子会最先得到回复。紧急情况（“联盟里谁都登录不了”）请在标题中注明，
 并加上 **urgent** 标签。
-
----
-
-## Discord 求助区设置
-
-给搭建求助区的服务器管理员。建议的布局：
-
-**分类：SOVREL SUPPORT**
-
-| 频道 | 类型 | 谁可以发帖 | 用途 |
-|---|---|---|---|
-| `#sovrel-announcements` | 公告 | IT 负责人 | 版本发布、计划停机、不兼容的变更 |
-| `#sovrel-wiki` | 文字，只读 | IT 负责人 | 置顶本维基各页面的链接 |
-| `#sovrel-help` | **论坛** | 所有人 | 每个问题一个帖子，使用上面的模板 |
-| `#sovrel-it` | 文字，私密 | IT 团队 | 协调工作，以及任何涉及机密的事 |
-
-**`#sovrel-help` 的论坛标签**（论坛设置 → 标签，并要求新帖必须选标签）：
-
-`install` · `sign-in` · `names-data` · `proxy-network` · `upgrade` · `bug-report` · `question` · `urgent` · `solved`
-
-**论坛设置：**
-- *发帖指南*：粘贴模板和“绝不要分享”清单。
-- *默认布局*：列表视图；*排序*：最近活动。
-- *自动归档*：1 周无活动后。
-
-**在 `#sovrel-wiki` 中置顶**：[首页](Home.md)、[安装](Installation.md)、[故障排除](Troubleshooting.md)和本页的链接。
-维基发布后（GitHub Wiki 或 Sovrel 网站），改为置顶发布后的网址，而不是仓库中的文件。
-
-**角色**：让 `@Sovrel IT` 每天整理 `#sovrel-help`、加上 `solved` 标签，并把反复出现的问题写成新的故障排除条目。

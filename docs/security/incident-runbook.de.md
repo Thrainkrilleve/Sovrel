@@ -102,7 +102,7 @@ Tokens widerrufen werden können, sobald die Client-ID gesetzt ist.
 ## Nach dem Widerruf
 
 1. Behandle `VAULT_MASTER_KEYS` als kompromittiert. Erzeuge einen neuen Schlüssel, stell ihn vor
-   den alten (`2:<hex>,1:<old hex>`), damit vorhandener Chiffretext, der nicht gelöscht wurde,
+   den alten (`1:<old hex>,2:<hex>`), damit vorhandener Chiffretext, der nicht gelöscht wurde,
    noch geöffnet werden kann, und entferne den alten Schlüssel erst, wenn jedes verbleibende
    Geheimnis neu versiegelt ist. Gelöschte ESI-Tokens brauchen den alten Schlüssel nicht.
 2. Wechsle `POSTGRES_PASSWORD`, `POSTGRES_APP_PASSWORD` und das Discord-Bot-Token. PostgreSQL
@@ -131,3 +131,17 @@ Das Upgrade einer Installation, die noch das alte Netzwerk `<project>_sovrel` au
 address space` scheitern. Das Edge-Netzwerk nutzt dieses Subnetz. Führe `docker compose down`
 aus, dann `docker network rm <project>_sovrel` (`sovrel_sovrel` mit dem Projektnamen aus der
 Compose-Datei), dann `docker compose up -d`.
+
+## Gestohlene Admin-Sitzung oder ein kompromittiertes Pilot-Konto
+
+Eine kopierte Admin-Sitzung, ohne Datenbank und ohne Vault-Schlüssel: melde das Konto unter
+**Admin → Benutzer** ab (oder widerrufe diesen einen Piloten unter **Admin → Notfall**, wenn seine
+EVE-Freigabe benutzt worden sein könnte). Wenn ein Passkey oder eine Authenticator-App auftaucht,
+die die Person nicht hinzugefügt hat, entferne sie. Wenn sie sich nicht anmelden kann, um das zu
+tun, führe auf dem Server
+`docker compose exec sovrel core-api mfa-reset "Main Character Name"` aus.
+
+Eine kopierte Pilot-Sitzung, die kein Admin ist: melde sie unter **Admin → Benutzer** ab und
+widerrufe diesen einen Piloten unter **Admin → Notfall**, wenn ihre EVE-Daten gelesen worden sein
+könnten. Sie meldet sich neu an und teilt die Kategorien erneut. Der Widerruf aller Freigaben oben
+ist für den Fall, dass die Tokens selbst kopiert worden sein könnten.

@@ -45,19 +45,19 @@ Sovrel 通过 Docker Compose 运行：仓库中的 `docker-compose.yml` 会启�
 ```bash
 git clone https://github.com/Thrainkrilleve/Sovrel.git
 cd Sovrel
-git checkout v0.5.1
+git checkout <release>
 ```
 
 版本标签受保护，不能移动或删除。[版本发布页面](https://github.com/Thrainkrilleve/Sovrel/releases)列出了所有标签。
 
 Sovrel 从已签名的发布镜像运行：Compose 会拉取它，你的服务器上除了小小的 `cloudflared` 连接器镜像
 （来自 `docker/cloudflared/Dockerfile`）之外不构建任何东西。每个版本都会把镜像发布到 `ghcr.io/thrainkrilleve/sovrel`，
-支持 `linux/amd64` 和 `linux/arm64`，并以版本号作为标签（例如 `v0.5.1`）。发布工作流使用 GitHub 的 OIDC 身份，
+支持 `linux/amd64` 和 `linux/arm64`，并以版本号作为标签（同一个 `<release>` 标签）。发布工作流使用 GitHub 的 OIDC 身份，
 通过 [cosign](https://docs.sigstore.dev/) 为它签名，所以无需下载任何密钥：签名证明镜像是由本仓库的发布工作流从 `v*` 标签构建的。
 运行之前先检查：
 
 ```bash
-cosign verify ghcr.io/thrainkrilleve/sovrel:v0.5.1 \
+cosign verify ghcr.io/thrainkrilleve/sovrel:<release> \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-identity-regexp '^https://github.com/Thrainkrilleve/Sovrel/\.github/workflows/release\.yml@refs/tags/v'
 ```
@@ -150,24 +150,13 @@ SDE import committed release=… types=… systems=…
    在使用 `http://localhost:8080` 的测试安装上，或在[第 6 步](#6-put-it-behind-https)之后。如果要在那之前从 Sovrel 创建
    Cloudflare 隧道（第 6 步，方案 A），请改用服务器上的[本地管理员账户](Operations.md#local-admin-account)登录。
 2. 选择 **Sign in with EVE Online**，用你的主号登录。
-3. 新账户的初始身份是 **Guest**，没有管理权限。在数据库中把你自己的账户提升一次（替换 `Your Main Name`）：
+3. 新账户的初始身份是 **Guest**，没有管理权限。在服务器上把你自己的账户提升一次（替换 `Your Main Name`）。同一行在 bash 和 PowerShell 里都能用。名字里的撇号是安全的。
 
 ```bash
-docker compose exec postgres psql -U sovrel_owner -d sovrel -c \
- "WITH promoted AS (
-    UPDATE accounts SET is_superadmin = TRUE
-    WHERE id = (
-      SELECT account_id FROM characters
-      WHERE character_name = 'Your Main Name' AND is_main
-    )
-    RETURNING id
-  )
-  INSERT INTO audit_logs (actor_account_id, action, target_type, target_id, metadata)
-  SELECT id, 'account.superadmin_granted', 'account', id::text, '{\"via\":\"install\"}'::jsonb
-  FROM promoted;"
+docker compose exec sovrel core-api superadmin grant "Your Main Name"
 ```
 
-输出应为 `INSERT 0 1`。刷新页面，菜单中会出现**系统管理**分区。只对应该拥有完全控制权的人这样做。超级管理员会绕过所有权限检查。
+命令会说明已经授予超级管理员。刷新页面，菜单中会出现**系统管理**分区。只对应该拥有完全控制权的人这样做。超级管理员会绕过所有权限检查。
 `is_main` 条件意味着改了名的小号不行。然后打开**安全**，添加一个通行密钥或安全密钥：之后在网页上把超级管理员授予其他人时会要求它
 （[管理员 MFA](Operations.md#admin-mfa-passkeys-and-authenticator-app)）。
 

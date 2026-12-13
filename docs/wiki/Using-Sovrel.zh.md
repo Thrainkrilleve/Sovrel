@@ -161,7 +161,7 @@ Sovrel 都会再次要求它。你可以要求所有管理员都必须设置。�
 ### 从 Alliance Auth 迁移
 
 **系统管理 → 导入**导入来自 Alliance Auth 的导出：账户、角色、States、群组及其成员、群组申请、Discord 关联和智能群组。
-Alliance Auth 其他应用的数据暂时还不能迁移。见[从 Alliance Auth 导入](Operations.md#importing-from-alliance-auth)。
+Alliance Auth 其他应用的数据暂时还不能迁移。见[从 Alliance Auth 迁移](Alliance-Auth.md)。
 
 ### 上线
 

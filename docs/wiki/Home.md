@@ -1,4 +1,4 @@
-# Sovrel IT Wiki
+# Running Sovrel
 
 For the people who install and run Sovrel for an alliance or corporation. Pilots don't need
 any of this; they just sign in with EVE Online.
@@ -9,6 +9,7 @@ any of this; they just sign in with EVE Online.
 |---|---|
 | Check whether my server can run Sovrel | [Requirements](Requirements.md) |
 | Install Sovrel for the first time | [Installation](Installation.md) |
+| Move an Alliance Auth install | [Moving from Alliance Auth](Alliance-Auth.md) |
 | Look up a setting | [Configuration](Configuration.md) |
 | Upgrade, back up, rotate keys, read logs | [Operations](Operations.md) |
 | Fix something that's broken | [Troubleshooting](Troubleshooting.md) |
@@ -39,8 +40,10 @@ Cloudflare Tunnel are optional.
 
 ## Which version
 
-These pages follow the `main` branch. What changed in each release, and how to upgrade to it,
-is in the [changelog](https://github.com/Thrainkrilleve/Sovrel/blob/main/CHANGELOG.md).
+These pages describe the `main` branch, which can be ahead of the latest release. Install and
+upgrade by checking out a release tag. `<release>` in a command means that tag. Anything only on
+`main` is marked in the section itself. What each release changed is in the
+[changelog](https://docs.thrainkrill.space/changelog/).
 
 ## Conventions on these pages
 

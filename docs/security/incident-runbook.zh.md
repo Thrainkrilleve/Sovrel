@@ -71,7 +71,7 @@ CCP 已签发的访问令牌会一直有效到过期，约 20 分钟。撤销不
 
 ## 撤销之后
 
-1. 把 `VAULT_MASTER_KEYS` 视为已泄露。生成一个新密钥，把它放在旧密钥前面（`2:<hex>,1:<old hex>`），
+1. 把 `VAULT_MASTER_KEYS` 视为已泄露。生成一个新密钥，把它和旧密钥一起列出（`1:<old hex>,2:<hex>`），
    使未被清除的现有密文仍能打开，等所有剩余的机密都重新加密封存后，再删除旧密钥。已清除的 ESI 令牌不需要旧密钥。
 2. 轮换 `POSTGRES_PASSWORD`、`POSTGRES_APP_PASSWORD` 和 Discord 机器人令牌。PostgreSQL 保留创建时的密码，
    所以要在数据库中修改每个角色的密码（`docker compose exec postgres psql -U sovrel_owner -d sovrel`，然后
@@ -91,3 +91,9 @@ CCP 已签发的访问令牌会一直有效到过期，约 20 分钟。撤销不
 如果升级的安装仍保留着位于 `172.31.250.0/24` 上的旧 `<project>_sovrel` 网络，`docker compose up` 会失败并报
 `Pool overlaps with other one on this address space`。边缘网络使用这个子网。运行 `docker compose down`，然后
 `docker network rm <project>_sovrel`（按 compose 文件中的项目名称是 `sovrel_sovrel`），再运行 `docker compose up -d`。
+
+## 被盗的管理员会话或被盗用的飞行员账户
+
+复制来的管理员会话，没有数据库、也没有保险库密钥：在**系统管理 → 用户**上把该账户登出（如果他的 EVE 授权可能被用过，则在**系统管理 → 紧急**上只撤销这一个飞行员）。如果出现了他本人没有添加的通行密钥或验证器，把它删掉。如果他无法登录来做这件事，在服务器上运行 `docker compose exec sovrel core-api mfa-reset "Main Character Name"`。
+
+复制来的、并非管理员的飞行员会话：在**系统管理 → 用户**上把他登出；如果他的 EVE 数据可能被读过，在**系统管理 → 紧急**上只撤销这一个飞行员。他重新登录并再次分享类别。上面的全体撤销用于令牌本身可能被复制的情况。

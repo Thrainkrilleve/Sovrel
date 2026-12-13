@@ -20,7 +20,7 @@ pages. You run it yourself, on any machine with Docker. It's free and open sourc
 **For leaders**
 
 - See who's in your corporation or alliance, and who hasn't set up properly.
-- See what your members can fly, what they own and where their ISK goes.
+- See what your members can fly, what they own and where their ISK goes, only for categories they share.
 - Leaders only see their own members, and every look is recorded.
 
 **For admins**
@@ -37,13 +37,14 @@ pages. You run it yourself, on any machine with Docker. It's free and open sourc
 - EVE logins are stored encrypted.
 - Admin powers can need a second step: a passkey, security key or authenticator app.
 - An emergency stop locks everything down if something goes wrong.
-- Releases are signed. See the [threat model](https://github.com/Thrainkrilleve/Sovrel/blob/main/docs/security/threat-model.md).
+- Releases are signed. [Check the image](wiki/Installation.md#2-get-sovrel-and-check-the-image) before you run it. How Sovrel protects data is in the [threat model](https://github.com/Thrainkrilleve/Sovrel/blob/main/docs/security/threat-model.md).
 
 ## Where to start
 
 | I want to… | Read |
 |---|---|
 | Install Sovrel | [Installation](wiki/Installation.md) (check the [Requirements](wiki/Requirements.md) first) |
+| Move from Alliance Auth | [Moving from Alliance Auth](wiki/Alliance-Auth.md) |
 | Run, upgrade or back up Sovrel | [Operations](wiki/Operations.md) |
 | Learn what pilots, leaders and admins can do | [Using Sovrel](wiki/Using-Sovrel.md) |
 | Fix something | [Troubleshooting](wiki/Troubleshooting.md), then [Getting help](wiki/Getting-Help.md) |

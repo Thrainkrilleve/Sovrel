@@ -8,6 +8,10 @@ revoked at CCP.
 This is the emergency control for leaked ESI tokens. It does not replace rotating `VAULT_MASTER_KEYS` or the
 database passwords after the copy is contained.
 
+> **First:** 1. Emergency revoke (Admin → Emergency). 2. Rotate the EVE secret. 3. Rotate the
+> vault key and the database passwords. 4. Tell pilots to sign in again. The steps below are the
+> same list with the details.
+
 ## What the kill switch does
 
 **Admin → Emergency**, or `POST /api/v1/admin/emergency`. The caller needs
@@ -91,7 +95,7 @@ revoked once the client id is set.
 ## After the revoke
 
 1. Treat `VAULT_MASTER_KEYS` as compromised. Generate a new key, put it in front of the old
-   one (`2:<hex>,1:<old hex>`) so existing ciphertext that was not wiped can still be opened,
+   one (`1:<old hex>,2:<hex>`) so existing ciphertext that was not wiped can still be opened,
    then remove the old key only after every remaining secret has been re-sealed. Wiped ESI
    tokens do not need the old key.
 2. Rotate `POSTGRES_PASSWORD`, `POSTGRES_APP_PASSWORD`, and the Discord bot token. PostgreSQL
@@ -118,3 +122,16 @@ Upgrading an install that still has the old `<project>_sovrel` network on
 address space`. The edge network uses that subnet. Run `docker compose down`, then
 `docker network rm <project>_sovrel` (`sovrel_sovrel` with the project name in the
 compose file), then `docker compose up -d`.
+
+## A stolen admin session or a compromised pilot
+
+A copied admin session, without the database or the vault key: sign that account out on
+**Admin → Users** (or revoke that one pilot on **Admin → Emergency** if their EVE grant may have
+been used). If a passkey or authenticator appeared that they did not add, remove it. If they
+cannot sign in to do that, on the server run
+`docker compose exec sovrel core-api mfa-reset "Main Character Name"`.
+
+A copied pilot session that is not an admin: sign them out from **Admin → Users**, and revoke
+that one pilot from **Admin → Emergency** if their EVE data may have been read. They sign in
+again and share categories again. The mass revoke above is for when the tokens themselves may
+have been copied.
