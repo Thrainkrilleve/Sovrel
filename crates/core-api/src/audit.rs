@@ -505,10 +505,7 @@ mod tests {
         assert_eq!(empty.total, 30);
         filter.limit = Some(10);
         assert!(fetch(&db, &filter).await.is_err());
-        sqlx::query("DELETE FROM audit_logs WHERE action = 'demo.page'")
-            .execute(&db)
-            .await
-            .unwrap();
+        // audit_logs is append-only, so the demo rows stay. They are filtered by action.
         sqlx::query("DELETE FROM characters WHERE character_id = $1")
             .bind(9_100_000_000_099_i64)
             .execute(&db)

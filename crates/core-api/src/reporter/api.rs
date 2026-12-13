@@ -788,6 +788,7 @@ async fn list_blacklist(
     viewer: CurrentAccount,
     Query(q): Query<BlacklistQuery>,
 ) -> Result<Json<Value>, AdminError> {
+    may_read_blacklist(&viewer)?;
     query_blacklist(&state.db, &viewer, &q).await.map(Json)
 }
 
