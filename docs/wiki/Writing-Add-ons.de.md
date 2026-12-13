@@ -19,7 +19,7 @@ Ein Add-on kann haben:
 - **Lesezugriff auf Sovrel**: die Mitgliederliste, ESI-Tokens, die Piloten zu leihen bereit
   sind, und einen Discord-Kanal.
 
-Installieren und Betreiben von Add-ons steht unter [Betrieb](Operations.md#add-ons). Diese
+Installieren und Betreiben von Add-ons steht unter [Betrieb](Add-ons.md#add-ons). Diese
 Seite ist für Autoren.
 
 ## Das Kit

@@ -82,7 +82,7 @@ reader's language, and untranslated pages show their menus in English.
    `src/content/i18n/en.json`.
 4. Give it tags in `TAGS` in `src/pages.mjs`.
 
-Design notes, decisions, the roadmap and the security write-ups stay out of `PAGES`: they live
+Design notes, decisions and the security write-ups stay out of `PAGES`: they live
 in the repository and are read on GitHub. A link from a page to one of them goes to GitHub.
 
 Pages stay plain `.md`, not MDX: Weblate's MDX support is still marked as in development.

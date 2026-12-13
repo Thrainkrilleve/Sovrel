@@ -3,7 +3,7 @@
 
 # Doctrines and fittings
 
-Status: **built** (migration 0039). Phase 4, after [fleets](fleets.md) ([roadmap](../ROADMAP.md)).
+Status: **built** (migration 0039). Phase 4, after [fleets](fleets.md).
 
 A doctrine is a named set of ship fits a page flies, for example "Ferox fleet" with a DPS fit,
 a logistics fit and a tackle fit.

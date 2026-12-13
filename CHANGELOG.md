@@ -17,7 +17,9 @@
 - **Encrypted backups and an optional off-site copy.** The `backup` service encrypts each dump
   with age (a post-quantum recipient; the secret key stays off the server) and can upload only
   that file to an S3-compatible store, including Cloudflare R2. Without a recipient the job
-  refuses to write a dump. Set `BACKUP_AGE_RECIPIENT` before updating an existing install.
+  refuses to write a dump. Set `BACKUP_AGE_RECIPIENT` before updating an existing install, and
+  recreate the service with `docker compose up -d --build backup` (or `docker compose up -d --build`
+  for the whole stack). `docker compose pull` does not rebuild that image.
   `docker/backup/restore.sh` decrypts, creates `sovrel_app` if it is missing, and restores.
   Admin → IT shows encryption and the off-site result. See Backups.
 
@@ -82,6 +84,13 @@
 - **Two unreleased migrations were both numbered 0054**, so the server and the tests
   refused to start (`VersionMismatch(54)`). Background-check rules stay `0054`. The
   Alliance Auth app-data import is `0055`. Neither has shipped.
+- **Privacy wording.** Turning a data category off stops new collection. The data already stored
+  for that category is deleted at once. Findings already made are kept for the report retention
+  (7 to 365 days, 180 by default) after they were last seen, then deleted. If the pilot has an
+  application they have not withdrawn, a copy of what was stored is kept for that same period,
+  counted from the switch-off, then deleted. While a category is still shared, journal entries,
+  transactions, skill-point history, mail headers, notifications, and finished contracts and
+  orders older than 180 days are deleted. Killmails are kept.
 - **MFA:** a TOTP-only account can still enroll its first passkey from a stolen session plus a
   phished authenticator code. That case, and recovery with `core-api mfa-reset`, is documented.
   Tests cover passkey registration and assertion, `set_required` and `keep_last_factor`.

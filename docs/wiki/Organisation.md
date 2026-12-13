@@ -76,7 +76,7 @@ category on its own interval and keeps:
 - killmails: which ones each character was on (deleted with the category), and the killmails
   themselves, which are public and kept. Up to 25 new killmails are read per character per run.
 
-When a pilot switches a category off, its rows are deleted at once. When a token is lost or
+When a pilot switches a category off, new collection stops and its rows are deleted at once. Findings already made from them are kept for the report retention (7 to 365 days, 180 by default), then deleted. When a token is lost or
 stops granting the scopes, they go at the next sweep (within about 5 minutes).
 
 **Who sees it:** the owner; leaders of the unit the owner's main belongs to, or any unit above
@@ -150,16 +150,17 @@ what would clear it. The report is on the account page's **Report** tab.
   note are in the audit log. Restore it from Raw findings. Applicants are checked on everything;
   members on a recent window, from 1 to 365 days.
 - **Retention:** a finding from data the pilot still shares is kept for the days set under
-  Thresholds (default 180, at most 365) after it was last seen, then deleted, along with
+  Thresholds (7 to 365 days, 180 by default) after it was last seen, then deleted, along with
   lookups and alert rows that nothing still cites. Switching a category off, or losing the
   token, stops new checks on that data, but findings already made are kept as a record and
   expire the same way, counted from when each was last seen.
 
-Build detection rules under Admin → Background Checks → Rules. No code needed. They are stored
-as data in your database, and you never need to publish them. A fresh install has no rules
-until you add some, or add the starter pack, which stays off until you enable it. Set the
-thresholds on this page. No files needed. The page starts with values a typical corporation
-can run with. See [Development](Development.md#background-check-checks) and
+The public build ships with no rules enabled, so reports stay empty until an admin adds some.
+Build detection rules, or add the optional starter pack, under Admin → Background Checks →
+Rules. The starter pack stays off until you enable it. Packs import and export as JSON. Rules
+are stored as data in your database. Set the thresholds on this page. No files needed. The page
+starts with values a typical corporation can run with. See
+[Development](Development.md#background-check-checks) and
 [Configuration](Configuration.md#background-check-thresholds).
 
 **Admin → Background Checks** (`reporter.manage`): run now; test; alerts for Medium items and

@@ -3,7 +3,7 @@
 
 # Ship replacement (SRP)
 
-Status: **built** (migration 0040). Phase 4, after [doctrines](doctrines.md) ([roadmap](../ROADMAP.md)).
+Status: **built** (migration 0040). Phase 4, after [doctrines](doctrines.md).
 
 ## Claims
 

@@ -36,10 +36,15 @@
 2. Создай ключ:
 
     ```bash
-    docker compose run --rm --no-deps --entrypoint age-keygen backup -o backup-key.txt
+    mkdir -p backup-identity
+    docker compose run --rm --no-deps \
+      -v "$PWD/backup-identity:/out" \
+      --entrypoint age-keygen backup -o /out/key.txt
     ```
 
-    В стандартный поток ошибок печатается `Public key: age1pq1…`. Всё значение после `Public key: ` — получатель. `backup-key.txt` — секрет (`AGE-SECRET-KEY-PQ-1…`). В менеджер паролей. Не коммить, не оставляй на сервере, не клади в окружение работающей службы.
+    В Windows (PowerShell): `New-Item -ItemType Directory -Force backup-identity` и `-v "${PWD}/backup-identity:/out"`.
+
+    Файл на машине, `backup-identity/key.txt`, — секрет (`AGE-SECRET-KEY-PQ-1…`). `-o backup-key.txt` без тома пишет файл внутрь контейнера, и `--rm` его удаляет. В стандартный поток ошибок также печатается `Public key: age1pq1…`. Строка `# public key: ` в файле — тот же получатель. Весь файл в менеджер паролей. Не коммить, не оставляй на сервере, не клади в окружение работающей службы. Удали `backup-identity/`, когда секрет сохранён.
 
 3. В `.env` одна строка, получатель целиком:
 

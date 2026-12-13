@@ -206,9 +206,10 @@ export function Characters() {
       </div>
 
       <p className="text-xs text-slate-400">
-        Signing in shares only your identity and corporation roles. Share anything else per character, here or from the page that needs it. Switching a
-        category off stops Sovrel using it for that character straight away, and leaders can no longer see that data. It stays off when you sign in again. To
-        remove Sovrel from your EVE account entirely, use CCP's third-party applications page.
+        Signing in shares only your identity and corporation roles. Share anything else per character, here or from the page that needs it. Turning a
+        category off stops new collection for that character. Sovrel deletes the data it stored for that category, and leaders can no longer see it. Findings
+        already made are kept for the background-check retention (7 to 365 days, 180 unless an administrator changed it), then deleted. It stays off when you
+        sign in again. To remove Sovrel from your EVE account entirely, use CCP's third-party applications page.
       </p>
 
       {disclose !== null && <Disclosure link characterName={disclose || undefined} onClose={() => setDisclose(null)} />}
@@ -259,7 +260,7 @@ function Switches({
   const togglePick = (key: string) => setPicked((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
 
   const set = async (cat: ScopeCategory, enabled: boolean) => {
-    if (!enabled && !window.confirm(`Switch off ${cat.label} for ${character.character_name}? Sovrel stops reading it, and leaders can no longer see it.`)) return;
+    if (!enabled && !window.confirm(`Switch off ${cat.label} for ${character.character_name}? Sovrel stops collecting it and deletes what it stored. Leaders can no longer see it. Findings already made are kept for 7 to 365 days, then deleted.`)) return;
     setBusy(cat.key);
     onError(null);
     try {
@@ -277,7 +278,7 @@ function Switches({
   const setAll = async (enabled: boolean) => {
     if (
       !enabled &&
-      !window.confirm(`Switch off everything for ${character.character_name} except identity and roles? Sovrel stops reading it, and leaders can no longer see it.`)
+      !window.confirm(`Switch off everything for ${character.character_name} except identity and roles? Sovrel stops collecting it and deletes what it stored. Leaders can no longer see it. Findings already made are kept for 7 to 365 days, then deleted.`)
     )
       return;
     setBusy("all");

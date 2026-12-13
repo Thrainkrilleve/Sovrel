@@ -50,8 +50,7 @@ git checkout <release>
 
 版本标签受保护，不能移动或删除。[版本发布页面](https://github.com/Thrainkrilleve/Sovrel/releases)列出了所有标签。
 
-Sovrel 从已签名的发布镜像运行：Compose 会拉取它，你的服务器上除了小小的 `cloudflared` 连接器镜像
-（来自 `docker/cloudflared/Dockerfile`）之外不构建任何东西。每个版本都会把镜像发布到 `ghcr.io/thrainkrilleve/sovrel`，
+Sovrel 本身从已签名的发布镜像运行：Compose 会拉取它。有两个小镜像在你的服务器上构建，不在这个签名之内。备份镜像（来自 `docker/backup/Dockerfile`）是 PostgreSQL 的工具加上 `age` 和 AWS CLI。`cloudflared` 连接器镜像（来自 `docker/cloudflared/Dockerfile`）在你使用隧道时构建。Caddy 和 PostgreSQL 作为已发布的镜像拉取。每个版本都会把 Sovrel 镜像发布到 `ghcr.io/thrainkrilleve/sovrel`，
 支持 `linux/amd64` 和 `linux/arm64`，并以版本号作为标签（同一个 `<release>` 标签）。发布工作流使用 GitHub 的 OIDC 身份，
 通过 [cosign](https://docs.sigstore.dev/) 为它签名，所以无需下载任何密钥：签名证明镜像是由本仓库的发布工作流从 `v*` 标签构建的。
 运行之前先检查：
@@ -123,6 +122,26 @@ $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create
 **现在就备份 `VAULT_MASTER_KEYS`**，放在服务器以外的地方（密码管理器）。如果丢失，所有已存储的令牌都将无法读取，
 每个飞行员都必须重新登录。整个 `.env` 文件都是**机密**：只允许运行 Docker 的账户访问（Linux 上用 `chmod 600 .env`）。
 
+**备份密钥，在首次启动之前。** 在设置 `BACKUP_AGE_RECIPIENT` 之前，每晚的任务什么都不写。它不会退回明文转储。先构建备份镜像（这是 Compose 在服务器上构建的镜像，不是已签名的 Sovrel 镜像），生成一把密钥，只把公钥接收者写入 `.env`。完整说明在[备份](Backups.md#before-you-update-an-existing-install)。
+
+```bash
+docker compose build backup
+mkdir -p backup-identity
+docker compose run --rm --no-deps \
+  -v "$PWD/backup-identity:/out" \
+  --entrypoint age-keygen backup -o /out/key.txt
+```
+
+Windows（PowerShell）：
+
+```powershell
+docker compose build backup
+New-Item -ItemType Directory -Force backup-identity | Out-Null
+docker compose run --rm --no-deps -v "${PWD}/backup-identity:/out" --entrypoint age-keygen backup -o /out/key.txt
+```
+
+`backup-identity/key.txt` 是私钥（`AGE-SECRET-KEY-PQ-1…`）。把这个文件放进密码管理器。不要提交，不要留在服务器上，也不要放进正在运行的备份服务的环境。它不是 `VAULT_MASTER_KEYS`。`# public key: age1pq1…` 那一行是接收者（标准错误也会打印 `Public key: age1pq1…`）。把 `# public key: ` 后面的整段值作为 `BACKUP_AGE_RECIPIENT` 写入 `.env`，然后删除 `backup-identity/`。
+
 ## 4. 首次启动
 
 ```bash
@@ -148,7 +167,7 @@ SDE import committed release=… types=… systems=…
 
 1. 在浏览器中打开 `PUBLIC_URL`。EVE 会把你送回 `PUBLIC_URL/sso/callback`，所以只有当这个地址能到达 Sovrel 时才可用：
    在使用 `http://localhost:8080` 的测试安装上，或在[第 6 步](#6-put-it-behind-https)之后。如果要在那之前从 Sovrel 创建
-   Cloudflare 隧道（第 6 步，方案 A），请改用服务器上的[本地管理员账户](Operations.md#local-admin-account)登录。
+   Cloudflare 隧道（第 6 步，方案 A），请改用服务器上的[本地管理员账户](Local-Admin.md#local-admin-account)登录。
 2. 选择 **Sign in with EVE Online**，用你的主号登录。
 3. 新账户的初始身份是 **Guest**，没有管理权限。在服务器上把你自己的账户提升一次（替换 `Your Main Name`）。同一行在 bash 和 PowerShell 里都能用。名字里的撇号是安全的。
 
@@ -158,7 +177,7 @@ docker compose exec sovrel core-api superadmin grant "Your Main Name"
 
 命令会说明已经授予超级管理员。刷新页面，菜单中会出现**系统管理**分区。只对应该拥有完全控制权的人这样做。超级管理员会绕过所有权限检查。
 `is_main` 条件意味着改了名的小号不行。然后打开**安全**，添加一个通行密钥或安全密钥：之后在网页上把超级管理员授予其他人时会要求它
-（[管理员 MFA](Operations.md#admin-mfa-passkeys-and-authenticator-app)）。
+（[管理员 MFA](Admin-MFA.md#admin-mfa-passkeys-and-authenticator-app)）。
 
 ## 6. 放到 HTTPS 后面
 
@@ -184,7 +203,7 @@ Sovrel 可以替你创建隧道、它的公共主机名和 DNS 记录。你需�
     Compose 已经信任连接器的地址；你不需要设置 `TRUSTED_PROXIES`。
 
 3. 在服务器上打开 `http://localhost:8080`，以超级管理员身份登录（或在 `/admin-login` 使用
-   [本地管理员账户](Operations.md#local-admin-account)），然后打开**系统管理 → 隧道**。
+   [本地管理员账户](Local-Admin.md#local-admin-account)），然后打开**系统管理 → 隧道**。
    输入主机名（`auth.example.com`），粘贴 API 令牌，然后点击 **Create the tunnel**。
    如果这个名字已经有 DNS 记录，Sovrel 会停下来并提示；只有在旧记录可以删除时（例如它指向一个旧隧道）才选择 **Replace the record**。
 4. 页面会**只显示一次**连接器令牌，不会保存它。把它填入 `.env` 中的 `CLOUDFLARE_TUNNEL_TOKEN`，然后运行 `docker compose up -d`。
@@ -261,7 +280,7 @@ TRUSTED_PROXIES_EXTRA=<connecting peer>
 - [ ] **系统管理 → IT 运维**显示 Status `ok`、Database `connected`、一个 SDE 版本、协议 `https`，并且没有警告。
 - [ ] 关联小号正常：**角色与令牌 → + Link Alt Character**。
 - [ ] `VAULT_MASTER_KEYS` 和 EVE 密钥已保存在你的密码管理器中。
-- [ ] `backup` 服务已写入第一份备份，并且备份文件夹会被复制到服务器之外（[运维 → 备份](Operations.md#backups)）。
+- [ ] `backup` 服务已写入第一份备份，并且备份文件夹会被复制到服务器之外（[运维 → 备份](Backups.md#what-a-backup-is)）。
 - [ ] 重启后 Sovrel 能自动恢复。每个服务都设置了 `restart: unless-stopped`，所以只需要 Docker 本身开机自启（在 Docker Desktop 中开启登录时启动）。
 
 完成。飞行员现在可以在你的公开地址登录了。

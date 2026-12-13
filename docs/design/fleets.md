@@ -4,7 +4,7 @@
 # Fleets and PAPs
 
 Status: **built** (migration 0038). Phase 4, after [structures](structures.md) and the
-[timer board](timers.md) ([roadmap](../ROADMAP.md)).
+[timer board](timers.md).
 
 A PAP (pilot activity point) records that a character was in a fleet. Fleet commanders create a
 fleet in Sovrel and record who was there. Leaders see participation per pilot and per

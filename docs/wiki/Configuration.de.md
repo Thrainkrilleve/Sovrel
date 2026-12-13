@@ -59,11 +59,11 @@ Datenbankpasswörter, `SOVREL_DOMAIN` für Caddy, `CLOUDFLARE_TUNNEL_TOKEN` für
 | `UPDATE_CHECK` | nein | `on` | Einmal am Tag fragt Sovrel GitHub nach dem neuesten Sovrel-Release, und die IT-Seite sagt, wenn ein neueres da ist. Nichts über diese Installation wird gesendet. `off` schaltet es ab. Siehe [Telemetrie → Update-Prüfung](Telemetry.md#update-check). |
 | `REPORTER_THRESHOLDS_FILE` | nein | nicht gesetzt | Optional. Pfad zu einer JSON-Datei mit den Schwellen der Hintergrundprüfungen. Setze sie stattdessen unter Admin → Hintergrundprüfungen. Siehe [Schwellen der Hintergrundprüfungen](#background-check-thresholds). |
 | `REPORTER_THRESHOLD_*` | nein | nicht gesetzt | Optional. Eine Schwelle. Der Name ist `REPORTER_THRESHOLD_` plus der Schlüssel in Großbuchstaben, zum Beispiel `REPORTER_THRESHOLD_CORP_HOP_DAYS`. Eine Variable gewinnt über die Datei. Ein auf der Admin-Seite gespeicherter Wert gewinnt über beide. Leer heißt nicht gesetzt. |
-| `BACKUP_DIR` | nein | `./backups` | Docker Compose: der Ordner, in den der Dienst `backup` die täglichen Datenbank-Backups schreibt. Kopiere ihn vom Server weg. Siehe [Betrieb → Backups](Operations.md#backups). |
+| `BACKUP_DIR` | nein | `./backups` | Docker Compose: der Ordner, in den der Dienst `backup` die täglichen Datenbank-Backups schreibt. Die Dateien sind mit age verschlüsselt. Kopiere ihn vom Server weg. Siehe [Backups](Backups.md). |
 | `BACKUP_HOUR` | nein | `3` | Docker Compose: die Stunde (UTC, 0 bis 23) des täglichen Backups. |
 | `BACKUP_KEEP_DAYS` | nein | `14` | Docker Compose: tägliche Backups, die älter als so viele Tage sind, werden gelöscht; die drei neuesten bleiben immer. |
 | `BACKUP_AGE_RECIPIENT`, `BACKUP_S3_*`, `OPS_DISCORD_WEBHOOK` | siehe englische Seite | | Verschlüsselung, optionale S3-Kopie und Discord. Alle Variablen: [Configuration.md](Configuration.md) und [Backups.md](Backups.md). |
-| `RUST_LOG` | nein | `core_api=info,esi_engine=info,tower_http=info,sqlx=warn` | Detailgrad des Logs. Siehe [Betrieb → Logs](Operations.md#logs). |
+| `RUST_LOG` | nein | `core_api=info,esi_engine=info,tower_http=info,sqlx=warn` | Detailgrad des Logs. Siehe [Betrieb → Logs](Server-Health.md#logs). |
 | `SOVREL_IMAGE` | empfohlen | das Release-Tag in `docker-compose.yml` | Docker Compose: das Sovrel-Image, das ausgeführt wird. Setze es auf `ghcr.io/thrainkrilleve/sovrel@sha256:…`, den Digest, den du mit cosign geprüft hast ([Installation, Schritt 2](Installation.md#2-get-sovrel-and-check-the-image)). |
 | `POSTGRES_PASSWORD` | **ja** | — | Docker Compose: Passwort des Schema-Besitzers (`sovrel_owner`) des mitgelieferten PostgreSQL. Nur Buchstaben und Ziffern. Wirkt nur, wenn das Datenbank-Volume zum ersten Mal angelegt wird. **Geheim.** |
 | `POSTGRES_APP_PASSWORD` | **ja** | — | Docker Compose: Passwort der Rolle, unter der Sovrel läuft (`sovrel_app`). Nur Buchstaben und Ziffern. Wirkt nur, wenn das Datenbank-Volume zum ersten Mal angelegt wird. **Geheim.** |
@@ -72,7 +72,11 @@ Datenbankpasswörter, `SOVREL_DOMAIN` für Caddy, `CLOUDFLARE_TUNNEL_TOKEN` für
 
 ## Schwellen der Hintergrundprüfungen
 
-Setze sie unter Admin → Hintergrundprüfungen. Es ist keine Datei nötig.
+Der öffentliche Build hat keine Regeln eingeschaltet, Berichte bleiben also leer, bis ein Admin
+welche hinzufügt. Baue Regeln, oder füge das optionale Startpaket hinzu, unter Admin →
+Hintergrundprüfungen → Regeln. Das Startpaket bleibt aus, bis du es einschaltest. Pakete werden
+als JSON importiert und exportiert. Die Schwellen setzt du auf derselben Seite. Es ist keine
+Datei nötig.
 
 Die Seite startet mit Werten, die eine typische Corporation nutzen kann. Ändere sie dort und
 speichere. Der nächste Prüflauf benutzt, was du gespeichert hast.
@@ -205,7 +209,7 @@ bis du den Signaturschlüssel unter **Admin → OIDC-Clients** wechselst (wofür
 Vault-Schlüssel nötig ist).
 
 Registriere jede App unter **Admin → OIDC-Clients**. Die Schritte und ein Beispiel-Client stehen
-unter [Betrieb → OIDC-Clients](Operations.md#oidc-clients-sign-in-with-sovrel).
+unter [Betrieb → OIDC-Clients](Access-Control.md#oidc-clients-sign-in-with-sovrel).
 
 ## Deine Einstellungen prüfen
 

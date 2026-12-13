@@ -47,9 +47,10 @@ Richte einen Uptime-Monitor (UptimeRobot, Uptime Kuma, Healthchecks…) auf `htt
 Backup-Kopien und Updates laufen auf dem Server mit den Befehlen aus dieser Anleitung, nie über
 eine Webseite. Ihr Abschnitt **Host commands** listet die gängigen, zum Kopieren bereit.
 
-> **Nicht im letzten Release.** Die Build-Zeile, der Verbindungsstatus des Tunnels, **Recent IT actions**
-> und der freie Platz auf der Backup-Platte liegen auf `main` und fehlen im Release, das
-> `docker-compose.yml` als `SOVREL_IMAGE` vorgibt (v0.5.1). Eine Installation auf diesem Tag zeigt sie nicht.
+> **v0.6.0.** Die Build-Zeile, der Verbindungsstatus des Tunnels, **Recent IT actions**, der freie
+> Platz auf der Backup-Platte und ob das letzte Backup verschlüsselt und extern kopiert wurde,
+> kommen mit v0.6.0. Das ist das Release, das `docker-compose.yml` als `SOVREL_IMAGE` vorgibt
+> (`ghcr.io/thrainkrilleve/sovrel:v0.6.0`). Eine Installation auf v0.5.1 zeigt sie nicht.
 
 - **Background jobs:** für jede Warteschlange, wie viele Jobs warten, nach einem Fehler erneut
   versuchen, laufen und fehlgeschlagen sind. Ein Job, der fehlschlägt, versucht es erneut und

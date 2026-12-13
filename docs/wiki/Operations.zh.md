@@ -2,9 +2,9 @@
 
 # 运维
 
-日常运行：升级、备份、密钥、日志和健康状态。
+Sovrel 安装的日常运行。健康的安装是已签名的镜像、PostgreSQL、每晚的加密备份，以及没有警告的 Admin → IT。升级、更换密钥和恢复都是服务器上的命令。网页只读；它不执行这些命令。
 
-下面每个主题都有自己的页面。标题留在这里，这样旧链接仍然能打开。升级命令里的 `<release>` 是[发布页](https://github.com/Thrainkrilleve/Sovrel/releases)上的标签。这些页面描述的是 `main`；还没有进入最新发布版的内容会有标注。
+每个标题说明这一部分是做什么的。步骤在链接的页面上。标题留着，这样旧链接仍然能打开。升级命令里的 `<release>` 是[发布页](https://github.com/Thrainkrilleve/Sovrel/releases)上的标签。这些页面描述的是 `main`；还没有进入最新发布版的内容会有标注。
 
 ## 升级
 
@@ -64,7 +64,7 @@
 
 ### 背景审查、报告和 HR
 
-现已单独成页：[背景审查、报告和 HR](Organisation.md#background-checks-reports-and-hr)。
+给领导和 HR 的报告。公开发布的构建没有启用任何规则，所以在管理员编写规则或在系统管理 → 背景审查 → 规则里加入可选起始包之前，报告一直是空的。起始包在你启用之前保持关闭。规则包以 JSON 导入和导出。[背景审查、报告和 HR](Organisation.md#background-checks-reports-and-hr)。
 
 ### 招募与申请
 

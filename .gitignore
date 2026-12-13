@@ -12,6 +12,9 @@
 
 # Database backups (docker-compose.yml backup service)
 /backups/
+# age identity from the install steps. The public recipient goes in .env. The secret must not.
+/backup-identity/
+backup-key.txt
 
 # Leftover private check files from before rules were stored as data. Never committed.
 /crates/core-api/private/

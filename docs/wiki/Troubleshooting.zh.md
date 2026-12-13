@@ -140,7 +140,7 @@ CCP 的静态数据还没有导入。IT 运维显示“not imported yet”。查
 ### 军团或联盟显示为数字，或显示“syncing…”
 - **数字**：加载页面时 ESI 无法访问。下次加载页面时会重试。
 - **“syncing…”**：军团还没有填上。登录会排队一个 affiliation 任务，几秒内填上；ESI 失败时会退避重试
-  （[后台行为](Operations.md#background-behaviour)）。用该角色再登录一次会再排一次。如果一直这样，看系统管理 → IT 的 **Failed jobs**。
+  （[后台行为](Background.md#background-behaviour)）。用该角色再登录一次会再排一次。如果一直这样，看系统管理 → IT 的 **Failed jobs**。
 
 ### 玩家建筑（城堡、Fortizar……）没有名称
 建筑名称需要该角色拥有 `esi-universe.read_structures.v1`，并且该角色必须被允许停靠。用该角色重新登录，并在页面提示时授予。

@@ -28,7 +28,7 @@ Your home screen shows your main, your alts and whether everything is synced.
 
 Every character has its own switches on **Characters & Tokens**: skills, wallet, assets, mail and so on.
 
-- Switching one off removes that data from Sovrel straight away and stops new checks on it.
+- Turning one off stops new collection. Sovrel deletes the data it stored for that category straight away, and leaders no longer see it. Findings already made are kept for the background-check retention (7 to 365 days, 180 by default), then deleted. If you have an application you have not withdrawn, a copy of what was stored is kept for that same period.
 - Leaders can see that something is switched off, but never the data.
 - A page that needs a category you don't share asks for it the first time you open it.
 
@@ -154,7 +154,7 @@ On **Admin → Access Control**:
   pilots join and leave it on their own.
 
 Pilots are checked again every hour, so someone who leaves your corporation loses access
-without anyone doing anything. See [Access control](Operations.md#access-control).
+without anyone doing anything. See [Access control](Access-Control.md#access-control).
 
 ### Manage users
 
@@ -168,7 +168,7 @@ main, add or remove groups, re-check the State or sign the account out everywher
 Add a passkey, security key or authenticator app to your account on **Security**. Sovrel asks
 for it again before anything dangerous, such as making someone a superadmin, blacklisting a
 pilot or changing the tunnel. You can make it required for every admin. See
-[Admin MFA](Operations.md#admin-mfa-passkeys-and-authenticator-app).
+[Admin MFA](Admin-MFA.md#admin-mfa-passkeys-and-authenticator-app).
 
 ### Let your other tools sign in with Sovrel
 
@@ -180,7 +180,7 @@ with Sovrel. Sovrel checks their State and groups each time. See
 
 **Admin → Add-ons** installs add-ons from a signed package file or an https address. Each runs
 walled off from the rest of Sovrel and gets only what its install screen lists and you approve.
-See [Add-ons](Operations.md#add-ons), or [Writing add-ons](Writing-Add-ons.md) to make one.
+See [Add-ons](Add-ons.md#add-ons), or [Writing add-ons](Writing-Add-ons.md) to make one.
 
 ### Move from Alliance Auth
 

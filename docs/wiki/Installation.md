@@ -23,8 +23,6 @@ sign-in with EVE only works once that address reaches this machine.
 | [Built-in Caddy](#option-b-caddy-built-in-automatic-certificates) | Ports 80 and 443, and DNS pointing here. | After Caddy has a certificate. |
 | [A proxy you already run](#option-c-a-reverse-proxy-you-already-run) | That proxy, forwarding to `127.0.0.1:8080`. | After the proxy serves `PUBLIC_URL`. |
 
-> **Screenshot to add:** the EVE application form, with the scopes and the callback URL highlighted.
-
 ## 1. Register an EVE application
 
 1. Go to <https://developers.eveonline.com>, sign in, open **Applications** and choose **Create new application**.
@@ -69,8 +67,11 @@ git checkout <release>
 Release tags are protected and can't be moved or deleted. The
 [releases page](https://github.com/Thrainkrilleve/Sovrel/releases) lists them.
 
-Sovrel runs from the signed release image: Compose pulls it, and nothing is built on your
-server except the small `cloudflared` connector image (from `docker/cloudflared/Dockerfile`).
+Sovrel itself runs from the signed release image: Compose pulls it. Two small images are built
+on your server, outside that signature. The backup image (from `docker/backup/Dockerfile`) is
+PostgreSQL's tools plus `age` and the AWS CLI. The `cloudflared` connector image (from
+`docker/cloudflared/Dockerfile`) is built when you use a tunnel. Caddy and PostgreSQL are pulled
+as published images.
 Each release publishes the image to `ghcr.io/thrainkrilleve/sovrel` for `linux/amd64` and
 `linux/arm64`, tagged with the version (the same `<release>` tag). The release workflow signs it
 with [cosign](https://docs.sigstore.dev/). cosign is a small checker: it asks a public log whether
@@ -150,6 +151,33 @@ explained in [Configuration](Configuration.md).
 lose it, every stored token is unreadable and every pilot must sign in again. The whole `.env`
 file is **Secret**: restrict it to the account that runs Docker (`chmod 600 .env` on Linux).
 
+**Backup key, before the first start.** The nightly job writes nothing until `BACKUP_AGE_RECIPIENT`
+is set. It does not fall back to a plaintext dump. Build the backup image (this is the image
+Compose builds on the server, not the signed Sovrel image), generate a key, and put only the
+public recipient in `.env`. The full page is [Backups](Backups.md#before-you-update-an-existing-install).
+
+```bash
+docker compose build backup
+mkdir -p backup-identity
+docker compose run --rm --no-deps \
+  -v "$PWD/backup-identity:/out" \
+  --entrypoint age-keygen backup -o /out/key.txt
+```
+
+On Windows (PowerShell):
+
+```powershell
+docker compose build backup
+New-Item -ItemType Directory -Force backup-identity | Out-Null
+docker compose run --rm --no-deps -v "${PWD}/backup-identity:/out" --entrypoint age-keygen backup -o /out/key.txt
+```
+
+`backup-identity/key.txt` is the secret (`AGE-SECRET-KEY-PQ-1…`). Put that file in the password
+manager. Do not commit it, do not leave it on the server, and do not put it in the environment
+of the running backup service. It is not `VAULT_MASTER_KEYS`. The line `# public key: age1pq1…`
+is the recipient (standard error also prints `Public key: age1pq1…`). Paste the whole value
+after `# public key: ` into `.env` as `BACKUP_AGE_RECIPIENT`, then delete `backup-identity/`.
+
 ## 4. First start
 
 ```bash
@@ -157,7 +185,8 @@ docker compose up -d
 docker compose logs -f sovrel
 ```
 
-Compose pulls the images. Sovrel then waits for PostgreSQL to report healthy and creates its
+Compose pulls the Sovrel image and PostgreSQL. The backup image was built in the previous step.
+Sovrel then waits for PostgreSQL to report healthy and creates its
 tables. A healthy first start logs, in order:
 
 ```text
@@ -212,8 +241,6 @@ Do this before step 5 if pilots will use the public name. Until the tunnel is up
 send them back to `https://auth.example.com`. On the server itself, `http://localhost:8080`
 still works, which is how you create the tunnel: sign in there with the
 [local admin account](Local-Admin.md), not with EVE.
-
-> **Screenshot to add:** Admin → Tunnel, with the hostname filled in and the API token field visible.
 
 1. Create a Cloudflare API token at <https://dash.cloudflare.com/profile/api-tokens>
    (**Create Token → Create Custom Token**) with these three permissions, and limit
@@ -317,8 +344,6 @@ Option B avoids this step.
 **Whichever you choose:** `PUBLIC_URL` must be the exact address pilots type, and the EVE
 application's callback must be `PUBLIC_URL/sso/callback`. After the switch, open
 **Admin → IT**. It should report `Detected protocol: https` and no warnings.
-
-> **Screenshot to add:** Admin → IT with status, database, static data and protocol all clear.
 
 ## 7. Final checks
 

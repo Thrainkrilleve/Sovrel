@@ -36,10 +36,15 @@ age 密钥和 `VAULT_MASTER_KEYS` 是两把不同的钥匙。恢复时两把都�
 2. 生成一把密钥：
 
     ```bash
-    docker compose run --rm --no-deps --entrypoint age-keygen backup -o backup-key.txt
+    mkdir -p backup-identity
+    docker compose run --rm --no-deps \
+      -v "$PWD/backup-identity:/out" \
+      --entrypoint age-keygen backup -o /out/key.txt
     ```
 
-    标准错误会打印 `Public key: age1pq1…`。`Public key: ` 后面的整段才是接收者。`backup-key.txt` 是私钥（`AGE-SECRET-KEY-PQ-1…`）。放进密码管理器。不要提交，不要留在服务器上，不要放进正在运行的备份服务的环境里。
+    Windows（PowerShell）用 `New-Item -ItemType Directory -Force backup-identity` 和 `-v "${PWD}/backup-identity:/out"`。
+
+    主机上的 `backup-identity/key.txt` 才是私钥（`AGE-SECRET-KEY-PQ-1…`）。不挂载卷就用 `-o backup-key.txt`，文件写在容器里，`--rm` 会把它删掉。标准错误也会打印 `Public key: age1pq1…`。文件里以 `# public key: ` 开头的那一行是同一个接收者。把整个文件放进密码管理器。不要提交，不要留在服务器上，不要放进正在运行的备份服务的环境里。私钥存好之后删除 `backup-identity/`。
 
 3. 在 `.env` 里写一行，接收者要完整：
 

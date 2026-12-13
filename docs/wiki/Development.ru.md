@@ -20,7 +20,7 @@ migrations/       SQLx migrations, applied automatically at startup
 web/              React 19 + Vite + Tailwind 4 (built into core-api)
 examples/addons/  Example add-ons (hello, zkill-feed)
 integrations/     The Alliance Auth exporter (MIT)
-docs/             The docs site (wiki/), plus the roadmap, design notes, decisions and threat
+docs/             The docs site (wiki/), plus design notes, decisions and threat
                   model, which are kept on GitHub and not published on the site
 ```
 
@@ -142,7 +142,11 @@ ID превращаются в названия на сервере.
 
 ## Проверки фона
 
-Собирай правила в Администрирование → Проверки → Правила. Код не нужен.
+В публичной сборке нет включённых правил, поэтому отчёты пустые, пока админ их не добавит.
+Собирай правила или добавь необязательный стартовый пакет в Администрирование → Проверки →
+Правила. Стартовый пакет остаётся выключенным, пока ты его не включишь. Пакеты импортируются и
+экспортируются как JSON. Reporter — внутреннее имя этого кода
+(`crates/core-api/src/reporter/checks.rs`).
 
 У правила есть имя, описание, серьёзность (low, medium или high), область (applicant, member
 или both) и флаг включения. Оно срабатывает, когда срабатывают его условия. Условия

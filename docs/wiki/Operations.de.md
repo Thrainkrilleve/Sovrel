@@ -2,9 +2,9 @@
 
 # Betrieb
 
-Der laufende Betrieb: Upgrades, Backups, Schlüssel, Logs und Zustand.
+Der laufende Betrieb einer Sovrel-Installation. Eine gesunde Installation ist das signierte Image, PostgreSQL, ein nächtliches verschlüsseltes Backup und Admin → IT ohne Warnungen. Upgrades, Schlüsselwechsel und Wiederherstellungen sind Befehle auf dem Server. Die Webseite liest nur; sie führt sie nicht aus.
 
-Jedes Thema unten hat eine eigene Seite. Die Überschriften bleiben hier, damit ältere Links weiter aufgehen. `<release>` in den Upgrade-Befehlen ist der Tag auf der [Release-Seite](https://github.com/Thrainkrilleve/Sovrel/releases). Diese Seiten beschreiben `main`; ein Hinweis markiert, was noch nicht im letzten Release ist.
+Jede Überschrift sagt, wofür der Teil da ist. Die Schritte stehen auf der verlinkten Seite. Die Überschriften bleiben, damit ältere Links weiter aufgehen. `<release>` in einem Upgrade-Befehl ist der Tag auf der [Release-Seite](https://github.com/Thrainkrilleve/Sovrel/releases). Diese Seiten beschreiben `main`; ein Hinweis markiert, was noch nicht im letzten Release ist.
 
 ## Upgrades
 
@@ -64,7 +64,7 @@ Steht jetzt hier: [Mitglieder und Compliance](Organisation.md#members-and-compli
 
 ### Hintergrundprüfungen, Berichte und HR
 
-Steht jetzt hier: [Hintergrundprüfungen, Berichte und HR](Organisation.md#background-checks-reports-and-hr).
+Berichte für Leiter und HR. Der öffentliche Build hat keine Regeln eingeschaltet, Berichte bleiben also leer, bis ein Admin welche baut oder das optionale Startpaket unter Admin → Hintergrundprüfungen → Regeln hinzufügt. Das Startpaket bleibt aus, bis du es einschaltest. Pakete werden als JSON importiert und exportiert. [Hintergrundprüfungen, Berichte und HR](Organisation.md#background-checks-reports-and-hr).
 
 ### Rekrutierung und Bewerbungen
 

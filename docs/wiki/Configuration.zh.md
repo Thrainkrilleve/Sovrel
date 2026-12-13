@@ -53,11 +53,11 @@ Sovrel 从环境变量读取设置。使用 Docker Compose 时，把它们写在
 | `UPDATE_CHECK` | 否 | `on` | Sovrel 每天向 GitHub 查询一次最新的 Sovrel 版本，有更新版本时 IT 运维会提示。不会发送关于这个安装的任何信息。`off` 关闭此功能。见[遥测 → 更新检查](Telemetry.md#update-check)。 |
 | `REPORTER_THRESHOLDS_FILE` | 否 | 未设置 | 可选。背景审查阈值的 JSON 文件路径。请在系统管理 → 背景审查里设置。见[背景审查阈值](#background-check-thresholds)。 |
 | `REPORTER_THRESHOLD_*` | 否 | 未设置 | 可选。一项阈值。名称是 `REPORTER_THRESHOLD_` 加上大写的键名，例如 `REPORTER_THRESHOLD_CORP_HOP_DAYS`。变量优先于文件。在页面上保存的值优先于两者。空值表示未设置。 |
-| `BACKUP_DIR` | 否 | `./backups` | Docker Compose：`backup` 服务写入每日数据库备份的文件夹。把它复制到服务器之外。见[运维 → 备份](Operations.md#backups)。 |
+| `BACKUP_DIR` | 否 | `./backups` | Docker Compose：`backup` 服务写入每日数据库备份的文件夹。文件用 age 加密。把它复制到服务器之外。见[备份](Backups.md)。 |
 | `BACKUP_HOUR` | 否 | `3` | Docker Compose：每日备份的时间（UTC 小时，0 到 23）。 |
 | `BACKUP_KEEP_DAYS` | 否 | `14` | Docker Compose：超过这么多天的每日备份会被删除；最新的三份始终保留。 |
 | `BACKUP_AGE_RECIPIENT`、`BACKUP_S3_*`、`OPS_DISCORD_WEBHOOK` | 见英文页 | | 加密、可选的 S3 副本和 Discord。全部变量见 [Configuration.md](Configuration.md) 和 [Backups.md](Backups.md)。 |
-| `RUST_LOG` | 否 | `core_api=info,esi_engine=info,tower_http=info,sqlx=warn` | 日志详细程度。见[运维 → 日志](Operations.md#logs)。 |
+| `RUST_LOG` | 否 | `core_api=info,esi_engine=info,tower_http=info,sqlx=warn` | 日志详细程度。见[运维 → 日志](Server-Health.md#logs)。 |
 | `SOVREL_IMAGE` | 推荐 | `docker-compose.yml` 中的版本标签 | Docker Compose：要运行的 Sovrel 镜像。设为 `ghcr.io/thrainkrilleve/sovrel@sha256:…`，即你用 cosign 检查过的摘要（[安装，第 2 步](Installation.md#2-get-sovrel-and-check-the-image)）。 |
 | `POSTGRES_PASSWORD` | **是** | — | Docker Compose：内置 PostgreSQL 的表结构所有者（`sovrel_owner`）的密码。只含字母和数字。只在首次创建数据库卷时生效。**机密。** |
 | `POSTGRES_APP_PASSWORD` | **是** | — | Docker Compose：Sovrel 运行时所用角色（`sovrel_app`）的密码。只含字母和数字。只在首次创建数据库卷时生效。**机密。** |
@@ -66,7 +66,7 @@ Sovrel 从环境变量读取设置。使用 Docker Compose 时，把它们写在
 
 ## 背景审查阈值
 
-在系统管理 → 背景审查里设置。不需要文件。
+公开发布的构建没有启用任何规则，所以在管理员添加之前，报告一直是空的。在系统管理 → 背景审查 → 规则里编写规则，或加入可选的起始包。起始包在你启用之前保持关闭。规则包以 JSON 导入和导出。阈值在同一页设置。不需要文件。
 
 页面一开始用的是典型军团就能用的数值。在那里修改并保存。下一次检查会用你保存的值。
 
@@ -170,7 +170,7 @@ Sovrel 只会添加或移除你映射到 State 或群组的身份组；成员的
 这不需要额外的设置。其他应用使用的 issuer 就是 `PUBLIC_URL`。签名密钥由 Sovrel 创建，并用 `VAULT_MASTER_KEYS` 加密封存；
 丢失这个密钥意味着 Sovrel 无法再签发 ID 令牌，直到你在**系统管理 → OIDC 客户端**上轮换签名密钥（这需要当前正在使用的保险库密钥）。
 
-在**系统管理 → OIDC 客户端**上注册每个应用。步骤和示例客户端见[运维 → OIDC 客户端](Operations.md#oidc-clients-sign-in-with-sovrel)。
+在**系统管理 → OIDC 客户端**上注册每个应用。步骤和示例客户端见[运维 → OIDC 客户端](Access-Control.md#oidc-clients-sign-in-with-sovrel)。
 
 ## 检查你的设置
 

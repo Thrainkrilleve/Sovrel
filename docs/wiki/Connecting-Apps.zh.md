@@ -6,7 +6,7 @@
 
 如何让另一个应用（维基、论坛、星图工具、机器人）用 Sovrel 让飞行员登录、读取他们分享的内容，并替他们借用 EVE 访问权限。
 Sovrel 是一个 OpenID Connect 提供方，所以任何 OIDC 库都可以用。应用由管理员注册；注册方法见
-[运维 → OIDC 客户端](Operations.md#oidc-clients-sign-in-with-sovrel)。
+[运维 → OIDC 客户端](Access-Control.md#oidc-clients-sign-in-with-sovrel)。
 
 示例中，Sovrel 运行在 `https://auth.example.com`（它的 `PUBLIC_URL`），应用运行在 `https://app.example.com`。
 

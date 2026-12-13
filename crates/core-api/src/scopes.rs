@@ -537,7 +537,7 @@ struct VettingNotice {
 
 const VETTING: VettingNotice = VettingNotice {
     label: "Background checks",
-    description: "Leadership and HR review the data you share for hostile ties, undisclosed alts and similar patterns. You are not shown your own report. Switching a category off stops new checks on it and deletes that data; reports already made from it are kept as a record until they expire (at most a year).",
+    description: "Leadership and HR review the data you share for hostile ties, undisclosed alts and similar patterns. You are not shown your own report. Turning a category off stops new collection. The data already stored for that category is deleted at once, so leaders no longer see it. Findings already made from it are kept for 7 to 365 days after they were last seen (180 days unless an administrator changed it), then deleted. If you have an application you have not withdrawn, a copy of what was stored is kept for that same period, counted from when you turned the category off, then deleted.",
     who: "Superadmins, HR, and your unit's leaders, unless you hold a higher post than they do",
 };
 

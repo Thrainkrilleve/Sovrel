@@ -182,7 +182,7 @@ yet“. Prüfe das Log:
 - **„syncing…“:** Die Corporation ist noch nicht eingetragen. Die Anmeldung stellt einen
   Affiliation-Job in die Warteschlange, der sie innerhalb von Sekunden füllt und bei einem
   ESI-Fehler mit Wartezeit erneut versucht
-  ([Hintergrundverhalten](Operations.md#background-behaviour)). Eine neue Anmeldung stellt ihn
+  ([Hintergrundverhalten](Background.md#background-behaviour)). Eine neue Anmeldung stellt ihn
   noch einmal ein. Bleibt es so, schau unter **Failed jobs** auf Admin → IT.
 
 ### Spielerstrukturen (Citadels, Fortizars …) haben keine Namen

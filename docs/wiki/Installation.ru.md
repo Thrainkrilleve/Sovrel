@@ -57,9 +57,11 @@ git checkout <release>
 Теги релизов защищены, их нельзя переместить или удалить. Они перечислены на
 [странице релизов](https://github.com/Thrainkrilleve/Sovrel/releases).
 
-Sovrel запускается из подписанного релизного образа: Compose скачивает его, и на твоём сервере ничего не собирается,
-кроме маленького образа коннектора `cloudflared` (из `docker/cloudflared/Dockerfile`).
-Каждый релиз публикует образ в `ghcr.io/thrainkrilleve/sovrel` для `linux/amd64` и
+Сам Sovrel запускается из подписанного релизного образа: Compose скачивает его. Два маленьких образа собираются
+на твоём сервере, вне этой подписи. Образ резервного копирования (из `docker/backup/Dockerfile`) — это
+инструменты PostgreSQL плюс `age` и AWS CLI. Образ коннектора `cloudflared` (из `docker/cloudflared/Dockerfile`)
+собирается, если ты пользуешься туннелем. Caddy и PostgreSQL скачиваются как опубликованные образы.
+Каждый релиз публикует образ Sovrel в `ghcr.io/thrainkrilleve/sovrel` для `linux/amd64` и
 `linux/arm64` с тегом версии (тот же тег `<release>`). Процесс релиза подписывает его
 через [cosign](https://docs.sigstore.dev/) с OIDC-идентичностью GitHub, так что скачивать ключ не нужно:
 подпись доказывает, что образ собран процессом релиза этого репозитория из тега
@@ -138,6 +140,33 @@ Compose не запускается, пока любая из первых ше�
 ты его потеряешь, все сохранённые токены станут нечитаемыми и каждому пилоту придётся войти снова. Весь файл `.env`
 — **секрет**: ограничь доступ к нему учётной записью, от которой запускается Docker (`chmod 600 .env` в Linux).
 
+**Ключ резервной копии, до первого запуска.** Ночная задача ничего не пишет, пока не задан
+`BACKUP_AGE_RECIPIENT`. Открытого дампа взамен нет. Собери образ резервного копирования (его
+Compose собирает на сервере, это не подписанный образ Sovrel), создай ключ и положи в `.env`
+только открытого получателя. Вся страница: [Backups](Backups.md#before-you-update-an-existing-install).
+
+```bash
+docker compose build backup
+mkdir -p backup-identity
+docker compose run --rm --no-deps \
+  -v "$PWD/backup-identity:/out" \
+  --entrypoint age-keygen backup -o /out/key.txt
+```
+
+В Windows (PowerShell):
+
+```powershell
+docker compose build backup
+New-Item -ItemType Directory -Force backup-identity | Out-Null
+docker compose run --rm --no-deps -v "${PWD}/backup-identity:/out" --entrypoint age-keygen backup -o /out/key.txt
+```
+
+`backup-identity/key.txt` — секрет (`AGE-SECRET-KEY-PQ-1…`). Файл в менеджер паролей. Не
+коммить, не оставляй на сервере и не клади в окружение работающей службы копирования. Это не
+`VAULT_MASTER_KEYS`. Строка `# public key: age1pq1…` — получатель (в стандартной ошибке тоже
+печатается `Public key: age1pq1…`). Вставь всё значение после `# public key: ` в `.env` как
+`BACKUP_AGE_RECIPIENT` и удали `backup-identity/`.
+
 ## 4. Первый запуск
 
 ```bash
@@ -167,7 +196,7 @@ SDE import committed release=… types=… systems=…
    работает, когда этот адрес доходит до Sovrel: на тестовой установке с `http://localhost:8080` или
    после [шага 6](#6-put-it-behind-https). Чтобы создать туннель Cloudflare из Sovrel до этого
    (шаг 6, вариант A), войди на сервере через
-   [локальную учётную запись админа](Operations.md#local-admin-account).
+   [локальную учётную запись админа](Local-Admin.md#local-admin-account).
 2. Выбери **Sign in with EVE Online** и войди своим основным персонажем.
 3. Новые аккаунты начинают как **Guest** без прав админа. Повысь свой аккаунт один раз на
    сервере (замени `Your Main Name`). Та же строка работает в bash и PowerShell. Апостроф в
@@ -181,7 +210,7 @@ docker compose exec sovrel core-api superadmin grant "Your Main Name"
 Делай это только для тех, у кого должен быть полный контроль. Суперадмин обходит все проверки разрешений.
 Условие `is_main` значит, что переименованного твинка недостаточно. Затем открой **Безопасность** и добавь ключ доступа
 или ключ безопасности: выдача суперадмина кому-либо ещё через веб требует его
-([MFA для админов](Operations.md#admin-mfa-passkeys-and-authenticator-app)).
+([MFA для админов](Admin-MFA.md#admin-mfa-passkeys-and-authenticator-app)).
 
 ## 6. Спрячь за HTTPS
 
@@ -210,7 +239,7 @@ Sovrel говорит на обычном HTTP, и Compose публикует е
     Compose уже доверяет адресу коннектора; `TRUSTED_PROXIES` задавать не нужно.
 
 3. На сервере открой `http://localhost:8080`, войди как суперадмин (или через
-   [локальную учётную запись админа](Operations.md#local-admin-account) на `/admin-login`) и открой
+   [локальную учётную запись админа](Local-Admin.md#local-admin-account) на `/admin-login`) и открой
    **Администрирование → Туннель**.
    Введи имя хоста (`auth.example.com`), вставь API-токен и нажми **Create the tunnel**.
    Если для этого имени уже есть DNS-запись, Sovrel остановится и сообщит об этом; выбирай **Replace the record**,
@@ -303,7 +332,7 @@ TRUSTED_PROXIES_EXTRA=<connecting peer>
 - [ ] **Администрирование → ИТ** показывает Status `ok`, Database `connected`, релиз SDE, протокол `https` и никаких предупреждений.
 - [ ] Привязка твинка работает: **Персонажи и токены → + Link Alt Character**.
 - [ ] `VAULT_MASTER_KEYS` и секрет EVE лежат в твоём менеджере паролей.
-- [ ] Служба `backup` записала первую резервную копию, и папка с копиями копируется за пределы сервера ([Эксплуатация → Резервные копии](Operations.md#backups)).
+- [ ] Служба `backup` записала первую резервную копию, и папка с копиями копируется за пределы сервера ([Эксплуатация → Резервные копии](Backups.md#what-a-backup-is)).
 - [ ] Sovrel поднимается после перезагрузки. У каждой службы `restart: unless-stopped`, так что нужно только, чтобы сам Docker стартовал при загрузке (в Docker Desktop включи запуск при входе в систему).
 
 Готово. Теперь пилоты могут входить по твоему публичному адресу.

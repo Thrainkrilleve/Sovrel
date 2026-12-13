@@ -36,10 +36,15 @@ Ein Release mit diesem Job schreibt keinen Klartext-Dump. Solange `BACKUP_AGE_RE
 2. Erzeuge einen Schlüssel:
 
     ```bash
-    docker compose run --rm --no-deps --entrypoint age-keygen backup -o backup-key.txt
+    mkdir -p backup-identity
+    docker compose run --rm --no-deps \
+      -v "$PWD/backup-identity:/out" \
+      --entrypoint age-keygen backup -o /out/key.txt
     ```
 
-    Auf der Standardfehlerausgabe steht `Public key: age1pq1…`. Der ganze Wert nach `Public key: ` ist der Empfänger. `backup-key.txt` ist das Geheimnis (`AGE-SECRET-KEY-PQ-1…`). Ab in den Passwort-Manager. Nicht committen, nicht auf dem Server lassen, nicht in die Umgebung des laufenden Backup-Dienstes.
+    Unter Windows (PowerShell): `New-Item -ItemType Directory -Force backup-identity` und `-v "${PWD}/backup-identity:/out"`.
+
+    Die Datei auf dem Rechner, `backup-identity/key.txt`, ist das Geheimnis (`AGE-SECRET-KEY-PQ-1…`). `-o backup-key.txt` ohne Mount schreibt die Datei in den Container, und `--rm` löscht sie. Auf der Standardfehlerausgabe steht außerdem `Public key: age1pq1…`. Die Zeile `# public key: ` in der Datei ist derselbe Empfänger. Die ganze Datei gehört in den Passwort-Manager. Nicht committen, nicht auf dem Server lassen, nicht in die Umgebung des laufenden Backup-Dienstes. Lösche `backup-identity/`, sobald das Geheimnis liegt.
 
 3. In der `.env`, eine Zeile, der ganze Empfänger:
 

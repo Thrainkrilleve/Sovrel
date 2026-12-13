@@ -4,7 +4,8 @@
 # Sovrel with Docker Compose. See docs/wiki/Installation.md ("Docker").
 #
 #   cp .env.example .env        # fill in POSTGRES_PASSWORD, POSTGRES_APP_PASSWORD, VAULT_MASTER_KEYS,
-#                               # EVE_CLIENT_ID, EVE_CLIENT_SECRET, PUBLIC_URL
+#                               # EVE_CLIENT_ID, EVE_CLIENT_SECRET, PUBLIC_URL, BACKUP_AGE_RECIPIENT
+#   docker compose build backup # then age-keygen, before the first up (docs/wiki/Backups.md)
 #   docker compose up -d                        # Sovrel + Postgres, on http://localhost:8080 only
 #   docker compose --profile caddy up -d        # + Caddy with automatic HTTPS for SOVREL_DOMAIN
 #
@@ -14,9 +15,10 @@
 # the connector idle. See docs/wiki/Installation.md for installs that used to run cloudflared
 # inside the sovrel container.
 #
-# Sovrel runs the signed release image from GHCR; nothing is built here except the small
-# cloudflared connector. Pin the exact image you verified with cosign by setting SOVREL_IMAGE to
-# ghcr.io/thrainkrilleve/sovrel@sha256:... in .env (docs/wiki/Installation.md, step 2).
+# Sovrel runs the signed release image from GHCR. Compose builds two images on this machine,
+# outside that signature: the backup image (Postgres tools, age, and the AWS CLI) and the small
+# cloudflared connector. Pin the exact Sovrel image you verified with cosign by setting
+# SOVREL_IMAGE to ghcr.io/thrainkrilleve/sovrel@sha256:... in .env (docs/wiki/Installation.md, step 2).
 #
 # Image tags are pinned on purpose: change them deliberately, not by accident on a pull.
 
@@ -47,7 +49,7 @@ services:
       - internal
 
   sovrel:
-    image: ${SOVREL_IMAGE:-ghcr.io/thrainkrilleve/sovrel:v0.5.1}
+    image: ${SOVREL_IMAGE:-ghcr.io/thrainkrilleve/sovrel:v0.6.0}
     restart: unless-stopped
     depends_on:
       postgres:
@@ -63,8 +65,8 @@ services:
       BIND_ADDR: 0.0.0.0:8080
       # Caddy (.10) and the cloudflared connector (.11) may set forwarding headers. Not the
       # whole network: connections to the published port arrive from the network's gateway.
-      # TRUSTED_PROXIES_EXTRA adds a proxy of your own, such as nginx on this host (System
-      # Health shows its address as "Connecting peer").
+      # TRUSTED_PROXIES_EXTRA adds a proxy of your own, such as nginx on this host (Admin → IT
+      # shows its address as "Connecting peer").
       TRUSTED_PROXIES: 127.0.0.1/32,172.31.250.10/32,172.31.250.11/32,${TRUSTED_PROXIES_EXTRA:-}
       # CF-Connecting-IP is accepted from the connector, not from Caddy (.10).
       CF_HEADER_PEERS: 127.0.0.1/32,::1/128,172.31.250.11/32
@@ -181,7 +183,7 @@ services:
     build:
       context: .
       dockerfile: docker/cloudflared/Dockerfile
-    image: sovrel-cloudflared:0.5.1
+    image: sovrel-cloudflared:0.6.0
     restart: unless-stopped
     depends_on:
       - sovrel

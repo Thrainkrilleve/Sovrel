@@ -61,9 +61,11 @@ git checkout <release>
 Release-Tags sind geschützt und können nicht verschoben oder gelöscht werden. Die
 [Release-Seite](https://github.com/Thrainkrilleve/Sovrel/releases) listet sie auf.
 
-Sovrel läuft aus dem signierten Release-Image: Compose lädt es, und auf deinem Server wird nichts
-gebaut außer dem kleinen Image des Connectors `cloudflared` (aus
-`docker/cloudflared/Dockerfile`). Jedes Release veröffentlicht das Image unter
+Sovrel selbst läuft aus dem signierten Release-Image: Compose lädt es. Zwei kleine Images werden
+auf deinem Server gebaut, außerhalb dieser Signatur. Das Backup-Image (aus `docker/backup/Dockerfile`)
+ist das Werkzeug von PostgreSQL plus `age` und die AWS CLI. Das Image des Connectors `cloudflared`
+(aus `docker/cloudflared/Dockerfile`) wird gebaut, wenn du einen Tunnel nutzt. Caddy und PostgreSQL
+werden als veröffentlichte Images geladen. Jedes Release veröffentlicht das Sovrel-Image unter
 `ghcr.io/thrainkrilleve/sovrel` für `linux/amd64` und `linux/arm64`, getaggt mit der Version
 (derselbe Tag `<release>`). Der Release-Workflow signiert es mit
 [cosign](https://docs.sigstore.dev/) über die OIDC-Identität von GitHub, es gibt also keinen
@@ -145,6 +147,35 @@ Passwortmanager). Wenn du ihn verlierst, ist jedes gespeicherte Token unlesbar u
 muss sich neu anmelden. Die ganze Datei `.env` ist **geheim**: Beschränke sie auf das Konto, das
 Docker ausführt (`chmod 600 .env` unter Linux).
 
+**Backup-Schlüssel, vor dem ersten Start.** Der nächtliche Job schreibt nichts, bis
+`BACKUP_AGE_RECIPIENT` gesetzt ist. Er fällt nicht auf einen Klartext-Dump zurück. Baue das
+Backup-Image (das Image, das Compose auf dem Server baut, nicht das signierte Sovrel-Image),
+erzeuge einen Schlüssel und trage nur den öffentlichen Empfänger in die `.env` ein. Die ganze
+Seite ist [Backups](Backups.md#before-you-update-an-existing-install).
+
+```bash
+docker compose build backup
+mkdir -p backup-identity
+docker compose run --rm --no-deps \
+  -v "$PWD/backup-identity:/out" \
+  --entrypoint age-keygen backup -o /out/key.txt
+```
+
+Unter Windows (PowerShell):
+
+```powershell
+docker compose build backup
+New-Item -ItemType Directory -Force backup-identity | Out-Null
+docker compose run --rm --no-deps -v "${PWD}/backup-identity:/out" --entrypoint age-keygen backup -o /out/key.txt
+```
+
+`backup-identity/key.txt` ist das Geheimnis (`AGE-SECRET-KEY-PQ-1…`). Die Datei gehört in den
+Passwort-Manager. Nicht committen, nicht auf dem Server lassen und nicht in die Umgebung des
+laufenden Backup-Dienstes. Sie ist nicht `VAULT_MASTER_KEYS`. Die Zeile `# public key: age1pq1…`
+ist der Empfänger (die Standardfehlerausgabe zeigt auch `Public key: age1pq1…`). Trag den ganzen
+Wert nach `# public key: ` als `BACKUP_AGE_RECIPIENT` in die `.env` ein und lösche dann
+`backup-identity/`.
+
 ## 4. Erster Start
 
 ```bash
@@ -176,7 +207,7 @@ Wenn es stattdessen mit einem Fehler anhält, schlag ihn in der
    das funktioniert also, sobald diese Adresse Sovrel erreicht: auf einer Testinstallation mit
    `http://localhost:8080`, oder nach [Schritt 6](#6-put-it-behind-https). Um den
    Cloudflare-Tunnel vorher aus Sovrel heraus anzulegen (Schritt 6, Option A), melde dich
-   stattdessen auf dem Server mit dem [lokalen Admin-Konto](Operations.md#local-admin-account)
+   stattdessen auf dem Server mit dem [lokalen Admin-Konto](Local-Admin.md#local-admin-account)
    an.
 2. Wähle **Sign in with EVE Online** und melde dich mit deinem Main an.
 3. Neue Konten starten als **Guest** ohne Admin-Rechte. Befördere dein eigenes Konto einmal auf
@@ -192,7 +223,7 @@ im Menü. Tu das nur für Leute, die volle Kontrolle haben sollen. Ein Superadmi
 Berechtigungsprüfung. Der Abgleich mit `is_main` bedeutet, dass ein umbenannter Twink nicht
 reicht. Öffne dann **Sicherheit** und füge einen Passkey oder Sicherheitsschlüssel hinzu: Wer
 über das Web jemand anderem Superadmin gibt, wird danach gefragt
-([Admin-MFA](Operations.md#admin-mfa-passkeys-and-authenticator-app)).
+([Admin-MFA](Admin-MFA.md#admin-mfa-passkeys-and-authenticator-app)).
 
 ## 6. Hinter HTTPS stellen
 
@@ -223,7 +254,7 @@ Cloudflare.
     Compose vertraut der Adresse des Connectors bereits; `TRUSTED_PROXIES` setzt du nicht.
 
 3. Öffne auf dem Server `http://localhost:8080`, melde dich als Superadmin an (oder mit dem
-   [lokalen Admin-Konto](Operations.md#local-admin-account) unter `/admin-login`) und öffne
+   [lokalen Admin-Konto](Local-Admin.md#local-admin-account) unter `/admin-login`) und öffne
    **Admin → Tunnel**.
    Gib den Hostnamen ein (`auth.example.com`), füge das API-Token ein und wähle dann
    **Create the tunnel**. Wenn dieser Name schon einen DNS-Eintrag hat, hält Sovrel an und sagt
@@ -322,7 +353,7 @@ der Callback der EVE-Anwendung muss `PUBLIC_URL/sso/callback` sein. Öffne nach 
 - [ ] **Admin → IT** zeigt Status `ok`, Database `connected`, ein SDE-Release, Protokoll `https` und keine Warnungen.
 - [ ] Einen Twink verknüpfen funktioniert: **Charaktere & Tokens → + Link Alt Character**.
 - [ ] `VAULT_MASTER_KEYS` und das EVE-Secret liegen in deinem Passwortmanager.
-- [ ] Der Dienst `backup` hat sein erstes Backup geschrieben, und der Backup-Ordner wird vom Server weg kopiert ([Betrieb → Backups](Operations.md#backups)).
+- [ ] Der Dienst `backup` hat sein erstes Backup geschrieben, und der Backup-Ordner wird vom Server weg kopiert ([Betrieb → Backups](Backups.md#what-a-backup-is)).
 - [ ] Sovrel kommt nach einem Neustart wieder hoch. Jeder Dienst hat `restart: unless-stopped`, also muss nur Docker selbst beim Booten starten (in Docker Desktop schalte das Starten bei der Anmeldung ein).
 
 Fertig. Piloten können sich jetzt unter deiner öffentlichen Adresse anmelden.

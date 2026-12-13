@@ -20,8 +20,8 @@ export const LOCALES = {
   zh: { label: '简体中文', lang: 'zh-CN' },
 };
 
-// English source pages, relative to docs/. Everything else in docs/ (design notes, decisions,
-// roadmap, security write-ups) stays in the repository and is read on GitHub.
+// English source pages, relative to docs/. Everything else in docs/ (design notes, decisions
+// and security write-ups) stays in the repository and is read on GitHub.
 export const PAGES = [
   'index.md',
   'wiki/Using-Sovrel.md',
