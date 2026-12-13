@@ -63,14 +63,14 @@ function Guarded({ item, children }: { item: NavItem; children: React.ReactNode 
   if (moduleOff(me, item.to)) return <NotFound />;
   if (!hasPermission(me, item.permission)) {
     return (
-      <div className="rounded-xl border border-red-500/30 bg-surface p-6">
+      <div className="rounded-xl border border-crit/30 bg-surface p-6">
         <h1 className="text-lg font-bold text-slate-100">{t("error.denied.title")}</h1>
         <p className="mt-1 text-xs text-slate-400">
           {item.permission?.split("|").includes("org.lead")
             ? t("error.denied.leaders")
             : item.permission === "superadmin"
               ? t("error.denied.superadmin")
-              : rich("error.denied.permission", { permission: <code className="text-red-300">{item.permission}</code> })}
+              : rich("error.denied.permission", { permission: <code className="text-crit">{item.permission}</code> })}
         </p>
       </div>
     );

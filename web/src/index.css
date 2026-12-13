@@ -1,6 +1,28 @@
 /* SPDX-FileCopyrightText: 2026 Thrainkrilleve */
 /* SPDX-License-Identifier: AGPL-3.0-only */
 
+/* Inter and JetBrains Mono are bundled (SIL OFL 1.1). See NOTICE.
+   Latin, Latin extended (German) and Cyrillic (Russian). Chinese uses the system font. */
+@import "@fontsource/inter/latin-400.css";
+@import "@fontsource/inter/latin-ext-400.css";
+@import "@fontsource/inter/cyrillic-400.css";
+@import "@fontsource/inter/latin-500.css";
+@import "@fontsource/inter/latin-ext-500.css";
+@import "@fontsource/inter/cyrillic-500.css";
+@import "@fontsource/inter/latin-600.css";
+@import "@fontsource/inter/latin-ext-600.css";
+@import "@fontsource/inter/cyrillic-600.css";
+@import "@fontsource/inter/latin-700.css";
+@import "@fontsource/inter/latin-ext-700.css";
+@import "@fontsource/inter/cyrillic-700.css";
+@import "@fontsource/inter/latin-800.css";
+@import "@fontsource/inter/latin-ext-800.css";
+@import "@fontsource/inter/cyrillic-800.css";
+@import "@fontsource/jetbrains-mono/latin-400.css";
+@import "@fontsource/jetbrains-mono/cyrillic-400.css";
+@import "@fontsource/jetbrains-mono/latin-500.css";
+@import "@fontsource/jetbrains-mono/cyrillic-500.css";
+
 @import "tailwindcss";
 
 /* ── Design tokens ──────────────────────────────────────────────────────────────
@@ -24,10 +46,12 @@
   /* Brand */
   --color-accent: var(--nx-accent);
 
-  /* Status */
+  /* Status. Text and icons use these directly; fills use them with an alpha
+     (bg-ok/10, border-warn/30). Info stays sky even when the corp accent moves. */
   --color-ok: #10b981;
   --color-warn: #f59e0b;
   --color-crit: #ef4444;
+  --color-info: #38bdf8;
 
   /* Charts: categorical series, in order; the last one is "everything else" */
   --color-chart-1: #f5b544;
@@ -56,6 +80,18 @@ body {
 .font-mono-tabular {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+}
+
+/* Radius: rounded-full for badges and chips, rounded-xl for cards, rounded-lg for inputs and buttons.
+   Width: .page is the standard column; .page-wide lets a table use the whole main area. */
+.page {
+  margin-inline: auto;
+  width: 100%;
+  max-width: 64rem;
+}
+.page-wide {
+  width: 100%;
+  max-width: none;
 }
 
 /* Compact density overrides for HR / Logistics tables */
@@ -95,7 +131,7 @@ body {
 ::view-transition-group(*) { animation-duration: 0.45s; animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1); }
 
 @media (prefers-reduced-motion: reduce) {
-  .nx-rise, .nx-portrait, .nx-drift { animation: none !important; }
+  .nx-rise, .nx-portrait, .nx-drift, .animate-pulse { animation: none !important; }
   ::view-transition-group(*),
   ::view-transition-old(*),
   ::view-transition-new(*) { animation: none !important; }

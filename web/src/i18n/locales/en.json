@@ -29,6 +29,8 @@
 
   "shell.expandSidebar": "Expand sidebar",
   "shell.collapseSidebar": "Collapse sidebar",
+  "shell.openMenu": "Open menu",
+  "shell.closeMenu": "Close menu",
   "shell.jump": "Jump to a page…",
   "shell.density.toggle": "Toggle table density",
   "shell.density.compact": "Compact",

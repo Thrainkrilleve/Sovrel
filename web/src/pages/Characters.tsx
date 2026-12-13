@@ -19,10 +19,10 @@ interface Switched {
 }
 
 const STATUS_STYLE: Record<string, string> = {
-  valid: "bg-emerald-500/15 text-emerald-300",
-  missing_scopes: "bg-amber-500/20 text-amber-300",
-  revoked: "bg-red-500/20 text-red-300",
-  owner_changed: "bg-red-500/20 text-red-300",
+  valid: "bg-ok/15 text-ok",
+  missing_scopes: "bg-warn/20 text-warn",
+  revoked: "bg-crit/20 text-crit",
+  owner_changed: "bg-crit/20 text-crit",
 };
 
 const STATUS_LABEL: Record<string, string> = {
@@ -66,7 +66,7 @@ export function Characters() {
         : null;
 
   return (
-    <div className="mx-auto max-w-5xl space-y-5">
+    <div className="page space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-xl font-bold text-slate-100">Characters &amp; Token Compliance</h1>
@@ -79,9 +79,9 @@ export function Characters() {
         </button>
       </div>
 
-      {error && <p className="text-xs text-red-300">{error}</p>}
+      {error && <p className="text-xs text-crit">{error}</p>}
       {result && (
-        <p className={`flex items-center justify-between gap-3 rounded-xl border p-3 text-xs ${result.ok ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300" : "border-amber-500/40 bg-amber-500/10 text-amber-200"}`}>
+        <p className={`flex items-center justify-between gap-3 rounded-xl border p-3 text-xs ${result.ok ? "border-ok/30 bg-ok/10 text-ok" : "border-warn/40 bg-warn/10 text-warn"}`}>
           {result.text}
           <button onClick={() => setParams({}, { replace: true })} className="text-slate-400 hover:text-slate-100" aria-label="Dismiss">
             ×
@@ -94,7 +94,7 @@ export function Characters() {
       <div className="rounded-xl border border-line bg-surface p-4">
         <table className="w-full text-left text-sm">
           <thead>
-            <tr className="border-b border-line text-[11px] uppercase text-slate-500">
+            <tr className="border-b border-line text-[13px] uppercase text-slate-400">
               <th className="py-2 pr-3">Character</th>
               <th className="py-2 pr-3">Corporation / Alliance</th>
               <th className="py-2 pr-3">Token</th>
@@ -120,21 +120,21 @@ export function Characters() {
                     <Link to={`/pilot/${c.character_id}`} className="font-bold text-slate-100 hover:text-accent">
                       {c.character_name}
                     </Link>
-                    {c.is_main && <span className="ml-2 rounded bg-accent/15 px-1.5 py-0.5 text-[10px] font-bold text-accent">MAIN</span>}
+                    {c.is_main && <span className="ml-2 rounded bg-accent/15 px-1.5 py-0.5 text-[13px] font-bold text-accent">MAIN</span>}
                   </td>
                   <td className="py-2.5 pr-3 text-slate-300">
                     {c.corporation_id === 0 ? (
-                      <span className="text-slate-500">syncing…</span>
+                      <span className="text-slate-400">syncing…</span>
                     ) : (
                       <>
-                        <div>{c.corporation_name ?? <span className="font-mono-tabular text-slate-500">#{c.corporation_id}</span>}</div>
+                        <div>{c.corporation_name ?? <span className="font-mono-tabular text-slate-400">#{c.corporation_id}</span>}</div>
                         {c.alliance_id !== null && (
-                          <div className="text-xs text-slate-500">
+                          <div className="text-xs text-slate-400">
                             {c.alliance_name ?? <span className="font-mono-tabular">#{c.alliance_id}</span>}
                           </div>
                         )}
                         {c.faction_id !== null && (
-                          <div className="text-xs text-amber-400/80">
+                          <div className="text-xs text-warn/80">
                             {c.faction_name ?? <span className="font-mono-tabular">#{c.faction_id}</span>}
                           </div>
                         )}
@@ -142,7 +142,7 @@ export function Characters() {
                     )}
                   </td>
                   <td className="py-2.5 pr-3">
-                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${STATUS_STYLE[status]}`}>
+                    <span className={`rounded-full px-2 py-0.5 text-[13px] font-bold ${STATUS_STYLE[status]}`}>
                       {STATUS_LABEL[status]}
                     </span>
                   </td>
@@ -152,7 +152,7 @@ export function Characters() {
                       {summary(c, categories)}
                     </button>
                     {c.missing_scopes.length > 0 && (
-                      <div className="mt-0.5 text-amber-300/90">
+                      <div className="mt-0.5 text-warn/90">
                         {c.missing_scopes.length} sign-in scope{c.missing_scopes.length === 1 ? " is" : "s are"} missing. Sign in with this character again.
                       </div>
                     )}
@@ -205,7 +205,7 @@ export function Characters() {
         </table>
       </div>
 
-      <p className="text-xs text-slate-500">
+      <p className="text-xs text-slate-400">
         Signing in shares only your identity and corporation roles. Share anything else per character, here or from the page that needs it. Switching a
         category off stops Sovrel using it for that character straight away, and leaders can no longer see that data. It stays off when you sign in again. To
         remove Sovrel from your EVE account entirely, use CCP's third-party applications page.
@@ -324,13 +324,13 @@ function Switches({
               </button>
               <button
                 onClick={() => onShare(pickedInOrder)}
-                className="rounded-full bg-accent px-3 py-1 text-xs font-semibold text-canvas hover:brightness-110"
+                className="rounded-lg bg-accent px-3 py-1 text-xs font-semibold text-canvas hover:brightness-110"
               >
                 Share {pickedInOrder.length} with one EVE sign-in
               </button>
             </>
           ) : (
-            missing.length > 0 && <span className="text-[11px] text-slate-500">Tick what you want to share, then sign in to EVE once.</span>
+            missing.length > 0 && <span className="text-[13px] text-slate-400">Tick what you want to share, then sign in to EVE once.</span>
           )}
         </div>
       )}
@@ -344,10 +344,10 @@ function Switches({
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2 text-sm font-semibold text-slate-100">
                   {cat.label}
-                  {cat.sensitive && <span className="rounded-full bg-warn/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">Private</span>}
+                  {cat.sensitive && <span className="rounded-full bg-warn/15 px-1.5 py-0.5 text-[13px] font-semibold text-warn">Private</span>}
                 </div>
                 <p className="text-xs text-slate-400">{cat.description}</p>
-                <p className="text-[11px] text-slate-500">Who sees it: {cat.who}</p>
+                <p className="text-[13px] text-slate-400">Who sees it: {cat.who}</p>
                 {st === "missing" && (
                   <p className={`mt-1 text-xs ${isPicked ? "text-accent" : "text-slate-400"}`}>
                     {isPicked ? "Chosen: shared at the next EVE sign-in." : "Not shared yet."}
@@ -355,7 +355,7 @@ function Switches({
                 )}
               </div>
               {cat.required ? (
-                <span className="flex items-center gap-1 pt-0.5 text-[11px] text-slate-500">
+                <span className="flex items-center gap-1 pt-0.5 text-[13px] text-slate-400">
                   <Lock className="h-3 w-3" /> Always on
                 </span>
               ) : (

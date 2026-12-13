@@ -82,7 +82,7 @@ export function Disclosure({
 
   return (
     <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-slate-950/80 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="disclosure-title">
-      <form method="post" action="/sso/start" className="nx-rise my-8 w-full max-w-xl rounded-2xl border border-line bg-surface text-left">
+      <form method="post" action="/sso/start" className="nx-rise my-8 w-full max-w-xl rounded-xl border border-line bg-surface text-left">
         <header className="flex items-start gap-3 border-b border-line px-6 py-5">
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-accent/12 text-accent">
             <ShieldCheck className="h-5 w-5" />
@@ -112,27 +112,27 @@ export function Disclosure({
               )}
             </p>
           </div>
-          <button type="button" onClick={onClose} className="rounded-md p-1 text-slate-500 hover:text-slate-200" aria-label="Close">
+          <button type="button" onClick={onClose} className="rounded-lg p-1 text-slate-400 hover:text-slate-200" aria-label="Close">
             <X className="h-4 w-4" />
           </button>
         </header>
 
         <div className="max-h-[55vh] space-y-2 overflow-y-auto px-6 py-4">
-          {error && <p className="text-xs text-red-300">{error}</p>}
-          {!info && !error && <p className="text-xs text-slate-500">Loading…</p>}
+          {error && <p className="text-xs text-crit">{error}</p>}
+          {!info && !error && <p className="text-xs text-slate-400">Loading…</p>}
           {info?.categories.map((c) => (
             <div key={c.key} className="rounded-xl border border-line px-3.5 py-2.5">
               <div className="flex items-center gap-2">
                 <span className="text-sm font-semibold text-slate-100">{c.label}</span>
-                {c.sensitive && <span className="rounded-full bg-warn/15 px-2 py-0.5 text-[10px] font-semibold text-amber-300">Private</span>}
+                {c.sensitive && <span className="rounded-full bg-warn/15 px-2 py-0.5 text-[13px] font-semibold text-warn">Private</span>}
                 {c.required && (
-                  <span className="flex items-center gap-1 text-[10px] text-slate-500">
+                  <span className="flex items-center gap-1 text-[13px] text-slate-400">
                     <Lock className="h-3 w-3" /> always on
                   </span>
                 )}
               </div>
               <p className="text-xs text-slate-300">{c.description}</p>
-              <p className="mt-0.5 text-[11px] text-slate-500">Who sees it: {c.who}</p>
+              <p className="mt-0.5 text-[13px] text-slate-400">Who sees it: {c.who}</p>
             </div>
           ))}
           {info && !grant && !hrApply && info.available.some((c) => !c.required) && (
@@ -141,10 +141,10 @@ export function Disclosure({
             </p>
           )}
           {info?.vetting && (
-            <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 px-3.5 py-2.5">
+            <div className="rounded-xl border border-warn/30 bg-warn/5 px-3.5 py-2.5">
               <span className="text-sm font-semibold text-slate-100">{info.vetting.label}</span>
               <p className="text-xs text-slate-300">{info.vetting.description}</p>
-              <p className="mt-0.5 text-[11px] text-slate-500">Who sees it: {info.vetting.who}</p>
+              <p className="mt-0.5 text-[13px] text-slate-400">Who sees it: {info.vetting.who}</p>
             </div>
           )}
         </div>
@@ -168,13 +168,13 @@ export function Disclosure({
             </>
           )}
           <div className="flex justify-end gap-2">
-            <button type="button" onClick={onClose} className="rounded-md px-3 py-2 text-xs text-slate-300 hover:text-slate-100">
+            <button type="button" onClick={onClose} className="rounded-lg px-3 py-2 text-xs text-slate-300 hover:text-slate-100">
               Cancel
             </button>
             <button
               type="submit"
               disabled={!info}
-              className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-2 text-sm font-bold text-black hover:brightness-95 disabled:opacity-40"
+              className="inline-flex items-center gap-2 rounded-lg bg-white px-5 py-2 text-sm font-bold text-black hover:brightness-95 disabled:opacity-40"
             >
               <LogIn className="h-4 w-4" /> I agree, continue to EVE Online
             </button>

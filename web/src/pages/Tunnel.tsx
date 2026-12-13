@@ -30,14 +30,14 @@ interface TunnelStatus {
 const STATE_TEXT: Record<Connector["state"], [string, string]> = {
   off: ["Off", "text-slate-400"],
   external: ["Connector is a separate service", "text-slate-300"],
-  not_installed: ["cloudflared isn't installed", "text-red-300"],
-  starting: ["Starting…", "text-amber-300"],
-  connected: ["Connected", "text-emerald-300"],
-  reconnecting: ["Reconnecting…", "text-amber-300"],
-  waiting: ["Stopped, retrying", "text-red-300"],
+  not_installed: ["cloudflared isn't installed", "text-crit"],
+  starting: ["Starting…", "text-warn"],
+  connected: ["Connected", "text-ok"],
+  reconnecting: ["Reconnecting…", "text-warn"],
+  waiting: ["Stopped, retrying", "text-crit"],
 };
 
-const input = "w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-slate-200 placeholder:text-slate-500";
+const input = "w-full rounded-lg border border-line bg-canvas px-3 py-2 text-sm text-slate-200 placeholder:text-slate-400";
 const btn = "inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-xs text-slate-300 hover:bg-raised hover:text-slate-100 disabled:opacity-50";
 const primary = "inline-flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-xs font-semibold text-canvas hover:brightness-110 disabled:opacity-50";
 
@@ -81,12 +81,12 @@ function SetupForm({ current, tokenStored, onDone }: { current: TunnelStatus["se
       <label className="block space-y-1">
         <span className="text-xs font-semibold text-slate-300">Hostname</span>
         <input className={input} value={hostname} onChange={(e) => setHostname(e.target.value)} placeholder="sovrel.example.com" autoComplete="off" />
-        <span className="text-[11px] text-slate-500">The address pilots will use. Its domain must be on your Cloudflare account.</span>
+        <span className="text-[13px] text-slate-400">The address pilots will use. Its domain must be on your Cloudflare account.</span>
       </label>
       <label className="block space-y-1">
         <span className="text-xs font-semibold text-slate-300">Cloudflare API token</span>
         <input className={input} type="password" value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off" spellCheck={false} />
-        <span className="text-[11px] text-slate-500">
+        <span className="text-[13px] text-slate-400">
           {tokenStored
             ? "A token is stored. Leave this empty to use it, or paste a new one to replace it. "
             : ""}
@@ -98,9 +98,9 @@ function SetupForm({ current, tokenStored, onDone }: { current: TunnelStatus["se
           vault key, moves it to the newest key when the vault key is rotated, and never shows it again.
         </span>
       </label>
-      {error && <p className="rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-200">{error}</p>}
+      {error && <p className="rounded-lg border border-crit/30 bg-crit/10 px-3 py-2 text-xs text-crit">{error}</p>}
       {conflict ? (
-        <div className="space-y-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+        <div className="space-y-2 rounded-lg border border-warn/30 bg-warn/10 px-3 py-2 text-xs text-warn">
           <p>{conflict}</p>
           <div className="flex gap-2">
             <button type="button" className={primary} disabled={busy} onClick={() => void submit(true)}>
@@ -117,11 +117,11 @@ function SetupForm({ current, tokenStored, onDone }: { current: TunnelStatus["se
         </button>
       )}
       {issued && (
-        <div className="space-y-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
+        <div className="space-y-2 rounded-lg border border-warn/30 bg-warn/10 px-3 py-2 text-xs text-warn">
           <p>
             Put this connector token in <code>CLOUDFLARE_TUNNEL_TOKEN</code> and run <code>docker compose up -d</code>. It is shown only this once. The public hostname's service must be <code>{issued.origin}</code>.
           </p>
-          <p className="break-all font-mono text-[11px] text-amber-50">{issued.connector_token}</p>
+          <p className="break-all font-mono text-[13px] text-warn">{issued.connector_token}</p>
         </div>
       )}
     </form>
@@ -161,9 +161,9 @@ export function Tunnel() {
 
   if (!s)
     return error ? (
-      <div className="mx-auto max-w-3xl rounded-2xl border border-line bg-surface p-6 text-sm text-slate-300">{error}</div>
+      <div className="page rounded-xl border border-line bg-surface p-6 text-sm text-slate-300">{error}</div>
     ) : (
-      <div className="grid place-items-center py-20 text-slate-500">
+      <div className="grid place-items-center py-20 text-slate-400">
         <Loader2 className="h-5 w-5 animate-spin" />
       </div>
     );
@@ -172,7 +172,7 @@ export function Tunnel() {
   const c = s.connector;
 
   return (
-    <div className="mx-auto max-w-4xl space-y-4">
+    <div className="page space-y-4">
       <header>
         <h1 className="text-xl font-bold text-slate-100">Tunnel</h1>
         <p className="text-xs text-slate-400">
@@ -180,7 +180,7 @@ export function Tunnel() {
         </p>
       </header>
 
-      {error && <p className="rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-200">{error}</p>}
+      {error && <p className="rounded-lg border border-crit/30 bg-crit/10 px-3 py-2 text-xs text-crit">{error}</p>}
 
       {s.mode === "env" && (
         <p className="rounded-xl border border-line bg-surface px-4 py-3 text-xs text-slate-300">
@@ -189,7 +189,7 @@ export function Tunnel() {
       )}
 
       {s.mode === "api" && s.public_url_matches === false && s.setup && (
-        <div className="flex gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
+        <div className="flex gap-2 rounded-xl border border-warn/30 bg-warn/10 px-4 py-3 text-xs text-warn">
           <AlertTriangle className="h-4 w-4 shrink-0" />
           <p>
             <code>PUBLIC_URL</code> is <code>{s.public_url}</code>. Set it to <code>https://{s.setup.hostname}</code> in <code>.env</code> and run <code>docker compose up -d</code>, and set your EVE application's
@@ -199,7 +199,7 @@ export function Tunnel() {
       )}
 
       {s.mode !== "none" && (
-        <section className="rounded-2xl border border-line bg-surface p-5">
+        <section className="rounded-xl border border-line bg-surface p-5">
           <div className="flex flex-wrap items-start gap-4">
             <div className="flex-1">
               <p className={`flex items-center gap-1.5 text-sm font-semibold ${stateColor}`}>
@@ -214,16 +214,16 @@ export function Tunnel() {
                   </a>
                 </p>
               )}
-              <p className="mt-1 text-[11px] text-slate-500">
+              <p className="mt-1 text-[13px] text-slate-400">
                 {s.setup && `Tunnel ${s.setup.tunnel_name} · zone ${s.setup.zone_name} · `}
                 sends traffic to {s.origin}
                 {c.version && ` · cloudflared ${c.version}`}
                 {c.restarts > 0 && ` · restarted ${c.restarts}×`}
               </p>
-              {c.last_error && c.state !== "connected" && <p className="mt-2 break-all text-xs text-red-300">{c.last_error}</p>}
+              {c.last_error && c.state !== "connected" && <p className="mt-2 break-all text-xs text-crit">{c.last_error}</p>}
             </div>
             <div className="flex flex-wrap gap-2">
-              <p className="text-[11px] text-slate-500">
+              <p className="text-[13px] text-slate-400">
                 Stop the connector with <code>docker compose stop cloudflared</code>. Restart it with <code>docker compose restart cloudflared</code>.
               </p>
               {s.mode === "api" && s.setup && (
@@ -232,7 +232,7 @@ export function Tunnel() {
                     Change
                   </button>
                   <button
-                    className={`${btn} hover:border-red-500/40 hover:text-red-300`}
+                    className={`${btn} hover:border-crit/40 hover:text-crit`}
                     disabled={busy !== null}
                     onClick={() => {
                       let api_token = "";
@@ -257,14 +257,14 @@ export function Tunnel() {
           {c.log.length > 0 && (
             <details className="mt-3">
               <summary className="cursor-pointer text-xs text-slate-400 hover:text-slate-200">cloudflared log</summary>
-              <pre className="mt-2 max-h-72 overflow-auto rounded-md bg-canvas p-2 text-[11px] text-slate-400">{c.log.join("\n")}</pre>
+              <pre className="mt-2 max-h-72 overflow-auto rounded-lg bg-canvas p-2 text-[13px] text-slate-400">{c.log.join("\n")}</pre>
             </details>
           )}
         </section>
       )}
 
       {(s.mode === "none" || editing) && s.mode !== "env" && (
-        <section className="rounded-2xl border border-line bg-surface p-5">
+        <section className="rounded-xl border border-line bg-surface p-5">
           <h2 className="mb-3 text-sm font-semibold text-slate-100">{s.mode === "none" ? "Set up the tunnel" : "Change the tunnel"}</h2>
           <SetupForm
             current={s.setup}

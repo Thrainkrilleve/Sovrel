@@ -3,7 +3,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { AlertTriangle, ArrowLeft, Box, Check, ChevronRight, Eye, Loader2, Lock, Rocket, Search, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Box, Check, ChevronRight, Eye, Lock, Rocket, Search, X } from "lucide-react";
 import { apiGet, errorMessage } from "../lib/api";
 import { evePortrait, typeRender } from "../lib/eveImages";
 import { PAGE_SIZE, Pager } from "../components/Pager";
@@ -13,6 +13,7 @@ import { ReportTab } from "./Report";
 import { HrSnapshotTab } from "./HrSnapshot";
 import { useMe } from "../lib/me";
 import { StructureHint } from "../components/StructureHint";
+import { ListSkeleton } from "../components/Skeleton";
 
 /* ------------------------------------------------------------------------ */
 /* Types: mirror crates/core-api/src/account.rs                             */
@@ -119,10 +120,10 @@ const TABS = [
 ] as const;
 type TabKey = (typeof TABS)[number]["key"];
 
-const card = "rounded-2xl border border-line bg-surface p-4";
-const th = "py-2 pr-3 text-left text-[11px] font-semibold tracking-wide text-slate-500 uppercase";
+const card = "rounded-xl border border-line bg-surface p-4";
+const th = "py-2 pr-3 text-left text-[13px] font-semibold tracking-wide text-slate-400 uppercase";
 const td = "py-1.5 pr-3";
-const input = "rounded-lg border border-line bg-canvas px-3 py-1.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-accent focus:outline-none";
+const input = "rounded-lg border border-line bg-canvas px-3 py-1.5 text-sm text-slate-100 placeholder:text-slate-400 focus:border-accent focus:outline-none";
 
 /* ------------------------------------------------------------------------ */
 /* Page                                                                     */
@@ -166,16 +167,11 @@ export function Account() {
 
   if (error)
     return (
-      <div className="mx-auto max-w-3xl rounded-2xl border border-line bg-surface p-6 text-sm text-slate-300">
+      <div className="page rounded-xl border border-line bg-surface p-6 text-sm text-slate-300">
         {error.includes("not found") ? "This account isn't yours, and you don't lead its corporation or alliance." : error}
       </div>
     );
-  if (!data)
-    return (
-      <div className="grid place-items-center py-20 text-slate-500">
-        <Loader2 className="h-5 w-5 animate-spin" />
-      </div>
-    );
+  if (!data) return <ListSkeleton />;
 
   const main = data.characters.find((c) => c.is_main) ?? data.characters[0];
   // The server decides (404 for anyone else); this only hides the tab from the pilot themself.
@@ -183,13 +179,13 @@ export function Account() {
   const name = (n: number | null | undefined) => (n == null ? "—" : (data.names[n] ?? `#${n}`));
 
   return (
-    <div className="nx-quick mx-auto max-w-6xl space-y-4">
+    <div className="nx-quick page-wide space-y-4">
       <Link to={data.own ? "/characters" : "/leadership/members"} className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-200">
         <ArrowLeft className="h-3.5 w-3.5" /> {data.own ? "Characters" : "Members"}
       </Link>
 
       {data.viewing_as_leader_of && (
-        <div className="flex items-start gap-2 rounded-xl border border-amber-500/30 bg-warn/10 px-4 py-3 text-xs text-amber-200">
+        <div className="flex items-start gap-2 rounded-xl border border-warn/30 bg-warn/10 px-4 py-3 text-xs text-warn">
           <Eye className="mt-0.5 h-4 w-4 shrink-0" />
           <span>
             Viewing as a leader of <strong>{data.viewing_as_leader_of}</strong> (read-only). Each tab you open is recorded in the audit log. The pilot decides what
@@ -199,8 +195,8 @@ export function Account() {
       )}
 
       {main && (
-        <header className="flex flex-wrap items-center gap-5 rounded-2xl border border-line bg-surface p-5">
-          <img src={evePortrait("characters", main.character_id, 128)} alt="" className="h-20 w-20 rounded-2xl" />
+        <header className="flex flex-wrap items-center gap-5 rounded-xl border border-line bg-surface p-5">
+          <img src={evePortrait("characters", main.character_id, 128)} alt="" className="h-20 w-20 rounded-xl" />
           <div className="min-w-0 flex-1">
             <h1 className="text-2xl font-bold text-slate-100">{main.character_name}</h1>
             <div className="mt-1 flex flex-wrap items-center gap-3 text-sm text-slate-300">
@@ -234,7 +230,7 @@ export function Account() {
           <Chip key={c.character_id} active={character === c.character_id} onClick={() => go({ character: c.character_id, page: null, container: null, location: null }, true)}>
             <img src={evePortrait("characters", c.character_id, 32)} alt="" className="h-5 w-5 rounded-full" />
             {c.character_name}
-            {c.token_status !== "valid" && <AlertTriangle className="h-3 w-3 text-amber-400" aria-label="Token problem" />}
+            {c.token_status !== "valid" && <AlertTriangle className="h-3 w-3 text-warn" aria-label="Token problem" />}
           </Chip>
         ))}
       </nav>
@@ -273,7 +269,7 @@ export function Account() {
 function Total({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div>
-      <dt className="text-[11px] text-slate-500">{label}</dt>
+      <dt className="text-[13px] text-slate-400">{label}</dt>
       <dd className="font-mono-tabular text-sm text-slate-100">{value}</dd>
     </div>
   );
@@ -291,11 +287,7 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
 }
 
 function Loading() {
-  return (
-    <div className="grid place-items-center py-16 text-slate-500">
-      <Loader2 className="h-5 w-5 animate-spin" />
-    </div>
-  );
+  return <ListSkeleton />;
 }
 
 function Note({ children }: { children: React.ReactNode }) {
@@ -307,11 +299,11 @@ function NotShared({ account, section, label }: { account: Overview; section: st
   const off = account.characters.filter((c) => c.sections[section] !== "on");
   if (!off.length) return null;
   return (
-    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
+    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-slate-400">
       <Lock className="h-3 w-3" /> {label} not shown for:
       {off.map((c) => (
         <span key={c.character_id}>
-          {c.character_name} <span className="text-slate-600">({STATE_TEXT[c.sections[section]].toLowerCase()})</span>
+          {c.character_name} <span className="text-slate-400">({STATE_TEXT[c.sections[section]].toLowerCase()})</span>
         </span>
       ))}
     </p>
@@ -346,7 +338,7 @@ function OverviewTab({ data, select }: { data: Overview; select: (c: number) => 
     c.sections[section] === "on" ? (
       v
     ) : (
-      <span title={STATE_TEXT[c.sections[section]]} className="text-slate-600">
+      <span title={STATE_TEXT[c.sections[section]]} className="text-slate-400">
         <Lock className="inline h-3 w-3" />
       </span>
     );
@@ -373,13 +365,13 @@ function OverviewTab({ data, select }: { data: Overview; select: (c: number) => 
                     <img src={evePortrait("characters", c.character_id, 32)} alt="" className="h-7 w-7 rounded-full" />
                     <span>
                       {c.character_name}
-                      {c.is_main && <span className="ml-1.5 text-[10px] font-bold text-accent">MAIN</span>}
-                      <span className="block text-[11px] text-slate-500">
+                      {c.is_main && <span className="ml-1.5 text-[13px] font-bold text-accent">MAIN</span>}
+                      <span className="block text-[13px] text-slate-400">
                         {name(c.corporation_id)}
                         {c.birthday && ` · born ${date(c.birthday)}`}
                       </span>
                     </span>
-                    {c.token_status !== "valid" && <AlertTriangle className="h-3.5 w-3.5 text-amber-400" aria-label="Token problem" />}
+                    {c.token_status !== "valid" && <AlertTriangle className="h-3.5 w-3.5 text-warn" aria-label="Token problem" />}
                   </button>
                 </td>
                 <td className={`${td} text-right font-mono-tabular`}>{cell(c, "skills", c.total_sp != null ? sp(c.total_sp) : "—")}</td>
@@ -406,7 +398,7 @@ function OverviewTab({ data, select }: { data: Overview; select: (c: number) => 
                   {cell(
                     c,
                     "location",
-                    c.location ? <span className={c.location.online ? "text-emerald-300" : "text-slate-400"}>{c.location.online ? "Online" : ago(c.location.last_login)}</span> : "—",
+                    c.location ? <span className={c.location.online ? "text-ok" : "text-slate-400"}>{c.location.online ? "Online" : ago(c.location.last_login)}</span> : "—",
                   )}
                 </td>
               </tr>
@@ -414,7 +406,7 @@ function OverviewTab({ data, select }: { data: Overview; select: (c: number) => 
           </tbody>
         </table>
       </div>
-      <p className="mt-3 text-[11px] text-slate-500">
+      <p className="mt-3 text-[13px] text-slate-400">
         Pick a character for their page. Asset values use CCP's average market prices and are estimates. <Lock className="inline h-3 w-3" /> means the
         pilot doesn't share it.
       </p>
@@ -539,7 +531,7 @@ function SkillsTab({ account, character }: { account: Overview; character: numbe
         <section className={card}>
           <h2 className="mb-2 text-sm font-semibold text-slate-100">Training queue</h2>
           {data.queue.length === 0 ? (
-            <p className="text-xs text-amber-300/80">The skill queue is empty.</p>
+            <p className="text-xs text-warn/80">The skill queue is empty.</p>
           ) : (
             <ol className="max-h-64 space-y-1.5 overflow-y-auto">
               {data.queue.map((q, i) => {
@@ -554,7 +546,7 @@ function SkillsTab({ account, character }: { account: Overview; character: numbe
                           {q.name ?? `#${q.skill_id}`} {ROMAN[q.finished_level]}
                         </span>
                       </button>
-                      <span className="font-mono-tabular text-slate-500">{until(q.finish_date)}</span>
+                      <span className="font-mono-tabular text-slate-400">{until(q.finish_date)}</span>
                     </div>
                     {i === 0 && (
                       <div className="mt-0.5 h-1 rounded bg-canvas">
@@ -573,7 +565,7 @@ function SkillsTab({ account, character }: { account: Overview; character: numbe
         <div className="mb-4 flex flex-wrap items-center gap-2">
           <h2 className="flex-1 text-sm font-semibold text-slate-100">Where the skill points are</h2>
           <div className="relative">
-            <Search className="absolute top-2 left-2.5 h-3.5 w-3.5 text-slate-500" />
+            <Search className="absolute top-2 left-2.5 h-3.5 w-3.5 text-slate-400" />
             <input className={`${input} pl-8`} placeholder="Find a skill" value={filter} onChange={(e) => setFilter(e.target.value)} />
           </div>
         </div>
@@ -584,7 +576,7 @@ function SkillsTab({ account, character }: { account: Overview; character: numbe
                 <button
                   key={m}
                   onClick={() => setMode(m)}
-                  className={`rounded-md px-2.5 py-1 ${mode === m ? "bg-raised text-slate-100" : "text-slate-400 hover:text-slate-200"}`}
+                  className={`rounded-lg px-2.5 py-1 ${mode === m ? "bg-raised text-slate-100" : "text-slate-400 hover:text-slate-200"}`}
                 >
                   {m === "trained" ? "Trained" : "In the queue"}
                 </button>
@@ -597,28 +589,28 @@ function SkillsTab({ account, character }: { account: Overview; character: numbe
               onPick={(n) => n !== OTHER && setOpen((o) => (o === n ? null : n))}
               center={
                 total === 0 ? (
-                  <span className="text-xs text-slate-500">{mode === "queue" ? "Queue is empty" : "No skills"}</span>
+                  <span className="text-xs text-slate-400">{mode === "queue" ? "Queue is empty" : "No skills"}</span>
                 ) : focus ? (
                   <>
                     <span className="font-mono-tabular text-lg text-slate-100">{Math.round((focus.value / total) * 100)}%</span>
-                    <span className="max-w-[7.5rem] text-center text-[11px] leading-tight text-slate-400">{focus.name}</span>
-                    <span className="font-mono-tabular text-[11px] text-slate-500">{sp(focus.value)} SP</span>
+                    <span className="max-w-[7.5rem] text-center text-[13px] leading-tight text-slate-400">{focus.name}</span>
+                    <span className="font-mono-tabular text-[13px] text-slate-400">{sp(focus.value)} SP</span>
                   </>
                 ) : (
                   <>
                     <span className="font-mono-tabular text-lg text-slate-100">{sp(total)}</span>
-                    <span className="text-[11px] text-slate-400">{mode === "trained" ? "SP trained" : "SP queued"}</span>
+                    <span className="text-[13px] text-slate-400">{mode === "trained" ? "SP trained" : "SP queued"}</span>
                   </>
                 )
               }
             />
-            <p className="text-center text-[11px] text-slate-500">
+            <p className="text-center text-[13px] text-slate-400">
               {mode === "trained" ? "Share of trained skill points by group." : "Where the queued skill points will go."} Pick a slice to open its group.
             </p>
           </div>
 
           <ul className="space-y-1">
-            {shown.length === 0 && <li className="text-xs text-slate-500">No skill matches “{filter}”.</li>}
+            {shown.length === 0 && <li className="text-xs text-slate-400">No skill matches “{filter}”.</li>}
             {shown.map((g) => {
               const isOpen = open === g.name || (q !== "" && shown.length <= 3);
               const atV = g.skills.filter((s) => s.trained_level === 5).length;
@@ -629,9 +621,9 @@ function SkillsTab({ account, character }: { account: Overview; character: numbe
                     onClick={() => setOpen((o) => (o === g.name ? null : g.name))}
                     aria-expanded={isOpen}
                   >
-                    <ChevronRight className={`h-3.5 w-3.5 text-slate-500 transition-transform ${isOpen ? "rotate-90" : ""}`} />
+                    <ChevronRight className={`h-3.5 w-3.5 text-slate-400 transition-transform ${isOpen ? "rotate-90" : ""}`} />
                     <span className="truncate text-slate-200">
-                      {g.name} <span className="text-slate-500">· {g.skills.length}</span>
+                      {g.name} <span className="text-slate-400">· {g.skills.length}</span>
                     </span>
                     <span className="h-2 rounded-full bg-canvas">
                       <span className={`block h-2 rounded-full ${g.color.bg}`} style={{ width: `${Math.max(1, (g.sp / maxSp) * 100)}%` }} />
@@ -640,7 +632,7 @@ function SkillsTab({ account, character }: { account: Overview; character: numbe
                   </button>
                   {isOpen && (
                     <div className="mb-2 ml-9 mt-1">
-                      <p className="mb-1 text-[11px] text-slate-500">
+                      <p className="mb-1 text-[13px] text-slate-400">
                         {atV} of {g.skills.length} at level V. Pick a skill to see what it needs and unlocks.
                       </p>
                       <ul className="grid gap-x-6 gap-y-0.5 sm:grid-cols-2">
@@ -652,7 +644,7 @@ function SkillsTab({ account, character }: { account: Overview; character: numbe
                             >
                               <span className="truncate">{s.name ?? `#${s.skill_id}`}</span>
                               <span className="flex items-center gap-2">
-                                <span className="font-mono-tabular text-[11px] text-slate-600">{sp(s.skillpoints)}</span>
+                                <span className="font-mono-tabular text-[13px] text-slate-400">{sp(s.skillpoints)}</span>
                                 <Pips level={s.trained_level} active={s.active_level} />
                               </span>
                             </button>
@@ -666,7 +658,7 @@ function SkillsTab({ account, character }: { account: Overview; character: numbe
             })}
           </ul>
         </div>
-        <p className="mt-3 text-[11px] text-slate-500">Updated {ago(data.fetched_at)}. A dimmed pip is trained but not usable now (for example, an Alpha clone).</p>
+        <p className="mt-3 text-[13px] text-slate-400">Updated {ago(data.fetched_at)}. A dimmed pip is trained but not usable now (for example, an Alpha clone).</p>
       </section>
 
       {selected != null && (
@@ -796,7 +788,7 @@ function SkillDetail({
     <section id="skill-detail" className={`${card} scroll-mt-4`}>
       <div className="mb-4 flex items-start gap-3">
         <div className="min-w-0 flex-1">
-          <p className="text-[11px] uppercase tracking-wider text-slate-500">{ready?.group_name ?? "Skill"}</p>
+          <p className="text-[13px] uppercase tracking-wider text-slate-400">{ready?.group_name ?? "Skill"}</p>
           <h2 className="text-base font-semibold text-slate-100">{ready?.name ?? "…"}</h2>
           <p className="mt-0.5 flex items-center gap-2 text-xs text-slate-400">
             {mine > 0 ? (
@@ -824,7 +816,7 @@ function SkillDetail({
           <div>
             <h3 className="mb-2 text-xs font-semibold text-slate-300">Needs</h3>
             {ready.requires.length === 0 ? (
-              <p className="text-xs text-slate-500">Nothing: any pilot can train it.</p>
+              <p className="text-xs text-slate-400">Nothing: any pilot can train it.</p>
             ) : (
               <ul className="space-y-1">
                 {ready.requires.map((r) => {
@@ -836,7 +828,7 @@ function SkillDetail({
                         <span className="flex-1 truncate text-slate-300">
                           {r.name ?? `#${r.type_id}`} {ROMAN[r.level]}
                         </span>
-                        <span className="text-[11px] text-slate-500">{levels.get(r.type_id) ? `has ${ROMAN[levels.get(r.type_id) ?? 0]}` : "not trained"}</span>
+                        <span className="text-[13px] text-slate-400">{levels.get(r.type_id) ? `has ${ROMAN[levels.get(r.type_id) ?? 0]}` : "not trained"}</span>
                       </button>
                     </li>
                   );
@@ -849,7 +841,7 @@ function SkillDetail({
             <div>
               <h3 className="mb-2 text-xs font-semibold text-slate-300">Leads to these skills</h3>
               {skills.length === 0 ? (
-                <p className="text-xs text-slate-500">No other skill needs it.</p>
+                <p className="text-xs text-slate-400">No other skill needs it.</p>
               ) : (
                 <div className="flex flex-wrap gap-1.5">
                   {skills.map((s) => {
@@ -861,10 +853,10 @@ function SkillDetail({
                         onClick={() => pick(s.type_id)}
                         title={trained ? "Already trained" : open ? "Can be trained now" : "Needs more skills first"}
                         className={`rounded-full border px-2.5 py-0.5 text-xs hover:bg-raised ${
-                          trained ? "border-accent/40 text-slate-200" : open ? "border-ok/40 text-ok" : "border-line text-slate-500"
+                          trained ? "border-accent/40 text-slate-200" : open ? "border-ok/40 text-ok" : "border-line text-slate-400"
                         }`}
                       >
-                        {s.name} <span className="text-slate-500">needs {ROMAN[s.level]}</span>
+                        {s.name} <span className="text-slate-400">needs {ROMAN[s.level]}</span>
                       </button>
                     );
                   })}
@@ -875,31 +867,31 @@ function SkillDetail({
             <div>
               <div className="mb-2 flex items-center gap-3">
                 <h3 className="flex-1 text-xs font-semibold text-slate-300">
-                  Ships that need it {ships.length > 0 && <span className="font-normal text-slate-500">· can fly {usable.length} of {ships.length}</span>}
+                  Ships that need it {ships.length > 0 && <span className="font-normal text-slate-400">· can fly {usable.length} of {ships.length}</span>}
                 </h3>
                 {ships.length > 0 && (
-                  <label className="flex items-center gap-1.5 text-[11px] text-slate-400">
+                  <label className="flex items-center gap-1.5 text-[13px] text-slate-400">
                     <input type="checkbox" checked={onlyUsable} onChange={(e) => setOnlyUsable(e.target.checked)} /> Only ones they can fly
                   </label>
                 )}
               </div>
               {ships.length === 0 ? (
-                <p className="text-xs text-slate-500">No ship needs it directly.</p>
+                <p className="text-xs text-slate-400">No ship needs it directly.</p>
               ) : (
                 <div className="space-y-2">
                   {shipGroups.map(([g, list]) => (
                     <div key={g}>
-                      <p className="mb-1 text-[11px] text-slate-500">{g}</p>
+                      <p className="mb-1 text-[13px] text-slate-400">{g}</p>
                       <div className="flex flex-wrap gap-1.5">
                         {list.map((s) => (
                           <span
                             key={s.type_id}
                             title={has(s.needs) ? "Can fly it" : "Missing skills"}
-                            className={`flex items-center gap-1.5 rounded-full border py-0.5 pr-2.5 pl-0.5 text-xs ${has(s.needs) ? "border-ok/40 text-slate-200" : "border-line text-slate-500"}`}
+                            className={`flex items-center gap-1.5 rounded-full border py-0.5 pr-2.5 pl-0.5 text-xs ${has(s.needs) ? "border-ok/40 text-slate-200" : "border-line text-slate-400"}`}
                           >
                             <img src={typeRender(s.type_id, 32)} alt="" className="h-5 w-5 rounded-full" loading="lazy" />
                             {s.name}
-                            {s.level > 1 && <span className="text-slate-500">{ROMAN[s.level]}</span>}
+                            {s.level > 1 && <span className="text-slate-400">{ROMAN[s.level]}</span>}
                           </span>
                         ))}
                       </div>
@@ -910,7 +902,7 @@ function SkillDetail({
             </div>
 
             {ready.other.length > 0 && (
-              <p className="text-[11px] text-slate-500">
+              <p className="text-[13px] text-slate-400">
                 Also needed for {ready.other.map((o) => `${o.count} ${o.category.toLowerCase()}`).join(", ")} items.
               </p>
             )}
@@ -935,7 +927,7 @@ function Pips({ level, active }: { level: number; active: number }) {
 
 function SpChart({ points }: { points: { day: string; total_sp: number }[] }) {
   if (points.length < 2)
-    return <p className="mt-4 text-[11px] text-slate-500">The SP graph fills in from today, one point a day (kept 180 days).</p>;
+    return <p className="mt-4 text-[13px] text-slate-400">The SP graph fills in from today, one point a day (kept 180 days).</p>;
   const w = 600;
   const h = 90;
   const min = Math.min(...points.map((p) => p.total_sp));
@@ -950,7 +942,7 @@ function SpChart({ points }: { points: { day: string; total_sp: number }[] }) {
       <svg viewBox={`0 0 ${w} ${h}`} className="h-24 w-full" preserveAspectRatio="none" role="img" aria-label="Skill points over time">
         <path d={path} fill="none" stroke="currentColor" strokeWidth={2} className="text-accent" vectorEffect="non-scaling-stroke" />
       </svg>
-      <figcaption className="flex justify-between text-[11px] text-slate-500">
+      <figcaption className="flex justify-between text-[13px] text-slate-400">
         <span>
           {date(points[0].day)} · {sp(min)}
         </span>
@@ -998,7 +990,7 @@ function ClonesTab({ account, character }: { account: Overview; character: numbe
         ))}
       </ul>
     ) : (
-      <span className="text-slate-500">No implants</span>
+      <span className="text-slate-400">No implants</span>
     );
 
   return (
@@ -1023,7 +1015,7 @@ function ClonesTab({ account, character }: { account: Overview; character: numbe
             <div>
               <h3 className="mb-1 text-xs font-semibold text-slate-400">Jump clones ({c.jump_clones.length})</h3>
               {c.jump_clones.length === 0 ? (
-                <p className="text-xs text-slate-500">None.</p>
+                <p className="text-xs text-slate-400">None.</p>
               ) : (
                 <table className="w-full text-xs">
                   <tbody>
@@ -1031,7 +1023,7 @@ function ClonesTab({ account, character }: { account: Overview; character: numbe
                       <tr key={j.jump_clone_id} className="border-b border-line/50 align-top">
                         <td className={`${td} text-slate-200`}>
                           {placeName(data.names, j.location_id)}
-                          {j.name && <span className="block text-slate-500">“{j.name}”</span>}
+                          {j.name && <span className="block text-slate-400">“{j.name}”</span>}
                         </td>
                         <td className={`${td} text-slate-300`}>{implants(j.implants)}</td>
                       </tr>
@@ -1041,7 +1033,7 @@ function ClonesTab({ account, character }: { account: Overview; character: numbe
               )}
             </div>
           </div>
-          <p className="mt-3 text-[11px] text-slate-500">Updated {ago(c.fetched_at)}.</p>
+          <p className="mt-3 text-[13px] text-slate-400">Updated {ago(c.fetched_at)}.</p>
         </section>
       ))}
       <NotShared account={account} section="skills" label="Clones" />
@@ -1102,7 +1094,7 @@ function QueryBox({ params, go, placeholder }: { params: URLSearchParams; go: Go
   }, [debounced]);
   return (
     <div className="relative">
-      <Search className="absolute top-2 left-2.5 h-3.5 w-3.5 text-slate-500" />
+      <Search className="absolute top-2 left-2.5 h-3.5 w-3.5 text-slate-400" />
       <input className={`${input} w-64 pl-8`} placeholder={placeholder} value={text} onChange={(e) => setText(e.target.value)} />
     </div>
   );
@@ -1127,7 +1119,7 @@ function AssetsTab({ account, character, params, go }: { account: Overview; char
         <QueryBox key={character ?? "all"} params={params} go={go} placeholder="Find an item, ship or group" />
         <button
           onClick={() => go({ ships: ships ? null : "true", page: null })}
-          className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs ${ships ? "border-accent bg-accent/12 text-slate-100" : "border-line text-slate-400 hover:text-slate-200"}`}
+          className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs ${ships ? "border-accent bg-accent/12 text-slate-100" : "border-line text-slate-400 hover:text-slate-200"}`}
         >
           <Rocket className="h-3.5 w-3.5" /> Ships only
         </button>
@@ -1188,7 +1180,7 @@ function AssetsTab({ account, character, params, go }: { account: Overview; char
               ))}
               {data.places.length === 0 && (
                 <tr>
-                  <td colSpan={3} className="py-6 text-center text-xs text-slate-500">
+                  <td colSpan={3} className="py-6 text-center text-xs text-slate-400">
                     No assets read yet. They appear within a few hours of sharing.
                   </td>
                 </tr>
@@ -1215,13 +1207,13 @@ function AssetsTab({ account, character, params, go }: { account: Overview; char
                       <div className="min-w-0">
                         {i.contents > 0 ? (
                           <button className="flex items-center gap-1 text-left text-slate-100 hover:text-accent" onClick={() => go({ container: i.item_id, location: null, q: null, ships: null })}>
-                            <Box className="h-3.5 w-3.5 text-slate-500" />
+                            <Box className="h-3.5 w-3.5 text-slate-400" />
                             {i.name ?? i.type_name ?? `#${i.type_id}`}
                           </button>
                         ) : (
                           <span className="text-slate-100">{i.name ?? i.type_name ?? `#${i.type_id}`}</span>
                         )}
-                        <span className="block text-[11px] text-slate-500">
+                        <span className="block text-[13px] text-slate-400">
                           {i.name ? `${i.type_name} · ` : ""}
                           {i.group_name}
                           {i.is_blueprint_copy && " · copy"}
@@ -1240,7 +1232,7 @@ function AssetsTab({ account, character, params, go }: { account: Overview; char
               ))}
               {data.items.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="py-6 text-center text-xs text-slate-500">
+                  <td colSpan={5} className="py-6 text-center text-xs text-slate-400">
                     Nothing here.
                   </td>
                 </tr>
@@ -1372,9 +1364,9 @@ function WalletBreakdown({ data, name, go }: { data: Pick<WalletView, "by_type" 
 
       <section className={card}>
         <div className="grid grid-cols-3 gap-3">
-          <Total label="Came in" value={<span className="text-emerald-300">+{isk(income)} ISK</span>} />
-          <Total label="Went out" value={<span className="text-red-300">−{isk(spent)} ISK</span>} />
-          <Total label="Net" value={<span className={income - spent < 0 ? "text-red-300" : "text-emerald-300"}>{`${income - spent < 0 ? "−" : "+"}${isk(Math.abs(income - spent))} ISK`}</span>} />
+          <Total label="Came in" value={<span className="text-ok">+{isk(income)} ISK</span>} />
+          <Total label="Went out" value={<span className="text-crit">−{isk(spent)} ISK</span>} />
+          <Total label="Net" value={<span className={income - spent < 0 ? "text-crit" : "text-ok"}>{`${income - spent < 0 ? "−" : "+"}${isk(Math.abs(income - spent))} ISK`}</span>} />
         </div>
         <FlowChart days={data.daily} />
       </section>
@@ -1390,7 +1382,7 @@ function WalletBreakdown({ data, name, go }: { data: Pick<WalletView, "by_type" 
                     setFlow(f);
                     setOpen(null);
                   }}
-                  className={`rounded-md px-2.5 py-1 ${flow === f ? "bg-raised text-slate-100" : "text-slate-400 hover:text-slate-200"}`}
+                  className={`rounded-lg px-2.5 py-1 ${flow === f ? "bg-raised text-slate-100" : "text-slate-400 hover:text-slate-200"}`}
                 >
                   {f === "income" ? "Where it came from" : "Where it went"}
                 </button>
@@ -1405,26 +1397,26 @@ function WalletBreakdown({ data, name, go }: { data: Pick<WalletView, "by_type" 
               label={flow === "income" ? "ISK in by type" : "ISK out by type"}
               center={
                 total === 0 ? (
-                  <span className="text-xs text-slate-500">Nothing in this period</span>
+                  <span className="text-xs text-slate-400">Nothing in this period</span>
                 ) : focus ? (
                   <>
                     <span className="font-mono-tabular text-lg text-slate-100">{Math.round((focus.value / total) * 100)}%</span>
-                    <span className="max-w-[7.5rem] text-center text-[11px] leading-tight text-slate-400">{focus.name === OTHER ? OTHER : refLabel(focus.name)}</span>
-                    <span className="font-mono-tabular text-[11px] text-slate-500">{isk(focus.value)} ISK</span>
+                    <span className="max-w-[7.5rem] text-center text-[13px] leading-tight text-slate-400">{focus.name === OTHER ? OTHER : refLabel(focus.name)}</span>
+                    <span className="font-mono-tabular text-[13px] text-slate-400">{isk(focus.value)} ISK</span>
                   </>
                 ) : (
                   <>
                     <span className="font-mono-tabular text-lg text-slate-100">{isk(total)}</span>
-                    <span className="text-[11px] text-slate-400">{flow === "income" ? "ISK in" : "ISK out"}</span>
+                    <span className="text-[13px] text-slate-400">{flow === "income" ? "ISK in" : "ISK out"}</span>
                   </>
                 )
               }
             />
-            <p className="text-center text-[11px] text-slate-500">Pick a slice or a bar to see who the ISK moved with.</p>
+            <p className="text-center text-[13px] text-slate-400">Pick a slice or a bar to see who the ISK moved with.</p>
           </div>
 
           <ul className="space-y-1">
-            {colored.length === 0 && <li className="text-xs text-slate-500">No ISK {flow === "income" ? "came in" : "went out"} in this period.</li>}
+            {colored.length === 0 && <li className="text-xs text-slate-400">No ISK {flow === "income" ? "came in" : "went out"} in this period.</li>}
             {colored.map((t) => {
               const isOpen = open === t.ref_type;
               const top = t.top.filter(([, net]) => (flow === "income" ? net > 0 : net < 0));
@@ -1435,9 +1427,9 @@ function WalletBreakdown({ data, name, go }: { data: Pick<WalletView, "by_type" 
                     onClick={() => setOpen((o) => (o === t.ref_type ? null : t.ref_type))}
                     aria-expanded={isOpen}
                   >
-                    <ChevronRight className={`h-3.5 w-3.5 text-slate-500 transition-transform ${isOpen ? "rotate-90" : ""}`} />
+                    <ChevronRight className={`h-3.5 w-3.5 text-slate-400 transition-transform ${isOpen ? "rotate-90" : ""}`} />
                     <span className="truncate text-slate-200">
-                      {refLabel(t.ref_type)} <span className="text-slate-500">· {t.entries}</span>
+                      {refLabel(t.ref_type)} <span className="text-slate-400">· {t.entries}</span>
                     </span>
                     <span className="h-2 rounded-full bg-canvas">
                       <span className={`block h-2 rounded-full ${t.color.bg}`} style={{ width: `${Math.max(1, (t[flow] / max) * 100)}%` }} />
@@ -1447,13 +1439,13 @@ function WalletBreakdown({ data, name, go }: { data: Pick<WalletView, "by_type" 
                   {isOpen && (
                     <div className="mb-2 ml-9 mt-1 space-y-1.5 text-xs">
                       {top.length === 0 ? (
-                        <p className="text-slate-500">No counterparty recorded for these entries.</p>
+                        <p className="text-slate-400">No counterparty recorded for these entries.</p>
                       ) : (
                         <ul className="space-y-0.5">
                           {top.map(([party, net]) => (
                             <li key={party} className="flex justify-between gap-3 px-1.5 text-slate-400">
                               <span className="truncate">{name(party)}</span>
-                              <span className={`font-mono-tabular ${net < 0 ? "text-red-300" : "text-emerald-300"}`}>{`${net < 0 ? "−" : "+"}${isk(Math.abs(net))}`}</span>
+                              <span className={`font-mono-tabular ${net < 0 ? "text-crit" : "text-ok"}`}>{`${net < 0 ? "−" : "+"}${isk(Math.abs(net))}`}</span>
                             </li>
                           ))}
                         </ul>
@@ -1480,7 +1472,7 @@ function WalletBreakdown({ data, name, go }: { data: Pick<WalletView, "by_type" 
 
 /** ISK in (up) and out (down) per day. */
 function FlowChart({ days }: { days: { day: string; income: number; spent: number }[] }) {
-  if (days.length === 0) return <p className="mt-4 text-[11px] text-slate-500">No journal entries in this period.</p>;
+  if (days.length === 0) return <p className="mt-4 text-[13px] text-slate-400">No journal entries in this period.</p>;
   const w = 600;
   const h = 110;
   const mid = h / 2;
@@ -1496,15 +1488,15 @@ function FlowChart({ days }: { days: { day: string; income: number; spent: numbe
         {days.map((d) => (
           <g key={d.day}>
             <title>{`${date(d.day)}: +${isk(d.income)} / −${isk(d.spent)}`}</title>
-            {d.income > 0 && <rect x={x(d.day)} width={bw} y={mid - (d.income / max) * (mid - 2)} height={(d.income / max) * (mid - 2)} className="fill-emerald-400/70" />}
-            {d.spent > 0 && <rect x={x(d.day)} width={bw} y={mid} height={(d.spent / max) * (mid - 2)} className="fill-red-400/60" />}
+            {d.income > 0 && <rect x={x(d.day)} width={bw} y={mid - (d.income / max) * (mid - 2)} height={(d.income / max) * (mid - 2)} className="fill-ok/70" />}
+            {d.spent > 0 && <rect x={x(d.day)} width={bw} y={mid} height={(d.spent / max) * (mid - 2)} className="fill-crit/60" />}
           </g>
         ))}
       </svg>
-      <figcaption className="flex justify-between text-[11px] text-slate-500">
+      <figcaption className="flex justify-between text-[13px] text-slate-400">
         <span>{date(days[0].day)}</span>
         <span>
-          <span className="text-emerald-300/80">In</span> above the line, <span className="text-red-300/80">out</span> below
+          <span className="text-ok/80">In</span> above the line, <span className="text-crit/80">out</span> below
         </span>
         <span>{date(days[days.length - 1].day)}</span>
       </figcaption>
@@ -1526,7 +1518,7 @@ function WalletTab({ account, character, params, go }: { account: Overview; char
   const charName = (id: number) => account.characters.find((c) => c.character_id === id)?.character_name ?? `#${id}`;
   const name = (id: number | null) => (id == null ? "—" : (data?.names[id] ?? charName(id)));
   const amount = (n: number | null) =>
-    n == null ? "—" : <span className={n < 0 ? "text-red-300" : "text-emerald-300"}>{`${n < 0 ? "−" : "+"}${isk(Math.abs(n))}`}</span>;
+    n == null ? "—" : <span className={n < 0 ? "text-crit" : "text-ok"}>{`${n < 0 ? "−" : "+"}${isk(Math.abs(n))}`}</span>;
 
   if (error) return <Note>{error}</Note>;
   if (!data) return <Loading />;
@@ -1547,8 +1539,8 @@ function WalletTab({ account, character, params, go }: { account: Overview; char
               {charName(b.character_id)}
             </div>
             <div className="mt-1 font-mono-tabular text-lg text-slate-100">{b.balance != null ? `${isk(b.balance)} ISK` : "—"}</div>
-            <div className="text-[11px] text-slate-500">
-              30 days: <span className="text-emerald-300/80">+{isk(b.income_30d)}</span> / <span className="text-red-300/80">−{isk(b.spent_30d)}</span>
+            <div className="text-[13px] text-slate-400">
+              30 days: <span className="text-ok/80">+{isk(b.income_30d)}</span> / <span className="text-crit/80">−{isk(b.spent_30d)}</span>
             </div>
           </div>
         ))}
@@ -1606,8 +1598,8 @@ function WalletTab({ account, character, params, go }: { account: Overview; char
                     <td className={`${td} text-xs text-slate-300`}>{refLabel(j.ref_type)}</td>
                     <td className={`${td} text-xs text-slate-300`}>
                       {j.description}
-                      {j.reason && <span className="block text-slate-500">“{j.reason}”</span>}
-                      <span className="block text-[11px] text-slate-500">
+                      {j.reason && <span className="block text-slate-400">“{j.reason}”</span>}
+                      <span className="block text-[13px] text-slate-400">
                         {name(j.first_party_id)} → {name(j.second_party_id)}
                       </span>
                     </td>
@@ -1641,7 +1633,7 @@ function WalletTab({ account, character, params, go }: { account: Overview; char
                       <span className="flex items-center gap-1.5">
                         <img src={typeIcon(t.type_id)} alt="" className="h-5 w-5 rounded" loading="lazy" />
                         {t.type_name ?? `#${t.type_id}`}
-                        <span className={`rounded px-1 text-[10px] ${t.is_buy ? "bg-red-500/10 text-red-300" : "bg-emerald-500/10 text-emerald-300"}`}>{t.is_buy ? "BUY" : "SELL"}</span>
+                        <span className={`rounded px-1 text-[13px] ${t.is_buy ? "bg-crit/10 text-crit" : "bg-ok/10 text-ok"}`}>{t.is_buy ? "BUY" : "SELL"}</span>
                       </span>
                     </td>
                     <td className={`${td} text-right font-mono-tabular text-slate-300`}>{t.quantity.toLocaleString()}</td>
@@ -1670,10 +1662,10 @@ function WalletTab({ account, character, params, go }: { account: Overview; char
                   <tr key={p.party_id} className="border-b border-line/50">
                     <td className={`${td} text-slate-200`}>
                       {name(p.party_id)}
-                      {p.own && <span className="ml-1.5 rounded bg-accent/15 px-1 text-[10px] text-accent">same account</span>}
+                      {p.own && <span className="ml-1.5 rounded bg-accent/15 px-1 text-[13px] text-accent">same account</span>}
                     </td>
-                    <td className={`${td} text-right font-mono-tabular text-emerald-300`}>{p.received ? isk(p.received) : "—"}</td>
-                    <td className={`${td} text-right font-mono-tabular text-red-300`}>{p.sent ? isk(p.sent) : "—"}</td>
+                    <td className={`${td} text-right font-mono-tabular text-ok`}>{p.received ? isk(p.received) : "—"}</td>
+                    <td className={`${td} text-right font-mono-tabular text-crit`}>{p.sent ? isk(p.sent) : "—"}</td>
                     <td className={`${td} text-right font-mono-tabular text-slate-400`}>{p.entries}</td>
                     <td className={`${td} text-xs text-slate-400`}>{date(p.last_date)}</td>
                   </tr>
@@ -1681,10 +1673,10 @@ function WalletTab({ account, character, params, go }: { account: Overview; char
               </tbody>
             </table>
           )}
-          {data.total === 0 && <p className="py-6 text-center text-xs text-slate-500">Nothing yet. New entries appear within an hour.</p>}
+          {data.total === 0 && <p className="py-6 text-center text-xs text-slate-400">Nothing yet. New entries appear within an hour.</p>}
         </div>
         <Pager page={page} pages={Math.max(1, Math.ceil(data.total / PAGE_SIZE))} total={data.total} setPage={(p) => go({ page: p || null }, true)} />
-        <p className="mt-2 text-[11px] text-slate-500">
+        <p className="mt-2 text-[13px] text-slate-400">
           EVE shows the last 30 days of journal; Sovrel keeps entries for {data.keep_days} days from when it first read them.
         </p>
       </section>

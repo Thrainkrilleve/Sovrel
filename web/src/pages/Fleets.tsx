@@ -129,7 +129,7 @@ export function Fleets() {
   ];
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5">
+    <div className="page-wide space-y-5">
       <header>
         <h1 className="text-xl font-bold text-slate-100">Fleets &amp; PAPs</h1>
         <p className="text-xs text-slate-400">
@@ -203,7 +203,7 @@ function FleetList({ data, reload }: { data: ListView; reload: () => void }) {
       )}
       <section className={card}>
         {data.fleets.length === 0 ? (
-          <p className="py-6 text-center text-xs text-slate-500">
+          <p className="py-6 text-center text-xs text-slate-400">
             No fleets in the last 90 days.
           </p>
         ) : (
@@ -275,7 +275,7 @@ function FleetRowView({
             {f.name}
           </button>
           {f.doctrine && (
-            <div className="pl-5 text-xs text-slate-500">{f.doctrine}</div>
+            <div className="pl-5 text-xs text-slate-400">{f.doctrine}</div>
           )}
         </td>
         <td className={`${td} text-xs text-slate-300`}>{kindLabel(f.kind)}</td>
@@ -287,9 +287,9 @@ function FleetRowView({
           {when(f.started_at)}
           <div>
             {f.ended_at ? (
-              <span className="text-slate-500">Ended</span>
+              <span className="text-slate-400">Ended</span>
             ) : (
-              <span className="text-emerald-300">
+              <span className="text-ok">
                 Running{f.tracking && " · tracking"}
               </span>
             )}
@@ -303,7 +303,7 @@ function FleetRowView({
         <td className={td}>
           {f.my_paps > 0 && (
             <Check
-              className="h-4 w-4 text-emerald-300"
+              className="h-4 w-4 text-ok"
               aria-label="You have a PAP"
             />
           )}
@@ -457,7 +457,7 @@ function CreateFleet({
             Track with EVE (the FC must be fleet boss)
           </label>
           {track && fcChar && !fcChar.can_track && (
-            <p className="text-amber-300">
+            <p className="text-warn">
               {fcChar.character_name} doesn't share Fleet command yet.{" "}
               <button
                 className="font-semibold text-accent hover:underline"
@@ -495,7 +495,7 @@ function CreateFleet({
           </label>
         </div>
       </div>
-      {error && <p className="text-xs text-red-300">{error}</p>}
+      {error && <p className="text-xs text-crit">{error}</p>}
       <div className="flex gap-3">
         <button
           onClick={() => void submit()}
@@ -557,7 +557,7 @@ function LinkBox({
         </button>
         <button
           onClick={onClose}
-          className="text-slate-500 hover:text-slate-200"
+          className="text-slate-400 hover:text-slate-200"
           aria-label="Hide"
         >
           ×
@@ -615,7 +615,7 @@ function FleetDetail({
 
   if (!d)
     return error ? (
-      <p className="text-xs text-red-300">{error}</p>
+      <p className="text-xs text-crit">{error}</p>
     ) : (
       <Loading />
     );
@@ -643,7 +643,7 @@ function FleetDetail({
         <div className="space-y-2 rounded-lg border border-line bg-surface p-3">
           <div className="flex flex-wrap items-center gap-2">
             <Radio
-              className={`h-4 w-4 ${f.tracking ? "text-emerald-300" : "text-slate-500"}`}
+              className={`h-4 w-4 ${f.tracking ? "text-ok" : "text-slate-400"}`}
             />
             <span className="text-xs text-slate-300">
               {f.tracking
@@ -683,10 +683,10 @@ function FleetDetail({
             )}
           </div>
           {f.track_error && (
-            <p className="text-xs text-amber-300">{f.track_error}</p>
+            <p className="text-xs text-warn">{f.track_error}</p>
           )}
           {fc && !fc.can_track && (
-            <p className="text-xs text-amber-300">
+            <p className="text-xs text-warn">
               {fc.character_name} doesn't share Fleet command, so Sovrel can't
               read the fleet.{" "}
               <button
@@ -774,7 +774,7 @@ function FleetDetail({
       )}
       {r?.delete && (
         <button
-          className="inline-flex items-center gap-1 text-xs text-red-300 hover:text-red-200"
+          className="inline-flex items-center gap-1 text-xs text-crit hover:text-crit"
           disabled={busy !== null}
           onClick={() =>
             void act(
@@ -787,13 +787,13 @@ function FleetDetail({
           <Trash2 className="h-3.5 w-3.5" /> Delete fleet
         </button>
       )}
-      {error && <p className="text-xs text-red-300">{error}</p>}
+      {error && <p className="text-xs text-crit">{error}</p>}
       <div>
         <h3 className="mb-1 text-xs font-semibold tracking-wide text-slate-400 uppercase">
           {r?.see_paps ? `Who was there (${d.paps.length})` : "Your PAPs"}
         </h3>
         {d.paps.length === 0 ? (
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-400">
             {r?.see_paps
               ? "No PAPs yet."
               : "None of your characters has a PAP on this fleet."}
@@ -831,7 +831,7 @@ function FleetDetail({
                       ) : (
                         <>
                           {p.character_name}{" "}
-                          <span className="text-amber-300/80">
+                          <span className="text-warn/80">
                             (not registered)
                           </span>
                         </>
@@ -851,14 +851,14 @@ function FleetDetail({
                   <td className={`${td} text-slate-400`}>
                     {p.system_name ?? "—"}
                   </td>
-                  <td className={`${td} text-slate-500`}>{SOURCE[p.source]}</td>
-                  <td className={`${td} text-slate-500`}>
+                  <td className={`${td} text-slate-400`}>{SOURCE[p.source]}</td>
+                  <td className={`${td} text-slate-400`}>
                     {when(p.recorded_at)}
                   </td>
                   {r?.manage && (
                     <td className={`${td} text-right`}>
                       <button
-                        className="text-slate-500 hover:text-red-300"
+                        className="text-slate-400 hover:text-crit"
                         aria-label={`Remove ${p.character_name}'s PAP`}
                         disabled={busy !== null}
                         onClick={() =>
@@ -951,7 +951,7 @@ function MyPaps() {
               <td className={`${td} text-xs text-slate-400`}>
                 {when(p.started_at)}
               </td>
-              <td className={`${td} text-xs text-slate-500`}>
+              <td className={`${td} text-xs text-slate-400`}>
                 {SOURCE[p.source]}
               </td>
             </tr>
@@ -1036,7 +1036,7 @@ function Stats({ units }: { units: Unit[] }) {
         <span className="flex-1" />
         <a
           href={`/api/v1/fleets/units/${encodeURIComponent(unit)}/stats.csv?days=${days}`}
-          className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-xs text-slate-300 hover:text-slate-100"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-xs text-slate-300 hover:text-slate-100"
           title="Download as a spreadsheet. Each export is recorded in the audit log."
         >
           <Download className="h-3.5 w-3.5" /> Export CSV
@@ -1049,31 +1049,31 @@ function Stats({ units }: { units: Unit[] }) {
         <>
           <div className="grid gap-3 sm:grid-cols-4">
             <div className={tile}>
-              <div className="text-[11px] text-slate-500 uppercase">Fleets</div>
+              <div className="text-[13px] text-slate-400 uppercase">Fleets</div>
               <div className="font-mono-tabular text-xl text-slate-100">
                 {s.fleets}
               </div>
             </div>
             <div className={tile}>
-              <div className="text-[11px] text-slate-500 uppercase">PAPs</div>
+              <div className="text-[13px] text-slate-400 uppercase">PAPs</div>
               <div className="font-mono-tabular text-xl text-slate-100">
                 {s.paps}
               </div>
             </div>
             <div className={tile}>
-              <div className="text-[11px] text-slate-500 uppercase">
+              <div className="text-[13px] text-slate-400 uppercase">
                 Pilots with a PAP
               </div>
               <div className="font-mono-tabular text-xl text-slate-100">
                 {s.active_pilots}
-                <span className="text-sm text-slate-500">
+                <span className="text-sm text-slate-400">
                   {" "}
                   / {s.pilots.length}
                 </span>
               </div>
             </div>
             <div className={tile}>
-              <div className="text-[11px] text-slate-500 uppercase">
+              <div className="text-[13px] text-slate-400 uppercase">
                 By type
               </div>
               <div className="text-xs text-slate-300">
@@ -1256,14 +1256,14 @@ export function PapClaim() {
                 />
                 {c.character_name}
                 {c.has_pap && (
-                  <span className="text-xs text-emerald-300">has a PAP</span>
+                  <span className="text-xs text-ok">has a PAP</span>
                 )}
               </label>
             </li>
           ))}
         </ul>
         {done !== null && (
-          <p className="text-xs text-emerald-300">
+          <p className="text-xs text-ok">
             Recorded {done} PAP{done === 1 ? "" : "s"}.
           </p>
         )}
@@ -1289,7 +1289,7 @@ export function PapClaim() {
         >
           Record my PAP
         </button>
-        <p className="text-[11px] text-slate-500">
+        <p className="text-[13px] text-slate-400">
           The FC can remove a PAP claimed for a character that wasn't there.
         </p>
       </section>

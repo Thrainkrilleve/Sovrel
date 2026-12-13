@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { AlertTriangle, ArrowLeft, Crown, Loader2, LogOut, RefreshCw, Shield, UserPlus, X } from "lucide-react";
 import { apiGet, apiSend, errorMessage } from "../lib/api";
+import { ListSkeleton } from "../components/Skeleton";
 import { evePortrait } from "../lib/eveImages";
 import { ListSearch, PAGE_SIZE, Pager } from "../components/Pager";
 import { AuditList, type AuditEntry } from "../components/AuditList";
@@ -100,13 +101,13 @@ export function Users() {
   const name = (id: number | null) => (id == null ? "" : (data?.names[id] ?? `#${id}`));
 
   return (
-    <div className="mx-auto max-w-7xl space-y-4">
+    <div className="page-wide space-y-4">
       <header>
         <h1 className="text-xl font-bold text-slate-100">Users</h1>
         <p className="text-xs text-slate-400">Every account on Sovrel. Search finds alts too. Open an account to see everything about it and to act on it.</p>
       </header>
 
-      <section className="rounded-2xl border border-line bg-surface p-4">
+      <section className="rounded-xl border border-line bg-surface p-4">
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <ListSearch value={q} onChange={setQ} placeholder="Find any character" />
           <select className={select} value={params.get("state") ?? ""} onChange={(e) => set("state", e.target.value || null)} aria-label="State">
@@ -135,13 +136,13 @@ export function Users() {
               {label}
             </button>
           ))}
-          {data && <span className="ml-auto font-mono-tabular text-xs text-slate-500">{data.total} accounts</span>}
+          {data && <span className="ml-auto font-mono-tabular text-xs text-slate-400">{data.total} accounts</span>}
         </div>
 
-        {error && <p className="mb-2 text-xs text-red-300">{error}</p>}
+        {error && <p className="mb-2 text-xs text-crit">{error}</p>}
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="text-left text-[11px] tracking-wide text-slate-500 uppercase">
+            <thead className="text-left text-[13px] tracking-wide text-slate-400 uppercase">
               <tr>
                 <th className="py-2 pr-3">Main</th>
                 <th className="py-2 pr-3">Corporation</th>
@@ -155,8 +156,8 @@ export function Users() {
             <tbody className="divide-y divide-slate-800/60">
               {!data && (
                 <tr>
-                  <td colSpan={7} className="py-10 text-center text-slate-500">
-                    <Loader2 className="inline h-5 w-5 animate-spin" />
+                  <td colSpan={7} className="py-4">
+                    <ListSkeleton rows={5} />
                   </td>
                 </tr>
               )}
@@ -171,29 +172,29 @@ export function Users() {
                   </td>
                   <td className="py-2 pr-3 text-xs text-slate-300">
                     {name(a.corporation_id)}
-                    {a.alliance_id && <div className="text-slate-500">{name(a.alliance_id)}</div>}
+                    {a.alliance_id && <div className="text-slate-400">{name(a.alliance_id)}</div>}
                   </td>
                   <td className="py-2 pr-3 text-xs text-slate-300">{a.state_name ?? "—"}</td>
                   <td className="py-2 pr-3 text-right font-mono-tabular text-xs text-slate-300">{a.characters}</td>
                   <td className="py-2 pr-3 text-right font-mono-tabular text-xs text-slate-300">{a.groups}</td>
                   <td className="py-2 pr-3 text-xs text-slate-400">{ago(a.last_sign_in)}</td>
                   <td className="py-2">
-                    <div className="flex flex-wrap gap-1 text-[11px]">
+                    <div className="flex flex-wrap gap-1 text-[13px]">
                       {a.token_problems > 0 && (
-                        <span className="rounded-full bg-red-500/15 px-2 py-0.5 text-red-300">
+                        <span className="rounded-full bg-crit/15 px-2 py-0.5 text-crit">
                           {a.token_problems} token{a.token_problems === 1 ? "" : "s"}
                         </span>
                       )}
-                      {!a.discord_linked && <span className="rounded-full bg-warn/15 px-2 py-0.5 text-amber-300">No Discord</span>}
-                      {!a.is_active && <span className="rounded-full bg-red-500/15 px-2 py-0.5 text-red-300">Disabled</span>}
-                      {a.blacklisted && <span className="rounded-full bg-red-500/20 px-2 py-0.5 text-red-200">Blacklisted</span>}
+                      {!a.discord_linked && <span className="rounded-full bg-warn/15 px-2 py-0.5 text-warn">No Discord</span>}
+                      {!a.is_active && <span className="rounded-full bg-crit/15 px-2 py-0.5 text-crit">Disabled</span>}
+                      {a.blacklisted && <span className="rounded-full bg-crit/20 px-2 py-0.5 text-crit">Blacklisted</span>}
                     </div>
                   </td>
                 </tr>
               ))}
               {data && data.accounts.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="py-6 text-center text-xs text-slate-500">
+                  <td colSpan={7} className="py-6 text-center text-xs text-slate-400">
                     No accounts match.
                   </td>
                 </tr>
@@ -267,17 +268,17 @@ interface Detail {
 }
 
 const TOKEN_TEXT: Record<string, [string, string]> = {
-  valid: ["Token OK", "text-emerald-300"],
-  missing_scopes: ["Missing scopes", "text-amber-300"],
-  revoked: ["Token lost", "text-red-300"],
-  owner_changed: ["Character sold", "text-red-300"],
+  valid: ["Token OK", "text-ok"],
+  missing_scopes: ["Missing scopes", "text-warn"],
+  revoked: ["Token lost", "text-crit"],
+  owner_changed: ["Character sold", "text-crit"],
 };
 
 function Card({ title, children, action }: { title: string; children: React.ReactNode; action?: React.ReactNode }) {
   return (
-    <section className="rounded-2xl border border-line bg-surface p-4">
+    <section className="rounded-xl border border-line bg-surface p-4">
       <div className="mb-2 flex items-center justify-between">
-        <h2 className="text-xs font-semibold tracking-wider text-slate-500 uppercase">{title}</h2>
+        <h2 className="text-xs font-semibold tracking-wider text-slate-400 uppercase">{title}</h2>
         {action}
       </div>
       {children}
@@ -323,11 +324,9 @@ export function UserDetail() {
 
   if (!d) {
     return error ? (
-      <div className="mx-auto max-w-3xl rounded-2xl border border-line bg-surface p-6 text-sm text-slate-300">{error}</div>
+      <div className="page rounded-xl border border-line bg-surface p-6 text-sm text-slate-300">{error}</div>
     ) : (
-      <div className="grid place-items-center py-20 text-slate-500">
-        <Loader2 className="h-5 w-5 animate-spin" />
-      </div>
+      <ListSkeleton />
     );
   }
 
@@ -340,18 +339,18 @@ export function UserDetail() {
       : `${r.entity_type} ${name(r.entity_id)}`;
 
   return (
-    <div className="mx-auto max-w-7xl space-y-4">
+    <div className="page-wide space-y-4">
       <button onClick={() => navigate(-1)} className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-100">
         <ArrowLeft className="h-3.5 w-3.5" /> Users
       </button>
 
       <header className="flex flex-wrap items-center gap-4">
-        {main && <img src={evePortrait("characters", main.character_id, 128)} alt="" className="h-16 w-16 rounded-2xl" />}
+        {main && <img src={evePortrait("characters", main.character_id, 128)} alt="" className="h-16 w-16 rounded-xl" />}
         <div className="flex-1">
           <h1 className="flex items-center gap-2 text-xl font-bold text-slate-100">
             {main?.character_name ?? "No characters"}
             {d.account.is_superadmin && <Crown className="h-4 w-4 text-accent" aria-label="Superadmin" />}
-            {d.account.blacklisted && <span className="rounded-full bg-red-500/20 px-2 py-0.5 text-[11px] font-semibold text-red-200">Blacklisted</span>}
+            {d.account.blacklisted && <span className="rounded-full bg-crit/20 px-2 py-0.5 text-[13px] font-semibold text-crit">Blacklisted</span>}
           </h1>
           <p className="text-xs text-slate-400">
             {main && `${name(main.corporation_id)}${main.alliance_id ? ` · ${name(main.alliance_id)}` : ""} · `}
@@ -368,8 +367,8 @@ export function UserDetail() {
         </Link>
       </header>
 
-      {error && <p className="rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-200">{error}</p>}
-      {notice && <p className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200">{notice}</p>}
+      {error && <p className="rounded-lg border border-crit/30 bg-crit/10 px-3 py-2 text-xs text-crit">{error}</p>}
+      {notice && <p className="rounded-lg border border-ok/30 bg-ok/10 px-3 py-2 text-xs text-ok">{notice}</p>}
 
       <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
         <div className="space-y-4">
@@ -378,32 +377,32 @@ export function UserDetail() {
               <table className="w-full text-sm">
                 <tbody className="divide-y divide-slate-800/60">
                   {d.characters.map((c) => {
-                    const [label, color] = TOKEN_TEXT[c.token_status ?? ""] ?? ["No token", "text-red-300"];
+                    const [label, color] = TOKEN_TEXT[c.token_status ?? ""] ?? ["No token", "text-crit"];
                     return (
                       <tr key={c.character_id} className="align-top">
                         <td className="py-2 pr-3">
                           <Link to={`/pilot/${c.character_id}`} className="flex items-center gap-2 text-slate-100 hover:text-accent">
                             <img src={evePortrait("characters", c.character_id, 32)} alt="" className="h-6 w-6 rounded-full" />
                             {c.character_name}
-                            {c.is_main && <span className="text-[10px] font-bold text-accent">MAIN</span>}
+                            {c.is_main && <span className="text-[13px] font-bold text-accent">MAIN</span>}
                           </Link>
-                          <div className="pl-8 text-[11px] text-slate-500">Linked {new Date(c.created_at).toLocaleDateString()}</div>
+                          <div className="pl-8 text-[13px] text-slate-400">Linked {new Date(c.created_at).toLocaleDateString()}</div>
                         </td>
                         <td className="py-2 pr-3 text-xs text-slate-300">
                           {name(c.corporation_id)}
-                          {c.alliance_id && <div className="text-slate-500">{name(c.alliance_id)}</div>}
+                          {c.alliance_id && <div className="text-slate-400">{name(c.alliance_id)}</div>}
                         </td>
                         <td className="py-2 pr-3 text-xs">
                           <span className={color} title={c.token_error ?? undefined}>
                             {label}
                           </span>
-                          <div className="text-[11px] text-slate-500">{c.scopes_granted} scopes</div>
+                          <div className="text-[13px] text-slate-400">{c.scopes_granted} scopes</div>
                           {c.missing_scopes.length > 0 && (
-                            <div className="text-[11px] text-amber-300" title={c.missing_scopes.join("\n")}>
+                            <div className="text-[13px] text-warn" title={c.missing_scopes.join("\n")}>
                               Missing {c.missing_scopes.length}
                             </div>
                           )}
-                          {c.restricted.length > 0 && <div className="text-[11px] text-slate-500">Off: {c.restricted.join(", ")}</div>}
+                          {c.restricted.length > 0 && <div className="text-[13px] text-slate-400">Off: {c.restricted.join(", ")}</div>}
                         </td>
                         <td className="py-2 text-right">
                           {d.can_manage && !c.is_main && (
@@ -527,14 +526,14 @@ export function UserDetail() {
                   <span className="flex-1 truncate">
                     {g.name}
                     {g.is_manager && <Shield className="ml-1 inline h-3 w-3 text-accent" aria-label="Manager" />}
-                    <span className="ml-1 text-[11px] text-slate-500">
+                    <span className="ml-1 text-[13px] text-slate-400">
                       {g.source === "manual" ? `manual${g.added_by_name ? ` by ${g.added_by_name}` : ""}` : "automatic"}
                     </span>
                   </span>
-                  <span className="text-[11px] text-slate-500">{ago(g.joined_at)}</span>
+                  <span className="text-[13px] text-slate-400">{ago(g.joined_at)}</span>
                   {d.can_manage && (
                     <button
-                      className="rounded p-1 text-slate-500 hover:bg-red-500/10 hover:text-red-300"
+                      className="rounded p-1 text-slate-400 hover:bg-crit/10 hover:text-crit"
                       aria-label={`Remove from ${g.name}`}
                       disabled={busy !== null}
                       onClick={() => {
@@ -546,10 +545,10 @@ export function UserDetail() {
                   )}
                 </li>
               ))}
-              {d.groups.length === 0 && <li className="text-xs text-slate-500">In no groups.</li>}
+              {d.groups.length === 0 && <li className="text-xs text-slate-400">In no groups.</li>}
             </ul>
             {d.requests.length > 0 && (
-              <p className="mt-2 text-xs text-amber-300">Waiting to join: {d.requests.map((r) => r.group_name).join(", ")}</p>
+              <p className="mt-2 text-xs text-warn">Waiting to join: {d.requests.map((r) => r.group_name).join(", ")}</p>
             )}
             {d.can_manage && d.joinable.length > 0 && (
               <div className="mt-3 flex gap-2">
@@ -590,18 +589,18 @@ export function UserDetail() {
             {d.account.discord_id ? (
               <div className="text-xs text-slate-300">
                 <p className="text-sm text-slate-100">{d.account.discord_username ?? d.account.discord_id}</p>
-                <p className="text-slate-500">
+                <p className="text-slate-400">
                   {d.account.discord_in_guild === false ? "Not on the server" : d.account.discord_in_guild ? "On the server" : "Not synced yet"} · synced{" "}
                   {ago(d.account.discord_synced_at)}
                 </p>
                 {d.account.discord_sync_error && (
-                  <p className="mt-1 flex gap-1 text-amber-300">
+                  <p className="mt-1 flex gap-1 text-warn">
                     <AlertTriangle className="h-3.5 w-3.5 shrink-0" /> {d.account.discord_sync_error}
                   </p>
                 )}
               </div>
             ) : (
-              <p className="text-xs text-slate-500">Not linked.</p>
+              <p className="text-xs text-slate-400">Not linked.</p>
             )}
           </Card>
 

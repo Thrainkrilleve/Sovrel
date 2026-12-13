@@ -40,23 +40,23 @@ export function OidcLogout() {
 
   return (
     <div className="mx-auto max-w-lg">
-      <section className="rounded-2xl border border-line bg-surface p-6">
+      <section className="rounded-xl border border-line bg-surface p-6">
         <h1 className="text-base font-bold text-slate-100">Sign out of Sovrel?</h1>
         <p className="mt-1 text-sm text-slate-400">
           {view?.client_name
             ? `${view.client_name} asked to end your Sovrel session${view.redirect_host ? `, then send you back to ${view.redirect_host}` : ""}.`
             : "This ends your Sovrel session on this browser."}
         </p>
-        {error && <p className="mt-3 text-sm text-red-300">{error}</p>}
+        {error && <p className="mt-3 text-sm text-crit">{error}</p>}
         <div className="mt-5 flex justify-end gap-2">
-          <a href="/" className="rounded-md border border-line px-3 py-1.5 text-xs text-slate-200 hover:border-slate-600">
+          <a href="/" className="rounded-lg border border-line px-3 py-1.5 text-xs text-slate-200 hover:border-slate-600">
             Stay signed in
           </a>
           <button
             type="button"
             disabled={busy || !view}
             onClick={() => void confirm()}
-            className="rounded-md bg-accent px-3.5 py-1.5 text-xs font-semibold text-canvas hover:brightness-110 disabled:opacity-40"
+            className="rounded-lg bg-accent px-3.5 py-1.5 text-xs font-semibold text-canvas hover:brightness-110 disabled:opacity-40"
           >
             Sign out
           </button>

@@ -15,19 +15,19 @@ export function Privacy() {
 
   return (
     <main className="min-h-screen bg-slate-950 px-4 py-10 text-slate-300">
-      <article className="mx-auto max-w-2xl space-y-6 text-sm leading-relaxed">
+      <article className="page space-y-6 text-sm leading-relaxed">
         <header className="flex items-start gap-3">
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-accent/12 text-accent">
             <ShieldCheck className="h-5 w-5" />
           </span>
           <div>
             <h1 className="text-xl font-bold text-slate-100">Privacy policy</h1>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-400">
               Version {info?.policy_version ?? "…"}. Signing in to this site means you agree to this policy.
             </p>
           </div>
         </header>
-        {error && <p className="text-xs text-red-300">{error}</p>}
+        {error && <p className="text-xs text-crit">{error}</p>}
 
         <Section title="Who runs this site">
           <p>
@@ -50,7 +50,7 @@ export function Privacy() {
             {info?.available.map((c) => (
               <li key={c.key}>
                 <strong className="text-slate-100">{c.label}.</strong> {c.description}{" "}
-                <span className="text-slate-500">Who sees it: {c.who}.</span>
+                <span className="text-slate-400">Who sees it: {c.who}.</span>
               </li>
             ))}
           </ul>
@@ -63,7 +63,7 @@ export function Privacy() {
         {info?.vetting && (
           <Section title={info.vetting.label}>
             <p>{info.vetting.description}</p>
-            <p className="text-slate-500">Who sees it: {info.vetting.who}.</p>
+            <p className="text-slate-400">Who sees it: {info.vetting.who}.</p>
           </Section>
         )}
 

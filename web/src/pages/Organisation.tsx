@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Building2, Crown, Loader2, Plus, RefreshCw, Search, Trash2, Users } from "lucide-react";
 import { apiGet, apiSend, errorMessage } from "../lib/api";
 import { OrgLogo as Logo } from "../components/OrgLogo";
+import { ListSkeleton } from "../components/Skeleton";
 import type { ScopeCategory } from "../components/Disclosure";
 import { useMe } from "../lib/me";
 import { useT } from "../i18n";
@@ -44,11 +45,11 @@ interface LookupHit {
 }
 
 const input =
-  "w-full rounded-md border border-line bg-canvas px-2.5 py-1.5 text-sm text-slate-100 placeholder:text-slate-600 focus:border-accent focus:outline-none";
+  "w-full rounded-lg border border-line bg-canvas px-2.5 py-1.5 text-sm text-slate-100 placeholder:text-slate-400 focus:border-accent focus:outline-none";
 const primaryBtn =
-  "inline-flex items-center gap-1.5 rounded-md bg-accent px-3.5 py-1.5 text-xs font-semibold text-canvas hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40";
+  "inline-flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-1.5 text-xs font-semibold text-canvas hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40";
 const ghostBtn =
-  "inline-flex items-center gap-1.5 rounded-md border border-line px-3 py-1.5 text-xs text-slate-200 hover:border-slate-600 disabled:opacity-40";
+  "inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-xs text-slate-200 hover:border-slate-600 disabled:opacity-40";
 
 const SOURCE: Record<Leader["source"], string> = {
   ceo: "CEO",
@@ -108,13 +109,13 @@ function EvePicker({
               >
                 <Logo unit={{ kind: want, eve_id: k.id }} size="h-6 w-6" />
                 {k.name}
-                <span className="text-slate-500">
+                <span className="text-slate-400">
                   {k.pilots} pilot{k.pilots === 1 ? "" : "s"}
                 </span>
               </button>
             ))}
           </div>
-          <p className="pt-1 text-xs text-slate-500">Or search for another:</p>
+          <p className="pt-1 text-xs text-slate-400">Or search for another:</p>
         </div>
       )}
       <form onSubmit={search} className="flex gap-2">
@@ -123,8 +124,8 @@ function EvePicker({
           {searching ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Search className="h-3.5 w-3.5" />} Find
         </button>
       </form>
-      {error && <p className="text-xs text-red-300">{error}</p>}
-      {hits && hits.length === 0 && <p className="text-xs text-slate-500">No {want} found. Type the in-game name in full (EVE only matches whole names), or part of the name of one a pilot here is in.</p>}
+      {error && <p className="text-xs text-crit">{error}</p>}
+      {hits && hits.length === 0 && <p className="text-xs text-slate-400">No {want} found. Type the in-game name in full (EVE only matches whole names), or part of the name of one a pilot here is in.</p>}
       {hits?.map((h) => (
         <div key={h.id} className="flex items-center gap-3 rounded-lg border border-line px-3 py-2">
           <Logo unit={{ kind: want, eve_id: h.id }} size="h-8 w-8" />
@@ -168,7 +169,7 @@ function SetUp({ known, onDone }: { known: AdminOrg["known"]; onDone: () => void
   );
 
   return (
-    <section className="nx-rise space-y-4 rounded-2xl border border-line bg-surface p-5">
+    <section className="nx-rise space-y-4 rounded-xl border border-line bg-surface p-5">
       <div>
         <h2 className="font-semibold text-slate-100">Is this a coalition?</h2>
         <p className="text-xs text-slate-400">This decides the shape of the site. A coalition gets a home page, one per member alliance, and one per corporation in them.</p>
@@ -194,18 +195,18 @@ function SetUp({ known, onDone }: { known: AdminOrg["known"]; onDone: () => void
       ) : (
         <EvePicker key={mode} want={mode} busy={busy} known={known} onPick={(h) => void create({ kind: mode, name: h.name, eve_id: h.id })} />
       )}
-      {error && <p className="text-xs text-red-300">{error}</p>}
+      {error && <p className="text-xs text-crit">{error}</p>}
     </section>
   );
 }
 
 function Leaders({ leaders }: { leaders: Leader[] }) {
-  if (leaders.length === 0) return <span className="text-slate-500">No leaders recognised yet</span>;
+  if (leaders.length === 0) return <span className="text-slate-400">No leaders recognised yet</span>;
   return (
     <span className="flex flex-wrap gap-1.5">
       {leaders.map((l, i) => (
         <span key={i} className="rounded-full border border-line px-2 py-0.5 text-slate-200">
-          {l.character_name ?? "Unknown pilot"} <span className="text-slate-500">· {SOURCE[l.source]}</span>
+          {l.character_name ?? "Unknown pilot"} <span className="text-slate-400">· {SOURCE[l.source]}</span>
         </span>
       ))}
     </span>
@@ -248,7 +249,7 @@ function UnitCard({ unit, data, children, onChanged }: { unit: Unit; data: Admin
   const kindLabel = unit.kind === "coalition" ? "Coalition" : unit.kind === "alliance" ? "Alliance" : "Corporation";
 
   return (
-    <section className="nx-rise overflow-hidden rounded-2xl border border-line bg-surface">
+    <section className="nx-rise overflow-hidden rounded-xl border border-line bg-surface">
       <div className="flex flex-wrap items-center gap-3 border-b border-line px-5 py-4">
         <Logo unit={unit} />
         <div className="min-w-0 flex-1">
@@ -276,17 +277,17 @@ function UnitCard({ unit, data, children, onChanged }: { unit: Unit; data: Admin
           </p>
         </div>
         {(unit.kind !== "corporation" || !unit.parent_id) && (
-          <button onClick={remove} disabled={busy} className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs text-red-300 hover:bg-red-500/10">
+          <button onClick={remove} disabled={busy} className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs text-crit hover:bg-crit/10">
             <Trash2 className="h-3.5 w-3.5" /> Remove
           </button>
         )}
       </div>
       <dl className="grid gap-3 px-5 py-4 text-xs sm:grid-cols-[10rem_1fr]">
-        <dt className="font-semibold tracking-wider text-slate-500 uppercase">Leaders</dt>
+        <dt className="font-semibold tracking-wider text-slate-400 uppercase">Leaders</dt>
         <dd>
           <Leaders leaders={unit.leaders} />
         </dd>
-        <dt className="pt-1.5 font-semibold tracking-wider text-slate-500 uppercase">Leadership group</dt>
+        <dt className="pt-1.5 font-semibold tracking-wider text-slate-400 uppercase">Leadership group</dt>
         <dd className="max-w-sm">
           <select
             className={input}
@@ -301,10 +302,10 @@ function UnitCard({ unit, data, children, onChanged }: { unit: Unit; data: Admin
               </option>
             ))}
           </select>
-          <p className="mt-1 text-slate-500">Members of this group lead this page and everything below it, on top of the in-game leaders.</p>
+          <p className="mt-1 text-slate-400">Members of this group lead this page and everything below it, on top of the in-game leaders.</p>
         </dd>
       </dl>
-      {error && <p className="px-5 pb-3 text-xs text-red-300">{error}</p>}
+      {error && <p className="px-5 pb-3 text-xs text-crit">{error}</p>}
       {children && <div className="space-y-3 border-t border-line bg-canvas/40 px-5 py-4">{children}</div>}
     </section>
   );
@@ -395,7 +396,7 @@ function ScopeSettings({ reloadKey }: { reloadKey: number }) {
   useEffect(load, [load, reloadKey]);
 
   if (!data)
-    return error ? <p className="text-xs text-red-300">{error}</p> : null;
+    return error ? <p className="text-xs text-crit">{error}</p> : null;
   const optional = data.categories.filter((c) => !c.required);
   const dirty = optional.some(
     (c) => (data.manual[c.key] ?? "automatic") !== settings[c.key],
@@ -416,7 +417,7 @@ function ScopeSettings({ reloadKey }: { reloadKey: number }) {
   };
 
   return (
-    <section className="nx-rise space-y-3 rounded-2xl border border-line bg-surface p-5">
+    <section className="nx-rise space-y-3 rounded-xl border border-line bg-surface p-5">
       <div>
         <h2 className="font-semibold text-slate-100">What Sovrel asks pilots for</h2>
         <p className="text-xs text-slate-400">
@@ -451,7 +452,7 @@ function ScopeSettings({ reloadKey }: { reloadKey: number }) {
             </button>
           );
         })}
-        <span className="text-[11px] text-slate-500">Nothing changes until you save.</span>
+        <span className="text-[13px] text-slate-400">Nothing changes until you save.</span>
       </div>
       <div className="grid gap-2 sm:grid-cols-2">
         {data.categories.map((c) => {
@@ -467,7 +468,7 @@ function ScopeSettings({ reloadKey }: { reloadKey: number }) {
                 <span className="flex items-center gap-2 text-sm font-semibold text-slate-100">
                   {c.label}
                   {c.sensitive && (
-                    <span className="rounded-full bg-warn/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
+                    <span className="rounded-full bg-warn/15 px-1.5 py-0.5 text-[13px] font-semibold text-warn">
                       Private
                     </span>
                   )}
@@ -476,7 +477,7 @@ function ScopeSettings({ reloadKey }: { reloadKey: number }) {
                   {c.description}
                 </span>
                 {!c.required && setting === "automatic" && (
-                  <span className="mt-0.5 block text-[11px] text-slate-500">
+                  <span className="mt-0.5 block text-[13px] text-slate-400">
                     {LEVEL_LABEL[autoLevel]}
                     {needed.length > 0
                       ? `: needed by ${needed.join(", ")}`
@@ -484,14 +485,14 @@ function ScopeSettings({ reloadKey }: { reloadKey: number }) {
                   </span>
                 )}
                 {!c.required && setting === "off" && needed.length > 0 && (
-                  <span className="mt-0.5 block text-[11px] text-amber-300">
+                  <span className="mt-0.5 block text-[13px] text-warn">
                     Off, but needed by {needed.join(", ")}. They won&apos;t get
                     it.
                   </span>
                 )}
               </span>
               {c.required ? (
-                <span className="shrink-0 pt-0.5 text-[11px] text-slate-500">
+                <span className="shrink-0 pt-0.5 text-[13px] text-slate-400">
                   At sign-in
                 </span>
               ) : (
@@ -506,7 +507,7 @@ function ScopeSettings({ reloadKey }: { reloadKey: number }) {
                       [c.key]: e.target.value as Setting,
                     }));
                   }}
-                  className="h-7 shrink-0 rounded-md border border-line bg-canvas px-2 text-xs text-slate-200"
+                  className="h-7 shrink-0 rounded-lg border border-line bg-canvas px-2 text-xs text-slate-200"
                 >
                   {LEVELS.map((l) => (
                     <option key={l.value} value={l.value}>
@@ -519,7 +520,7 @@ function ScopeSettings({ reloadKey }: { reloadKey: number }) {
           );
         })}
       </div>
-      <p className="text-[11px] text-slate-500">{LEVELS.map((l) => `${l.label}: ${l.hint}.`).join(" ")}</p>
+      <p className="text-[13px] text-slate-400">{LEVELS.map((l) => `${l.label}: ${l.hint}.`).join(" ")}</p>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <button onClick={() => setShowScopes((v) => !v)} className="text-xs text-slate-400 hover:text-slate-200">
           {showScopes ? "Hide" : "Show"} the {data.requested_scopes.length} scopes your EVE application must allow
@@ -532,11 +533,11 @@ function ScopeSettings({ reloadKey }: { reloadKey: number }) {
         </div>
       </div>
       {showScopes && (
-        <p className="rounded-lg border border-line bg-canvas px-3 py-2 font-mono-tabular text-[11px] break-all text-slate-400">
+        <p className="rounded-lg border border-line bg-canvas px-3 py-2 font-mono-tabular text-[13px] break-all text-slate-400">
           {data.requested_scopes.join(" ")}
         </p>
       )}
-      {error && <p className="text-xs text-red-300">{error}</p>}
+      {error && <p className="text-xs text-crit">{error}</p>}
     </section>
   );
 }
@@ -563,7 +564,7 @@ function ModuleSettings({ onChanged }: { onChanged: () => void }) {
   useEffect(load, [load]);
 
   if (!modules)
-    return error ? <p className="text-xs text-red-300">{error}</p> : null;
+    return error ? <p className="text-xs text-crit">{error}</p> : null;
 
   const toggle = async (m: ModuleView) => {
     setBusy(m.key);
@@ -583,7 +584,7 @@ function ModuleSettings({ onChanged }: { onChanged: () => void }) {
   };
 
   return (
-    <section className="nx-rise space-y-3 rounded-2xl border border-line bg-surface p-5">
+    <section className="nx-rise space-y-3 rounded-xl border border-line bg-surface p-5">
       <div>
         <h2 className="font-semibold text-slate-100">Modules</h2>
         <p className="text-xs text-slate-400">
@@ -602,7 +603,7 @@ function ModuleSettings({ onChanged }: { onChanged: () => void }) {
               <span className="block text-sm font-semibold text-slate-100">
                 {m.label}
               </span>
-              <span className="block text-[11px] text-slate-500">
+              <span className="block text-[13px] text-slate-400">
                 {m.categories.length > 0
                   ? `Needs from pilots: ${m.categories.join(", ")}`
                   : "Needs nothing from pilots"}
@@ -621,7 +622,7 @@ function ModuleSettings({ onChanged }: { onChanged: () => void }) {
           </label>
         ))}
       </div>
-      {error && <p className="text-xs text-red-300">{error}</p>}
+      {error && <p className="text-xs text-crit">{error}</p>}
     </section>
   );
 }
@@ -647,12 +648,12 @@ function DefaultMenu() {
   };
 
   return (
-    <section className="nx-rise space-y-3 rounded-2xl border border-line bg-surface p-5">
+    <section className="nx-rise space-y-3 rounded-xl border border-line bg-surface p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="font-semibold text-slate-100">{t("menu.adminTitle")}</h2>
           <p className="text-xs text-slate-400">{t("menu.adminIntro")}</p>
-          <p className="mt-1 text-[11px] text-slate-500">
+          <p className="mt-1 text-[13px] text-slate-400">
             {layout === undefined ? "Loading…" : layout ? "A custom default is set." : "Sovrel's built-in menu is in use."}
           </p>
         </div>
@@ -665,7 +666,7 @@ function DefaultMenu() {
           Edit default menu
         </button>
       </div>
-      {error && <p className="text-xs text-red-300">{error}</p>}
+      {error && <p className="text-xs text-crit">{error}</p>}
       {editing && layout !== undefined && (
         <MenuEditor
           title={t("menu.adminTitle")}
@@ -720,7 +721,7 @@ export function Organisation() {
   const childrenOf = (id: string) => data?.units.filter((u) => u.parent_id === id) ?? [];
 
   return (
-    <div className="mx-auto max-w-5xl space-y-5">
+    <div className="page space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-xl font-bold text-slate-100">Organisation</h1>
@@ -735,8 +736,8 @@ export function Organisation() {
         )}
       </div>
 
-      {error && <p className="text-xs text-red-300">{error}</p>}
-      {!data && !error && <p className="text-xs text-slate-500">Loading…</p>}
+      {error && <p className="text-xs text-crit">{error}</p>}
+      {!data && !error && <ListSkeleton />}
 
       {data && !root && <SetUp known={data.known} onDone={load} />}
 
@@ -753,7 +754,7 @@ export function Organisation() {
             {root.kind === "coalition" && (
               <>
                 <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-semibold tracking-wider text-slate-500 uppercase">Member alliances</h3>
+                  <h3 className="text-xs font-semibold tracking-wider text-slate-400 uppercase">Member alliances</h3>
                   <button className={ghostBtn} onClick={() => setAdding((a) => !a)}>
                     <Plus className="h-3.5 w-3.5" /> Add alliance
                   </button>
@@ -774,7 +775,7 @@ export function Organisation() {
                     />
                   </div>
                 )}
-                {childrenOf(root.id).length === 0 && !adding && <p className="text-xs text-slate-500">No member alliances yet.</p>}
+                {childrenOf(root.id).length === 0 && !adding && <p className="text-xs text-slate-400">No member alliances yet.</p>}
               </>
             )}
             {root.kind === "alliance" && <CorpList corps={childrenOf(root.id)} />}
@@ -799,11 +800,11 @@ export function Organisation() {
 function CorpList({ corps }: { corps: Unit[] }) {
   return (
     <>
-      <h3 className="flex items-center gap-1.5 text-xs font-semibold tracking-wider text-slate-500 uppercase">
+      <h3 className="flex items-center gap-1.5 text-xs font-semibold tracking-wider text-slate-400 uppercase">
         <Building2 className="h-3.5 w-3.5" /> Corporations
       </h3>
       {corps.length === 0 ? (
-        <p className="text-xs text-slate-500">None yet. A corporation appears as soon as a pilot whose main is in it signs in or is re-checked.</p>
+        <p className="text-xs text-slate-400">None yet. A corporation appears as soon as a pilot whose main is in it signs in or is re-checked.</p>
       ) : (
         corps.map((c) => <CorpRow key={c.id} unit={c} />)
       )}

@@ -44,12 +44,12 @@ interface Plan {
   permissions: { aa: string; description: string; used_by: string[]; suggested: string[] }[];
 }
 
-const card = "rounded-2xl border border-line bg-surface p-5";
+const card = "rounded-xl border border-line bg-surface p-5";
 const primaryBtn =
-  "inline-flex items-center gap-1.5 rounded-md bg-accent px-3.5 py-1.5 text-xs font-semibold text-canvas hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40";
+  "inline-flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-1.5 text-xs font-semibold text-canvas hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40";
 const ghostBtn =
-  "inline-flex items-center gap-1.5 rounded-md border border-line px-3 py-1.5 text-xs text-slate-200 hover:border-slate-600 disabled:opacity-40";
-const label = "mb-2 block text-[11px] font-semibold tracking-wide text-slate-500 uppercase";
+  "inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-xs text-slate-200 hover:border-slate-600 disabled:opacity-40";
+const label = "mb-2 block text-[13px] font-semibold tracking-wide text-slate-400 uppercase";
 const when = (s: string) => new Date(s).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 /** The Sovrel permissions an admin can map AA ones to. */
@@ -138,11 +138,11 @@ export function Import() {
             }}
           />
         </label>
-        {error && <p className="text-sm text-red-300">{error}</p>}
+        {error && <p className="text-sm text-crit">{error}</p>}
       </section>
       <section className="space-y-2">
         <h2 className={label}>Imports</h2>
-        {rows && rows.length === 0 && <p className="text-sm text-slate-500">Nothing imported yet.</p>}
+        {rows && rows.length === 0 && <p className="text-sm text-slate-400">Nothing imported yet.</p>}
         {rows?.map((r) => (
           <button
             key={r.id}
@@ -154,17 +154,17 @@ export function Import() {
               {r.header.counts.users ?? 0} users · {r.header.counts.characters ?? 0} characters · {r.header.counts.groups ?? 0} groups
             </span>
             <span
-              className={`rounded-full border px-2 py-0.5 text-[11px] ${
+              className={`rounded-full border px-2 py-0.5 text-[13px] ${
                 r.status === "applied"
-                  ? "border-emerald-500/40 text-emerald-200"
+                  ? "border-ok/40 text-ok"
                   : r.status === "uploaded"
-                    ? "border-sky-500/40 text-sky-200"
+                    ? "border-info/40 text-info"
                     : "border-line text-slate-400"
               }`}
             >
               {r.status === "uploaded" ? "Waiting" : r.status === "applied" ? "Applied" : "Discarded"}
             </span>
-            <span className="ml-auto text-xs text-slate-500">
+            <span className="ml-auto text-xs text-slate-400">
               {when(r.uploaded_at)}
               {r.uploaded_by_name ? ` by ${r.uploaded_by_name}` : ""}
             </span>
@@ -178,7 +178,7 @@ export function Import() {
 function Stat({ n, text, warn }: { n: number; text: string; warn?: boolean }) {
   return (
     <div className="rounded-xl border border-line px-3 py-2">
-      <div className={`text-lg font-semibold ${warn && n > 0 ? "text-amber-300" : "text-slate-100"}`}>{n}</div>
+      <div className={`text-lg font-semibold ${warn && n > 0 ? "text-warn" : "text-slate-100"}`}>{n}</div>
       <div className="text-xs text-slate-400">{text}</div>
     </div>
   );
@@ -230,7 +230,7 @@ function Preview({ id, onClose }: { id: string; onClose: () => void }) {
     }
   };
 
-  if (!data) return error ? <p className="text-sm text-red-300">{error}</p> : <p className="text-xs text-slate-500">Reading the export…</p>;
+  if (!data) return error ? <p className="text-sm text-crit">{error}</p> : <p className="text-xs text-slate-400">Reading the export…</p>;
   const { import: row, plan } = data;
 
   return (
@@ -253,7 +253,7 @@ function Preview({ id, onClose }: { id: string; onClose: () => void }) {
           </div>
         </section>
       )}
-      {row.status === "discarded" && <p className="text-sm text-slate-500">Discarded.</p>}
+      {row.status === "discarded" && <p className="text-sm text-slate-400">Discarded.</p>}
 
       {plan && (
         <>
@@ -272,7 +272,7 @@ function Preview({ id, onClose }: { id: string; onClose: () => void }) {
             {plan.character_conflicts.length > 0 && (
               <ul className="mt-3 space-y-1 text-sm">
                 {plan.character_conflicts.map((c) => (
-                  <li key={c.character_id} className="text-amber-200">
+                  <li key={c.character_id} className="text-warn">
                     {c.name}: {c.reason}
                   </li>
                 ))}
@@ -287,14 +287,14 @@ function Preview({ id, onClose }: { id: string; onClose: () => void }) {
                 {plan.states.map((s) => (
                   <tr key={s.name} className="border-t border-line/60">
                     <td className="py-1.5 text-slate-100">
-                      {s.name} {s.default && <span className="text-xs text-slate-500">(default)</span>}
+                      {s.name} {s.default && <span className="text-xs text-slate-400">(default)</span>}
                     </td>
                     <td className="text-xs text-slate-400">priority {s.priority}</td>
                     <td className="text-xs text-slate-400">{s.existing ? "updates the Sovrel State" : "new"}</td>
                     <td className="text-xs text-slate-400">
                       {s.rules} rules
                       {s.characters_not_ruled > 0 && (
-                        <span className="text-amber-300"> · {s.characters_not_ruled} listed characters not carried over</span>
+                        <span className="text-warn"> · {s.characters_not_ruled} listed characters not carried over</span>
                       )}
                     </td>
                   </tr>
@@ -302,7 +302,7 @@ function Preview({ id, onClose }: { id: string; onClose: () => void }) {
               </tbody>
             </table>
             {plan.states_removed.length > 0 && (
-              <div className="mt-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-100">
+              <div className="mt-3 rounded-xl border border-warn/30 bg-warn/10 p-3 text-sm text-warn">
                 <p className="flex items-center gap-1.5 font-semibold">
                   <AlertTriangle className="h-4 w-4" /> Removed from Sovrel
                 </p>
@@ -322,7 +322,7 @@ function Preview({ id, onClose }: { id: string; onClose: () => void }) {
           <section className={card}>
             <h2 className={label}>Groups</h2>
             {plan.groups.some((g) => g.rules) && (
-              <p className="mb-2 text-xs text-slate-500">
+              <p className="mb-2 text-xs text-slate-400">
                 Groups with rules check their members right after applying. Imported pilots have no ESI tokens yet, so a rule like
                 &ldquo;every character shares all requested categories&rdquo; removes them until they share again.
               </p>
@@ -332,7 +332,7 @@ function Preview({ id, onClose }: { id: string; onClose: () => void }) {
                 <li key={g.name}>
                   <div className="flex gap-2">
                     <span className="text-slate-100">{g.name}</span>
-                    <span className="text-xs text-slate-500">
+                    <span className="text-xs text-slate-400">
                       {g.kind === "auto" ? "automatic" : g.kind} · {g.members} members · {g.existing ? "joins the Sovrel group" : "new"}
                     </span>
                   </div>
@@ -354,7 +354,7 @@ function Preview({ id, onClose }: { id: string; onClose: () => void }) {
                   <div className="text-sm text-slate-100">
                     <code>{p.aa}</code> <span className="text-xs text-slate-400">{p.description}</span>
                   </div>
-                  <div className="text-xs text-slate-500">{p.used_by.join(", ")}</div>
+                  <div className="text-xs text-slate-400">{p.used_by.join(", ")}</div>
                   <div className="mt-1 flex flex-wrap gap-1">
                     {SOVREL_PERMISSIONS.map((s) => {
                       const on = map[p.aa]?.includes(s) ?? false;
@@ -364,7 +364,7 @@ function Preview({ id, onClose }: { id: string; onClose: () => void }) {
                           onClick={() =>
                             setMap((m) => ({ ...m, [p.aa]: on ? (m[p.aa] ?? []).filter((x) => x !== s) : [...(m[p.aa] ?? []), s] }))
                           }
-                          className={`rounded-full border px-2 py-0.5 text-[11px] ${on ? "border-accent bg-accent/10 text-slate-100" : "border-line text-slate-500"}`}
+                          className={`rounded-full border px-2 py-0.5 text-[13px] ${on ? "border-accent bg-accent/10 text-slate-100" : "border-line text-slate-400"}`}
                         >
                           {s}
                         </button>
@@ -383,7 +383,7 @@ function Preview({ id, onClose }: { id: string; onClose: () => void }) {
             </section>
           )}
 
-          {error && <p className="text-sm text-red-300">{error}</p>}
+          {error && <p className="text-sm text-crit">{error}</p>}
           <div className="flex gap-2">
             <button disabled={busy} onClick={() => void apply()} className={primaryBtn}>
               <Check className="h-3.5 w-3.5" /> Apply import

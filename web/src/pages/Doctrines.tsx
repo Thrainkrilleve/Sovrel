@@ -207,9 +207,9 @@ interface GameFitting {
 }
 
 const button =
-  "inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-xs text-slate-300 hover:text-slate-100 disabled:opacity-50";
+  "inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-xs text-slate-300 hover:text-slate-100 disabled:opacity-50";
 const primary =
-  "inline-flex items-center gap-1.5 rounded-full bg-accent px-3 py-1.5 text-xs font-medium text-slate-950 disabled:opacity-50";
+  "inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-slate-950 disabled:opacity-50";
 const ROMAN = ["0", "I", "II", "III", "IV", "V"];
 
 export function Doctrines() {
@@ -417,14 +417,14 @@ function DoctrineCard({
         onClick={onToggle}
       >
         {open ? (
-          <ChevronDown className="h-4 w-4 text-slate-500" />
+          <ChevronDown className="h-4 w-4 text-slate-400" />
         ) : (
-          <ChevronRight className="h-4 w-4 text-slate-500" />
+          <ChevronRight className="h-4 w-4 text-slate-400" />
         )}
         <span className="font-medium text-slate-100">{d.name}</span>
-        <span className="text-xs text-slate-500">{d.unit_name}</span>
+        <span className="text-xs text-slate-400">{d.unit_name}</span>
         <span className="flex-1" />
-        <span className="text-xs text-slate-500">
+        <span className="text-xs text-slate-400">
           {d.fits.length} {d.fits.length === 1 ? "fit" : "fits"}
         </span>
       </button>
@@ -455,14 +455,14 @@ function DoctrineCard({
                   <span className="block truncate text-sm text-slate-100">
                     {f.name}
                   </span>
-                  <span className="block truncate text-xs text-slate-500">
+                  <span className="block truncate text-xs text-slate-400">
                     {f.ship_name ?? `Type ${f.ship_type_id}`}
                     {f.role && ` · ${f.role}`}
                   </span>
                 </span>
                 {f.my_ready > 0 && (
                   <span
-                    className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] text-emerald-300"
+                    className="inline-flex items-center gap-1 rounded-full bg-ok/15 px-2 py-0.5 text-[13px] text-ok"
                     title="Characters of yours that can fly it"
                   >
                     <Check className="h-3 w-3" /> {f.my_ready}
@@ -502,7 +502,7 @@ function DoctrineCard({
             />
           )}
           {error && <Note>{error}</Note>}
-          <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
+          <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400">
             <span>
               Updated {new Date(d.updated_at).toLocaleString()}
               {d.updated_by_name && ` by ${d.updated_by_name}`}
@@ -836,7 +836,7 @@ function FitPanel({
     <div className="space-y-4 rounded-xl border border-line p-3">
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-medium text-slate-100">{f.name}</span>
-        <span className="text-xs text-slate-500">
+        <span className="text-xs text-slate-400">
           {f.ship_name}
           {f.role && ` · ${f.role}`}
         </span>
@@ -867,7 +867,7 @@ function FitPanel({
         </pre>
         <div className="space-y-3">
           <div className="space-y-1">
-            <h3 className="text-xs font-medium uppercase tracking-wide text-slate-500">
+            <h3 className="text-xs font-medium uppercase tracking-wide text-slate-400">
               Your characters
             </h3>
             {detail.mine.map((c) => (
@@ -880,13 +880,13 @@ function FitPanel({
                   />
                   <span className="text-slate-200">{c.character_name}</span>
                   {!c.shares_skills ? (
-                    <span className="text-xs text-slate-500">
+                    <span className="text-xs text-slate-400">
                       doesn't share Skills & clones
                     </span>
                   ) : c.missing.length === 0 ? (
-                    <span className="text-xs text-emerald-300">can fly it</span>
+                    <span className="text-xs text-ok">can fly it</span>
                   ) : (
-                    <span className="text-xs text-amber-300">
+                    <span className="text-xs text-warn">
                       {c.missing.length} skill
                       {c.missing.length === 1 ? "" : "s"} short
                     </span>
@@ -1031,7 +1031,7 @@ function StatGroup({
 }) {
   return (
     <div className="space-y-1 rounded-lg bg-surface p-2">
-      <h4 className="text-[11px] font-medium uppercase tracking-wide text-slate-500">
+      <h4 className="text-[13px] font-medium uppercase tracking-wide text-slate-400">
         {title}
       </h4>
       <dl className="space-y-0.5 text-xs">{children}</dl>
@@ -1062,7 +1062,7 @@ function UseStat({
     <Stat
       label={label}
       value={
-        <span className={over ? "text-amber-300" : undefined}>
+        <span className={over ? "text-warn" : undefined}>
           {fmt(use.used)} / {fmt(use.total)}
         </span>
       }
@@ -1075,7 +1075,7 @@ const RESIST_SHORT = ["EM", "Th", "Ki", "Ex"];
 /** Column labels for the layer rows below it. */
 function LayerHeader() {
   return (
-    <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
+    <div className="flex items-center justify-between gap-2 text-[13px] text-slate-400">
       <span />
       <span className="flex gap-2">
         {RESIST_SHORT.map((r, i) => (
@@ -1125,7 +1125,7 @@ function LayerRow({ name, layer }: { name: string; layer: Layer }) {
 /** Column labels for the repair rows below it. */
 function RepairHeader() {
   return (
-    <div className="flex items-center justify-between gap-2 pt-1 text-[11px] text-slate-500">
+    <div className="flex items-center justify-between gap-2 pt-1 text-[13px] text-slate-400">
       <span>Repairs, per second</span>
       <span className="flex gap-2">
         <span className="w-14 text-right" title="Hit points a second">
@@ -1157,7 +1157,7 @@ function RepairRow({
       <dt className="text-slate-400">{name}</dt>
       <dd className="flex gap-2 tabular-nums">
         <span
-          className={`w-14 text-right ${none ? "text-slate-600" : "text-slate-200"}`}
+          className={`w-14 text-right ${none ? "text-slate-400" : "text-slate-200"}`}
         >
           {none ? "–" : one(rate.hp)}
         </span>
@@ -1226,7 +1226,7 @@ function SimRow({
           className="h-5 w-5 shrink-0 rounded"
         />
         <span
-          className={`truncate ${setting.state === "offline" || setting.launched === 0 ? "text-slate-500" : "text-slate-200"}`}
+          className={`truncate ${setting.state === "offline" || setting.launched === 0 ? "text-slate-400" : "text-slate-200"}`}
         >
           {item.name}
         </span>
@@ -1288,11 +1288,11 @@ function SimRow({
                   title={s.title}
                   aria-pressed={setting.state === s.state}
                   onClick={() => onChange({ ...setting, state: s.state })}
-                  className={`px-1.5 py-0.5 text-[11px] ${
+                  className={`px-1.5 py-0.5 text-[13px] ${
                     setting.state === s.state
                       ? s.state === "overload"
-                        ? "bg-amber-600/40 text-amber-100"
-                        : "bg-sky-600/40 text-sky-100"
+                        ? "bg-warn/40 text-warn"
+                        : "bg-info/40 text-info"
                       : "text-slate-400 hover:bg-slate-700/50"
                   }`}
                 >
@@ -1324,14 +1324,14 @@ function SimPanel({
   return (
     <div className="space-y-1 rounded-lg bg-surface p-2 text-xs">
       <div className="flex items-center justify-between gap-2">
-        <h4 className="text-[11px] font-medium uppercase tracking-wide text-slate-500">
+        <h4 className="text-[13px] font-medium uppercase tracking-wide text-slate-400">
           Modules, ammo and drones
         </h4>
         <span className="flex items-center gap-2">
-          {busy && <span className="text-slate-500">Updating…</span>}
+          {busy && <span className="text-slate-400">Updating…</span>}
           <button
             type="button"
-            className="text-sky-300 hover:underline"
+            className="text-info hover:underline"
             onClick={onReset}
           >
             Reset
@@ -1345,7 +1345,7 @@ function SimPanel({
         if (rows.length === 0) return null;
         return (
           <div key={slot}>
-            <h5 className="mt-1 text-[11px] text-slate-500">{title}</h5>
+            <h5 className="mt-1 text-[13px] text-slate-400">{title}</h5>
             <ul className="divide-y divide-slate-800">
               {rows.map(({ item, i }) => (
                 <SimRow
@@ -1381,7 +1381,7 @@ function AugmentPanel({
     <div className="space-y-1 rounded-lg bg-surface p-2 text-xs">
       {groups.map(([key, title, slots]) => (
         <div key={key}>
-          <h4 className="text-[11px] font-medium uppercase tracking-wide text-slate-500">
+          <h4 className="text-[13px] font-medium uppercase tracking-wide text-slate-400">
             {title}
           </h4>
           <ul className="divide-y divide-slate-800">
@@ -1393,7 +1393,7 @@ function AugmentPanel({
                   key={slot.slot}
                   className="flex items-center justify-between gap-2 py-0.5"
                 >
-                  <span className="shrink-0 text-slate-500">
+                  <span className="shrink-0 text-slate-400">
                     Slot {slot.slot}
                   </span>
                   <select
@@ -1487,7 +1487,7 @@ function FitStats({ id }: { id: string }) {
   };
 
   const heading = (
-    <h3 className="text-xs font-medium uppercase tracking-wide text-slate-500">
+    <h3 className="text-xs font-medium uppercase tracking-wide text-slate-400">
       Ship stats
     </h3>
   );
@@ -1542,7 +1542,7 @@ function FitStats({ id }: { id: string }) {
             </option>
           ))}
         </select>
-        <span className="text-[11px] text-slate-500">
+        <span className="text-[13px] text-slate-400">
           Modules, implants and boosters as set below (a character starts with
           its active clone's implants), no fleet boosts, even damage. Data{" "}
           {view.data_version}, by EVEShip.fit.
@@ -1650,11 +1650,11 @@ function FitStats({ id }: { id: string }) {
                     label="As set"
                     value={
                       s.capacitor_stable !== null ? (
-                        <span className="text-emerald-300">
+                        <span className="text-ok">
                           stable at {Math.round(s.capacitor_stable)}%
                         </span>
                       ) : (
-                        <span className="text-amber-300">
+                        <span className="text-warn">
                           lasts {minSec(s.capacitor_lasts ?? 0)}
                         </span>
                       )
@@ -1706,7 +1706,7 @@ function FitStats({ id }: { id: string }) {
                 </StatGroup>
               </div>
               {s.problems.length > 0 && (
-                <ul className="space-y-0.5 text-xs text-amber-300">
+                <ul className="space-y-0.5 text-xs text-warn">
                   {s.problems.map((p, i) => (
                     <li key={i}>{p}</li>
                   ))}

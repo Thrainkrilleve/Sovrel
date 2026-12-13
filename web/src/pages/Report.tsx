@@ -75,8 +75,8 @@ interface Finding {
 }
 
 const SEVERITY_STYLE: Record<string, string> = {
-  high: "border-red-500/40 bg-red-500/10 text-red-300",
-  medium: "border-amber-500/40 bg-amber-500/10 text-amber-200",
+  high: "border-crit/40 bg-crit/10 text-crit",
+  medium: "border-warn/40 bg-warn/10 text-warn",
 };
 const RESTRICTION = ["Anyone who can read the blacklist", "Restricted", "Ultra restricted"];
 const CHECK_LABEL: Record<string, string> = {
@@ -142,7 +142,7 @@ export function ReportTab({ accountId }: { accountId: string }) {
   return (
     <div className="space-y-4">
       {data.blacklisted_at && (
-        <div className="flex items-start gap-2 rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-200">
+        <div className="flex items-start gap-2 rounded-xl border border-crit/40 bg-crit/10 px-4 py-3 text-sm text-crit">
           <Ban className="mt-0.5 h-4 w-4 shrink-0" />
           <span>
             Blacklisted on {date(data.blacklisted_at)}. Its characters can't sign in, and it stays in the default State.
@@ -239,8 +239,8 @@ function ItemCard({ item, done, canReview }: { item: ReportItem; done: () => voi
   return (
     <article className={`${card} space-y-2`}>
       <div className="flex flex-wrap items-center gap-2">
-        <span className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold uppercase ${SEVERITY_STYLE[item.severity]}`}>{item.severity}</span>
-        <span className="text-[11px] text-slate-500">
+        <span className={`rounded-full border px-2 py-0.5 text-[13px] font-semibold uppercase ${SEVERITY_STYLE[item.severity]}`}>{item.severity}</span>
+        <span className="text-[13px] text-slate-400">
           {item.confidence} · score {item.score}
           {item.latest && <> · latest {date(item.latest)}</>}
         </span>
@@ -258,14 +258,14 @@ function ItemCard({ item, done, canReview }: { item: ReportItem; done: () => voi
       </div>
       <p className="text-sm leading-relaxed text-slate-100">{item.text}</p>
       {item.ask && <p className="text-xs text-slate-300">Ask: {item.ask}</p>}
-      {item.clears && <p className="text-xs text-slate-500">{item.clears}</p>}
+      {item.clears && <p className="text-xs text-slate-400">{item.clears}</p>}
       {item.blacklist.length > 0 && (
-        <ul className="space-y-1 rounded-lg border border-red-500/30 bg-red-500/5 p-2 text-xs text-slate-300">
+        <ul className="space-y-1 rounded-lg border border-crit/30 bg-crit/5 p-2 text-xs text-slate-300">
           {item.blacklist.map((b) => (
             <li key={b.id}>
               <strong>{b.name}</strong> ({b.source === "alliance" ? "alliance blacklist" : "Sovrel blacklist"}
               {b.added_on && <>, {b.added_on}</>}
-              {b.added_by && <>, by {b.added_by}</>}): {b.reason || <em className="text-slate-500">reason restricted</em>}
+              {b.added_by && <>, by {b.added_by}</>}): {b.reason || <em className="text-slate-400">reason restricted</em>}
             </li>
           ))}
         </ul>
@@ -277,7 +277,7 @@ function ItemCard({ item, done, canReview }: { item: ReportItem; done: () => voi
           ))}
         </p>
       )}
-      {error && <p className="text-xs text-red-300">{error}</p>}
+      {error && <p className="text-xs text-crit">{error}</p>}
     </article>
   );
 }
@@ -314,11 +314,11 @@ function BlacklistButton({ accountId, blacklisted, done }: { accountId: string; 
   return (
     <div className="w-full sm:w-auto">
       {!open ? (
-        <button onClick={() => setOpen(true)} className="inline-flex items-center gap-1 rounded-lg border border-red-500/40 px-3 py-1.5 text-xs text-red-200 hover:bg-red-500/10">
+        <button onClick={() => setOpen(true)} className="inline-flex items-center gap-1 rounded-lg border border-crit/40 px-3 py-1.5 text-xs text-crit hover:bg-crit/10">
           <Ban className="h-3.5 w-3.5" /> Blacklist account
         </button>
       ) : (
-        <div className="space-y-2 rounded-xl border border-red-500/40 p-3">
+        <div className="space-y-2 rounded-xl border border-crit/40 p-3">
           <p className="text-xs text-slate-300">
             Signs the account out, removes its groups, keeps it in the default State and stops every character on it from signing in again.
           </p>
@@ -330,9 +330,9 @@ function BlacklistButton({ accountId, blacklisted, done }: { accountId: string; 
               </option>
             ))}
           </select>
-          {error && <p className="text-xs text-red-300">{error}</p>}
+          {error && <p className="text-xs text-crit">{error}</p>}
           <div className="flex gap-2">
-            <button disabled={busy || !reason.trim()} onClick={() => send("POST")} className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">
+            <button disabled={busy || !reason.trim()} onClick={() => send("POST")} className="rounded-lg bg-crit px-3 py-1.5 text-xs font-semibold text-slate-950 disabled:opacity-50">
               {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Blacklist"}
             </button>
             <button onClick={() => setOpen(false)} className="rounded-lg border border-line px-3 py-1.5 text-xs text-slate-300">
@@ -384,11 +384,11 @@ function RawFindings({ accountId, rawOnly, nonce, done, canReview }: { accountId
           <option value="expected">Marked expected</option>
           <option value="dismissed">Dismissed</option>
         </select>
-        {error && <p className="text-xs text-red-300">{error}</p>}
+        {error && <p className="text-xs text-crit">{error}</p>}
         {!rows ? (
           <Loading />
         ) : rows.length === 0 ? (
-          <p className="text-xs text-slate-500">None.</p>
+          <p className="text-xs text-slate-400">None.</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-xs">
@@ -414,7 +414,7 @@ function RawFindings({ accountId, rawOnly, nonce, done, canReview }: { accountId
                       <td className={td}>{date(f.evidence.window?.end ?? f.evidence.window?.start ?? f.last_seen)}</td>
                       <td className={td}>
                         {f.status === "new" ? "open" : f.status}
-                        {f.status_note && <span className="text-slate-500"> · {f.status_note}</span>}
+                        {f.status_note && <span className="text-slate-400"> · {f.status_note}</span>}
                       </td>
                       <td className={`${td} whitespace-nowrap text-right`}>
                         {canReview && f.status !== "new" && (
@@ -431,7 +431,7 @@ function RawFindings({ accountId, rawOnly, nonce, done, canReview }: { accountId
                       <tr>
                         <td colSpan={7} className="pb-2">
                           {/* Player-written text in here is shown as plain text, never as markup. */}
-                          <pre className="max-h-72 overflow-auto rounded-lg bg-canvas p-2 text-[11px] text-slate-400">{JSON.stringify(f.evidence, null, 2)}</pre>
+                          <pre className="max-h-72 overflow-auto rounded-lg bg-canvas p-2 text-[13px] text-slate-400">{JSON.stringify(f.evidence, null, 2)}</pre>
                         </td>
                       </tr>
                     )}

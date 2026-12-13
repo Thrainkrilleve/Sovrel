@@ -19,7 +19,39 @@ export interface Accent {
 
 export const DEFAULT_ACCENT: Accent = { hex: "#38bdf8", rgb: "56 189 248" };
 const CANVAS_BG = [11, 15, 20]; // #0B0F14
-const CACHE_PREFIX = "sovrel.accent.v1.";
+const CACHE_PREFIX = "sovrel.accent.v2.";
+
+/** Warning amber and critical red, in degrees. A selected accent must not sit on either. */
+const WARN_HUE = 38;
+const CRIT_HUE = 0;
+const SKY_HUE = 198;
+const HUE_GAP = 36;
+
+function hueDistance(a: number, b: number): number {
+  const d = Math.abs(a - b) % 360;
+  return Math.min(d, 360 - d);
+}
+
+export function clashesWithStatus(hueDegrees: number): boolean {
+  return hueDistance(hueDegrees, WARN_HUE) < HUE_GAP || hueDistance(hueDegrees, CRIT_HUE) < HUE_GAP;
+}
+
+/**
+ * Keeps a logo hue from reading as warn or crit. Returns degrees in 0–360, nudging toward the
+ * default sky accent when the hue is too close, or null when a nudge cannot clear both
+ * (the caller falls back to that sky accent).
+ */
+export function separateAccentHue(hueDegrees: number): number | null {
+  let deg = ((hueDegrees % 360) + 360) % 360;
+  if (!clashesWithStatus(deg)) return deg;
+  for (let step = 0; step < 8; step++) {
+    const delta = ((SKY_HUE - deg + 540) % 360) - 180;
+    if (Math.abs(delta) < 1) return null;
+    deg = (deg + Math.sign(delta) * Math.min(Math.abs(delta), 24) + 360) % 360;
+    if (!clashesWithStatus(deg)) return deg;
+  }
+  return null;
+}
 
 type Rgb = [number, number, number];
 
@@ -87,9 +119,12 @@ export function accentFromPixels(data: Uint8ClampedArray): Accent | null {
 
   const avg: Rgb = [sum[best][0] / weight[best], sum[best][1] / weight[best], sum[best][2] / weight[best]];
   const [h, s] = rgbToHsl(avg);
+  const safe = separateAccentHue(h * 360);
+  if (safe == null) return null;
+  const hue = safe / 360;
   const sat = Math.min(0.9, Math.max(0.55, s));
-  let rgb = hslToRgb(h, sat, 0.55);
-  for (let l = 0.55; l <= 0.85 && contrast(rgb, CANVAS_BG) < 4.5; l += 0.02) rgb = hslToRgb(h, sat, l);
+  let rgb = hslToRgb(hue, sat, 0.55);
+  for (let l = 0.55; l <= 0.85 && contrast(rgb, CANVAS_BG) < 4.5; l += 0.02) rgb = hslToRgb(hue, sat, l);
   const hex = "#" + rgb.map((v) => v.toString(16).padStart(2, "0")).join("");
   return { hex, rgb: rgb.join(" ") };
 }

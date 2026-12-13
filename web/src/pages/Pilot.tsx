@@ -84,12 +84,12 @@ export function Pilot() {
   }, [id, navigate]);
   if (error)
     return (
-      <div className="mx-auto max-w-3xl rounded-2xl border border-line bg-surface p-6 text-sm text-slate-300">
+      <div className="page rounded-xl border border-line bg-surface p-6 text-sm text-slate-300">
         {error.includes("not found") ? "This character isn't on your account, and you don't lead their corporation or alliance." : error}
       </div>
     );
   return (
-    <div className="grid place-items-center py-20 text-slate-500">
+    <div className="grid place-items-center py-20 text-slate-400">
       <Loader2 className="h-5 w-5 animate-spin" />
     </div>
   );
@@ -132,13 +132,13 @@ export function PilotView({ id }: { id: number }) {
 
   if (error)
     return (
-      <div className="mx-auto max-w-3xl rounded-2xl border border-line bg-surface p-6 text-sm text-slate-300">
+      <div className="page rounded-xl border border-line bg-surface p-6 text-sm text-slate-300">
         {error.includes("not found") || error.includes("404") ? "This character isn't on your account, and you don't lead their corporation or alliance." : error}
       </div>
     );
   if (!profile)
     return (
-      <div className="grid place-items-center py-20 text-slate-500">
+      <div className="grid place-items-center py-20 text-slate-400">
         <Loader2 className="h-5 w-5 animate-spin" />
       </div>
     );
@@ -153,17 +153,17 @@ export function PilotView({ id }: { id: number }) {
 
   return (
     <div className="space-y-5">
-      <header className="flex flex-wrap items-center gap-5 rounded-2xl border border-line bg-surface p-5">
+      <header className="flex flex-wrap items-center gap-5 rounded-xl border border-line bg-surface p-5">
         <img
           src={evePortrait("characters", c.character_id, 256)}
           alt=""
           style={{ viewTransitionName: `pilot-${c.character_id}` }}
-          className="h-24 w-24 rounded-2xl"
+          className="h-24 w-24 rounded-xl"
         />
         <div className="min-w-0 flex-1">
           <h1 className="flex items-center gap-2 text-2xl font-bold text-slate-100">
             {c.character_name}
-            {c.is_main && <span className="rounded bg-accent/15 px-1.5 py-0.5 text-[10px] font-bold text-accent">MAIN</span>}
+            {c.is_main && <span className="rounded bg-accent/15 px-1.5 py-0.5 text-[13px] font-bold text-accent">MAIN</span>}
           </h1>
           <div className="mt-1 flex flex-wrap items-center gap-3 text-sm text-slate-300">
             <span className="flex items-center gap-1.5">
@@ -180,11 +180,11 @@ export function PilotView({ id }: { id: number }) {
           {pub && (
             <div className="mt-2 flex flex-wrap gap-4 text-xs text-slate-400">
               <span>
-                Born {date(pub.birthday)} <span className="text-slate-500">({age(pub.birthday)})</span>
+                Born {date(pub.birthday)} <span className="text-slate-400">({age(pub.birthday)})</span>
               </span>
               {pub.security_status != null && (
                 <span>
-                  Security <strong className={pub.security_status < 0 ? "text-red-300" : "text-slate-200"}>{Number(pub.security_status).toFixed(2)}</strong>
+                  Security <strong className={pub.security_status < 0 ? "text-crit" : "text-slate-200"}>{Number(pub.security_status).toFixed(2)}</strong>
                 </span>
               )}
             </div>
@@ -194,7 +194,7 @@ export function PilotView({ id }: { id: number }) {
           <button
             onClick={refresh}
             disabled={refreshing}
-            className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-xs text-slate-300 hover:text-slate-100 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-xs text-slate-300 hover:text-slate-100 disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} /> {refreshing ? "Refreshing…" : "Refresh now"}
           </button>
@@ -202,11 +202,11 @@ export function PilotView({ id }: { id: number }) {
       </header>
 
       {unshared.length > 1 && (
-        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-surface px-5 py-3 text-xs text-slate-300">
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-surface px-5 py-3 text-xs text-slate-300">
           <span className="flex-1">{unshared.length} sections below aren&apos;t shared yet. Share them all with one EVE sign-in, or pick them one by one.</span>
           <button
             onClick={() => setGrant({ characterId: c.character_id, characterName: c.character_name, categories: unshared })}
-            className="rounded-full bg-accent px-3 py-1 font-semibold text-canvas hover:brightness-110"
+            className="rounded-lg bg-accent px-3 py-1 font-semibold text-canvas hover:brightness-110"
           >
             Share all {unshared.length}
           </button>
@@ -232,7 +232,7 @@ export function PilotView({ id }: { id: number }) {
 
         <aside className="space-y-4">
           {pub && (
-            <section className="rounded-2xl border border-line bg-surface p-4">
+            <section className="rounded-xl border border-line bg-surface p-4">
               <h2 className="mb-2 text-xs font-semibold tracking-wide text-slate-400 uppercase">Corporation history</h2>
               <ol className="max-h-96 space-y-1.5 overflow-y-auto">
                 {(pub.history as { corporation_id: number; start_date: string; is_deleted: boolean }[]).map((h, i) => (
@@ -240,13 +240,13 @@ export function PilotView({ id }: { id: number }) {
                     <img src={evePortrait("corporations", h.corporation_id, 32)} alt="" className="h-5 w-5 rounded" />
                     <span className="flex-1 truncate">
                       {name(h.corporation_id)}
-                      {h.is_deleted && <span className="text-slate-500"> (closed)</span>}
+                      {h.is_deleted && <span className="text-slate-400"> (closed)</span>}
                     </span>
-                    <span className="font-mono-tabular text-slate-500">{date(h.start_date)}</span>
+                    <span className="font-mono-tabular text-slate-400">{date(h.start_date)}</span>
                   </li>
                 ))}
               </ol>
-              <p className="mt-2 text-[11px] text-slate-500">Public data, updated daily.</p>
+              <p className="mt-2 text-[13px] text-slate-400">Public data, updated daily.</p>
             </section>
           )}
         </aside>
@@ -272,21 +272,21 @@ function SectionCard({
   const body = useMemo(() => (s.state === "on" && s.data ? <SectionBody s={s} profile={profile} /> : null), [s, profile]);
 
   return (
-    <section className="flex flex-col rounded-2xl border border-line bg-surface p-4">
+    <section className="flex flex-col rounded-xl border border-line bg-surface p-4">
       <header className="mb-2 flex items-center gap-2">
         <h2 className="flex-1 text-sm font-semibold text-slate-100">{title}</h2>
-        {s.category?.sensitive && <span className="rounded-full bg-warn/15 px-2 py-0.5 text-[10px] font-semibold text-amber-300">Private</span>}
+        {s.category?.sensitive && <span className="rounded-full bg-warn/15 px-2 py-0.5 text-[13px] font-semibold text-warn">Private</span>}
       </header>
       {s.state === "off" ? (
         <p className="flex items-center gap-1.5 text-xs text-slate-400">
           <Lock className="h-3.5 w-3.5" /> {own ? "You switched this off. Sovrel doesn't read it." : "The pilot switched this off."}
         </p>
       ) : s.state === "no_token" ? (
-        <p className="flex items-center gap-1.5 text-xs text-amber-300/80">
+        <p className="flex items-center gap-1.5 text-xs text-warn/80">
           <AlertTriangle className="h-3.5 w-3.5" /> {own ? "Sovrel lost access to this character. Sign in again on Characters." : "Sovrel lost access to this character; nothing is being read."}
         </p>
       ) : s.state === "not_requested" ? (
-        <p className="text-xs text-slate-500">This organisation has it turned off.</p>
+        <p className="text-xs text-slate-400">This organisation has it turned off.</p>
       ) : (s.state === "not_granted" || s.state === "declined") && own && s.category ? (
         <ShareCard s={s} characterId={profile.character.character_id} onShare={onShare} onChanged={onChanged} />
       ) : s.state === "not_granted" ? (
@@ -294,14 +294,14 @@ function SectionCard({
       ) : s.state === "declined" ? (
         <p className="text-xs text-slate-400">The pilot chose not to share this.</p>
       ) : !s.data ? (
-        <p className="text-xs text-slate-500">{s.error ? `Couldn't read it: ${s.error}` : "Not read yet. It appears within a few minutes."}</p>
+        <p className="text-xs text-slate-400">{s.error ? `Couldn't read it: ${s.error}` : "Not read yet. It appears within a few minutes."}</p>
       ) : (
         body
       )}
-      <footer className="mt-auto pt-3 text-[11px] text-slate-500">
+      <footer className="mt-auto pt-3 text-[13px] text-slate-400">
         {s.category && <span>Who sees it: {s.category.who}. </span>}
         {s.fetched_at && <span>Updated {ago(s.fetched_at)}.</span>}
-        {s.state === "on" && s.data && s.error && <span className="text-amber-300/80"> Last try failed: {s.error}</span>}
+        {s.state === "on" && s.data && s.error && <span className="text-warn/80"> Last try failed: {s.error}</span>}
       </footer>
     </section>
   );
@@ -337,11 +337,11 @@ function ShareCard({
   return (
     <div className="space-y-2">
       <p className="text-xs text-slate-300">{cat.description}</p>
-      {s.state === "declined" && <p className="text-xs text-slate-500">You chose not to share this. You can still share it.</p>}
+      {s.state === "declined" && <p className="text-xs text-slate-400">You chose not to share this. You can still share it.</p>}
       <div className="flex items-center gap-3">
         <button
           onClick={() => onShare(cat.key)}
-          className="rounded-full bg-accent px-3 py-1 text-xs font-semibold text-canvas hover:brightness-110"
+          className="rounded-lg bg-accent px-3 py-1 text-xs font-semibold text-canvas hover:brightness-110"
         >
           Share {cat.label}
         </button>
@@ -351,7 +351,7 @@ function ShareCard({
           </button>
         )}
       </div>
-      {error && <p className="text-xs text-red-300">{error}</p>}
+      {error && <p className="text-xs text-crit">{error}</p>}
     </div>
   );
 }
@@ -359,7 +359,7 @@ function ShareCard({
 function Stat({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div>
-      <div className="text-[11px] text-slate-500">{label}</div>
+      <div className="text-[13px] text-slate-400">{label}</div>
       <div className="font-mono-tabular text-sm text-slate-100">{value}</div>
     </div>
   );
@@ -399,7 +399,7 @@ function SectionBody({ s, profile }: { s: SectionView; profile: Profile }) {
               <li key={g} className="text-xs">
                 <div className="flex justify-between text-slate-300">
                   <span>{g}</span>
-                  <span className="font-mono-tabular text-slate-500">{sp(n)}</span>
+                  <span className="font-mono-tabular text-slate-400">{sp(n)}</span>
                 </div>
                 <div className="mt-0.5 h-1 rounded bg-canvas">
                   <div className="h-1 rounded bg-accent/60" style={{ width: `${(n / max) * 100}%` }} />
@@ -411,13 +411,13 @@ function SectionBody({ s, profile }: { s: SectionView; profile: Profile }) {
             {d.queue_length > 0 ? (
               <>
                 Training <strong>{type(d.queue[0]?.skill_id)} {d.queue[0]?.level}</strong>
-                <span className="text-slate-500">
+                <span className="text-slate-400">
                   {" "}
                   · {d.queue_length} in queue{d.queue_ends ? `, ends ${date(d.queue_ends)}` : ""}
                 </span>
               </>
             ) : (
-              <span className="text-amber-300/80">Skill queue is empty</span>
+              <span className="text-warn/80">Skill queue is empty</span>
             )}
           </div>
           <div className="text-xs text-slate-400">
@@ -438,9 +438,9 @@ function SectionBody({ s, profile }: { s: SectionView; profile: Profile }) {
               {d.structure_id && !d.station_id && <span className="text-slate-400"> · {place(d.structure_id)}</span>}
             </div>
             <div>
-              {d.ship_name} <span className="text-slate-500">({type(d.ship_type_id)})</span>
+              {d.ship_name} <span className="text-slate-400">({type(d.ship_type_id)})</span>
             </div>
-            <div className={d.online ? "text-emerald-300" : "text-slate-500"}>{d.online ? "Online now" : `Offline · last login ${ago(d.last_login)}`}</div>
+            <div className={d.online ? "text-ok" : "text-slate-400"}>{d.online ? "Online now" : `Offline · last login ${ago(d.last_login)}`}</div>
           </div>
         </div>
       );
@@ -458,7 +458,7 @@ function SectionBody({ s, profile }: { s: SectionView; profile: Profile }) {
             {(d.top_places as { location_id: number; stacks: number }[]).map((p) => (
               <li key={p.location_id} className="flex justify-between gap-2">
                 <span className="truncate">{profile.names[p.location_id] ?? (p.location_id > 1e12 ? "A player structure" : `#${p.location_id}`)}</span>
-                <span className="font-mono-tabular text-slate-500">{p.stacks}</span>
+                <span className="font-mono-tabular text-slate-400">{p.stacks}</span>
               </li>
             ))}
           </ul>
@@ -475,9 +475,9 @@ function SectionBody({ s, profile }: { s: SectionView; profile: Profile }) {
             {(d.recent as { type: string; status: string; date_issued: string; price: number | null; title: string | null }[]).map((k, i) => (
               <li key={i} className="flex justify-between gap-2">
                 <span className="truncate">
-                  {k.type.replace("_", " ")} {k.title ? `· ${k.title}` : ""} <span className="text-slate-500">({k.status.replace("_", " ")})</span>
+                  {k.type.replace("_", " ")} {k.title ? `· ${k.title}` : ""} <span className="text-slate-400">({k.status.replace("_", " ")})</span>
                 </span>
-                <span className="font-mono-tabular text-slate-500">{k.price ? isk(k.price) : date(k.date_issued)}</span>
+                <span className="font-mono-tabular text-slate-400">{k.price ? isk(k.price) : date(k.date_issued)}</span>
               </li>
             ))}
           </ul>
@@ -493,7 +493,7 @@ function SectionBody({ s, profile }: { s: SectionView; profile: Profile }) {
           <ul className="space-y-0.5 text-xs text-slate-300">
             {(d.recent as { subject: string | null; from: number | null; timestamp: string | null }[]).map((m, i) => (
               <li key={i} className="truncate">
-                <span className="text-slate-500">{date(m.timestamp)}</span> {name(m.from)}: {m.subject || "(no subject)"}
+                <span className="text-slate-400">{date(m.timestamp)}</span> {name(m.from)}: {m.subject || "(no subject)"}
               </li>
             ))}
           </ul>
@@ -505,8 +505,8 @@ function SectionBody({ s, profile }: { s: SectionView; profile: Profile }) {
       return (
         <div className="grid grid-cols-3 gap-2">
           <Stat label="Contacts" value={d.contacts} />
-          <Stat label="Positive" value={<span className="text-sky-300">{d.positive}</span>} />
-          <Stat label="Negative" value={<span className="text-red-300">{d.negative}</span>} />
+          <Stat label="Positive" value={<span className="text-info">{d.positive}</span>} />
+          <Stat label="Negative" value={<span className="text-crit">{d.negative}</span>} />
           <Stat label="NPC standings" value={d.npc_standings} />
           <Stat label="Negative NPC" value={d.npc_negative} />
         </div>
@@ -527,6 +527,6 @@ function SectionBody({ s, profile }: { s: SectionView; profile: Profile }) {
         </div>
       );
     default:
-      return <pre className="text-[11px] text-slate-400">{JSON.stringify(d, null, 2)}</pre>;
+      return <pre className="text-[13px] text-slate-400">{JSON.stringify(d, null, 2)}</pre>;
   }
 }

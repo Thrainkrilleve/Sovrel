@@ -93,14 +93,14 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
             aria-expanded="true"
             aria-controls="cmd-results"
             aria-activedescendant={filtered[active] ? `cmd-${active}` : undefined}
-            className="w-full bg-transparent text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none"
+            className="w-full bg-transparent text-sm text-slate-100 placeholder:text-slate-400 focus:outline-none"
           />
-          <kbd className="rounded border border-slate-700 bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-400">ESC</kbd>
+          <kbd className="rounded border border-slate-700 bg-slate-800 px-1.5 py-0.5 text-[13px] text-slate-400">ESC</kbd>
         </div>
 
         <div ref={listRef} id="cmd-results" role="listbox" className="max-h-72 overflow-y-auto p-2">
           {filtered.length === 0 ? (
-            <div className="px-3 py-6 text-center text-xs text-slate-500">{t("palette.empty")}</div>
+            <div className="px-3 py-6 text-center text-xs text-slate-400">{t("palette.empty")}</div>
           ) : (
             filtered.map((item, i) => (
               <button
@@ -111,7 +111,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
                 aria-selected={i === active}
                 onMouseEnter={() => setActive(i)}
                 onClick={() => go(item.to)}
-                className={`flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-sm ${
+                className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm ${
                   i === active ? "bg-accent/10 text-accent" : "text-slate-200"
                 }`}
               >
@@ -119,7 +119,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
                   <item.icon className="h-4 w-4 shrink-0 opacity-70" />
                   {item.title}
                 </span>
-                <span className="font-mono-tabular text-[11px] text-slate-500">{item.sectionName}</span>
+                <span className="font-mono-tabular text-[13px] text-slate-400">{item.sectionName}</span>
               </button>
             ))
           )}

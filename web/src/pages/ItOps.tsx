@@ -202,7 +202,7 @@ export function ItOperations({ onChanged }: { onChanged: () => void }) {
 
   if (!data) {
     return error ? (
-      <p className="text-xs text-red-300">
+      <p className="text-xs text-crit">
         Could not load the IT overview: {error}
       </p>
     ) : null;
@@ -222,13 +222,13 @@ export function ItOperations({ onChanged }: { onChanged: () => void }) {
   return (
     <>
       {data.maintenance && (
-        <p className="flex items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-xs text-amber-200">
+        <p className="flex items-center gap-2 rounded-xl border border-warn/40 bg-warn/10 p-4 text-xs text-warn">
           <Wrench className="h-4 w-4 shrink-0" /> Maintenance mode is on. Pilots
           can&apos;t use Sovrel until it&apos;s turned off.
         </p>
       )}
-      {error && <p className="text-xs text-red-300">{error}</p>}
-      {notice && <p className="text-xs text-emerald-300">{notice}</p>}
+      {error && <p className="text-xs text-crit">{error}</p>}
+      {notice && <p className="text-xs text-ok">{notice}</p>}
 
       <Card title="Server">
         <Row
@@ -287,7 +287,7 @@ export function ItOperations({ onChanged }: { onChanged: () => void }) {
         </div>
         {data.maintenance &&
           (can("it.trigger_sde_import") || can("it.trigger_discord_sync")) && (
-            <p className="pt-2 text-xs text-slate-500">
+            <p className="pt-2 text-xs text-slate-400">
               The other actions wait until maintenance mode is off.
             </p>
           )}
@@ -321,13 +321,13 @@ export function ItOperations({ onChanged }: { onChanged: () => void }) {
                     <td className="py-1.5 pr-3">{q.queue}</td>
                     <td className="py-1.5 pr-3 text-right">{q.waiting}</td>
                     <td
-                      className={`py-1.5 pr-3 text-right ${q.retrying > 0 ? "text-amber-300" : ""}`}
+                      className={`py-1.5 pr-3 text-right ${q.retrying > 0 ? "text-warn" : ""}`}
                     >
                       {q.retrying}
                     </td>
                     <td className="py-1.5 pr-3 text-right">{q.running}</td>
                     <td
-                      className={`py-1.5 pr-3 text-right ${q.failed > 0 ? "text-red-300" : ""}`}
+                      className={`py-1.5 pr-3 text-right ${q.failed > 0 ? "text-crit" : ""}`}
                     >
                       {q.failed}
                     </td>
@@ -340,7 +340,7 @@ export function ItOperations({ onChanged }: { onChanged: () => void }) {
             </table>
           </div>
         )}
-        <p className="pt-2 text-xs text-slate-500">
+        <p className="pt-2 text-xs text-slate-400">
           A job that fails tries again, waiting longer each time. One that runs
           out of attempts is listed below and kept for a week. Sweeps that fail
           are queued again on their own within five minutes.
@@ -362,14 +362,14 @@ export function ItOperations({ onChanged }: { onChanged: () => void }) {
                     <span className="text-slate-400">{a.by ?? "someone"}</span>{" "}
                     {actionText(a)}
                   </span>
-                  <span className="shrink-0 font-mono-tabular text-slate-500">
+                  <span className="shrink-0 font-mono-tabular text-slate-400">
                     {when(a.at)}
                   </span>
                 </li>
               ))}
             </ul>
           )}
-          <p className="pt-2 text-xs text-slate-500">
+          <p className="pt-2 text-xs text-slate-400">
             The full history is on Admin → Audit Log.
           </p>
         </Card>
@@ -377,7 +377,7 @@ export function ItOperations({ onChanged }: { onChanged: () => void }) {
 
       <Card title={`Failed jobs (${data.failed_total})`}>
         {data.failed.length === 0 ? (
-          <p className="text-xs text-emerald-300">No failed jobs.</p>
+          <p className="text-xs text-ok">No failed jobs.</p>
         ) : (
           <ul className="divide-y divide-slate-800/60">
             {data.failed.map((j) => (
@@ -388,12 +388,12 @@ export function ItOperations({ onChanged }: { onChanged: () => void }) {
                 <div className="min-w-0 text-xs">
                   <p className="text-slate-200">
                     <span className="font-mono-tabular">{j.queue}</span>{" "}
-                    <span className="text-slate-500">
+                    <span className="text-slate-400">
                       #{j.id}, {j.attempts} of {j.max_attempts} attempts, failed{" "}
                       {when(j.failed_at)}
                     </span>
                   </p>
-                  <p className="break-words text-red-300">
+                  <p className="break-words text-crit">
                     {j.last_error ?? "no error recorded"}
                   </p>
                 </div>
@@ -410,7 +410,7 @@ export function ItOperations({ onChanged }: { onChanged: () => void }) {
           </ul>
         )}
         {data.failed_total > data.failed.length && (
-          <p className="pt-2 text-xs text-slate-500">
+          <p className="pt-2 text-xs text-slate-400">
             Showing the newest {data.failed.length}.
           </p>
         )}
@@ -553,8 +553,8 @@ function Row({
     good === undefined
       ? "text-slate-200"
       : good
-        ? "text-emerald-300"
-        : "text-amber-300";
+        ? "text-ok"
+        : "text-warn";
   return (
     <div className="flex items-center justify-between gap-4 border-b border-slate-800/60 py-2 text-sm">
       <span className="text-xs text-slate-400">{label}</span>
@@ -578,7 +578,7 @@ function Button({
     <button
       disabled={disabled}
       onClick={onClick}
-      className="flex shrink-0 items-center gap-1.5 rounded-md border border-line px-3 py-1.5 text-xs text-slate-200 hover:border-slate-600 disabled:opacity-50"
+      className="flex shrink-0 items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-xs text-slate-200 hover:border-slate-600 disabled:opacity-50"
     >
       {children}
     </button>

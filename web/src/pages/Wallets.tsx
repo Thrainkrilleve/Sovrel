@@ -141,10 +141,10 @@ export function Wallets() {
     }
   };
 
-  if (error) return <div className="mx-auto max-w-3xl rounded-2xl border border-line bg-surface p-6 text-sm text-slate-300">{error}</div>;
+  if (error) return <div className="page rounded-xl border border-line bg-surface p-6 text-sm text-slate-300">{error}</div>;
   if (leads && leads.length === 0)
     return (
-      <div className="mx-auto max-w-3xl rounded-2xl border border-line bg-surface p-6 text-sm text-slate-300">
+      <div className="page rounded-xl border border-line bg-surface p-6 text-sm text-slate-300">
         You don't lead any page. CEOs, directors and leadership groups set on Admin → Organisation see their corporation wallets here.
       </div>
     );
@@ -152,14 +152,14 @@ export function Wallets() {
   const name = (id: number | null) => (id == null ? "—" : (data?.names[id] ?? data?.corporations.find((c) => c.corporation_id === id)?.name ?? `#${id}`));
   const corpName = (id: number) => data?.corporations.find((c) => c.corporation_id === id)?.name ?? `#${id}`;
   const amount = (n: number | null) =>
-    n == null ? "—" : <span className={n < 0 ? "text-red-300" : "text-emerald-300"}>{`${n < 0 ? "−" : "+"}${isk(Math.abs(n))}`}</span>;
+    n == null ? "—" : <span className={n < 0 ? "text-crit" : "text-ok"}>{`${n < 0 ? "−" : "+"}${isk(Math.abs(n))}`}</span>;
   const picked = params.get("corp") ? Number(params.get("corp")) : null;
   const single = data && data.shown.length === 1 ? data.corporations.find((c) => c.corporation_id === data.shown[0]) : undefined;
   const connected = data?.corporations.filter((c) => c.character_id != null) ?? [];
   const notice = params.get("connected") ? "connected" : params.get("wallet_error");
 
   return (
-    <div className="nx-quick mx-auto max-w-7xl space-y-5">
+    <div className="nx-quick page-wide space-y-5">
       <header className="flex flex-wrap items-center gap-3">
         {data && <OrgLogo unit={data.unit} />}
         <div className="flex-1">
@@ -184,7 +184,7 @@ export function Wallets() {
 
       {notice && (
         <div
-          className={`flex items-start gap-2 rounded-xl border px-4 py-3 text-sm ${notice === "connected" ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200" : "border-amber-500/30 bg-amber-500/10 text-amber-200"}`}
+          className={`flex items-start gap-2 rounded-xl border px-4 py-3 text-sm ${notice === "connected" ? "border-ok/30 bg-ok/10 text-ok" : "border-warn/30 bg-warn/10 text-warn"}`}
         >
           {notice === "connected" ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" /> : <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />}
           <span className="flex-1">
@@ -217,7 +217,7 @@ export function Wallets() {
                     <span className="flex-1 truncate text-sm font-semibold text-slate-100">{c.name}</span>
                     {c.character_id != null && <span className="font-mono-tabular text-sm text-slate-100">{c.balances.length ? `${isk(sum(c))} ISK` : "—"}</span>}
                   </button>
-                  <div className="mt-2 text-[11px] text-slate-500">
+                  <div className="mt-2 text-[13px] text-slate-400">
                     {c.character_id == null ? (
                       "Not connected"
                     ) : (
@@ -227,16 +227,16 @@ export function Wallets() {
                     )}
                   </div>
                   {c.last_error && (
-                    <p className="mt-1.5 flex items-start gap-1.5 text-[11px] text-amber-300">
+                    <p className="mt-1.5 flex items-start gap-1.5 text-[13px] text-warn">
                       <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" /> {c.last_error}
                     </p>
                   )}
                   <div className="mt-3 flex gap-2">
-                    <button onClick={() => setConnecting(c)} className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs text-slate-300 hover:text-slate-100">
+                    <button onClick={() => setConnecting(c)} className="inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1 text-xs text-slate-300 hover:text-slate-100">
                       <Landmark className="h-3.5 w-3.5" /> {c.character_id == null ? "Connect wallet" : "Reconnect"}
                     </button>
                     {c.character_id != null && (
-                      <button onClick={() => disconnect(c)} className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs text-slate-500 hover:text-red-300">
+                      <button onClick={() => disconnect(c)} className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs text-slate-400 hover:text-crit">
                         <Unplug className="h-3.5 w-3.5" /> Disconnect
                       </button>
                     )}
@@ -318,8 +318,8 @@ export function Wallets() {
                               <td className={`${td} text-xs text-slate-300`}>{refLabel(j.ref_type)}</td>
                               <td className={`${td} text-xs text-slate-300`}>
                                 {j.description}
-                                {j.reason && <span className="block text-slate-500">“{j.reason}”</span>}
-                                <span className="block text-[11px] text-slate-500">
+                                {j.reason && <span className="block text-slate-400">“{j.reason}”</span>}
+                                <span className="block text-[13px] text-slate-400">
                                   {name(j.first_party_id)} → {name(j.second_party_id)}
                                 </span>
                               </td>
@@ -345,8 +345,8 @@ export function Wallets() {
                           {data.parties.map((p) => (
                             <tr key={p.party_id} className="border-b border-line/50">
                               <td className={`${td} text-slate-200`}>{name(p.party_id)}</td>
-                              <td className={`${td} text-right font-mono-tabular text-emerald-300`}>{p.received ? isk(p.received) : "—"}</td>
-                              <td className={`${td} text-right font-mono-tabular text-red-300`}>{p.sent ? isk(p.sent) : "—"}</td>
+                              <td className={`${td} text-right font-mono-tabular text-ok`}>{p.received ? isk(p.received) : "—"}</td>
+                              <td className={`${td} text-right font-mono-tabular text-crit`}>{p.sent ? isk(p.sent) : "—"}</td>
                               <td className={`${td} text-right font-mono-tabular text-slate-400`}>{p.entries}</td>
                               <td className={`${td} text-xs text-slate-400`}>{date(p.last_date)}</td>
                             </tr>
@@ -354,10 +354,10 @@ export function Wallets() {
                         </tbody>
                       </table>
                     )}
-                    {data.total === 0 && <p className="py-6 text-center text-xs text-slate-500">Nothing here yet.</p>}
+                    {data.total === 0 && <p className="py-6 text-center text-xs text-slate-400">Nothing here yet.</p>}
                   </div>
                   <Pager page={page} pages={Math.max(1, Math.ceil(data.total / PAGE_SIZE))} total={data.total} setPage={(p) => go({ page: p || null }, true)} />
-                  <p className="mt-2 text-[11px] text-slate-500">
+                  <p className="mt-2 text-[13px] text-slate-400">
                     EVE shows the last 30 days of journal; Sovrel keeps entries for {data.keep_days} days from when it first read them.
                   </p>
                 </section>
@@ -376,7 +376,7 @@ export function Wallets() {
 function ConnectDialog({ corp, policyVersion, onClose }: { corp: Corp; policyVersion: string; onClose: () => void }) {
   return (
     <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-slate-950/80 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="connect-title">
-      <form method="post" action="/sso/start" className="nx-rise w-full max-w-lg rounded-2xl border border-line bg-surface text-left">
+      <form method="post" action="/sso/start" className="nx-rise w-full max-w-lg rounded-xl border border-line bg-surface text-left">
         <header className="flex items-start gap-3 border-b border-line px-6 py-5">
           <img src={evePortrait("corporations", corp.corporation_id, 64)} alt="" className="h-10 w-10 rounded-lg" />
           <div className="flex-1">
@@ -385,7 +385,7 @@ function ConnectDialog({ corp, policyVersion, onClose }: { corp: Corp; policyVer
             </h2>
             <p className="mt-0.5 text-xs text-slate-400">You'll sign in with EVE once, as a character who can see the wallet in game.</p>
           </div>
-          <button type="button" onClick={onClose} className="rounded-md p-1 text-slate-500 hover:text-slate-200" aria-label="Close">
+          <button type="button" onClick={onClose} className="rounded-lg p-1 text-slate-400 hover:text-slate-200" aria-label="Close">
             <X className="h-4 w-4" />
           </button>
         </header>
@@ -405,10 +405,10 @@ function ConnectDialog({ corp, policyVersion, onClose }: { corp: Corp; policyVer
         <input type="hidden" name="link" value="1" />
         <input type="hidden" name="corp_wallet" value={corp.unit_id} />
         <footer className="flex justify-end gap-2 border-t border-line px-6 py-4">
-          <button type="button" onClick={onClose} className="rounded-full px-4 py-2 text-sm text-slate-400 hover:text-slate-200">
+          <button type="button" onClick={onClose} className="rounded-lg px-4 py-2 text-sm text-slate-400 hover:text-slate-200">
             Cancel
           </button>
-          <button type="submit" className="inline-flex items-center gap-1.5 rounded-full bg-accent px-4 py-2 text-sm font-semibold text-slate-950 hover:brightness-110">
+          <button type="submit" className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-slate-950 hover:brightness-110">
             <Landmark className="h-4 w-4" /> Sign in with EVE
           </button>
         </footer>

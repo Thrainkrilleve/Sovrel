@@ -69,7 +69,7 @@ export function SystemHealth() {
   useEffect(load, [load]);
 
   return (
-    <div className="mx-auto max-w-4xl space-y-5">
+    <div className="page space-y-5">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-xl font-bold text-slate-100">IT</h1>
@@ -80,14 +80,14 @@ export function SystemHealth() {
             load();
             setRound((r) => r + 1);
           }}
-          className="flex items-center gap-1.5 rounded-md border border-line px-3 py-1.5 text-xs text-slate-200 hover:border-slate-600"
+          className="flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-xs text-slate-200 hover:border-slate-600"
         >
           <RefreshCw className="h-3.5 w-3.5" /> Refresh
         </button>
       </div>
 
-      {state.status === "loading" && <p className="text-xs text-slate-500">Checking…</p>}
-      {state.status === "error" && <p className="text-xs text-red-300">Could not load health: {state.message}</p>}
+      {state.status === "loading" && <p className="text-xs text-slate-400">Checking…</p>}
+      {state.status === "error" && <p className="text-xs text-crit">Could not load health: {state.message}</p>}
       {state.status === "ready" && <HealthView data={state.data} />}
       <ItOperations key={round} onChanged={load} />
       <CommandSheet />
@@ -102,11 +102,11 @@ function HealthView({ data }: { data: AdminHealth }) {
   return (
     <>
       {update.update_available && update.latest && (
-        <p className="flex items-center gap-2 rounded-xl border border-sky-500/40 bg-sky-500/10 p-4 text-xs text-sky-200">
+        <p className="flex items-center gap-2 rounded-xl border border-info/40 bg-info/10 p-4 text-xs text-info">
           <ArrowUpCircle className="h-4 w-4 shrink-0" />
           <span>
             Sovrel {update.latest.version} is available (this server runs {update.current_version}).{" "}
-            <a href={update.latest.url} target="_blank" rel="noopener noreferrer" className="underline hover:text-sky-100">
+            <a href={update.latest.url} target="_blank" rel="noopener noreferrer" className="underline hover:text-info">
               Release notes
             </a>
           </span>
@@ -114,15 +114,15 @@ function HealthView({ data }: { data: AdminHealth }) {
       )}
 
       {edge.warnings.length > 0 ? (
-        <div className="space-y-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4">
+        <div className="space-y-2 rounded-xl border border-warn/40 bg-warn/10 p-4">
           {edge.warnings.map((w) => (
-            <p key={w} className="flex gap-2 text-xs text-amber-200">
+            <p key={w} className="flex gap-2 text-xs text-warn">
               <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {w}
             </p>
           ))}
         </div>
       ) : (
-        <p className="flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-xs text-emerald-300">
+        <p className="flex items-center gap-2 rounded-xl border border-ok/30 bg-ok/10 p-4 text-xs text-ok">
           <CheckCircle2 className="h-4 w-4" /> No configuration warnings.
         </p>
       )}
@@ -232,7 +232,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 function Row({ label, value, good }: { label: string; value: string; good?: boolean }) {
-  const color = good === undefined ? "text-slate-200" : good ? "text-emerald-300" : "text-amber-300";
+  const color = good === undefined ? "text-slate-200" : good ? "text-ok" : "text-warn";
   return (
     <div className="flex items-center justify-between gap-4 py-2">
       <dt className="text-xs text-slate-400">{label}</dt>
@@ -285,7 +285,7 @@ function TelemetryCard() {
         installs are running, which versions, and whether they hit errors. It holds a random ID, the version and three
         counts. No names, domain, characters or members. The receiver doesn&apos;t keep IP addresses.
       </p>
-      {error && <p className="text-xs text-red-300">{error}</p>}
+      {error && <p className="text-xs text-crit">{error}</p>}
       {data && (
         <>
           {data.receiver === null ? (
@@ -299,7 +299,7 @@ function TelemetryCard() {
                 onChange={(e) => void toggle(e.target.checked)}
               />
               Send the daily report
-              {!isSuperadmin && <span className="text-xs text-slate-500">(superadmin only)</span>}
+              {!isSuperadmin && <span className="text-xs text-slate-400">(superadmin only)</span>}
             </label>
           )}
           <dl className="divide-y divide-slate-800/60 text-sm">

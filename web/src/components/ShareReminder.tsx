@@ -73,7 +73,7 @@ export function ShareReminder({
 
   return (
     <section
-      className="rounded-2xl border border-accent/30 bg-accent/5 p-4"
+      className="rounded-xl border border-accent/30 bg-accent/5 p-4"
       aria-label="Requested data"
     >
       <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-100">
@@ -104,7 +104,7 @@ export function ShareReminder({
                 })
               }
               disabled={busy !== null}
-              className="rounded-full bg-accent px-3 py-1 font-semibold text-canvas hover:brightness-110 disabled:opacity-50"
+              className="rounded-lg bg-accent px-3 py-1 font-semibold text-canvas hover:brightness-110 disabled:opacity-50"
             >
               Share
             </button>
@@ -122,7 +122,7 @@ export function ShareReminder({
           </li>
         ))}
       </ul>
-      {error && <p className="mt-2 text-xs text-red-300">{error}</p>}
+      {error && <p className="mt-2 text-xs text-crit">{error}</p>}
       {grant && (
         <Disclosure link={false} grant={grant} onClose={() => setGrant(null)} />
       )}

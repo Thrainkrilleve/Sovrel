@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, Loader2, RefreshCw, Unlink } from "lucide-react";
 import { apiGet, apiSend, errorMessage } from "../lib/api";
+import { ListSkeleton } from "../components/Skeleton";
 import { type AddonConsent, laterKey, needsConsent } from "../lib/addonConsents";
 import { useMe } from "../lib/me";
 
@@ -120,21 +121,21 @@ export function Services() {
   const d = status?.linked;
 
   return (
-    <div className="mx-auto max-w-3xl space-y-5">
+    <div className="page space-y-5">
       <div>
         <h1 className="text-xl font-bold text-slate-100">Connected Services</h1>
         <p className="text-xs text-slate-400">Accounts outside EVE that Sovrel keeps in step with your access.</p>
       </div>
 
       {note && (
-        <p className={`flex gap-2 rounded-xl border px-4 py-3 text-sm ${note.ok ? "border-ok/30 bg-ok/10 text-emerald-200" : "border-warn/30 bg-warn/10 text-amber-200"}`}>
+        <p className={`flex gap-2 rounded-xl border px-4 py-3 text-sm ${note.ok ? "border-ok/30 bg-ok/10 text-ok" : "border-warn/30 bg-warn/10 text-warn"}`}>
           {note.ok ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" /> : <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />}
           {note.text}
         </p>
       )}
-      {error && <p className="text-xs text-red-300">{error}</p>}
+      {error && <p className="text-xs text-crit">{error}</p>}
 
-      <section className="nx-rise overflow-hidden rounded-2xl border border-line bg-surface">
+      <section className="nx-rise overflow-hidden rounded-xl border border-line bg-surface">
         <div className="flex items-center gap-3 border-b border-line bg-[#5865F2]/10 px-5 py-4">
           <span className="grid h-10 w-10 place-items-center rounded-xl bg-[#5865F2] text-white">
             <DiscordMark />
@@ -146,7 +147,7 @@ export function Services() {
         </div>
 
         <div className="p-5">
-          {!status && !error && <p className="text-xs text-slate-500">Loading…</p>}
+          {!status && !error && <ListSkeleton rows={3} />}
 
           {status && !status.enabled && (
             <p className="text-sm text-slate-400">Discord isn't set up on this Sovrel yet. An admin needs to add the bot settings.</p>
@@ -178,29 +179,29 @@ export function Services() {
                 )}
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-lg font-semibold text-slate-100">{d.username ?? "Discord user"}</div>
-                  <div className="font-mono-tabular text-xs text-slate-500">{d.discord_id}</div>
+                  <div className="font-mono-tabular text-xs text-slate-400">{d.discord_id}</div>
                 </div>
               </div>
 
               <dl className="grid gap-3 text-sm sm:grid-cols-3">
                 <div className="rounded-lg border border-line px-3 py-2">
-                  <dt className="text-[11px] font-semibold tracking-wider text-slate-500 uppercase">Server</dt>
+                  <dt className="text-[13px] font-semibold tracking-wider text-slate-400 uppercase">Server</dt>
                   <dd className={d.in_guild === false ? "text-warn" : "text-slate-200"}>
                     {d.in_guild === null ? "Checking…" : d.in_guild ? "Member" : "Not in the server"}
                   </dd>
                 </div>
                 <div className="rounded-lg border border-line px-3 py-2">
-                  <dt className="text-[11px] font-semibold tracking-wider text-slate-500 uppercase">Roles synced</dt>
+                  <dt className="text-[13px] font-semibold tracking-wider text-slate-400 uppercase">Roles synced</dt>
                   <dd className="text-slate-200">{d.synced_at ? ago(d.synced_at) : "Pending…"}</dd>
                 </div>
                 <div className="rounded-lg border border-line px-3 py-2">
-                  <dt className="text-[11px] font-semibold tracking-wider text-slate-500 uppercase">Linked</dt>
+                  <dt className="text-[13px] font-semibold tracking-wider text-slate-400 uppercase">Linked</dt>
                   <dd className="text-slate-200">{d.linked_at ? new Date(d.linked_at).toLocaleDateString() : "—"}</dd>
                 </div>
               </dl>
 
               {d.sync_error && (
-                <p className="flex gap-2 rounded-lg border border-warn/30 bg-warn/10 px-3 py-2 text-xs text-amber-200">
+                <p className="flex gap-2 rounded-lg border border-warn/30 bg-warn/10 px-3 py-2 text-xs text-warn">
                   <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {d.sync_error}
                 </p>
               )}
@@ -208,12 +209,12 @@ export function Services() {
               <div className="flex flex-wrap justify-end gap-2 border-t border-line pt-4">
                 {d.in_guild === false && (
                   <form method="post" action="/discord/link">
-                    <button type="submit" className="inline-flex items-center gap-1.5 rounded-md bg-[#5865F2] px-3 py-1.5 text-xs font-semibold text-white hover:brightness-110">
+                    <button type="submit" className="inline-flex items-center gap-1.5 rounded-lg bg-[#5865F2] px-3 py-1.5 text-xs font-semibold text-white hover:brightness-110">
                       Join the server
                     </button>
                   </form>
                 )}
-                <button onClick={() => act(() => apiSend("POST", "/api/v1/discord/sync"))} disabled={busy} className="inline-flex items-center gap-1.5 rounded-md border border-line px-3 py-1.5 text-xs text-slate-200 hover:border-slate-600">
+                <button onClick={() => act(() => apiSend("POST", "/api/v1/discord/sync"))} disabled={busy} className="inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-xs text-slate-200 hover:border-slate-600">
                   {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />} Sync now
                 </button>
                 <button
@@ -221,7 +222,7 @@ export function Services() {
                     if (window.confirm("Unlink Discord? Sovrel will take away the roles it gave you.")) void act(() => apiSend("POST", "/api/v1/discord/unlink"));
                   }}
                   disabled={busy}
-                  className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs text-red-300 hover:bg-red-500/10"
+                  className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs text-crit hover:bg-crit/10"
                 >
                   <Unlink className="h-3.5 w-3.5" /> Unlink
                 </button>
@@ -231,13 +232,13 @@ export function Services() {
         </div>
       </section>
 
-      <section className="overflow-hidden rounded-2xl border border-line bg-surface">
+      <section className="overflow-hidden rounded-xl border border-line bg-surface">
         <div className="border-b border-line px-5 py-4">
           <h2 className="font-semibold text-slate-100">Apps using your Sovrel sign-in</h2>
           <p className="text-xs text-slate-400">Revoking one stops that app from refreshing your sign-in. It does not sign you out of Sovrel.</p>
         </div>
         <div className="p-5">
-          {!apps && !error && <p className="text-xs text-slate-500">Loading…</p>}
+          {!apps && !error && <ListSkeleton rows={3} />}
           {apps && apps.length === 0 && (
             <p className="text-sm text-slate-400">You haven't allowed any apps yet. When you sign in to another tool with Sovrel, it shows up here.</p>
           )}
@@ -246,7 +247,7 @@ export function Services() {
               <li key={app.client_id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line px-3.5 py-3">
                 <div>
                   <div className="font-semibold text-slate-100">{app.name}</div>
-                  <div className="text-xs text-slate-500">{app.scopes.join(", ")} · since {new Date(app.granted_at).toLocaleDateString()}</div>
+                  <div className="text-xs text-slate-400">{app.scopes.join(", ")} · since {new Date(app.granted_at).toLocaleDateString()}</div>
                   {app.esi_categories.length > 0 && (
                     <div className="mt-1 text-xs text-slate-400">
                       May borrow EVE access for: {app.esi_categories.map((c) => c.replace(/_/g, " ")).join(", ")}.{" "}
@@ -263,7 +264,7 @@ export function Services() {
                       void act(() => apiSend("POST", `/api/v1/services/apps/${encodeURIComponent(app.client_id)}/revoke`));
                     }
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs text-red-300 hover:bg-red-500/10"
+                  className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs text-crit hover:bg-crit/10"
                 >
                   <Unlink className="h-3.5 w-3.5" /> Revoke
                 </button>
@@ -274,7 +275,7 @@ export function Services() {
       </section>
 
       {addons && addons.length > 0 && (
-        <section className="overflow-hidden rounded-2xl border border-line bg-surface">
+        <section className="overflow-hidden rounded-xl border border-line bg-surface">
           <div className="border-b border-line px-5 py-4">
             <h2 className="font-semibold text-slate-100">Add-ons that borrow EVE access</h2>
             <p className="text-xs text-slate-400">Add-ons installed in Sovrel that can borrow tokens for your characters, if you allow them.</p>
@@ -317,7 +318,7 @@ export function Services() {
                       <button
                         disabled={busy}
                         onClick={allow}
-                        className="rounded-md bg-accent px-3 py-1.5 text-xs font-semibold text-canvas hover:brightness-110"
+                        className="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-canvas hover:brightness-110"
                       >
                         Allow
                       </button>
@@ -326,7 +327,7 @@ export function Services() {
                       <button
                         disabled={busy}
                         onClick={stop}
-                        className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs text-red-300 hover:bg-red-500/10"
+                        className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs text-crit hover:bg-crit/10"
                       >
                         <Unlink className="h-3.5 w-3.5" /> Stop lending
                       </button>

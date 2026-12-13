@@ -130,7 +130,7 @@ export function AddonPage() {
     return () => window.removeEventListener("message", listener);
   }, [page, slug, navigate, main?.character_id, main?.character_name, permissions]);
 
-  if (!pages || consent === undefined) return <p className="text-xs text-slate-500">{t("addonPage.loading")}</p>;
+  if (!pages || consent === undefined) return <p className="text-xs text-slate-400">{t("addonPage.loading")}</p>;
   if (!page) {
     return (
       <div className="rounded-xl border border-line bg-surface p-6">
@@ -151,7 +151,7 @@ export function AddonPage() {
         .catch((e) => setConsentError(errorMessage(e)));
     };
     return (
-      <div className="mx-auto max-w-xl space-y-4 rounded-2xl border border-line bg-surface p-6">
+      <div className="mx-auto max-w-xl space-y-4 rounded-xl border border-line bg-surface p-6">
         <div className="flex items-center gap-2">
           <KeyRound className="h-5 w-5 text-accent" aria-hidden="true" />
           <h1 className="text-lg font-bold text-slate-100">{t("addonPage.consent.title", { addon: consent.name })}</h1>
@@ -163,16 +163,16 @@ export function AddonPage() {
           ))}
         </ul>
         <p className="text-sm text-slate-400">{t("addonPage.consent.how")}</p>
-        <p className="text-xs text-slate-500">{t("addonPage.consent.undo")}</p>
-        {consentError && <p className="text-sm text-red-400">{consentError}</p>}
+        <p className="text-xs text-slate-400">{t("addonPage.consent.undo")}</p>
+        {consentError && <p className="text-sm text-crit">{consentError}</p>}
         <div className="flex gap-2">
           <button
             onClick={allow}
-            className="inline-flex items-center gap-1.5 rounded-md bg-accent px-3.5 py-1.5 text-xs font-semibold text-canvas hover:brightness-110"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-1.5 text-xs font-semibold text-canvas hover:brightness-110"
           >
             {t("addonPage.consent.allow")}
           </button>
-          <button onClick={later} className="rounded-md border border-line px-3 py-1.5 text-xs text-slate-200 hover:border-slate-600">
+          <button onClick={later} className="rounded-lg border border-line px-3 py-1.5 text-xs text-slate-200 hover:border-slate-600">
             {t("addonPage.consent.later")}
           </button>
         </div>
@@ -183,9 +183,9 @@ export function AddonPage() {
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-2">
-        <Puzzle className="h-4 w-4 text-slate-500" aria-hidden="true" />
+        <Puzzle className="h-4 w-4 text-slate-400" aria-hidden="true" />
         <h1 className="text-xl font-bold text-slate-100">{page.title}</h1>
-        <span className="text-xs text-slate-500">{t("addonPage.by", { addon: page.addon })}</span>
+        <span className="text-xs text-slate-400">{t("addonPage.by", { addon: page.addon })}</span>
       </div>
       {/* The border sits on a wrapper so the frame's height is all page. */}
       <div className="overflow-hidden rounded-xl border border-line bg-surface">

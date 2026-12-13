@@ -111,13 +111,13 @@ function Row({ e, onAccount }: { e: AuditEntry; onAccount?: (id: string) => void
       <span className="text-slate-200">{e.actor_name ?? (e.metadata?.via === "cli" ? "the server command line" : "an account")}</span>
     )
   ) : (
-    <span className="text-slate-500">Sovrel</span>
+    <span className="text-slate-400">Sovrel</span>
   );
   const target = e.target_label ?? `${e.target_type} ${e.target_id.length > 12 ? e.target_id.slice(0, 8) + "…" : e.target_id}`;
   return (
     <li className="px-3 py-2 text-xs">
       <div className="flex flex-wrap items-baseline gap-x-2">
-        <span className="w-32 shrink-0 font-mono-tabular text-slate-500">{when(e.created_at)}</span>
+        <span className="w-32 shrink-0 font-mono-tabular text-slate-400">{when(e.created_at)}</span>
         <span className="font-semibold text-slate-100">{actionText(e.action)}</span>
         <span className="text-slate-400">
           {e.target_type === "account" && onAccount ? (
@@ -128,15 +128,15 @@ function Row({ e, onAccount }: { e: AuditEntry; onAccount?: (id: string) => void
             target
           )}
         </span>
-        <span className="text-slate-500">by {actor}</span>
+        <span className="text-slate-400">by {actor}</span>
         {meta && (
-          <button onClick={() => setOpen((o) => !o)} className="ml-auto text-slate-500 hover:text-slate-200" aria-expanded={open}>
+          <button onClick={() => setOpen((o) => !o)} className="ml-auto text-slate-400 hover:text-slate-200" aria-expanded={open}>
             <ChevronRight className={`inline h-3.5 w-3.5 transition ${open ? "rotate-90" : ""}`} /> details
           </button>
         )}
       </div>
       {open && (
-        <pre className="mt-1.5 overflow-x-auto rounded-md bg-canvas p-2 text-[11px] text-slate-300">
+        <pre className="mt-1.5 overflow-x-auto rounded-lg bg-canvas p-2 text-[13px] text-slate-300">
           {JSON.stringify(e.metadata, null, 2)}
           {e.client_ip && `\nIP ${e.client_ip}`}
           {`\n${e.action} · ${e.target_type} ${e.target_id}`}
@@ -147,7 +147,7 @@ function Row({ e, onAccount }: { e: AuditEntry; onAccount?: (id: string) => void
 }
 
 export function AuditList({ entries, onAccount, empty = "Nothing recorded." }: { entries: AuditEntry[]; onAccount?: (id: string) => void; empty?: string }) {
-  if (entries.length === 0) return <p className="text-xs text-slate-500">{empty}</p>;
+  if (entries.length === 0) return <p className="text-xs text-slate-400">{empty}</p>;
   return (
     <ul className="divide-y divide-line rounded-xl border border-line">
       {entries.map((e) => (

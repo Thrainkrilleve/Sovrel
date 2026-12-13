@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { Snowflake } from "lucide-react";
 import { apiGet, errorMessage } from "../lib/api";
+import { ListSkeleton } from "../components/Skeleton";
 import { evePortrait } from "../lib/eveImages";
 
 /* Mirrors crates/core-api/src/hr_snapshot.rs */
@@ -51,29 +52,29 @@ export function HrSnapshotTab({ accountId }: { accountId: string }) {
       .catch((e) => setError(errorMessage(e)));
   }, [accountId]);
 
-  if (error) return <p className="text-sm text-red-300">{error}</p>;
-  if (!list) return <p className="text-xs text-slate-500">Loading…</p>;
+  if (error) return <p className="text-sm text-crit">{error}</p>;
+  if (!list) return <ListSkeleton />;
   if (list.length === 0)
     return (
-      <p className="rounded-2xl border border-dashed border-line px-5 py-8 text-center text-sm text-slate-500">
+      <p className="rounded-xl border border-dashed border-line px-5 py-8 text-center text-sm text-slate-400">
         No snapshot. A snapshot is kept when a pilot who applied to a corporation switches a category off.
       </p>
     );
 
   return (
     <div className="space-y-4">
-      <p className="text-xs text-slate-500">
+      <p className="text-xs text-slate-400">
         Kept because this pilot applied to a corporation and later switched these categories off. Nothing new is read; the pilot no longer
         sees it. Deleted when the background-check retention runs out, or when the pilot shares the category again.
       </p>
       {list.map((s) => (
-        <section key={`${s.character_id}-${s.category}`} className="rounded-2xl border border-line bg-surface p-4">
+        <section key={`${s.character_id}-${s.category}`} className="rounded-xl border border-line bg-surface p-4">
           <header className="mb-3 flex flex-wrap items-center gap-2">
             <img src={evePortrait("characters", s.character_id, 32)} alt="" className="h-6 w-6 rounded-full" />
             <h3 className="text-sm font-semibold text-slate-100">
               {s.character_name ?? s.character_id} · <span className="capitalize">{s.category}</span>
             </h3>
-            <span className="flex items-center gap-1 rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[11px] text-sky-200">
+            <span className="flex items-center gap-1 rounded-full border border-info/30 bg-info/10 px-2 py-0.5 text-[13px] text-info">
               <Snowflake className="h-3 w-3" />
               {s.captured_at ? `captured on ${date(s.captured_at)}, ` : ""}
               switched off since {date(s.frozen_at)}
@@ -82,7 +83,7 @@ export function HrSnapshotTab({ accountId }: { accountId: string }) {
           <div className="space-y-4">
             {s.data.tables.map((t) => (
               <div key={t.title}>
-                <h4 className="mb-1 text-[11px] font-semibold tracking-wide text-slate-500 uppercase">
+                <h4 className="mb-1 text-[13px] font-semibold tracking-wide text-slate-400 uppercase">
                   {t.title}{" "}
                   <span className="font-normal normal-case">
                     ({t.rows.length.toLocaleString()}

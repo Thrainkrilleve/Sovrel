@@ -123,9 +123,9 @@ interface ProgramQuotes {
 }
 
 const button =
-  "inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-xs text-slate-300 hover:text-slate-100 disabled:opacity-50";
+  "inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-xs text-slate-300 hover:text-slate-100 disabled:opacity-50";
 const primary =
-  "inline-flex items-center gap-1.5 rounded-full bg-accent px-3 py-1.5 text-xs font-medium text-slate-950 disabled:opacity-50";
+  "inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-slate-950 disabled:opacity-50";
 
 function isk(n: number | null | undefined, exact = false): string {
   if (n == null) return "—";
@@ -136,16 +136,16 @@ function isk(n: number | null | undefined, exact = false): string {
 }
 
 const STATUS_STYLE: Record<Quote["status"], string> = {
-  open: "bg-sky-500/15 text-sky-300",
-  matched: "bg-emerald-500/15 text-emerald-300",
-  problem: "bg-red-500/15 text-red-300",
+  open: "bg-info/15 text-info",
+  matched: "bg-ok/15 text-ok",
+  problem: "bg-crit/15 text-crit",
   expired: "bg-slate-500/15 text-slate-400",
 };
 
 function Status({ q }: { q: Quote }) {
   return (
     <span
-      className={`rounded-full px-2 py-0.5 text-[11px] ${STATUS_STYLE[q.status]}`}
+      className={`rounded-full px-2 py-0.5 text-[13px] ${STATUS_STYLE[q.status]}`}
     >
       {q.status}
       {q.contract_status &&
@@ -212,7 +212,7 @@ export function Buyback() {
 
       {open.length === 0 ? (
         <section className={card}>
-          <p className="text-sm text-slate-500">
+          <p className="text-sm text-slate-400">
             No buyback program is running for you yet.
           </p>
         </section>
@@ -243,7 +243,7 @@ export function Buyback() {
                   <td className={td}>
                     <Status q={q} />
                     {q.problem && (
-                      <div className="mt-1 text-xs text-red-300">
+                      <div className="mt-1 text-xs text-crit">
                         {q.problem}
                       </div>
                     )}
@@ -332,12 +332,12 @@ function Sell({
             </option>
           ))}
         </select>
-        <span className="text-xs text-slate-500">
+        <span className="text-xs text-slate-400">
           pays {p.rate_percent}% of Jita buy · quotes hold {p.quote_hours}h
         </span>
       </div>
       {q ? (
-        <div className="space-y-3 rounded-xl border border-emerald-500/40 p-3">
+        <div className="space-y-3 rounded-xl border border-ok/40 p-3">
           <p className="text-sm text-slate-200">
             Quote accepted. In game, make an <b>item exchange</b> contract:
           </p>
@@ -515,7 +515,7 @@ export function BuybackPrograms() {
           <section className={`${card} space-y-3`}>
             <h2 className="font-medium text-slate-100">Your programs</h2>
             {mine.length === 0 ? (
-              <p className="text-sm text-slate-500">
+              <p className="text-sm text-slate-400">
                 No program yet. Start one below.
               </p>
             ) : (
@@ -549,9 +549,9 @@ export function BuybackPrograms() {
                       <td className={td}>{p.receiver_name ?? "—"}</td>
                       <td className={td}>
                         {p.last_error ? (
-                          <span className="text-red-300">Needs attention</span>
+                          <span className="text-crit">Needs attention</span>
                         ) : p.enabled ? (
-                          <span className="text-emerald-300">
+                          <span className="text-ok">
                             Taking quotes
                           </span>
                         ) : (
@@ -603,7 +603,7 @@ function StartProgram({
             </option>
           ))}
         </select>
-        <span className="text-xs text-slate-500">
+        <span className="text-xs text-slate-400">
           one program per page; members of the page and the pages under it can
           sell
         </span>
@@ -787,7 +787,7 @@ function Tile({
     <div className={`${card} space-y-1`}>
       <p className="text-xs text-slate-400">{label}</p>
       <p className="text-lg font-semibold text-slate-100">{value}</p>
-      <p className="text-xs text-slate-500">{children}</p>
+      <p className="text-xs text-slate-400">{children}</p>
     </div>
   );
 }
@@ -951,7 +951,7 @@ function ProgramEditor({
         <button className={primary} onClick={save}>
           {program ? "Save" : "Start program"}
         </button>
-        {saved && <span className="text-xs text-emerald-300">Saved</span>}
+        {saved && <span className="text-xs text-ok">Saved</span>}
         {program && (
           <button className={button} onClick={remove}>
             Delete program
@@ -1014,7 +1014,7 @@ function ProgramQuotesView({
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="text-sm font-medium text-slate-200">Quotes</h3>
-        <span className="text-xs text-slate-500">
+        <span className="text-xs text-slate-400">
           {data.open} open · {data.problems} with problems ·{" "}
           {isk(data.matched_30d_isk)} ISK matched in 30 days
           {program.checked_at &&
@@ -1040,7 +1040,7 @@ function ProgramQuotesView({
       </div>
       {error && <Note>{error}</Note>}
       {data.quotes.length === 0 ? (
-        <p className="text-sm text-slate-500">No quotes.</p>
+        <p className="text-sm text-slate-400">No quotes.</p>
       ) : (
         <table className="w-full text-sm">
           <thead>
@@ -1065,7 +1065,7 @@ function ProgramQuotesView({
                   <td className={td}>
                     <Status q={q} />
                     {q.problem && (
-                      <div className="mt-1 text-xs text-red-300">
+                      <div className="mt-1 text-xs text-crit">
                         {q.problem}
                       </div>
                     )}
@@ -1171,18 +1171,18 @@ function PlaceField({
       {character && !character.shares_places && (
         <button
           type="button"
-          className="text-[11px] text-slate-500 hover:text-slate-200"
+          className="text-[13px] text-slate-400 hover:text-slate-200"
           onClick={() => onShare(character)}
         >
           Search by name: share Find stations and structures for{" "}
           {character.character_name}
         </button>
       )}
-      {error && <p className="text-red-300">{error}</p>}
+      {error && <p className="text-crit">{error}</p>}
       {results && (
         <ul className="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-xl border border-line bg-surface p-1 shadow-lg">
           {results.length === 0 ? (
-            <li className="px-2 py-1.5 text-slate-500">
+            <li className="px-2 py-1.5 text-slate-400">
               Nothing found that {character?.character_name} can see.
             </li>
           ) : (
@@ -1196,7 +1196,7 @@ function PlaceField({
                     setResults(null);
                   }}
                 >
-                  {r.name} <span className="text-slate-500">({r.kind})</span>
+                  {r.name} <span className="text-slate-400">({r.kind})</span>
                 </button>
               </li>
             ))

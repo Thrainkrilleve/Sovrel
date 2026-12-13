@@ -5,6 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useSearchParams } from "react-router-dom";
 import { AlertTriangle, Check, Loader2, Plus, RefreshCw, Search, ShieldCheck, Trash2, UserPlus, UsersRound, X } from "lucide-react";
 import { apiGet, apiSend, errorMessage } from "../lib/api";
+import { ListSkeleton } from "../components/Skeleton";
 import { ListSearch, PAGE_SIZE, Pager } from "../components/Pager";
 import { evePortrait } from "../lib/eveImages";
 import { useMe } from "../lib/me";
@@ -80,20 +81,20 @@ const DiscordContext = createContext<DiscordAdmin | null>(null);
 /* ── Shared bits ───────────────────────────────────────────────────────────────── */
 
 const input =
-  "w-full rounded-md border border-line bg-canvas px-2.5 py-1.5 text-sm text-slate-100 placeholder:text-slate-600 focus:border-accent focus:outline-none";
+  "w-full rounded-lg border border-line bg-canvas px-2.5 py-1.5 text-sm text-slate-100 placeholder:text-slate-400 focus:border-accent focus:outline-none";
 const primaryBtn =
-  "inline-flex items-center gap-1.5 rounded-md bg-accent px-3.5 py-1.5 text-xs font-semibold text-canvas hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40";
+  "inline-flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-1.5 text-xs font-semibold text-canvas hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40";
 const ghostBtn =
-  "inline-flex items-center gap-1.5 rounded-md border border-line px-3 py-1.5 text-xs text-slate-200 hover:border-slate-600 disabled:opacity-40";
+  "inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-xs text-slate-200 hover:border-slate-600 disabled:opacity-40";
 const dangerBtn =
-  "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs text-red-300 hover:bg-red-500/10 disabled:opacity-40";
+  "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs text-crit hover:bg-crit/10 disabled:opacity-40";
 
 function Field({ label, hint, children }: { label: string; hint?: React.ReactNode; children: React.ReactNode }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-[11px] font-semibold tracking-wider text-slate-400 uppercase">{label}</span>
+      <span className="mb-1 block text-[13px] font-semibold tracking-wider text-slate-400 uppercase">{label}</span>
       {children}
-      {hint && <span className="mt-1 block text-xs text-slate-500">{hint}</span>}
+      {hint && <span className="mt-1 block text-xs text-slate-400">{hint}</span>}
     </label>
   );
 }
@@ -103,7 +104,7 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
     <section className="space-y-3 border-t border-line pt-5">
       <div>
         <h3 className="text-sm font-semibold text-slate-100">{title}</h3>
-        {hint && <p className="mt-0.5 text-xs text-slate-500">{hint}</p>}
+        {hint && <p className="mt-0.5 text-xs text-slate-400">{hint}</p>}
       </div>
       {children}
     </section>
@@ -113,7 +114,7 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
 function ErrorNote({ message }: { message: string | null }) {
   if (!message) return null;
   return (
-    <p role="alert" className="flex gap-2 rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-200">
+    <p role="alert" className="flex gap-2 rounded-lg border border-crit/30 bg-crit/10 px-3 py-2 text-xs text-crit">
       <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {message}
     </p>
   );
@@ -212,7 +213,7 @@ export function AccessControl() {
   }, [load, reloadMe]);
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5">
+    <div className="page-wide space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-xl font-bold text-slate-100">Access control</h1>
@@ -249,17 +250,17 @@ export function AccessControl() {
             }`}
           >
             {label}
-            {count !== undefined && <span className="ml-1.5 font-mono-tabular text-xs text-slate-500">{count}</span>}
+            {count !== undefined && <span className="ml-1.5 font-mono-tabular text-xs text-slate-400">{count}</span>}
           </button>
         ))}
       </nav>
 
       {error && !data && <ErrorNote message={`Could not load access settings: ${error}`} />}
-      {!data && !error && <p className="text-xs text-slate-500">Loading…</p>}
+      {!data && !error && <ListSkeleton />}
       {discord?.enabled && (
         <p
           className={`flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border px-4 py-2.5 text-xs ${
-            discord.error ? "border-warn/30 bg-warn/10 text-amber-200" : "border-line bg-surface text-slate-400"
+            discord.error ? "border-warn/30 bg-warn/10 text-warn" : "border-line bg-surface text-slate-400"
           }`}
         >
           {discord.error ? <AlertTriangle className="h-3.5 w-3.5 shrink-0" /> : <Check className="h-3.5 w-3.5 shrink-0 text-ok" />}
@@ -300,7 +301,7 @@ function StatesTab({ data, onChanged }: { data: Access; onChanged: () => void })
   return (
     <div className="grid gap-5 lg:grid-cols-[280px_1fr]">
       <aside className="space-y-2">
-        <p className="px-1 text-xs text-slate-500">Highest priority first. A pilot gets the first State whose rules match their main.</p>
+        <p className="px-1 text-xs text-slate-400">Highest priority first. A pilot gets the first State whose rules match their main.</p>
         <ul className="space-y-1.5">
           {data.states.map((s) => (
             <li key={s.id}>
@@ -312,7 +313,7 @@ function StatesTab({ data, onChanged }: { data: Access; onChanged: () => void })
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="truncate font-semibold text-slate-100">{s.name}</span>
-                  <span className="font-mono-tabular shrink-0 text-xs text-slate-500">P{s.priority}</span>
+                  <span className="font-mono-tabular shrink-0 text-xs text-slate-400">P{s.priority}</span>
                 </div>
                 <div className="mt-1 flex flex-wrap gap-x-3 text-xs text-slate-400">
                   <span>
@@ -340,7 +341,7 @@ function StatesTab({ data, onChanged }: { data: Access; onChanged: () => void })
       </aside>
 
       <div className="space-y-5">
-        <div className="rounded-2xl border border-line bg-surface p-5">
+        <div className="rounded-xl border border-line bg-surface p-5">
           {selected === "new" ? (
             <StateEditor
               key="new"
@@ -435,7 +436,7 @@ function StateEditor({
       <div className="flex items-start justify-between gap-4">
         <div>
           <h2 className="text-lg font-bold text-slate-100">{isNew ? "New State" : state.name}</h2>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-400">
             {isNew
               ? "Create it, then add the rules that decide who gets it."
               : state.is_default
@@ -522,7 +523,7 @@ const RULE_LABEL: Record<Rule["entity_type"], string> = {
 
 function RuleLogo({ category, id }: { category: string; id: number | null }) {
   if (!id || (category !== "corporation" && category !== "alliance")) {
-    return <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-raised text-slate-500"><ShieldCheck className="h-4 w-4" /></div>;
+    return <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-raised text-slate-400"><ShieldCheck className="h-4 w-4" /></div>;
   }
   return <img src={evePortrait(category === "corporation" ? "corporations" : "alliances", id, 64)} alt="" className="h-9 w-9 shrink-0 rounded-lg" />;
 }
@@ -544,7 +545,7 @@ function RuleEditor({ state, onChanged }: { state: StateDef; onChanged: () => vo
   return (
     <Section title="Who gets this State" hint="A pilot qualifies if their main character matches any one rule.">
       {state.rules.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-line px-3 py-4 text-center text-xs text-slate-500">
+        <p className="rounded-lg border border-dashed border-line px-3 py-4 text-center text-xs text-slate-400">
           No rules yet, so nobody gets this State.
         </p>
       ) : (
@@ -567,12 +568,12 @@ function RuleEditor({ state, onChanged }: { state: StateDef; onChanged: () => vo
                       <strong>{name}</strong>
                     )}
                   </div>
-                  <div className="text-xs text-slate-500">
+                  <div className="text-xs text-slate-400">
                     {RULE_LABEL[r.entity_type]}
                     {r.entity_type === "standing_min" && <ContactSyncNote rule={r} />}
                   </div>
                 </div>
-                <button onClick={() => remove(r)} className="rounded p-1.5 text-slate-500 hover:bg-red-500/10 hover:text-red-300" aria-label={`Remove rule for ${name}`}>
+                <button onClick={() => remove(r)} className="rounded p-1.5 text-slate-400 hover:bg-crit/10 hover:text-crit" aria-label={`Remove rule for ${name}`}>
                   <X className="h-4 w-4" />
                 </button>
               </li>
@@ -704,7 +705,7 @@ function AddRule({ stateId, onDone }: { stateId: string; onDone: (ok: boolean) =
       </form>
 
       {visible && visible.length === 0 && (
-        <p className="text-xs text-slate-500">No {wanted.join(" or ")} has exactly that name. EVE needs the full name, including any trailing dot.</p>
+        <p className="text-xs text-slate-400">No {wanted.join(" or ")} has exactly that name. EVE needs the full name, including any trailing dot.</p>
       )}
       {visible && visible.length > 0 && (
         <ul className="flex flex-wrap gap-2">
@@ -719,7 +720,7 @@ function AddRule({ stateId, onDone }: { stateId: string; onDone: (ok: boolean) =
                 <RuleLogo category={h.category} id={h.id} />
                 <span>
                   {h.name}
-                  <span className="block text-xs text-slate-500">{h.category}</span>
+                  <span className="block text-xs text-slate-400">{h.category}</span>
                 </span>
               </button>
             </li>
@@ -735,7 +736,7 @@ function AddRule({ stateId, onDone }: { stateId: string; onDone: (ok: boolean) =
 
       <ErrorNote message={error} />
       <div className="flex justify-end gap-2">
-        <button onClick={() => onDone(false)} className="rounded-md px-3 py-1.5 text-xs text-slate-300 hover:text-slate-100">
+        <button onClick={() => onDone(false)} className="rounded-lg px-3 py-1.5 text-xs text-slate-300 hover:text-slate-100">
           Cancel
         </button>
         <button onClick={add} disabled={busy || !picked || (type === "standing_min" && !standingValid)} className={primaryBtn}>
@@ -798,7 +799,7 @@ function GroupsTab({
   return (
     <div className="grid gap-5 lg:grid-cols-[280px_1fr]">
       <aside className="space-y-2">
-        <p className="px-1 text-xs text-slate-500">Groups add permissions on top of a pilot’s State: SIGs, fleet commanders, directors.</p>
+        <p className="px-1 text-xs text-slate-400">Groups add permissions on top of a pilot’s State: SIGs, fleet commanders, directors.</p>
         <ul className="space-y-1.5">
           {data.groups.map((g) => (
             <li key={g.id}>
@@ -829,7 +830,7 @@ function GroupsTab({
         </button>
       </aside>
 
-      <div className="rounded-2xl border border-line bg-surface p-5">
+      <div className="rounded-xl border border-line bg-surface p-5">
         {selected === "new" ? (
           <GroupEditor
             key="new"
@@ -913,7 +914,7 @@ function GroupEditor({ group, data, onSaved }: { group?: GroupDef; data: Access;
           <h2 className="flex items-center gap-2 text-lg font-bold text-slate-100">
             <UsersRound className="h-5 w-5 text-accent" /> {isNew ? "New Group" : group.name}
           </h2>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-400">
             {isNew
               ? "Pilots find it under Groups & SIGs. The permissions apply as soon as they’re in."
               : `${group.member_count} member${group.member_count === 1 ? "" : "s"}.`}
@@ -972,7 +973,7 @@ function GroupEditor({ group, data, onSaved }: { group?: GroupDef; data: Access;
             ))}
           </div>
           <div id="eligible-states">
-            <p className="mb-1.5 text-[11px] font-semibold tracking-wider text-slate-400 uppercase">Eligible States</p>
+            <p className="mb-1.5 text-[13px] font-semibold tracking-wider text-slate-400 uppercase">Eligible States</p>
             <div className="flex flex-wrap gap-1.5">
               {data.states.map((s) => (
                 <button
@@ -987,7 +988,7 @@ function GroupEditor({ group, data, onSaved }: { group?: GroupDef; data: Access;
                 </button>
               ))}
             </div>
-            <p className="mt-1 text-xs text-slate-500">{states.length ? "Only pilots in these States can join." : "None picked: nobody can join."}</p>
+            <p className="mt-1 text-xs text-slate-400">{states.length ? "Only pilots in these States can join." : "None picked: nobody can join."}</p>
           </div>
         </Section>
 
@@ -1018,7 +1019,7 @@ function GroupEditor({ group, data, onSaved }: { group?: GroupDef; data: Access;
           title="Rules"
           hint={kind === "auto" ? "Who Sovrel puts in this group." : "Optional: what pilots must pass to join and to stay."}
         >
-          {kind !== group.kind && <p className="text-xs text-amber-300">Save the change of how pilots join first.</p>}
+          {kind !== group.kind && <p className="text-xs text-warn">Save the change of how pilots join first.</p>}
           <GroupRules
             key={`${group.id}-${group.kind}`}
             groupId={group.id}
@@ -1044,16 +1045,16 @@ function Matrix({ data }: { data: Access }) {
   );
   return (
     <div className="space-y-2">
-      <p className="text-xs text-slate-500">Who holds each permission. A pilot has a permission if their State or any of their groups grants it. Edit on the States and Groups tabs.</p>
-      <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
+      <p className="text-xs text-slate-400">Who holds each permission. A pilot has a permission if their State or any of their groups grants it. Edit on the States and Groups tabs.</p>
+      <div className="overflow-x-auto rounded-xl border border-line bg-surface">
         <table className="w-full text-left text-sm">
           <thead>
             <tr className="border-b border-line">
-              <th className="sticky left-0 bg-surface px-4 py-3 text-[11px] font-semibold tracking-wider text-slate-500 uppercase">Permission</th>
+              <th className="sticky left-0 bg-surface px-4 py-3 text-[13px] font-semibold tracking-wider text-slate-400 uppercase">Permission</th>
               {columns.map((c) => (
                 <th key={c.key} className="px-3 py-3 text-center whitespace-nowrap">
                   <span className="block text-xs font-semibold text-slate-100">{c.name}</span>
-                  <span className={`block text-[10px] tracking-wider uppercase ${c.kind === "State" ? "text-accent" : "text-slate-500"}`}>{c.kind}</span>
+                  <span className={`block text-[13px] tracking-wider uppercase ${c.kind === "State" ? "text-accent" : "text-slate-400"}`}>{c.kind}</span>
                 </th>
               ))}
             </tr>
@@ -1063,7 +1064,7 @@ function Matrix({ data }: { data: Access }) {
               <tr key={p.code} className="hover:bg-raised/60">
                 <td className="sticky left-0 bg-surface px-4 py-2.5">
                   <span className="font-mono-tabular block text-xs font-semibold text-slate-100">{p.code}</span>
-                  <span className="block text-xs text-slate-500">{p.description}</span>
+                  <span className="block text-xs text-slate-400">{p.description}</span>
                 </td>
                 {columns.map((c) => (
                   <td key={c.key} className="px-3 py-2.5 text-center">
@@ -1216,17 +1217,17 @@ function StateMembers({ stateId, stateName }: { stateId: string; stateName: stri
       : "";
 
   return (
-    <section className="space-y-3 rounded-2xl border border-line bg-surface p-5">
+    <section className="space-y-3 rounded-xl border border-line bg-surface p-5">
       <div>
         <h2 className="text-sm font-semibold text-slate-100">
           Pilots in {stateName}{" "}
-          <span className="font-mono-tabular text-xs text-slate-500">{pageData?.total ?? ""}</span>
+          <span className="font-mono-tabular text-xs text-slate-400">{pageData?.total ?? ""}</span>
         </h2>
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-slate-400">
           Automatic means affiliation put them here. Manual is a forced State. The re-check keeps it until it expires or someone clears it, and ends a non-member override early if the pilot leaves the organisation. An override that forces a member State stays and is flagged.
         </p>
       </div>
-      {error && <p className="rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-200">{error}</p>}
+      {error && <p className="rounded-lg border border-crit/30 bg-crit/10 px-3 py-2 text-xs text-crit">{error}</p>}
       <form onSubmit={force} className="space-y-2">
         <div className="flex gap-2">
           <input
@@ -1259,7 +1260,7 @@ function StateMembers({ stateId, stateName }: { stateId: string; stateName: stri
                   }}
                 >
                   {hit.character_name}
-                  <span className="mt-0.5 block text-xs text-slate-500">
+                  <span className="mt-0.5 block text-xs text-slate-400">
                     main {hit.main_name} · {hit.corporation_name ?? "—"} · {hit.state_name ?? "No State"}
                   </span>
                 </button>
@@ -1276,22 +1277,22 @@ function StateMembers({ stateId, stateName }: { stateId: string; stateName: stri
       </form>
       <ListSearch value={query} onChange={setQuery} placeholder="Find a pilot by character name" className="w-full" />
       {!pageData ? (
-        <p className="text-xs text-slate-500">Loading…</p>
+        <ListSkeleton rows={3} />
       ) : pageData.total === 0 && !debounced ? (
-        <p className="text-xs text-slate-500">Nobody is in this State.</p>
+        <p className="text-xs text-slate-400">Nobody is in this State.</p>
       ) : pageData.members.length === 0 ? (
-        <p className="text-xs text-slate-500">No pilots match.</p>
+        <p className="text-xs text-slate-400">No pilots match.</p>
       ) : (
         <ul className="divide-y divide-line rounded-xl border border-line">
           {pageData.members.map((m) => (
             <li key={m.account_id} className="flex items-start gap-3 px-3 py-2.5">
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-semibold text-slate-100">{m.character_name ?? "Unknown pilot"}</div>
-                <div className="text-xs text-slate-500">
+                <div className="text-xs text-slate-400">
                   {m.corporation_name ?? "—"}
                   {m.alliance_name ? ` · ${m.alliance_name}` : ""}
                 </div>
-                <div className="text-xs text-slate-500">
+                <div className="text-xs text-slate-400">
                   {m.source === "manual"
                     ? `Manual${m.added_by_name ? ` by ${m.added_by_name}` : ""}${m.added_at ? ` · ${when(m.added_at)}` : ""}${m.until ? ` · until ${when(m.until)}` : ""}${m.reason ? ` · ${m.reason}` : ""}`
                     : "Automatic, by affiliation"}

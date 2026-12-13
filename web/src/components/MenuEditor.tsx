@@ -102,7 +102,7 @@ export function MenuEditor({
         role="dialog"
         aria-modal="true"
         aria-labelledby="menu-editor-title"
-        className="w-full max-w-2xl rounded-2xl border border-line bg-surface p-5 shadow-xl"
+        className="w-full max-w-2xl rounded-xl border border-line bg-surface p-5 shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-3 flex items-start justify-between gap-3">
@@ -118,10 +118,10 @@ export function MenuEditor({
         </div>
 
         <section className="mb-4 rounded-xl border border-line p-3">
-          <h3 className="mb-1 flex items-center gap-1.5 text-[11px] font-bold tracking-widest text-slate-500 uppercase">
+          <h3 className="mb-1 flex items-center gap-1.5 text-[13px] font-bold tracking-widest text-slate-400 uppercase">
             <Star className="h-3 w-3" /> {t("nav.section.favourites")}
           </h3>
-          {layout.favourites.length === 0 && <p className="text-xs text-slate-500">{t("menu.noFavourites")}</p>}
+          {layout.favourites.length === 0 && <p className="text-xs text-slate-400">{t("menu.noFavourites")}</p>}
           <ul className="space-y-0.5">
             {layout.favourites.map((key, i) => {
               const e = byKey.get(key);
@@ -152,7 +152,7 @@ export function MenuEditor({
           {layout.sections.map((section, si) => (
             <section key={section.id} className="rounded-xl border border-line p-3">
               <div className="mb-1 flex items-center gap-2">
-                <h3 className="flex-1 text-[11px] font-bold tracking-widest text-slate-500 uppercase">{titleOf(section.id)}</h3>
+                <h3 className="flex-1 text-[13px] font-bold tracking-widest text-slate-400 uppercase">{titleOf(section.id)}</h3>
                 <button type="button" className={iconButton} disabled={si === 0} aria-label={t("menu.moveUp", { name: titleOf(section.id) })}
                   onClick={() => setLayout((l) => ({ ...l, sections: move(l.sections, si, si - 1) }))}>
                   <ArrowUp className="h-3.5 w-3.5" />
@@ -162,7 +162,7 @@ export function MenuEditor({
                   <ArrowDown className="h-3.5 w-3.5" />
                 </button>
               </div>
-              {section.items.length === 0 && <p className="text-xs text-slate-500">{t("menu.emptySection")}</p>}
+              {section.items.length === 0 && <p className="text-xs text-slate-400">{t("menu.emptySection")}</p>}
               <ul className="space-y-0.5">
                 {section.items.map((key, i) => {
                   const e = byKey.get(key);
@@ -170,7 +170,7 @@ export function MenuEditor({
                   const Icon = e.icon;
                   const off = hidden.has(key);
                   return (
-                    <li key={key} className={`flex items-center gap-2 rounded px-1 py-0.5 text-sm ${off ? "text-slate-500 line-through" : "text-slate-200"}`}>
+                    <li key={key} className={`flex items-center gap-2 rounded px-1 py-0.5 text-sm ${off ? "text-slate-400 line-through" : "text-slate-200"}`}>
                       <Icon className="h-4 w-4 shrink-0 text-slate-400" />
                       <span className="flex-1 truncate">{e.label}</span>
                       <select
@@ -189,7 +189,7 @@ export function MenuEditor({
                       <button type="button" className={iconButton} disabled={i === section.items.length - 1} aria-label={t("menu.moveDown", { name: e.label })} onClick={() => moveItem(si, i, i + 1)}>
                         <ArrowDown className="h-3.5 w-3.5" />
                       </button>
-                      <button type="button" className={`${iconButton} ${favourite.has(key) ? "text-amber-300" : ""}`} aria-pressed={favourite.has(key)}
+                      <button type="button" className={`${iconButton} ${favourite.has(key) ? "text-warn" : ""}`} aria-pressed={favourite.has(key)}
                         aria-label={t(favourite.has(key) ? "menu.unpin" : "menu.pin", { name: e.label })} onClick={() => toggle("favourites", key)}>
                         <Star className="h-3.5 w-3.5" fill={favourite.has(key) ? "currentColor" : "none"} />
                       </button>
@@ -205,8 +205,8 @@ export function MenuEditor({
           ))}
         </div>
 
-        <p className="mt-3 text-xs text-slate-500">{t("menu.accessNote")}</p>
-        {error && <p className="mt-2 text-xs text-red-300">{error}</p>}
+        <p className="mt-3 text-xs text-slate-400">{t("menu.accessNote")}</p>
+        {error && <p className="mt-2 text-xs text-crit">{error}</p>}
         <div className="mt-4 flex flex-wrap justify-between gap-2">
           <button type="button" disabled={busy} onClick={() => void run(onReset)}
             className="inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-xs text-slate-300 hover:bg-raised">

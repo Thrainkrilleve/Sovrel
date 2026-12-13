@@ -94,28 +94,28 @@ interface PageSettings {
 /** Set before signing in to apply; the shell opens the form once the pilot is back. */
 export const APPLY_KEY = "sovrel.apply";
 
-const card = "rounded-2xl border border-line bg-surface p-5";
+const card = "rounded-xl border border-line bg-surface p-5";
 const input =
-  "w-full rounded-lg border border-line bg-canvas px-3 py-1.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-accent focus:outline-none";
+  "w-full rounded-lg border border-line bg-canvas px-3 py-1.5 text-sm text-slate-100 placeholder:text-slate-400 focus:border-accent focus:outline-none";
 const primaryBtn =
-  "inline-flex items-center gap-1.5 rounded-md bg-accent px-3.5 py-1.5 text-xs font-semibold text-canvas hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40";
+  "inline-flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-1.5 text-xs font-semibold text-canvas hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40";
 const ghostBtn =
-  "inline-flex items-center gap-1.5 rounded-md border border-line px-3 py-1.5 text-xs text-slate-200 hover:border-slate-600 disabled:opacity-40";
-const label = "mb-1 block text-[11px] font-semibold tracking-wide text-slate-500 uppercase";
+  "inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-xs text-slate-200 hover:border-slate-600 disabled:opacity-40";
+const label = "mb-1 block text-[13px] font-semibold tracking-wide text-slate-400 uppercase";
 
 const STATUS: Record<Status, { text: string; tone: string }> = {
-  new: { text: "New", tone: "border-sky-500/40 bg-sky-500/10 text-sky-200" },
+  new: { text: "New", tone: "border-info/40 bg-info/10 text-info" },
   claimed: {
     text: "In review",
-    tone: "border-amber-500/40 bg-amber-500/10 text-amber-200",
+    tone: "border-warn/40 bg-warn/10 text-warn",
   },
   approved: {
     text: "Approved",
-    tone: "border-emerald-500/40 bg-emerald-500/10 text-emerald-200",
+    tone: "border-ok/40 bg-ok/10 text-ok",
   },
   rejected: {
     text: "Rejected",
-    tone: "border-red-500/40 bg-red-500/10 text-red-200",
+    tone: "border-crit/40 bg-crit/10 text-crit",
   },
   withdrawn: { text: "Withdrawn", tone: "border-line text-slate-400" },
 };
@@ -123,7 +123,7 @@ const day = (s: string) => new Date(s).toLocaleDateString(undefined, { dateStyle
 
 function StatusBadge({ status }: { status: Status }) {
   const s = STATUS[status];
-  return <span className={`rounded-full border px-2 py-0.5 text-[11px] ${s.tone}`}>{s.text}</span>;
+  return <span className={`rounded-full border px-2 py-0.5 text-[13px] ${s.tone}`}>{s.text}</span>;
 }
 
 function CorpLogo({ id, size = "h-10 w-10" }: { id: number | null; size?: string }) {
@@ -145,11 +145,11 @@ function PublicFrame({ children }: { children: React.ReactNode }) {
     <div className="min-h-screen bg-[#05070A] text-slate-100">
       <header className="flex items-center gap-3 p-6">
         <a href="/" className="flex items-center gap-3">
-          <div className="grid h-8 w-8 place-items-center rounded-md bg-white text-sm font-black text-black">S</div>
+          <div className="grid h-8 w-8 place-items-center rounded-lg bg-white text-sm font-black text-black">S</div>
           <span className="text-sm font-bold tracking-[0.35em]">SOVREL</span>
         </a>
       </header>
-      <main className="mx-auto max-w-3xl space-y-4 px-6 pb-16">{children}</main>
+      <main className="page space-y-4 px-6 pb-16">{children}</main>
     </div>
   );
 }
@@ -167,8 +167,8 @@ export function JoinList() {
     <PublicFrame>
       <h1 className="text-3xl font-black tracking-tight">Recruiting now</h1>
       <p className="text-sm text-slate-400">Corporations looking for pilots. Pick one to read more and apply.</p>
-      {error && <p className="text-sm text-red-300">{error}</p>}
-      {pages && pages.length === 0 && <p className="text-sm text-slate-500">No corporation is recruiting at the moment.</p>}
+      {error && <p className="text-sm text-crit">{error}</p>}
+      {pages && pages.length === 0 && <p className="text-sm text-slate-400">No corporation is recruiting at the moment.</p>}
       <PageCards pages={pages ?? []} />
     </PublicFrame>
   );
@@ -181,12 +181,12 @@ function PageCards({ pages }: { pages: PublicPage[] }) {
         <li key={p.org_unit_id}>
           <Link
             to={`/join/${p.org_unit_id}`}
-            className="flex h-full gap-3 rounded-2xl border border-line bg-surface p-4 hover:border-slate-600"
+            className="flex h-full gap-3 rounded-xl border border-line bg-surface p-4 hover:border-slate-600"
           >
             <CorpLogo id={p.corporation_id} />
             <div className="min-w-0">
               <div className="font-semibold text-slate-100">{p.name}</div>
-              {p.alliance && <div className="text-xs text-slate-500">{p.alliance}</div>}
+              {p.alliance && <div className="text-xs text-slate-400">{p.alliance}</div>}
               <div className="mt-1 text-sm text-slate-300">{p.headline}</div>
             </div>
           </Link>
@@ -220,14 +220,14 @@ export function JoinPage() {
       <Link to="/join" className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-200">
         <ArrowLeft className="h-3.5 w-3.5" /> All recruiting corporations
       </Link>
-      {error && <p className="text-sm text-red-300">{error}</p>}
+      {error && <p className="text-sm text-crit">{error}</p>}
       {page && (
         <>
           <section className={`${card} flex flex-wrap items-center gap-4`}>
             <CorpLogo id={page.corporation_id} size="h-16 w-16" />
             <div className="min-w-0 flex-1">
               <h1 className="text-2xl font-bold text-slate-100">{page.name}</h1>
-              {page.alliance && <div className="text-sm text-slate-500">{page.alliance}</div>}
+              {page.alliance && <div className="text-sm text-slate-400">{page.alliance}</div>}
               <div className="mt-1 text-slate-200">{page.headline}</div>
             </div>
           </section>
@@ -252,7 +252,7 @@ export function JoinPage() {
               </p>
               <button
                 onClick={signIn}
-                className="mt-4 inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm font-bold text-black"
+                className="mt-4 inline-flex items-center gap-2 rounded-lg bg-white px-5 py-2.5 text-sm font-bold text-black"
               >
                 <LogIn className="h-4 w-4" /> Sign in with EVE to apply
               </button>
@@ -298,7 +298,7 @@ function ApplyForm({ unit, corp, form }: { unit: string; corp: string; form: Que
   if (sent)
     return (
       <section className={card}>
-        <p className="flex items-center gap-2 text-sm text-emerald-200">
+        <p className="flex items-center gap-2 text-sm text-ok">
           <Check className="h-4 w-4" /> Your application to {corp} is sent.
         </p>
         <p className="mt-2 text-sm text-slate-400">
@@ -334,7 +334,7 @@ function ApplyForm({ unit, corp, form }: { unit: string; corp: string; form: Que
         <label key={i} className="block">
           <span className="mb-1 block text-sm text-slate-200">
             {q.prompt}
-            {q.required ? <span className="text-red-300"> *</span> : <span className="text-slate-500"> (optional)</span>}
+            {q.required ? <span className="text-crit"> *</span> : <span className="text-slate-400"> (optional)</span>}
           </span>
           {q.kind === "long" ? (
             <textarea
@@ -367,7 +367,7 @@ function ApplyForm({ unit, corp, form }: { unit: string; corp: string; form: Que
           )}
         </label>
       ))}
-      <p className="text-xs text-slate-500">
+      <p className="text-xs text-slate-400">
         {corp}&apos;s recruiters see your answers, your characters and what you share while the application is open. If you switch a
         category off after applying, they keep what was stored until then (see the{" "}
         <a href="/privacy" target="_blank" rel="noopener" className="text-accent hover:underline">
@@ -375,7 +375,7 @@ function ApplyForm({ unit, corp, form }: { unit: string; corp: string; form: Que
         </a>
         ).
       </p>
-      {error && <p className="text-sm text-red-300">{error}</p>}
+      {error && <p className="text-sm text-crit">{error}</p>}
       <button className={primaryBtn} disabled={busy || !character}>
         <Send className="h-3.5 w-3.5" /> Send application
       </button>
@@ -415,17 +415,17 @@ export function MyRecruitment() {
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-semibold text-slate-100">Recruitment</h1>
-      {error && <p className="text-sm text-red-300">{error}</p>}
+      {error && <p className="text-sm text-crit">{error}</p>}
       <section className="space-y-2">
         <h2 className={label}>Your applications</h2>
-        {apps && apps.length === 0 && <p className="text-sm text-slate-500">You haven&apos;t applied anywhere.</p>}
+        {apps && apps.length === 0 && <p className="text-sm text-slate-400">You haven&apos;t applied anywhere.</p>}
         {apps?.map((a) => (
           <details key={a.id} className={card}>
             <summary className="flex cursor-pointer flex-wrap items-center gap-3">
               <CorpLogo id={a.corporation_id} size="h-8 w-8" />
               <span className="font-semibold text-slate-100">{a.corporation}</span>
               <StatusBadge status={a.status} />
-              <span className="text-xs text-slate-500">
+              <span className="text-xs text-slate-400">
                 as {a.character_name ?? "a character"} · sent {day(a.submitted_at)}
                 {a.decided_at && a.status !== "withdrawn" ? ` · decided ${day(a.decided_at)}` : ""}
               </span>
@@ -448,7 +448,7 @@ export function MyRecruitment() {
       <section className="space-y-2">
         <h2 className={label}>Recruiting now</h2>
         {pages.length === 0 ? (
-          <p className="text-sm text-slate-500">No corporation is recruiting at the moment.</p>
+          <p className="text-sm text-slate-400">No corporation is recruiting at the moment.</p>
         ) : (
           <PageCards pages={pages} />
         )}
@@ -458,13 +458,13 @@ export function MyRecruitment() {
 }
 
 function Answers({ answers }: { answers: Answer[] }) {
-  if (answers.length === 0) return <p className="mt-3 text-sm text-slate-500">No questions were asked.</p>;
+  if (answers.length === 0) return <p className="mt-3 text-sm text-slate-400">No questions were asked.</p>;
   return (
     <dl className="mt-3 space-y-3">
       {answers.map((a, i) => (
         <div key={i}>
-          <dt className="text-xs text-slate-500">{a.prompt}</dt>
-          <dd className="text-sm whitespace-pre-line text-slate-200">{a.answer || <span className="text-slate-500">–</span>}</dd>
+          <dt className="text-xs text-slate-400">{a.prompt}</dt>
+          <dd className="text-sm whitespace-pre-line text-slate-200">{a.answer || <span className="text-slate-400">–</span>}</dd>
         </div>
       ))}
     </dl>
@@ -534,7 +534,7 @@ export function Applications() {
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-semibold text-slate-100">Applications</h1>
-      {error && <p className="text-sm text-red-300">{error}</p>}
+      {error && <p className="text-sm text-crit">{error}</p>}
       {data && data.units.some((u) => u.can_edit) && (
         <section className={card}>
           <h2 className={label}>Recruiting pages</h2>
@@ -545,7 +545,7 @@ export function Applications() {
                 <li key={u.id}>
                   <button onClick={() => set("page", u.id)} className={ghostBtn}>
                     {u.name}
-                    <span className={u.is_open ? "text-emerald-300" : "text-slate-500"}>{u.is_open ? "open" : "closed"}</span>
+                    <span className={u.is_open ? "text-ok" : "text-slate-400"}>{u.is_open ? "open" : "closed"}</span>
                   </button>
                 </li>
               ))}
@@ -563,7 +563,7 @@ export function Applications() {
           </button>
         ))}
       </nav>
-      {data && data.applications.length === 0 && <p className="text-sm text-slate-500">No applications here.</p>}
+      {data && data.applications.length === 0 && <p className="text-sm text-slate-400">No applications here.</p>}
       <ul className="space-y-2">
         {data?.applications.map((a) => (
           <li key={a.id}>
@@ -573,12 +573,12 @@ export function Applications() {
             >
               <img src={evePortrait("characters", a.character_id, 32)} alt="" className="h-8 w-8 rounded-full" />
               <span className="font-semibold text-slate-100">{a.character_name ?? a.character_id}</span>
-              {a.main_name && a.main_name !== a.character_name && <span className="text-xs text-slate-500">main {a.main_name}</span>}
+              {a.main_name && a.main_name !== a.character_name && <span className="text-xs text-slate-400">main {a.main_name}</span>}
               <span className="text-xs text-slate-400">→ {a.corporation}</span>
               <StatusBadge status={a.status} />
-              {a.claimed_by_name && a.status === "claimed" && <span className="text-xs text-slate-500">by {a.claimed_by_name}</span>}
-              {a.missing.length > 0 && <span className="text-xs text-amber-300">{a.missing.length} not shared</span>}
-              <span className="ml-auto text-xs text-slate-500">{day(a.submitted_at)}</span>
+              {a.claimed_by_name && a.status === "claimed" && <span className="text-xs text-slate-400">by {a.claimed_by_name}</span>}
+              {a.missing.length > 0 && <span className="text-xs text-warn">{a.missing.length} not shared</span>}
+              <span className="ml-auto text-xs text-slate-400">{day(a.submitted_at)}</span>
             </button>
           </li>
         ))}
@@ -621,7 +621,7 @@ function ApplicationView({ id, onClose }: { id: string; onClose: () => void }) {
     }
   };
 
-  if (!a) return error ? <p className="text-sm text-red-300">{error}</p> : <p className="text-xs text-slate-500">Loading…</p>;
+  if (!a) return error ? <p className="text-sm text-crit">{error}</p> : <p className="text-xs text-slate-400">Loading…</p>;
   const openApp = a.status === "new" || a.status === "claimed";
 
   return (
@@ -645,7 +645,7 @@ function ApplicationView({ id, onClose }: { id: string; onClose: () => void }) {
         )}
       </section>
       {a.missing.length > 0 && (
-        <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm text-amber-200">
+        <p className="rounded-xl border border-warn/30 bg-warn/10 px-4 py-2 text-sm text-warn">
           Not shared when applying: {a.missing.join(", ")}.
         </p>
       )}
@@ -661,8 +661,8 @@ function ApplicationView({ id, onClose }: { id: string; onClose: () => void }) {
               <li key={c.character_id} className="flex items-center gap-2 text-sm">
                 <img src={evePortrait("characters", c.character_id, 32)} alt="" className="h-6 w-6 rounded-full" />
                 <span className="text-slate-100">{c.character_name}</span>
-                {c.is_main && <span className="text-[10px] text-slate-500 uppercase">main</span>}
-                <span className="truncate text-xs text-slate-500">{c.corporation ?? c.corporation_id}</span>
+                {c.is_main && <span className="text-[13px] text-slate-400 uppercase">main</span>}
+                <span className="truncate text-xs text-slate-400">{c.corporation ?? c.corporation_id}</span>
               </li>
             ))}
           </ul>
@@ -679,12 +679,12 @@ function ApplicationView({ id, onClose }: { id: string; onClose: () => void }) {
           disabled={!a.can_decide}
         />
         {a.decided_by_name && !openApp && (
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-400">
             {STATUS[a.status].text} by {a.decided_by_name}
             {a.decided_at ? ` on ${day(a.decided_at)}` : ""}
           </p>
         )}
-        {error && <p className="text-sm text-red-300">{error}</p>}
+        {error && <p className="text-sm text-crit">{error}</p>}
         {a.can_decide ? (
           <div className="flex flex-wrap gap-2">
             {a.status === "new" && (
@@ -712,7 +712,7 @@ function ApplicationView({ id, onClose }: { id: string; onClose: () => void }) {
             </button>
           </div>
         ) : (
-          <p className="text-xs text-slate-500">You can read this application but not decide it.</p>
+          <p className="text-xs text-slate-400">You can read this application but not decide it.</p>
         )}
       </section>
     </div>
@@ -736,7 +736,7 @@ function PageEditor({ unit, name, onClose }: { unit: string; name: string; onClo
   }, [unit]);
 
   const publicLink = useMemo(() => `${window.location.origin}/join/${unit}`, [unit]);
-  if (!page) return error ? <p className="text-sm text-red-300">{error}</p> : <p className="text-xs text-slate-500">Loading…</p>;
+  if (!page) return error ? <p className="text-sm text-crit">{error}</p> : <p className="text-xs text-slate-400">Loading…</p>;
 
   const patch = (p: Partial<PageSettings>) => {
     setSaved(false);
@@ -819,7 +819,7 @@ function PageEditor({ unit, name, onClose }: { unit: string; name: string; onClo
               </option>
             ))}
           </select>
-          <span className="mt-1 block text-xs text-slate-500">
+          <span className="mt-1 block text-xs text-slate-400">
             Members of this group see and decide applications to this corporation, and can open an applicant&apos;s account while the
             application is open.
           </span>
@@ -840,7 +840,7 @@ function PageEditor({ unit, name, onClose }: { unit: string; name: string; onClo
             <Plus className="h-3.5 w-3.5" /> Add question
           </button>
         </div>
-        {page.questions.length === 0 && <p className="text-sm text-slate-500">No questions: applying is just choosing a character.</p>}
+        {page.questions.length === 0 && <p className="text-sm text-slate-400">No questions: applying is just choosing a character.</p>}
         {page.questions.map((q, i) => (
           <div key={i} className="space-y-2 rounded-xl border border-line p-3">
             <div className="flex flex-wrap items-center gap-2">
@@ -871,7 +871,7 @@ function PageEditor({ unit, name, onClose }: { unit: string; name: string; onClo
               </button>
               <button
                 onClick={() => patch({ questions: page.questions.filter((_, j) => j !== i) })}
-                className="rounded p-1 text-slate-400 hover:text-red-300"
+                className="rounded p-1 text-slate-400 hover:text-crit"
                 aria-label="Remove"
               >
                 <Trash2 className="h-4 w-4" />
@@ -888,15 +888,15 @@ function PageEditor({ unit, name, onClose }: { unit: string; name: string; onClo
             )}
           </div>
         ))}
-        <p className="text-xs text-slate-500">Changing the questions never changes applications already sent.</p>
+        <p className="text-xs text-slate-400">Changing the questions never changes applications already sent.</p>
       </section>
-      {error && <p className="text-sm text-red-300">{error}</p>}
+      {error && <p className="text-sm text-crit">{error}</p>}
       <div className="flex items-center gap-3">
         <button disabled={busy} onClick={() => void save()} className={primaryBtn}>
           Save
         </button>
         {saved && (
-          <span className="flex items-center gap-1 text-xs text-emerald-300">
+          <span className="flex items-center gap-1 text-xs text-ok">
             <Check className="h-3.5 w-3.5" /> Saved
           </span>
         )}
