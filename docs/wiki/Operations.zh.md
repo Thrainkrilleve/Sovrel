@@ -16,7 +16,7 @@
 
 ## 备份
 
-现已单独成页：[备份](Backups.md#backups)。
+现已单独成页：[备份](Backups.md#what-a-backup-is)。
 
 ## 轮换保险库密钥
 
