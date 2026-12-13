@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Thrainkrilleve
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle, ChevronRight, Download, Info, ShieldAlert, SlidersHorizontal } from "lucide-react";
+import { AlertTriangle, Check, Download, Info, ShieldAlert, SlidersHorizontal, X } from "lucide-react";
 import { apiGet, errorMessage } from "../lib/api";
 import { evePortrait } from "../lib/eveImages";
 import { OrgLogo } from "../components/OrgLogo";
@@ -315,15 +315,18 @@ export function Members() {
         <ListSkeleton />
       ) : (
         <>
+          <TokenStrip members={page.members} />
+
           {page.corporations.length > 0 && (
-            <section className="rounded-xl border border-line bg-surface p-4">
-              <h2 className="mb-2 flex items-center gap-1.5 text-xs font-semibold tracking-wide text-slate-400 uppercase">
+            <details className="rounded-xl border border-line bg-surface p-4">
+              <summary className="flex cursor-pointer items-center gap-1.5 text-xs font-semibold tracking-wide text-slate-400 uppercase">
                 Registration by corporation
                 <span title="In-game members come from EVE's public data, read hourly. Registered counts every character (mains and alts) signed in to Sovrel.">
                   <Info className="h-3.5 w-3.5" />
                 </span>
-              </h2>
-              <div className="grid gap-x-6 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
+                <span className="ml-auto font-mono-tabular text-[13px] normal-case">{page.corporations.length}</span>
+              </summary>
+              <div className="mt-3 grid gap-x-6 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
                 {page.corporations.map((c) => {
                   const pct = c.in_game_members ? Math.min(100, Math.round((c.registered_characters / c.in_game_members) * 100)) : null;
                   return (
@@ -349,41 +352,43 @@ export function Members() {
                   );
                 })}
               </div>
-            </section>
+            </details>
           )}
 
           <section className="rounded-xl border border-line bg-surface p-4">
-            <div className="mb-3 flex flex-wrap items-center gap-2">
+            <div className="mb-3 flex items-center gap-2">
               <ListSearch value={query} onChange={setQuery} placeholder="Find a pilot or alt" />
               <button
                 onClick={() => setShowFilters((v) => !v)}
                 aria-expanded={showFilters}
-                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs ${nFilters ? "border-accent/50 text-accent" : "border-line text-slate-300 hover:text-slate-100"}`}
+                className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-xs ${nFilters ? "border-accent/50 text-accent" : "border-line text-slate-300 hover:text-slate-100"}`}
               >
                 <SlidersHorizontal className="h-3.5 w-3.5" /> Filters{nFilters > 0 && ` (${nFilters})`}
               </button>
-              {["all", "problems", "flagged", "blacklisted", ...Object.keys(CHECK_LABELS), ...page.requested.map((r) => `noanswer:${r.key}`)].map((k) =>
-                k !== "all" && k !== "problems" && !counts[k] ? null : (
-                  <button
-                    key={k}
-                    onClick={() => setFilter(k)}
-                    className={`rounded-full px-2.5 py-1 text-xs ${filter === k ? "bg-accent/15 text-accent" : "text-slate-400 hover:text-slate-200"}`}
-                  >
-                    {k === "all"
-                      ? "Everyone"
-                      : k === "problems"
-                        ? "Needs action"
-                        : k === "flagged"
-                          ? "Report items"
-                          : k === "blacklisted"
-                            ? "Blacklisted"
-                            : k.startsWith("noanswer:")
-                              ? `No answer: ${page.requested.find((r) => `noanswer:${r.key}` === k)?.label ?? k}`
-                              : CHECK_LABELS[k]}{" "}
-                    <span className="font-mono-tabular text-slate-400">{counts[k] ?? 0}</span>
-                  </button>
-                ),
-              )}
+              <ChipRow signature={Object.keys(counts).join(",") + filter}>
+                {["all", "problems", "flagged", "blacklisted", ...Object.keys(CHECK_LABELS), ...page.requested.map((r) => `noanswer:${r.key}`)].map((k) =>
+                  k !== "all" && k !== "problems" && !counts[k] ? null : (
+                    <button
+                      key={k}
+                      onClick={() => setFilter(k)}
+                      className={`shrink-0 rounded-full px-2.5 py-1 text-xs whitespace-nowrap ${filter === k ? "bg-accent/15 text-accent" : "text-slate-400 hover:text-slate-200"}`}
+                    >
+                      {k === "all"
+                        ? "Everyone"
+                        : k === "problems"
+                          ? "Needs action"
+                          : k === "flagged"
+                            ? "Report items"
+                            : k === "blacklisted"
+                              ? "Blacklisted"
+                              : k.startsWith("noanswer:")
+                                ? `No answer: ${page.requested.find((r) => `noanswer:${r.key}` === k)?.label ?? k}`
+                                : CHECK_LABELS[k]}{" "}
+                      <span className="font-mono-tabular text-slate-400">{counts[k] ?? 0}</span>
+                    </button>
+                  ),
+                )}
+              </ChipRow>
             </div>
             {showFilters && (
               <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-canvas/40 p-3">
@@ -465,22 +470,22 @@ export function Members() {
                 </thead>
                 <tbody className="divide-y divide-slate-800/60">
                   {rows.map((m) => {
-                    const expanded = open === m.account_id;
+                    const selected = open === m.account_id;
                     return (
-                      <Fragment key={m.account_id}>
-                        <tr className="align-top">
+                        <tr
+                          key={m.account_id}
+                          className={`cursor-pointer align-top ${selected ? "bg-accent/10" : "hover:bg-raised/50"}`}
+                          onClick={() => setOpen(selected ? null : m.account_id)}
+                          aria-selected={selected}
+                        >
                           <td className="py-2 pr-3">
                             <div className="flex items-center gap-2">
-                              <button
-                                onClick={() => setOpen(expanded ? null : m.account_id)}
-                                className="text-slate-400 hover:text-slate-200"
-                                aria-label={expanded ? "Hide characters" : "Show characters"}
-                                aria-expanded={expanded}
-                              >
-                                <ChevronRight className={`h-3.5 w-3.5 transition ${expanded ? "rotate-90" : ""}`} />
-                              </button>
                               <img src={evePortrait("characters", m.main.character_id, 32)} alt="" className="h-6 w-6 rounded-full" />
-                              <Link to={`/pilot/${m.main.character_id}`} className="font-semibold text-slate-100 hover:text-accent">
+                              <Link
+                                to={`/pilot/${m.main.character_id}`}
+                                onClick={(e) => e.stopPropagation()}
+                                className="font-semibold text-slate-100 hover:text-accent"
+                              >
                                 {m.main.character_name}
                               </Link>
                               {m.characters.length > 1 && <span className="text-[13px] text-slate-400">+{m.characters.length - 1}</span>}
@@ -491,7 +496,9 @@ export function Members() {
                             {name(m.main.corporation_id)}
                             {m.main.alliance_id && <div className="text-slate-400">{name(m.main.alliance_id)}</div>}
                           </td>
-                          <td className="py-2 pr-3 text-xs text-slate-300">{m.state ?? "—"}</td>
+                          <td className="py-2 pr-3 text-xs text-slate-300">
+                            <span className="rounded-full bg-raised px-2 py-0.5 text-[13px]">{m.state ?? "—"}</span>
+                          </td>
                           <td className="py-2 pr-3 text-xs text-slate-400">{age(m.main.birthday)}</td>
                           <td className="py-2 pr-3 text-xs text-slate-400">{age(m.main.corp_since)}</td>
                           <td className="py-2 pr-3 text-right font-mono-tabular text-xs text-slate-300">{sp(m.total_sp)}</td>
@@ -510,6 +517,7 @@ export function Members() {
                                 <Link
                                   to={`/account/${m.account_id}?tab=report`}
                                   title={m.report.top || "Open the report"}
+                                  onClick={(e) => e.stopPropagation()}
                                   className="inline-flex items-center gap-1 rounded-full bg-crit/20 px-2 py-0.5 text-[13px] font-semibold text-crit hover:bg-crit/30"
                                 >
                                   <ShieldAlert className="h-3 w-3" />
@@ -522,89 +530,20 @@ export function Members() {
                                     .join(" · ")}
                                 </Link>
                               )}
-                              {m.checks.length === 0 && !flagged(m) && <span className="text-xs text-ok/80">All good</span>}
+                              {m.checks.length === 0 && !flagged(m) && <Check className="h-4 w-4 text-ok" aria-label="All good" />}
                               {m.checks.map((k) => (
                                 <span
                                   key={k.key}
                                   title={k.text}
-                                  className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[13px] ${k.severity === "problem" ? "bg-crit/15 text-crit" : "bg-warn/15 text-warn"}`}
+                                  className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[13px] ${k.severity === "problem" ? "bg-crit/15 text-crit" : "bg-warn/15 text-warn"}`}
                                 >
-                                  {k.severity === "problem" && <AlertTriangle className="h-3 w-3" />}
-                                  {CHECK_LABELS[k.key] ?? k.key}
+                                  {k.severity === "problem" ? <AlertTriangle className="h-3.5 w-3.5" /> : <Info className="h-3.5 w-3.5" />}
+                                  <span className="max-w-28 truncate">{CHECK_LABELS[k.key] ?? k.key}</span>
                                 </span>
                               ))}
                             </div>
                           </td>
                         </tr>
-                        {expanded && (
-                          <tr>
-                            <td colSpan={8 + page.requested.length} className="bg-canvas/50 px-3 py-2">
-                              <ul className="space-y-1 text-xs">
-                                {m.report?.top && (
-                                  <li className="text-crit">
-                                    Report: {m.report.top}{" "}
-                                    <Link to={`/account/${m.account_id}?tab=report`} className="text-accent hover:underline">
-                                      Open report
-                                    </Link>
-                                  </li>
-                                )}
-                                {m.checks.map((k) => (
-                                  <li key={k.key} className={k.severity === "problem" ? "text-crit" : "text-warn"}>
-                                    {k.text}
-                                  </li>
-                                ))}
-                              </ul>
-                              <table className="mt-2 w-full text-xs">
-                                <tbody>
-                                  {m.characters.map((c) => (
-                                    <tr key={c.character_id}>
-                                      <td className="py-1 pr-3">
-                                        <Link to={`/pilot/${c.character_id}`} className="flex items-center gap-2 text-slate-200 hover:text-accent">
-                                          <img src={evePortrait("characters", c.character_id, 32)} alt="" className="h-5 w-5 rounded-full" />
-                                          {c.character_name}
-                                          {c.is_main && <span className="text-[13px] font-bold text-accent">MAIN</span>}
-                                        </Link>
-                                      </td>
-                                      <td className="py-1 pr-3 text-slate-400">
-                                        {name(c.corporation_id)}
-                                        {c.alliance_id && ` · ${name(c.alliance_id)}`}
-                                        {!c.in_org && <span className="ml-1 text-warn">(outside)</span>}
-                                      </td>
-                                      <td className="py-1 pr-3 text-slate-400">
-                                        {c.token_status === "valid"
-                                          ? "Token OK"
-                                          : c.token_status === "missing_scopes"
-                                            ? "Missing scopes"
-                                            : c.token_status
-                                              ? "Token lost"
-                                              : "No token"}
-                                      </td>
-                                      <td className="py-1 pr-3 text-slate-400">
-                                        {c.ship_type_id != null && shipName(c.ship_type_id)}
-                                        {c.solar_system_id != null && ` · ${place(c.solar_system_id)}`}
-                                      </td>
-                                      <td className="py-1 pr-3 text-slate-400">
-                                        {page.requested
-                                          .filter((r) => c.answers[r.key] && c.answers[r.key] !== "granted")
-                                          .map((r) => {
-                                            const a = c.answers[r.key];
-                                            const at = c.declined_at[r.key];
-                                            return `${r.label}: ${ANSWER_LABEL[a].toLowerCase()}${a === "declined" && at ? ` ${new Date(at).toLocaleDateString()}` : ""}`;
-                                          })
-                                          .join(" · ")}
-                                      </td>
-                                      <td className="py-1 text-slate-400">{c.restricted.length > 0 && `Off: ${c.restricted.join(", ")}`}</td>
-                                    </tr>
-                                  ))}
-                                </tbody>
-                              </table>
-                              <p className="mt-1 text-[13px] text-slate-400">
-                                Registered {new Date(m.joined_at).toLocaleDateString()} · Discord {m.discord_linked ? "linked" : "not linked"}
-                              </p>
-                            </td>
-                          </tr>
-                        )}
-                      </Fragment>
                     );
                   })}
                   {shown.length === 0 && (
@@ -619,8 +558,193 @@ export function Members() {
             </div>
             <Pager {...pager} />
           </section>
+          {open && (
+            <MemberDrawer
+              member={page.members.find((m) => m.account_id === open) ?? null}
+              onClose={() => setOpen(null)}
+              name={name}
+              place={place}
+              shipName={shipName}
+              requested={page.requested}
+            />
+          )}
         </>
       )}
+    </div>
+  );
+}
+
+function TokenStrip({ members }: { members: Member[] }) {
+  const characters = members.flatMap((m) => m.characters);
+  const valid = characters.filter((c) => c.token_status === "valid").length;
+  const incomplete = characters.filter((c) => c.token_status === "missing_scopes").length;
+  const missing = characters.length - valid - incomplete;
+  const items: [string, number, string, string][] = [
+    ["Characters", characters.length, "text-slate-100", "Mains and alts on this page"],
+    ["Valid", valid, "text-ok", "ESI token is usable"],
+    ["Incomplete", incomplete, incomplete > 0 ? "text-warn" : "text-slate-100", "Token is saved but missing scopes"],
+    ["Missing", missing, missing > 0 ? "text-crit" : "text-slate-100", "No token, or it was revoked or the character was sold"],
+  ];
+  return (
+    <section className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      {items.map(([label, n, color, hint]) => (
+        <div key={label} className="rounded-xl border border-line bg-surface px-3 py-2" title={hint}>
+          <div className="text-[13px] text-slate-400">{label}</div>
+          <div className={`font-mono-tabular text-xl font-semibold ${color}`}>{n}</div>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+/** One line of filter chips. When they do not fit, the rest open from More. */
+function ChipRow({ children, signature }: { children: ReactNode; signature: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [overflow, setOverflow] = useState(false);
+  const [menu, setMenu] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => setOverflow(el.scrollWidth > el.clientWidth + 1);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [signature]);
+  return (
+    <div className="flex min-w-0 flex-1 items-center gap-1">
+      <div ref={ref} className="flex min-w-0 flex-1 flex-nowrap items-center gap-1 overflow-hidden">
+        {children}
+      </div>
+      {overflow && (
+        <div className="relative shrink-0">
+          <button
+            type="button"
+            aria-expanded={menu}
+            onClick={() => setMenu((v) => !v)}
+            className="rounded-full border border-line px-2.5 py-1 text-xs text-slate-300 hover:text-slate-100"
+          >
+            More
+          </button>
+          {menu && (
+            <div className="absolute right-0 z-20 mt-1 flex max-h-72 w-64 flex-col items-start gap-1 overflow-auto rounded-xl border border-line bg-surface p-2">
+              {children}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function MemberDrawer({
+  member: m,
+  onClose,
+  name,
+  place,
+  shipName,
+  requested,
+}: {
+  member: Member | null;
+  onClose: () => void;
+  name: (id: number | null) => string;
+  place: (id: number) => string;
+  shipName: (id: number) => string;
+  requested: { key: string; label: string }[];
+}) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  if (!m) return null;
+  return (
+    <div className="fixed inset-0 z-40">
+      <button type="button" className="absolute inset-0 bg-canvas/70" aria-label="Close pilot" onClick={onClose} />
+      <aside className="absolute top-0 right-0 bottom-0 flex w-full max-w-md flex-col overflow-y-auto border-l border-line bg-surface p-4 shadow-xl" role="dialog" aria-modal="true" aria-labelledby="member-drawer-title">
+        <header className="mb-3 flex items-start gap-3">
+          <img src={evePortrait("characters", m.main.character_id, 64)} alt="" className="h-10 w-10 rounded-full" />
+          <div className="min-w-0 flex-1">
+            <h2 id="member-drawer-title" className="truncate text-base font-bold text-slate-100">{m.main.character_name}</h2>
+            <p className="text-[13px] text-slate-400">
+              {name(m.main.corporation_id)}
+              {m.main.alliance_id ? ` · ${name(m.main.alliance_id)}` : ""} · {m.state ?? "No state"}
+            </p>
+          </div>
+          <button type="button" onClick={onClose} className="grid h-11 w-11 place-items-center rounded-lg text-slate-400 hover:bg-raised hover:text-slate-100" aria-label="Close">
+            <X className="h-4 w-4" />
+          </button>
+        </header>
+        <ul className="space-y-1 text-[13px]">
+          {m.report?.top && (
+            <li className="text-crit">
+              Report: {m.report.top}{" "}
+              <Link to={`/account/${m.account_id}?tab=report`} className="text-accent hover:underline">
+                Open report
+              </Link>
+            </li>
+          )}
+          {m.checks.map((k) => (
+            <li key={k.key} className={k.severity === "problem" ? "text-crit" : "text-warn"}>
+              {k.text}
+            </li>
+          ))}
+          {m.checks.length === 0 && !m.report?.top && <li className="text-ok">No checks need attention.</li>}
+        </ul>
+        <table className="mt-3 w-full text-[13px]">
+          <tbody>
+            {m.characters.map((c) => (
+              <tr key={c.character_id} className="border-t border-line/60">
+                <td className="py-2 pr-3">
+                  <Link to={`/pilot/${c.character_id}`} className="flex items-center gap-2 text-slate-200 hover:text-accent">
+                    <img src={evePortrait("characters", c.character_id, 32)} alt="" className="h-5 w-5 rounded-full" />
+                    {c.character_name}
+                    {c.is_main && <span className="text-[13px] font-bold text-accent">MAIN</span>}
+                  </Link>
+                  <div className="mt-0.5 text-slate-400">
+                    {name(c.corporation_id)}
+                    {c.alliance_id && ` · ${name(c.alliance_id)}`}
+                    {!c.in_org && <span className="ml-1 text-warn">(outside)</span>}
+                  </div>
+                </td>
+                <td className="py-2 text-right text-slate-400">
+                  <div>
+                    {c.token_status === "valid"
+                      ? "Token OK"
+                      : c.token_status === "missing_scopes"
+                        ? "Missing scopes"
+                        : c.token_status
+                          ? "Token lost"
+                          : "No token"}
+                  </div>
+                  <div>
+                    {c.ship_type_id != null && shipName(c.ship_type_id)}
+                    {c.solar_system_id != null && ` · ${place(c.solar_system_id)}`}
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="mt-3 text-[13px] text-slate-400">
+          {requested
+            .flatMap((r) =>
+              m.characters
+                .filter((c) => c.answers[r.key] && c.answers[r.key] !== "granted")
+                .map((c) => {
+                  const a = c.answers[r.key];
+                  const at = c.declined_at[r.key];
+                  return `${c.character_name}: ${r.label} ${ANSWER_LABEL[a].toLowerCase()}${a === "declined" && at ? ` ${new Date(at).toLocaleDateString()}` : ""}`;
+                }),
+            )
+            .join(" · ")}
+        </p>
+        <p className="mt-1 text-[13px] text-slate-400">
+          Registered {new Date(m.joined_at).toLocaleDateString()} · Discord {m.discord_linked ? "linked" : "not linked"}
+        </p>
+      </aside>
     </div>
   );
 }

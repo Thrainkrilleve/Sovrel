@@ -24,6 +24,16 @@
 
 ### Changed
 
+- **Members, Structures and Organisation.** Structures opens with a count of structures,
+  low fuel, reinforced hulls and services that are offline. Fuel is a bar plus time left,
+  with a warning under seven days and a critical mark under one day or with no fuel. Structure
+  state is a pill, and upcoming timers are listed soonest first. Corporation connections sit in
+  a slim status row. Members opens with a count of characters and of valid, incomplete and
+  missing ESI tokens. Filter chips stay on one line, with the rest behind More. Check results
+  are compact badges, and a selected pilot opens in a side panel. Registration by corporation
+  folds away. Organisation shows a collapsible tree of coalition, alliances and corporations
+  with member counts, and a note that alliances see only their own data while coalition
+  leadership sees all. Leader and leadership-group editing for each alliance sits behind Edit.
 - **Web interface.** Status colours use the ok, warn, crit and info tokens, so a warning
   never depends on a one-off amber or red class. A corporation accent whose hue would look
   like a warning or a critical state is nudged clear of those hues, or falls back to the
