@@ -465,29 +465,33 @@ mod tests {
                 .fetch_one(&db)
                 .await
                 .unwrap();
+        // A fresh marker each run. audit_logs rejects DELETE, so older rows stay and must not count.
+        let action = format!("demo.page.{}", Uuid::new_v4());
+        let character_id = 9_100_000_000_000 + (Uuid::new_v4().as_u128() % 1_000_000) as i64;
         sqlx::query(
             "INSERT INTO characters (character_id, account_id, character_name, owner_hash, is_main, corporation_id)
              VALUES ($1, $2, 'Demo Auditor', $3, TRUE, 98000099)",
         )
-        .bind(9_100_000_000_099_i64)
+        .bind(character_id)
         .bind(actor)
-        .bind("hash-audit-demo")
+        .bind(format!("hash-audit-{character_id}"))
         .execute(&db)
         .await
         .unwrap();
         for i in 0..30 {
             sqlx::query(
                 "INSERT INTO audit_logs (actor_account_id, action, target_type, target_id, metadata)
-                 VALUES ($1, 'demo.page', 'account', $2, '{}'::jsonb)",
+                 VALUES ($1, $2, 'account', $3, '{}'::jsonb)",
             )
             .bind(actor)
+            .bind(&action)
             .bind(format!("demo-audit-{i}"))
             .execute(&db)
             .await
             .unwrap();
         }
         let mut filter = Filter {
-            action: Some("demo.page".into()),
+            action: Some(action),
             limit: Some(25),
             ..Filter::default()
         };
@@ -505,9 +509,9 @@ mod tests {
         assert_eq!(empty.total, 30);
         filter.limit = Some(10);
         assert!(fetch(&db, &filter).await.is_err());
-        // audit_logs is append-only, so the demo rows stay. They are filtered by action.
+        // Leave the audit rows. The trigger rejects DELETE, and the unique action keeps them out of the next run.
         sqlx::query("DELETE FROM characters WHERE character_id = $1")
-            .bind(9_100_000_000_099_i64)
+            .bind(character_id)
             .execute(&db)
             .await
             .unwrap();
