@@ -3,11 +3,12 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { AlertTriangle, Loader2, Lock, RefreshCw } from "lucide-react";
+import { AlertTriangle, Loader2, Lock } from "lucide-react";
 import { apiGet, apiSend, errorMessage } from "../lib/api";
 import { evePortrait, typeRender } from "../lib/eveImages";
 import { Disclosure, type GrantTarget, type ScopeCategory } from "../components/Disclosure";
 import { StructureHint } from "../components/StructureHint";
+import { TrainingQueue, queueProgress } from "../components/TrainingQueue";
 
 /** Mirrors `Profile` in crates/core-api/src/pilot.rs. */
 interface CharacterRow {
@@ -65,13 +66,6 @@ function ago(s: string | null | undefined): string {
   if (mins < 48 * 60) return `${Math.round(mins / 60)} h ago`;
   return `${Math.round(mins / 1440)} days ago`;
 }
-function age(birthday: string): string {
-  const days = (Date.now() - new Date(birthday).getTime()) / 864e5;
-  const years = Math.floor(days / 365.25);
-  const months = Math.floor((days - years * 365.25) / 30.44);
-  return years > 0 ? `${years} y ${months} mo` : `${months} mo`;
-}
-
 /** Old character links (`/pilot/<id>`) open the account overview with that character selected. */
 export function Pilot() {
   const { id } = useParams();
@@ -96,10 +90,9 @@ export function Pilot() {
 }
 
 /** One character's summary cards and corporation history (the account overview's Overview tab). */
-export function PilotView({ id }: { id: number }) {
+export function PilotView({ id, reloadToken = 0 }: { id: number; reloadToken?: number }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
   const [grant, setGrant] = useState<GrantTarget | null>(null);
 
   const load = useCallback(() => {
@@ -114,21 +107,9 @@ export function PilotView({ id }: { id: number }) {
     setProfile(null);
     load();
   }, [load]);
-
-  const refresh = async () => {
-    setRefreshing(true);
-    try {
-      await apiSend("POST", `/api/v1/characters/${id}/refresh`);
-      // The sweep runs in the background; look again after it has had a moment.
-      setTimeout(() => {
-        load();
-        setRefreshing(false);
-      }, 8000);
-    } catch (e) {
-      setError(errorMessage(e));
-      setRefreshing(false);
-    }
-  };
+  useEffect(() => {
+    if (reloadToken > 0) load();
+  }, [reloadToken, load]);
 
   if (error)
     return (
@@ -153,54 +134,6 @@ export function PilotView({ id }: { id: number }) {
 
   return (
     <div className="space-y-5">
-      <header className="flex flex-wrap items-center gap-5 rounded-xl border border-line bg-surface p-5">
-        <img
-          src={evePortrait("characters", c.character_id, 256)}
-          alt=""
-          style={{ viewTransitionName: `pilot-${c.character_id}` }}
-          className="h-24 w-24 rounded-xl"
-        />
-        <div className="min-w-0 flex-1">
-          <h1 className="flex items-center gap-2 text-2xl font-bold text-slate-100">
-            {c.character_name}
-            {c.is_main && <span className="rounded bg-accent/15 px-1.5 py-0.5 text-[13px] font-bold text-accent">MAIN</span>}
-          </h1>
-          <div className="mt-1 flex flex-wrap items-center gap-3 text-sm text-slate-300">
-            <span className="flex items-center gap-1.5">
-              <img src={evePortrait("corporations", c.corporation_id, 32)} alt="" className="h-5 w-5 rounded" />
-              {name(c.corporation_id)}
-            </span>
-            {c.alliance_id && (
-              <span className="flex items-center gap-1.5">
-                <img src={evePortrait("alliances", c.alliance_id, 32)} alt="" className="h-5 w-5 rounded" />
-                {name(c.alliance_id)}
-              </span>
-            )}
-          </div>
-          {pub && (
-            <div className="mt-2 flex flex-wrap gap-4 text-xs text-slate-400">
-              <span>
-                Born {date(pub.birthday)} <span className="text-slate-400">({age(pub.birthday)})</span>
-              </span>
-              {pub.security_status != null && (
-                <span>
-                  Security <strong className={pub.security_status < 0 ? "text-crit" : "text-slate-200"}>{Number(pub.security_status).toFixed(2)}</strong>
-                </span>
-              )}
-            </div>
-          )}
-        </div>
-        {profile.own && (
-          <button
-            onClick={refresh}
-            disabled={refreshing}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-xs text-slate-300 hover:text-slate-100 disabled:opacity-50"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} /> {refreshing ? "Refreshing…" : "Refresh now"}
-          </button>
-        )}
-      </header>
-
       {unshared.length > 1 && (
         <div className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-surface px-5 py-3 text-xs text-slate-300">
           <span className="flex-1">{unshared.length} sections below aren&apos;t shared yet. Share them all with one EVE sign-in, or pick them one by one.</span>
@@ -214,7 +147,7 @@ export function PilotView({ id }: { id: number }) {
       )}
 
       <div className="grid gap-5 lg:grid-cols-[1fr_18rem]">
-        <div className="grid content-start gap-4 md:grid-cols-2">
+        <div className="grid content-start gap-4 md:grid-cols-2 2xl:grid-cols-3">
           {profile.sections
             .filter((s) => s.key !== "public")
             .map((s) => (
@@ -223,6 +156,7 @@ export function PilotView({ id }: { id: number }) {
                 s={s}
                 profile={profile}
                 own={profile.own}
+                className={s.key === "skills" ? "md:col-span-2" : undefined}
                 onShare={(category) => setGrant({ characterId: profile.character.character_id, characterName: profile.character.character_name, categories: [category] })}
                 onChanged={load}
               />
@@ -261,18 +195,20 @@ function SectionCard({
   own,
   onShare,
   onChanged,
+  className,
 }: {
   s: SectionView;
   profile: Profile;
   own: boolean;
   onShare: (category: string) => void;
   onChanged: () => void;
+  className?: string;
 }) {
   const title = TITLES[s.key] ?? s.key;
   const body = useMemo(() => (s.state === "on" && s.data ? <SectionBody s={s} profile={profile} /> : null), [s, profile]);
 
   return (
-    <section className="flex flex-col rounded-xl border border-line bg-surface p-4">
+    <section className={`flex flex-col rounded-xl border border-line bg-surface p-4 ${className ?? ""}`}>
       <header className="mb-2 flex items-center gap-2">
         <h2 className="flex-1 text-sm font-semibold text-slate-100">{title}</h2>
         {s.category?.sensitive && <span className="rounded-full bg-warn/15 px-2 py-0.5 text-[13px] font-semibold text-warn">Private</span>}
@@ -407,17 +343,28 @@ function SectionBody({ s, profile }: { s: SectionView; profile: Profile }) {
               </li>
             ))}
           </ul>
-          <div className="text-xs text-slate-300">
+          <div>
+            <h3 className="mb-2 text-sm font-semibold text-slate-100">Training queue</h3>
             {d.queue_length > 0 ? (
-              <>
-                Training <strong>{type(d.queue[0]?.skill_id)} {d.queue[0]?.level}</strong>
-                <span className="text-slate-400">
-                  {" "}
-                  · {d.queue_length} in queue{d.queue_ends ? `, ends ${date(d.queue_ends)}` : ""}
-                </span>
-              </>
+              <TrainingQueue
+                rows={(d.queue as {
+                  skill_id: number;
+                  level: number;
+                  finish_date: string | null;
+                  start_date?: string | null;
+                  level_start_sp?: number | null;
+                  level_end_sp?: number | null;
+                  training_start_sp?: number | null;
+                }[]).map((q, i) => ({
+                  key: `${q.skill_id}-${q.level}-${i}`,
+                  name: type(q.skill_id),
+                  level: q.level,
+                  finish: q.finish_date,
+                  progress: i === 0 ? queueProgress({ ...q, finish_date: q.finish_date }) : null,
+                }))}
+              />
             ) : (
-              <span className="text-warn/80">Skill queue is empty</span>
+              <p className="text-sm text-warn/80">The skill queue is empty.</p>
             )}
           </div>
           <div className="text-xs text-slate-400">

@@ -370,6 +370,7 @@ export function Members() {
             </details>
           )}
 
+          <div className={open ? "xl:grid xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start xl:gap-4" : ""}>
           <section className="rounded-xl border border-line bg-surface p-4">
             <div className="mb-3 flex items-center gap-2">
               <ListSearch value={query} onChange={setQuery} placeholder="Find a pilot or alt" />
@@ -386,7 +387,7 @@ export function Members() {
                     <button
                       key={k}
                       onClick={() => setFilter(k)}
-                      className={`shrink-0 rounded-full px-2.5 py-1 text-xs whitespace-nowrap ${filter === k ? "bg-accent/15 text-accent" : "text-slate-400 hover:text-slate-200"}`}
+                      className={`shrink-0 rounded-full px-2.5 py-1 text-sm whitespace-nowrap ${filter === k ? "chip-on" : "text-slate-400 hover:text-slate-200"}`}
                     >
                       {k === "all"
                         ? "Everyone"
@@ -465,7 +466,7 @@ export function Members() {
             {page.truncated && <p className="mb-2 text-xs text-warn">Showing the first 5,000 pilots. Pick a page lower down to see the rest.</p>}
 
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="rail w-full text-sm">
                 <thead className="text-left text-[13px] tracking-wide text-slate-400 uppercase">
                   <tr>
                     <th className="py-2 pr-3">Pilot</th>
@@ -489,7 +490,7 @@ export function Members() {
                     return (
                         <tr
                           key={m.account_id}
-                          className={`cursor-pointer align-top ${selected ? "bg-accent/10" : "hover:bg-raised/50"}`}
+                          className={`cursor-pointer align-top ${selected ? "is-selected" : "hover:bg-raised/50"}`}
                           onClick={() => setOpen(selected ? null : m.account_id)}
                           aria-selected={selected}
                         >
@@ -584,6 +585,7 @@ export function Members() {
               canMark={canMemorial}
             />
           )}
+          </div>
         </>
       )}
     </div>
@@ -680,9 +682,9 @@ function MemberDrawer({
   }, [onClose]);
   if (!m) return null;
   return (
-    <div className="fixed inset-0 z-40">
-      <button type="button" className="absolute inset-0 bg-canvas/70" aria-label="Close pilot" onClick={onClose} />
-      <aside className="absolute top-0 right-0 bottom-0 flex w-full max-w-md flex-col overflow-y-auto border-l border-line bg-surface p-4 shadow-xl" role="dialog" aria-modal="true" aria-labelledby="member-drawer-title">
+    <div className="fixed inset-0 z-40 xl:static xl:inset-auto xl:z-auto">
+      <button type="button" className="absolute inset-0 bg-canvas/70 xl:hidden" aria-label="Close pilot" onClick={onClose} />
+      <aside className="absolute top-0 right-0 bottom-0 flex w-full max-w-md flex-col overflow-y-auto border border-line bg-surface p-4 shadow-xl xl:static xl:max-h-[calc(100vh-8rem)] xl:w-full xl:max-w-none xl:rounded-xl xl:shadow-none" role="region" aria-labelledby="member-drawer-title">
         <header className="mb-3 flex items-start gap-3">
           <img src={evePortrait("characters", m.main.character_id, 64)} alt="" className="h-10 w-10 rounded-full" />
           <div className="min-w-0 flex-1">

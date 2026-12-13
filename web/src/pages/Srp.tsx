@@ -164,7 +164,7 @@ export function MySrp() {
   };
 
   return (
-    <div className="space-y-4">
+    <div className="page-wide space-y-4">
       <h1 className="text-xl font-semibold text-slate-100">My SRP</h1>
       <p className="text-sm text-slate-400">
         Claim ship replacement for a loss from the last {data.window_days} days.
@@ -465,7 +465,7 @@ export function SrpQueue() {
 
   const tile = "rounded-xl border border-line bg-surface p-3";
   return (
-    <div className="space-y-4">
+    <div className="page-wide space-y-4">
       <h1 className="text-xl font-semibold text-slate-100">SRP payouts</h1>
       <div className="grid gap-3 sm:grid-cols-3">
         <div className={tile}>

@@ -3,8 +3,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { AlertTriangle, ArrowLeft, Box, Check, ChevronRight, Eye, Lock, Rocket, Search, X } from "lucide-react";
-import { apiGet, errorMessage } from "../lib/api";
+import { AlertTriangle, ArrowLeft, Box, Check, ChevronRight, Eye, Lock, RefreshCw, Rocket, Search, X } from "lucide-react";
+import { apiGet, apiSend, errorMessage } from "../lib/api";
 import { evePortrait, typeRender } from "../lib/eveImages";
 import { PAGE_SIZE, Pager } from "../components/Pager";
 import { PilotView } from "./Pilot";
@@ -14,6 +14,7 @@ import { HrSnapshotTab } from "./HrSnapshot";
 import { useMe } from "../lib/me";
 import { StructureHint } from "../components/StructureHint";
 import { ListSkeleton } from "../components/Skeleton";
+import { TrainingQueue, queueProgress } from "../components/TrainingQueue";
 
 /* ------------------------------------------------------------------------ */
 /* Types: mirror crates/core-api/src/account.rs                             */
@@ -71,6 +72,12 @@ export const isk = (n: number) =>
 const sp = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}m` : `${Math.round(n / 1000)}k`);
 const date = (s: string | null | undefined) => (s ? new Date(s).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" }) : "—");
 const dateTime = (s: string) => new Date(s).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+function age(birthday: string): string {
+  const days = (Date.now() - new Date(birthday).getTime()) / 864e5;
+  const years = Math.floor(days / 365.25);
+  const months = Math.floor((days - years * 365.25) / 30.44);
+  return years > 0 ? `${years} y ${months} mo` : `${months} mo`;
+}
 function ago(s: string | null | undefined): string {
   if (!s) return "never";
   const mins = Math.round((Date.now() - new Date(s).getTime()) / 60000);
@@ -78,14 +85,6 @@ function ago(s: string | null | undefined): string {
   if (mins < 60) return `${mins} min ago`;
   if (mins < 48 * 60) return `${Math.round(mins / 60)} h ago`;
   return `${Math.round(mins / 1440)} days ago`;
-}
-function until(s: string | null): string {
-  if (!s) return "paused";
-  const mins = Math.round((new Date(s).getTime() - Date.now()) / 60000);
-  if (mins <= 0) return "done";
-  if (mins < 60) return `${mins} min`;
-  if (mins < 48 * 60) return `${Math.floor(mins / 60)} h ${mins % 60} min`;
-  return `${Math.floor(mins / 1440)} d ${Math.floor((mins % 1440) / 60)} h`;
 }
 const placeName = (names: Record<string, string>, id: number) =>
   names[id] ?? (id > 1e12 ? `Player structure #${id}` : id >= 30000000 && id < 33000000 ? `System #${id}` : `#${id}`);
@@ -136,6 +135,9 @@ export function Account() {
   const character = params.get("character") ? Number(params.get("character")) : null;
   const [data, setData] = useState<Overview | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshError, setRefreshError] = useState<string | null>(null);
+  const [reloadToken, setReloadToken] = useState(0);
   const { state: meState } = useMe();
   const isSuperadmin = meState.status === "ready" && meState.me.is_superadmin;
 
@@ -165,6 +167,23 @@ export function Account() {
     [params, setParams],
   );
 
+  const refreshCharacter = async () => {
+    if (character == null) return;
+    setRefreshing(true);
+    setRefreshError(null);
+    try {
+      await apiSend("POST", `/api/v1/characters/${character}/refresh`);
+      // The sweep runs in the background; look again after it has had a moment.
+      setTimeout(() => {
+        setReloadToken((n) => n + 1);
+        setRefreshing(false);
+      }, 8000);
+    } catch (e) {
+      setRefreshError(errorMessage(e));
+      setRefreshing(false);
+    }
+  };
+
   if (error)
     return (
       <div className="page rounded-xl border border-line bg-surface p-6 text-sm text-slate-300">
@@ -174,6 +193,7 @@ export function Account() {
   if (!data) return <ListSkeleton />;
 
   const main = data.characters.find((c) => c.is_main) ?? data.characters[0];
+  const shown = (character != null ? data.characters.find((c) => c.character_id === character) : null) ?? main;
   // The server decides (404 for anyone else); this only hides the tab from the pilot themself.
   const showReport = !data.own || isSuperadmin;
   const name = (n: number | null | undefined) => (n == null ? "—" : (data.names[n] ?? `#${n}`));
@@ -194,25 +214,58 @@ export function Account() {
         </div>
       )}
 
-      {main && (
+      {shown && (
         <header className="flex flex-wrap items-center gap-5 rounded-xl border border-line bg-surface p-5">
-          <img src={evePortrait("characters", main.character_id, 128)} alt="" className="h-20 w-20 rounded-xl" />
+          <img
+            src={evePortrait("characters", shown.character_id, 128)}
+            alt=""
+            style={{ viewTransitionName: `pilot-${shown.character_id}` }}
+            className="h-20 w-20 rounded-xl"
+          />
           <div className="min-w-0 flex-1">
-            <h1 className="text-2xl font-bold text-slate-100">{main.character_name}</h1>
+            <h1 className="flex flex-wrap items-center gap-2 text-2xl font-bold text-slate-100">
+              {shown.character_name}
+              {shown.is_main && <span className="rounded bg-accent/15 px-1.5 py-0.5 text-[13px] font-bold text-accent">MAIN</span>}
+            </h1>
             <div className="mt-1 flex flex-wrap items-center gap-3 text-sm text-slate-300">
               <span className="flex items-center gap-1.5">
-                <img src={evePortrait("corporations", main.corporation_id, 32)} alt="" className="h-5 w-5 rounded" />
-                {name(main.corporation_id)}
+                <img src={evePortrait("corporations", shown.corporation_id, 32)} alt="" className="h-5 w-5 rounded" />
+                {name(shown.corporation_id)}
               </span>
-              {main.alliance_id && (
+              {shown.alliance_id && (
                 <span className="flex items-center gap-1.5">
-                  <img src={evePortrait("alliances", main.alliance_id, 32)} alt="" className="h-5 w-5 rounded" />
-                  {name(main.alliance_id)}
+                  <img src={evePortrait("alliances", shown.alliance_id, 32)} alt="" className="h-5 w-5 rounded" />
+                  {name(shown.alliance_id)}
                 </span>
               )}
             </div>
+            {(shown.birthday || shown.security_status != null) && (
+              <div className="mt-2 flex flex-wrap gap-4 text-sm text-slate-400">
+                {shown.birthday && (
+                  <span>
+                    Born {date(shown.birthday)} <span>({age(shown.birthday)})</span>
+                  </span>
+                )}
+                {shown.security_status != null && (
+                  <span>
+                    Security <strong className={shown.security_status < 0 ? "text-crit" : "text-slate-200"}>{Number(shown.security_status).toFixed(2)}</strong>
+                  </span>
+                )}
+              </div>
+            )}
+            {refreshError && <p className="mt-2 text-sm text-crit">{refreshError}</p>}
           </div>
-          <dl className="grid grid-cols-2 gap-x-6 gap-y-1 sm:grid-cols-5">
+          {data.own && character != null && (
+            <button
+              type="button"
+              onClick={() => void refreshCharacter()}
+              disabled={refreshing}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-sm text-slate-300 hover:text-slate-100 disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} /> {refreshing ? "Refreshing…" : "Refresh now"}
+            </button>
+          )}
+          <dl className="grid w-full grid-cols-2 gap-x-6 gap-y-1 sm:w-auto sm:grid-cols-5">
             <Total label="Characters" value={data.characters.length} />
             <Total label="Skill points" value={sp(data.totals.total_sp)} />
             <Total label="Wallets" value={`${isk(data.totals.balance)} ISK`} />
@@ -248,7 +301,7 @@ export function Account() {
       </nav>
 
       {tab === "overview" &&
-        (character != null ? <PilotView key={character} id={character} /> : <OverviewTab data={data} select={(c) => go({ character: c }, true)} />)}
+        (character != null ? <PilotView key={character} id={character} reloadToken={reloadToken} /> : <OverviewTab data={data} select={(c) => go({ character: c }, true)} />)}
       {tab === "skills" && <SkillsTab account={data} character={character} />}
       {tab === "clones" && <ClonesTab account={data} character={character} />}
       {tab === "assets" && <AssetsTab account={data} character={character} params={params} go={go} />}
@@ -279,7 +332,7 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
   return (
     <button
       onClick={onClick}
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs ${active ? "border-accent bg-accent/12 text-slate-100" : "border-line text-slate-400 hover:text-slate-200"}`}
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-sm ${active ? "chip-on border-transparent" : "border-line text-slate-400 hover:text-slate-200"}`}
     >
       {children}
     </button>
@@ -518,7 +571,7 @@ function SkillsTab({ account, character }: { account: Overview; character: numbe
           Showing <strong className="text-slate-200">{who?.character_name}</strong>. Skills are per character; pick one above.
         </p>
       )}
-      <div className="grid gap-4 lg:grid-cols-[1fr_22rem]">
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(28rem,36rem)]">
         <section className={card}>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <Total label="Total" value={`${sp(data.total_sp ?? 0)} SP`} />
@@ -528,35 +581,24 @@ function SkillsTab({ account, character }: { account: Overview; character: numbe
           </div>
           <SpChart points={data.history} />
         </section>
-        <section className={card}>
-          <h2 className="mb-2 text-sm font-semibold text-slate-100">Training queue</h2>
+        <section className={`${card} xl:col-span-1`}>
+          <h2 className="mb-3 text-sm font-semibold text-slate-100">Training queue</h2>
           {data.queue.length === 0 ? (
-            <p className="text-xs text-warn/80">The skill queue is empty.</p>
+            <p className="text-sm text-warn/80">The skill queue is empty.</p>
           ) : (
-            <ol className="max-h-64 space-y-1.5 overflow-y-auto">
-              {data.queue.map((q, i) => {
-                const span = (q.level_end_sp ?? 0) - (q.level_start_sp ?? 0);
-                const done = i === 0 && span > 0 && q.training_start_sp != null ? ((q.training_start_sp - (q.level_start_sp ?? 0)) / span) * 100 : 0;
-                return (
-                  <li key={q.queue_position} className="text-xs">
-                    <div className="flex justify-between gap-2 text-slate-300">
-                      <button className="flex min-w-0 items-center gap-1.5 truncate text-left hover:text-slate-100" onClick={() => pick(q.skill_id)}>
-                        <span className={`h-2 w-2 shrink-0 rounded-full ${colorOf(q.group_name ?? "Other").bg}`} />
-                        <span className="truncate">
-                          {q.name ?? `#${q.skill_id}`} {ROMAN[q.finished_level]}
-                        </span>
-                      </button>
-                      <span className="font-mono-tabular text-slate-400">{until(q.finish_date)}</span>
-                    </div>
-                    {i === 0 && (
-                      <div className="mt-0.5 h-1 rounded bg-canvas">
-                        <div className="h-1 rounded bg-accent/70" style={{ width: `${Math.max(2, Math.min(100, done))}%` }} />
-                      </div>
-                    )}
-                  </li>
-                );
-              })}
-            </ol>
+            <TrainingQueue
+              rows={data.queue.map((q, i) => ({
+                key: q.queue_position,
+                name: q.name ?? `#${q.skill_id}`,
+                level: q.finished_level,
+                finish: q.finish_date,
+                progress: i === 0 ? queueProgress(q) : null,
+              }))}
+              onPick={(key) => {
+                const row = data.queue.find((q) => q.queue_position === key);
+                if (row) pick(row.skill_id);
+              }}
+            />
           )}
         </section>
       </div>

@@ -532,7 +532,7 @@ export function Applications() {
     );
 
   return (
-    <div className="space-y-4">
+    <div className="page-wide space-y-4">
       <h1 className="text-xl font-semibold text-slate-100">Applications</h1>
       {error && <p className="text-sm text-crit">{error}</p>}
       {data && data.units.some((u) => u.can_edit) && (
@@ -557,32 +557,47 @@ export function Applications() {
           <button
             key={f.key}
             onClick={() => set("status", f.key === "open" ? null : f.key)}
-            className={`rounded-full border px-3 py-1 text-xs ${filter === f.key ? "border-accent bg-accent/10 text-slate-100" : "border-line text-slate-400"}`}
+            className={`rounded-full border px-3 py-1 text-sm ${filter === f.key ? "chip-on border-transparent" : "border-line text-slate-400"}`}
           >
             {f.text}
           </button>
         ))}
       </nav>
       {data && data.applications.length === 0 && <p className="text-sm text-slate-400">No applications here.</p>}
-      <ul className="space-y-2">
-        {data?.applications.map((a) => (
-          <li key={a.id}>
-            <button
-              onClick={() => set("id", a.id)}
-              className={`${card} flex w-full flex-wrap items-center gap-3 p-3 text-left hover:border-slate-600`}
-            >
-              <img src={evePortrait("characters", a.character_id, 32)} alt="" className="h-8 w-8 rounded-full" />
-              <span className="font-semibold text-slate-100">{a.character_name ?? a.character_id}</span>
-              {a.main_name && a.main_name !== a.character_name && <span className="text-xs text-slate-400">main {a.main_name}</span>}
-              <span className="text-xs text-slate-400">→ {a.corporation}</span>
-              <StatusBadge status={a.status} />
-              {a.claimed_by_name && a.status === "claimed" && <span className="text-xs text-slate-400">by {a.claimed_by_name}</span>}
-              {a.missing.length > 0 && <span className="text-xs text-warn">{a.missing.length} not shared</span>}
-              <span className="ml-auto text-xs text-slate-400">{day(a.submitted_at)}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
+      {data && data.applications.length > 0 && (
+        <div className="overflow-x-auto rounded-xl border border-line bg-surface">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-line text-left text-[13px] font-semibold tracking-wide text-slate-400 uppercase">
+                <th className="px-3 py-2">Applicant</th>
+                <th className="px-3 py-2">Corporation</th>
+                <th className="px-3 py-2">Status</th>
+                <th className="px-3 py-2">Submitted</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.applications.map((a) => (
+                <tr key={a.id} className="cursor-pointer border-b border-line/50 hover:bg-raised/40" onClick={() => set("id", a.id)}>
+                  <th scope="row" className="px-3 py-2 text-left">
+                    <button type="button" className="flex items-center gap-2 font-semibold text-slate-100" onClick={() => set("id", a.id)}>
+                      <img src={evePortrait("characters", a.character_id, 32)} alt="" className="h-7 w-7 rounded-full" />
+                      {a.character_name ?? a.character_id}
+                      {a.main_name && a.main_name !== a.character_name && <span className="font-normal text-slate-400">main {a.main_name}</span>}
+                    </button>
+                  </th>
+                  <td className="px-3 py-2 text-slate-300">{a.corporation}</td>
+                  <td className="px-3 py-2">
+                    <StatusBadge status={a.status} />
+                    {a.claimed_by_name && a.status === "claimed" && <span className="ml-2 text-slate-400">by {a.claimed_by_name}</span>}
+                    {a.missing.length > 0 && <div className="text-warn">{a.missing.length} not shared</div>}
+                  </td>
+                  <td className="px-3 py-2 whitespace-nowrap text-slate-400">{day(a.submitted_at)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

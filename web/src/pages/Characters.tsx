@@ -66,7 +66,7 @@ export function Characters() {
         : null;
 
   return (
-    <div className="page space-y-5">
+    <div className="page-wide space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-xl font-bold text-slate-100">Characters &amp; Token Compliance</h1>
