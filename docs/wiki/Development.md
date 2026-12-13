@@ -151,16 +151,17 @@ SOVREL_REPORTER_CHECKS=/path/outside/this/repo/reporter_checks.rs cargo build -p
 
 The file is included inside the `checks` module. It must define `private_checks`, returning
 a `CheckProvider`. It can use `Ctx`, `Finding`, `Checkpoint`, `CheckFuture` and the helpers
-in that file. Read windows and amounts with `Config::threshold` (the deployment's private
-values, then the placeholders). A finding needs a stable `dedup_key` and a matching
+in that file. Read windows and amounts with `Config::threshold` (a value saved on Admin →
+Background Checks, then an environment variable, then a JSON file, then the starting value).
+A finding needs a stable `dedup_key` and a matching
 `reporter_patterns` row to show up on a report. This is trusted server code, compiled into
 the binary, not a sandboxed add-on.
 
 Checks that need numbers of their own declare them in `CheckProvider::thresholds` as
 `(key, default, description)`. Those keys are listed on Admin → Background Checks and can be
-set like the public ones, with `REPORTER_THRESHOLDS_FILE` or `REPORTER_THRESHOLD_<KEY>`, and
-their defaults stay in your file. To build the Docker image with your checks, copy the file
-into `crates/core-api/private/` (ignored by git) and pass the build argument
+set there like the public ones. `REPORTER_THRESHOLDS_FILE` or `REPORTER_THRESHOLD_<KEY>` can
+set them too, and their defaults stay in your file. To build the Docker image with your
+checks, copy the file into `crates/core-api/private/` (ignored by git) and pass the build argument
 `SOVREL_REPORTER_CHECKS=/src/crates/core-api/private/reporter_checks.rs`.
 
 ```rust
@@ -185,8 +186,8 @@ fn private_checks() -> Box<dyn CheckProvider> {
 }
 ```
 
-Leave the variable unset for the public build. The threshold numbers themselves are set at
-run time: [Configuration](Configuration.md#background-check-thresholds).
+Leave the variable unset for the public build. Set the threshold numbers on Admin → Background
+Checks: [Configuration](Configuration.md#background-check-thresholds).
 
 ## Conventions
 

@@ -3,8 +3,9 @@
 
 //! Background checks: a port of Reporter (aa-reporter 0.17.1) into Sovrel. The detection rules
 //! themselves are not in the public repository; see `checks.rs`. The numbers in
-//! [`DEFAULT_THRESHOLDS`] are placeholders. A deployment sets its own with
-//! `REPORTER_THRESHOLDS_FILE` or `REPORTER_THRESHOLD_*` (see `docs/wiki/Configuration.md`).
+//! [`DEFAULT_THRESHOLDS`] are starting values a typical corporation can run with. Change them
+//! on Admin → Background Checks. `REPORTER_THRESHOLDS_FILE` and `REPORTER_THRESHOLD_*` are an
+//! optional extra layer (see `docs/wiki/Configuration.md`). A value saved on the page wins.
 //!
 //! - **Checks** (`checks.rs`) read Sovrel's own detail tables (wallet journal, contracts,
 //!   contacts, mail headers, killmails, corp history) and store **findings** with evidence.
@@ -72,53 +73,78 @@ pub const LOW: i16 = 10;
 pub const MEDIUM: i16 = 20;
 pub const HIGH: i16 = 30;
 
-/// Placeholder defaults. These are not an operator's detection policy: every install that
-/// cares about the numbers sets them outside this repository (`REPORTER_THRESHOLDS_FILE`
-/// and/or `REPORTER_THRESHOLD_<KEY>`). A key missing from the stored admin config falls
-/// back to that private layer, then to the placeholder here. With nothing set, Sovrel runs
-/// on the placeholders.
+/// Starting values for a typical corporation. Tune them on Admin → Background Checks.
+/// A key missing from the saved admin config falls back to `REPORTER_THRESHOLD_*`, then
+/// `REPORTER_THRESHOLDS_FILE`, then the number here. The third field is the short help line.
 pub const DEFAULT_THRESHOLDS: &[(&str, f64, &str)] = &[
     (
         "isk_medium_amount",
-        1.0,
-        "A donation this large (ISK) is Medium",
+        1_000_000_000.0,
+        "A player donation at least this large is rated Medium.",
     ),
     (
         "hostile_standing_max",
-        0.0,
-        "Standing at or below this is hostile",
+        -5.0,
+        "A standing at or below this counts as hostile. From -10 to 10.",
     ),
     (
         "friendly_standing_min",
-        1.0,
-        "Standing at or above this is friendly",
+        5.0,
+        "A standing at or above this counts as friendly. From -10 to 10.",
     ),
     (
         "hostile_mail_days",
-        1.0,
-        "Members: mail this recent is checked against the hostile list",
+        90.0,
+        "For members, mail this recent is checked against the hostile list.",
     ),
     (
         "member_report_days",
-        1.0,
-        "Members: activity this recent reaches the report",
+        90.0,
+        "For members, the report shows activity this recent. Applicants are checked on everything.",
     ),
     (
         "applicant_background_days",
-        1.0,
-        "Applicants: older items are background",
+        365.0,
+        "For applicants, items older than this are listed as background.",
     ),
-    ("corp_hop_days", 1.0, "A stay this short is a hop"),
-    ("lookup_batch", 1.0, "Counterparties looked up per run"),
+    (
+        "corp_hop_days",
+        30.0,
+        "A corporation stay shorter than this counts as a hop.",
+    ),
+    (
+        "lookup_batch",
+        100.0,
+        "How many outside characters are looked up from public data each run.",
+    ),
     (
         "lookup_refresh_days",
-        1.0,
-        "Look a counterparty up again after this long",
+        7.0,
+        "Look an outside character up again after this many days.",
     ),
     (
         "corp_cluster_min_characters",
-        1.0,
-        "Off-Sovrel counterparties in one corp",
+        3.0,
+        "How many outside characters in one corporation count as a cluster.",
+    ),
+];
+
+/// Plain-English label and unit for each built-in threshold. The help line is the third
+/// field of [`DEFAULT_THRESHOLDS`].
+const THRESHOLD_LABELS: &[(&str, &str, &str)] = &[
+    ("isk_medium_amount", "Medium donation", "ISK"),
+    ("hostile_standing_max", "Hostile standing", "standing"),
+    ("friendly_standing_min", "Friendly standing", "standing"),
+    ("hostile_mail_days", "Hostile mail window", "days"),
+    ("member_report_days", "Member report window", "days"),
+    ("applicant_background_days", "Applicant background", "days"),
+    ("corp_hop_days", "Corporation hop", "days"),
+    ("lookup_batch", "Lookup batch", "characters"),
+    ("lookup_refresh_days", "Lookup refresh", "days"),
+    (
+        "corp_cluster_min_characters",
+        "Corporation cluster",
+        "characters",
     ),
 ];
 
@@ -188,7 +214,7 @@ impl Config {
         self.resolve(key, deployment_overrides())
     }
 
-    /// Saved admin value, then `over` (the private deployment layer), then the placeholder.
+    /// Saved admin value, then `over` (an environment variable over a file), then the starting value.
     fn resolve(&self, key: &str, over: &BTreeMap<String, f64>) -> f64 {
         if let Some(v) = self.thresholds.get(key) {
             return *v;
@@ -221,8 +247,10 @@ fn known_threshold(key: &str) -> bool {
     all_thresholds().any(|(k, _, _)| *k == key)
 }
 
-/// The built-in default for `key`: the placeholder in [`DEFAULT_THRESHOLDS`], or the default
+/// The built-in starting value for `key`: the number in [`DEFAULT_THRESHOLDS`], or the default
 /// the installed checks declared. Panics on a name that is in neither.
+///
+/// The name stays `placeholder_threshold` so a private check file can keep calling it.
 pub fn placeholder_threshold(key: &str) -> f64 {
     all_thresholds()
         .find(|(k, _, _)| *k == key)
@@ -230,12 +258,60 @@ pub fn placeholder_threshold(key: &str) -> f64 {
         .unwrap_or_else(|| panic!("unknown Reporter threshold {key}"))
 }
 
-/// The value an admin sees as the default: private deployment config, else the placeholder.
+/// The value an admin sees as the default: an environment variable or file, else the starting value.
 pub fn deployment_default(key: &str) -> f64 {
     deployment_overrides()
         .get(key)
         .copied()
         .unwrap_or_else(|| placeholder_threshold(key))
+}
+
+fn is_standing_key(key: &str) -> bool {
+    key.ends_with("_standing_max") || key.ends_with("_standing_min")
+}
+
+/// Label, unit, help line and the range the settings page checks. Built-in keys have all three
+/// strings. A threshold declared by installed checks uses its own description as the label.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ThresholdMeta {
+    pub key: &'static str,
+    pub builtin: f64,
+    pub label: &'static str,
+    pub unit: &'static str,
+    pub help: &'static str,
+    pub min: f64,
+    pub max: Option<f64>,
+}
+
+pub fn threshold_meta(key: &str) -> Option<ThresholdMeta> {
+    let (k, builtin, described) = all_thresholds().find(|(k, _, _)| *k == key)?;
+    let (label, unit, help) = match THRESHOLD_LABELS.iter().find(|(name, _, _)| *name == *k) {
+        Some((_, label, unit)) => (*label, *unit, *described),
+        None => {
+            let unit = if is_standing_key(k) {
+                "standing"
+            } else if k.ends_with("_days") {
+                "days"
+            } else {
+                ""
+            };
+            (*described, unit, "")
+        }
+    };
+    let (min, max) = if is_standing_key(k) {
+        (-10.0, Some(10.0))
+    } else {
+        (0.0, None)
+    };
+    Some(ThresholdMeta {
+        key: k,
+        builtin: *builtin,
+        label,
+        unit,
+        help,
+        min,
+        max,
+    })
 }
 
 /// Same rules as the settings page: known key, finite, standings in -10..=10, nothing else negative.
@@ -246,12 +322,32 @@ pub fn validate_threshold(key: &str, value: f64) -> Result<(), String> {
     if !value.is_finite() || value.abs() > 1e15 {
         return Err(format!("{key} must be a number"));
     }
-    let standing = key.ends_with("_standing_max") || key.ends_with("_standing_min");
-    if standing && !(-10.0..=10.0).contains(&value) {
+    if is_standing_key(key) && !(-10.0..=10.0).contains(&value) {
         return Err("Standings run from -10 to 10".into());
     }
-    if !standing && value < 0.0 {
+    if !is_standing_key(key) && value < 0.0 {
         return Err(format!("{key} can't be negative"));
+    }
+    Ok(())
+}
+
+/// Store `value` on the admin config, or clear it (`None`) so the next layer applies.
+pub fn set_saved_threshold(
+    config: &mut Config,
+    key: &str,
+    value: Option<f64>,
+) -> Result<(), String> {
+    match value {
+        Some(v) => {
+            validate_threshold(key, v)?;
+            config.thresholds.insert(key.to_string(), v);
+        }
+        None => {
+            if !known_threshold(key) {
+                return Err(format!("Unknown setting {key}"));
+            }
+            config.thresholds.remove(key);
+        }
     }
     Ok(())
 }
@@ -268,7 +364,7 @@ fn deployment_overrides() -> &'static BTreeMap<String, f64> {
 }
 
 /// Read `REPORTER_THRESHOLDS_FILE` and `REPORTER_THRESHOLD_*` once, at startup.
-/// A bad file or variable refuses to boot, so a deployment does not silently run on placeholders.
+/// A bad file or variable refuses to boot. Unset keys stay on the starting value.
 pub fn load_deployment_thresholds() -> Result<(), String> {
     let map = load_from_process_env()?;
     let n = map.len();
@@ -538,20 +634,97 @@ mod tests {
     }
 
     #[test]
-    fn thresholds_fall_back_to_placeholders_then_saved_values() {
-        assert_eq!(placeholder_threshold("isk_medium_amount"), 1.0);
-        assert_eq!(placeholder_threshold("corp_hop_days"), 1.0);
-        assert_eq!(placeholder_threshold("corp_cluster_min_characters"), 1.0);
-        assert_eq!(placeholder_threshold("hostile_standing_max"), 0.0);
-        assert_eq!(placeholder_threshold("friendly_standing_min"), 1.0);
-        let mut over = BTreeMap::new();
-        over.insert("corp_hop_days".into(), 12.0);
+    fn starting_values_are_a_typical_corp_and_labelled() {
+        assert_eq!(placeholder_threshold("isk_medium_amount"), 1_000_000_000.0);
+        assert_eq!(placeholder_threshold("hostile_standing_max"), -5.0);
+        assert_eq!(placeholder_threshold("friendly_standing_min"), 5.0);
+        assert_eq!(placeholder_threshold("hostile_mail_days"), 90.0);
+        assert_eq!(placeholder_threshold("member_report_days"), 90.0);
+        assert_eq!(placeholder_threshold("applicant_background_days"), 365.0);
+        assert_eq!(placeholder_threshold("corp_hop_days"), 30.0);
+        assert_eq!(placeholder_threshold("lookup_batch"), 100.0);
+        assert_eq!(placeholder_threshold("lookup_refresh_days"), 7.0);
+        assert_eq!(placeholder_threshold("corp_cluster_min_characters"), 3.0);
+        assert_eq!(THRESHOLD_LABELS.len(), DEFAULT_THRESHOLDS.len());
+        for (key, value, help) in DEFAULT_THRESHOLDS {
+            let meta = threshold_meta(key).unwrap();
+            assert_eq!(meta.builtin, *value);
+            assert_eq!(meta.help, *help);
+            assert!(!meta.label.is_empty(), "{key} needs a label");
+            assert!(!meta.unit.is_empty(), "{key} needs a unit");
+            assert!(validate_threshold(key, *value).is_ok(), "{key}");
+        }
+    }
+
+    #[test]
+    fn saved_value_beats_env_which_beats_file_which_beats_starting_value() {
+        let file = r#"{"corp_hop_days": 12, "isk_medium_amount": 8}"#;
+        let over =
+            parse_overrides(Some(file), &[("REPORTER_THRESHOLD_CORP_HOP_DAYS", "4")]).unwrap();
+        assert_eq!(
+            over["isk_medium_amount"], 8.0,
+            "the file supplies a missing env key"
+        );
+        assert_eq!(over["corp_hop_days"], 4.0, "an env var wins over the file");
         let mut c = Config::default();
-        assert_eq!(c.resolve("corp_hop_days", &BTreeMap::new()), 1.0);
-        assert_eq!(c.resolve("corp_hop_days", &over), 12.0);
-        c.thresholds.insert("corp_hop_days".into(), 4.0);
+        assert_eq!(
+            c.resolve("lookup_batch", &over),
+            100.0,
+            "a key in neither layer uses the starting value"
+        );
         assert_eq!(c.resolve("corp_hop_days", &over), 4.0);
-        assert_eq!(c.days("corp_hop_days"), chrono::Duration::days(4));
+        assert_eq!(c.resolve("corp_hop_days", &BTreeMap::new()), 30.0);
+        set_saved_threshold(&mut c, "corp_hop_days", Some(9.0)).unwrap();
+        assert_eq!(c.resolve("corp_hop_days", &over), 9.0, "a saved value wins");
+        assert_eq!(c.days("corp_hop_days"), chrono::Duration::days(9));
+        set_saved_threshold(&mut c, "corp_hop_days", None).unwrap();
+        assert_eq!(
+            c.resolve("corp_hop_days", &over),
+            4.0,
+            "reset clears the saved value and the env var applies again"
+        );
+        assert!(
+            !c.thresholds.contains_key("corp_hop_days"),
+            "reset removes the key rather than storing the starting value"
+        );
+    }
+
+    #[test]
+    fn threshold_ranges_match_the_settings_page() {
+        for (key, _, _) in DEFAULT_THRESHOLDS {
+            let meta = threshold_meta(key).unwrap();
+            assert!(validate_threshold(key, meta.min).is_ok(), "{key} min");
+            if let Some(max) = meta.max {
+                assert!(validate_threshold(key, max).is_ok(), "{key} max");
+                assert!(validate_threshold(key, max + 0.1).is_err(), "{key}");
+            }
+            assert!(validate_threshold(key, meta.min - 0.1).is_err(), "{key}");
+        }
+        assert!(validate_threshold("hostile_standing_max", -10.0).is_ok());
+        assert!(validate_threshold("friendly_standing_min", 10.0).is_ok());
+        assert_eq!(
+            validate_threshold("hostile_standing_max", 11.0).unwrap_err(),
+            "Standings run from -10 to 10"
+        );
+        assert!(validate_threshold("friendly_standing_min", -10.1).is_err());
+        assert_eq!(
+            validate_threshold("corp_hop_days", -1.0).unwrap_err(),
+            "corp_hop_days can't be negative"
+        );
+        assert!(validate_threshold("isk_medium_amount", 0.0).is_ok());
+        assert!(validate_threshold("lookup_batch", f64::NAN).is_err());
+        assert!(validate_threshold("lookup_batch", f64::INFINITY).is_err());
+        assert!(validate_threshold("lookup_batch", 1e15 + 1.0).is_err());
+        assert!(
+            validate_threshold("not_a_threshold", 1.0)
+                .unwrap_err()
+                .contains("Unknown setting")
+        );
+        let mut c = Config::default();
+        assert!(set_saved_threshold(&mut c, "corp_hop_days", Some(-1.0)).is_err());
+        assert!(c.thresholds.is_empty(), "a rejected value is not stored");
+        assert!(set_saved_threshold(&mut c, "no_such", None).is_err());
+        assert!(set_saved_threshold(&mut c, "hostile_standing_max", Some(-5.0)).is_ok());
     }
 
     #[test]
@@ -562,7 +735,7 @@ mod tests {
     }
 
     #[test]
-    fn private_threshold_config_overrides_placeholders() {
+    fn private_threshold_config_rejects_bad_input() {
         let file = r#"{"corp_hop_days": 12, "isk_medium_amount": 8}"#;
         let parsed =
             parse_overrides(Some(file), &[("REPORTER_THRESHOLD_CORP_HOP_DAYS", "4")]).unwrap();

@@ -155,13 +155,11 @@ what would clear it. The report is on the account page's **Report** tab.
   token, stops new checks on that data, but findings already made are kept as a record and
   expire the same way, counted from when each was last seen.
 
-The public build ships with the checks empty, so a new install's reports stay empty until an
-operator compiles their own checks from outside this repository (`SOVREL_REPORTER_CHECKS`,
-[Development](Development.md#background-check-checks)). The threshold numbers in the source
-are placeholders, not a detection policy. Set this install's values with
-`REPORTER_THRESHOLDS_FILE` or `REPORTER_THRESHOLD_*`
-([Configuration](Configuration.md#background-check-thresholds)). A value saved on this page
-overrides those. With nothing set, Sovrel runs on the placeholders.
+The public build ships with the checks empty, so a new install's reports stay empty until
+detection rules are added at build time (`SOVREL_REPORTER_CHECKS`,
+[Development](Development.md#background-check-checks)). Set the thresholds on this page. No
+files needed. The page starts with values a typical corporation can run with. See
+[Configuration](Configuration.md#background-check-thresholds).
 
 **Admin → Background Checks** (`reporter.manage`): run now; test; alerts for Medium items and
 new registrations; daily or weekly digest; the manual hostile and friendly lists (standings,

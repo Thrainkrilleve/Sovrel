@@ -21,7 +21,7 @@ use super::{
     blacklist::{self, ENTRY_COLS, Entry, redact, viewer_restriction},
     deployment_default, load_config,
     report::{self, STORED_SELECT, Stored},
-    save_config, set_webhook, validate_threshold, webhook,
+    save_config, set_saved_threshold, set_webhook, webhook,
 };
 use crate::{
     AppState,
@@ -885,7 +885,18 @@ async fn remove_blacklist_entry(
 struct Threshold {
     key: &'static str,
     value: f64,
+    /// What Reset uses: an environment variable or file if this install set one, else the starting value.
     default: f64,
+    /// The built-in starting value, before any file or environment variable.
+    builtin: f64,
+    label: &'static str,
+    unit: &'static str,
+    help: &'static str,
+    min: f64,
+    max: Option<f64>,
+    /// True when Admin → Background Checks has stored a value for this key.
+    saved: bool,
+    /// Same text as `help`, or the label when a private check did not set a separate help line.
     description: &'static str,
 }
 
@@ -896,11 +907,25 @@ async fn settings(
     require(&viewer, MANAGE_PERMISSION)?;
     let config = load_config(&state.db).await.map_err(db_error)?;
     let thresholds: Vec<Threshold> = super::all_thresholds()
-        .map(|(k, _, d)| Threshold {
-            key: k,
-            value: config.threshold(k),
-            default: deployment_default(k),
-            description: d,
+        .map(|(k, _, _)| {
+            let meta = super::threshold_meta(k).expect("listed threshold");
+            Threshold {
+                key: k,
+                value: config.threshold(k),
+                default: deployment_default(k),
+                builtin: meta.builtin,
+                label: meta.label,
+                unit: meta.unit,
+                help: meta.help,
+                min: meta.min,
+                max: meta.max,
+                saved: config.thresholds.contains_key(*k),
+                description: if meta.help.is_empty() {
+                    meta.label
+                } else {
+                    meta.help
+                },
+            }
         })
         .collect();
     let patterns = report::patterns(&state.db, false).await.map_err(db_error)?;
@@ -964,11 +989,18 @@ async fn settings(
 
 #[derive(Deserialize)]
 struct SettingsInput {
-    thresholds: Option<std::collections::BTreeMap<String, f64>>,
+    /// A number stores that threshold. `null` clears it, so the env var, file, or starting value applies again.
+    #[serde(default)]
+    thresholds: Option<std::collections::BTreeMap<String, Option<f64>>>,
+    #[serde(default)]
     retention_days: Option<i64>,
+    #[serde(default)]
     alert_mediums: Option<bool>,
+    #[serde(default)]
     alert_new_users: Option<bool>,
+    #[serde(default)]
     digest: Option<String>,
+    #[serde(default)]
     alliance_blacklist_url: Option<String>,
 }
 
@@ -987,15 +1019,24 @@ async fn save_settings(
     let mut from = serde_json::Map::new();
     let mut to = serde_json::Map::new();
     if let Some(t) = input.thresholds {
-        for (k, v) in t {
-            if let Err(msg) = validate_threshold(&k, v) {
+        let mut trial = config.clone();
+        for (k, v) in &t {
+            if let Err(msg) = set_saved_threshold(&mut trial, k, *v) {
                 return Err(bad(msg));
             }
-            from.insert(k.clone(), json!(before.threshold(&k)));
-            to.insert(k.clone(), json!(v));
-            changed.push(k.clone());
-            config.thresholds.insert(k, v);
         }
+        for (k, v) in &t {
+            from.insert(k.clone(), json!(before.threshold(k)));
+            to.insert(
+                k.clone(),
+                match v {
+                    Some(n) => json!(n),
+                    None => serde_json::Value::Null,
+                },
+            );
+            changed.push(k.clone());
+        }
+        config = trial;
     }
     if let Some(d) = input.retention_days {
         if !(super::RETENTION_MIN..=super::RETENTION_MAX).contains(&d) {
@@ -1652,4 +1693,29 @@ pub(crate) async fn apply_hr_review(
     .await?;
     tx.commit().await.map_err(db_error)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod settings_json {
+    use super::SettingsInput;
+
+    #[test]
+    fn partial_body_and_null_reset_parse() {
+        let only = serde_json::from_str::<SettingsInput>(r#"{"digest":"weekly"}"#).unwrap();
+        assert!(only.thresholds.is_none());
+        assert!(only.retention_days.is_none());
+        assert!(only.alert_mediums.is_none());
+        assert_eq!(only.digest.as_deref(), Some("weekly"));
+
+        let alerts = serde_json::from_str::<SettingsInput>(r#"{"alert_mediums":false}"#).unwrap();
+        assert_eq!(alerts.alert_mediums, Some(false));
+
+        let reset = serde_json::from_str::<SettingsInput>(
+            r#"{"thresholds":{"corp_hop_days":null,"isk_medium_amount":500}}"#,
+        )
+        .unwrap();
+        let t = reset.thresholds.unwrap();
+        assert_eq!(t.get("corp_hop_days").copied(), Some(None));
+        assert_eq!(t.get("isk_medium_amount").copied(), Some(Some(500.0)));
+    }
 }

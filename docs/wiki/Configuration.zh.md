@@ -51,8 +51,8 @@ Sovrel 从环境变量读取设置。使用 Docker Compose 时，把它们写在
 | `OIDC_JWKS_PER_MINUTE` | 否 | `60` | 每个客户端 IP 每分钟可以发起多少次 `/oauth/jwks` 请求。1 到 10000。 |
 | `TELEMETRY_URL` | 否 | 项目的接收端 | 需主动开启的每日使用报告发往哪里。`off` 会为这个安装禁用它，无论 IT 运维上的开关如何。其他任何值都必须是不含用户名和密码的 `https://` URL，否则 Sovrel 不会启动。在超级管理员开启报告之前不会发送任何内容。见[遥测](Telemetry.md)。 |
 | `UPDATE_CHECK` | 否 | `on` | Sovrel 每天向 GitHub 查询一次最新的 Sovrel 版本，有更新版本时 IT 运维会提示。不会发送关于这个安装的任何信息。`off` 关闭此功能。见[遥测 → 更新检查](Telemetry.md#update-check)。 |
-| `REPORTER_THRESHOLDS_FILE` | 否 | 未设置 | 背景审查阈值的 JSON 文件路径，放在 git 仓库之外。见[背景审查阈值](#background-check-thresholds)。 |
-| `REPORTER_THRESHOLD_*` | 否 | 未设置 | 一项背景审查阈值。名称是 `REPORTER_THRESHOLD_` 加上大写的键名，例如 `REPORTER_THRESHOLD_CORP_HOP_DAYS`。同一个键上，变量优先于文件。空值表示未设置。 |
+| `REPORTER_THRESHOLDS_FILE` | 否 | 未设置 | 可选。背景审查阈值的 JSON 文件路径。请在系统管理 → 背景审查里设置。见[背景审查阈值](#background-check-thresholds)。 |
+| `REPORTER_THRESHOLD_*` | 否 | 未设置 | 可选。一项阈值。名称是 `REPORTER_THRESHOLD_` 加上大写的键名，例如 `REPORTER_THRESHOLD_CORP_HOP_DAYS`。变量优先于文件。在页面上保存的值优先于两者。空值表示未设置。 |
 | `BACKUP_DIR` | 否 | `./backups` | Docker Compose：`backup` 服务写入每日数据库备份的文件夹。把它复制到服务器之外。见[运维 → 备份](Operations.md#backups)。 |
 | `BACKUP_HOUR` | 否 | `3` | Docker Compose：每日备份的时间（UTC 小时，0 到 23）。 |
 | `BACKUP_KEEP_DAYS` | 否 | `14` | Docker Compose：超过这么多天的备份会被删除；最新的三份始终保留。 |
@@ -65,32 +65,56 @@ Sovrel 从环境变量读取设置。使用 Docker Compose 时，把它们写在
 
 ## 背景审查阈值
 
-编译进 Sovrel 的数字是占位值，不是运营者的检测策略。公开发布的构建里 Reporter 检查是空的
-（[开发](Development.md#background-check-checks)）。在你加入自己的检查之前，报告一直是空的。
-如果要跑检查，阈值仍然必须是你自己的。
+在系统管理 → 背景审查里设置。不需要文件。
 
-用下面任意一种方式设置，也可以两种一起用。文件和数值都不要放进 git（`.env` 本来就被忽略）。
-在系统管理 → 背景审查里保存的值优先于这两种方式。什么都没设时，Sovrel 使用占位值运行。
+页面一开始用的是典型军团就能用的数值。在那里修改并保存。下一次检查会用你保存的值。
+
+在构建时加入检测规则之前，报告一直是空的。公开发布的构建不包含这些规则。见[开发](Development.md#background-check-checks)。
+
+这些是起始值，用来再调整。它们不是每支军团的成品设置。
+
+| 设置 | 起始值 |
+|---|---|
+| 中等捐款（`isk_medium_amount`） | 1,000,000,000 ISK |
+| 敌对声望（`hostile_standing_max`） | -5 |
+| 友好声望（`friendly_standing_min`） | +5 |
+| 敌对邮件窗口（`hostile_mail_days`） | 90 天 |
+| 成员报告窗口（`member_report_days`） | 90 天 |
+| 申请人背景（`applicant_background_days`） | 365 天 |
+| 军团跳槽（`corp_hop_days`） | 30 天 |
+| 查询批量（`lookup_batch`） | 100 个角色 |
+| 再次查询（`lookup_refresh_days`） | 7 天 |
+| 军团聚集（`corp_cluster_min_characters`） | 3 个角色 |
+
+玩家捐款达到中等金额时评为 Medium。声望从 -10 到 10。等于或低于敌对线算敌对，等于或高于友好线算友好。成员的报告和敌对邮件检查使用上面的窗口。申请人会检查全部记录，早于背景窗口的条目单独列出。军团停留短于跳槽天数就算一次跳槽。查询批量和间隔决定外部角色的公开数据填得多快。聚集是指同一军团里有这么多外部角色。
+
+在页面上保存的值优先于环境变量。环境变量优先于文件。文件优先于起始值。损坏的文件或变量仍然会让 Sovrel 拒绝启动。
+
+<details>
+<summary>高级：用配置文件管理</summary>
+
+想把数字放在文件或环境变量里，而不只是页面上时，用这一节。文件和 `.env` 不要放进 git。
 
 **仓库外的 JSON 文件**，路径由 `REPORTER_THRESHOLDS_FILE` 指定。使用 Compose 时，把文件挂载进容器
 （在 `docker-compose.override.yml` 里加一个卷），并把变量设成容器内的那个路径。文件是阈值名称到数字的对象。
-没写的键仍用占位值。未知的键，或超出范围的数字，会让 Sovrel 拒绝启动。
+没写的键仍用起始值，除非页面已经保存了那个键。未知的键，或超出范围的数字，会让 Sovrel 拒绝启动。
 
 ```json
 {
-  "isk_medium_amount": 1,
-  "corp_hop_days": 1,
-  "corp_cluster_min_characters": 1
+  "isk_medium_amount": 500000000,
+  "corp_hop_days": 14
 }
 ```
 
 **环境变量**，每个键一个：`REPORTER_THRESHOLD_` 加上大写的键名。
-`REPORTER_THRESHOLD_CORP_HOP_DAYS=1`。同一个键既在文件里又在变量里时，变量优先。
+`REPORTER_THRESHOLD_CORP_HOP_DAYS=14`。同一个键既在文件里又在变量里时，变量优先。
 声望在 -10 到 10 之间。其他阈值必须是零或更大。
 
 键名是 `isk_medium_amount`、`hostile_standing_max`、`friendly_standing_min`、
 `hostile_mail_days`、`member_report_days`、`applicant_background_days`、`corp_hop_days`、
 `lookup_batch`、`lookup_refresh_days` 和 `corp_cluster_min_characters`。
+
+</details>
 
 ## 常见配置
 

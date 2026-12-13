@@ -57,8 +57,8 @@ Datenbankpasswörter, `SOVREL_DOMAIN` für Caddy, `CLOUDFLARE_TUNNEL_TOKEN` für
 | `OIDC_JWKS_PER_MINUTE` | nein | `60` | Wie viele Anfragen an `/oauth/jwks` eine Client-IP pro Minute stellen darf. 1 bis 10000. |
 | `TELEMETRY_URL` | nein | der Empfänger des Projekts | Wohin der optionale tägliche Nutzungsbericht geht. `off` schaltet ihn für diese Installation ab, egal was der Schalter auf der IT-Seite sagt. Jeder andere Wert muss eine `https://`-URL ohne Benutzername oder Passwort sein, sonst startet Sovrel nicht. Nichts wird gesendet, bis ein Superadmin den Bericht einschaltet. Siehe [Telemetrie](Telemetry.md). |
 | `UPDATE_CHECK` | nein | `on` | Einmal am Tag fragt Sovrel GitHub nach dem neuesten Sovrel-Release, und die IT-Seite sagt, wenn ein neueres da ist. Nichts über diese Installation wird gesendet. `off` schaltet es ab. Siehe [Telemetrie → Update-Prüfung](Telemetry.md#update-check). |
-| `REPORTER_THRESHOLDS_FILE` | nein | nicht gesetzt | Pfad zu einer JSON-Datei mit den Schwellen der Hintergrundprüfungen, außerhalb des Git-Repositorys. Siehe [Schwellen der Hintergrundprüfungen](#background-check-thresholds). |
-| `REPORTER_THRESHOLD_*` | nein | nicht gesetzt | Eine Schwelle der Hintergrundprüfung. Der Name ist `REPORTER_THRESHOLD_` plus der Schlüssel in Großbuchstaben, zum Beispiel `REPORTER_THRESHOLD_CORP_HOP_DAYS`. Für denselben Schlüssel gewinnt eine Variable über die Datei. Leer heißt nicht gesetzt. |
+| `REPORTER_THRESHOLDS_FILE` | nein | nicht gesetzt | Optional. Pfad zu einer JSON-Datei mit den Schwellen der Hintergrundprüfungen. Setze sie stattdessen unter Admin → Hintergrundprüfungen. Siehe [Schwellen der Hintergrundprüfungen](#background-check-thresholds). |
+| `REPORTER_THRESHOLD_*` | nein | nicht gesetzt | Optional. Eine Schwelle. Der Name ist `REPORTER_THRESHOLD_` plus der Schlüssel in Großbuchstaben, zum Beispiel `REPORTER_THRESHOLD_CORP_HOP_DAYS`. Eine Variable gewinnt über die Datei. Ein auf der Admin-Seite gespeicherter Wert gewinnt über beide. Leer heißt nicht gesetzt. |
 | `BACKUP_DIR` | nein | `./backups` | Docker Compose: der Ordner, in den der Dienst `backup` die täglichen Datenbank-Backups schreibt. Kopiere ihn vom Server weg. Siehe [Betrieb → Backups](Operations.md#backups). |
 | `BACKUP_HOUR` | nein | `3` | Docker Compose: die Stunde (UTC, 0 bis 23) des täglichen Backups. |
 | `BACKUP_KEEP_DAYS` | nein | `14` | Docker Compose: Backups, die älter als so viele Tage sind, werden gelöscht; die drei neuesten bleiben immer. |
@@ -71,37 +71,71 @@ Datenbankpasswörter, `SOVREL_DOMAIN` für Caddy, `CLOUDFLARE_TUNNEL_TOKEN` für
 
 ## Schwellen der Hintergrundprüfungen
 
-Die Zahlen, die in Sovrel einkompiliert sind, sind Platzhalter, keine Erkennungspolitik eines
-Betreibers. Der öffentliche Build liefert die Reporter-Prüfungen leer aus
-([Entwicklung](Development.md#background-check-checks)). Berichte bleiben leer, bis du eigene
-Prüfungen hinzufügst. Die Schwellen müssen trotzdem deine sein, wenn du Prüfungen laufen lässt.
+Setze sie unter Admin → Hintergrundprüfungen. Es ist keine Datei nötig.
 
-Setze sie auf eine dieser Arten oder auf beide. Die Datei und die Werte bleiben außerhalb von
-Git (`.env` wird schon ignoriert). Ein Wert, der unter Admin → Hintergrundprüfungen gespeichert
-ist, gewinnt über beide. Ist nichts gesetzt, läuft Sovrel mit den Platzhaltern.
+Die Seite startet mit Werten, die eine typische Corporation nutzen kann. Ändere sie dort und
+speichere. Der nächste Prüflauf benutzt, was du gespeichert hast.
+
+Berichte bleiben leer, bis die Erkennungsregeln beim Bauen hinzugefügt werden. Der öffentliche
+Build enthält diese Regeln nicht. Siehe [Entwicklung](Development.md#background-check-checks).
+
+Das sind Startwerte zum Anpassen. Sie sind kein fertiges Setup für jede Corporation.
+
+| Einstellung | Startwert |
+|---|---|
+| Mittlere Spende (`isk_medium_amount`) | 1.000.000.000 ISK |
+| Feindliches Standing (`hostile_standing_max`) | -5 |
+| Freundliches Standing (`friendly_standing_min`) | +5 |
+| Fenster für feindliche Mails (`hostile_mail_days`) | 90 Tage |
+| Berichtsfenster für Mitglieder (`member_report_days`) | 90 Tage |
+| Hintergrund bei Bewerbern (`applicant_background_days`) | 365 Tage |
+| Corporationsprung (`corp_hop_days`) | 30 Tage |
+| Abrufpaket (`lookup_batch`) | 100 Charaktere |
+| Abruf erneut (`lookup_refresh_days`) | 7 Tage |
+| Corporationshaufen (`corp_cluster_min_characters`) | 3 Charaktere |
+
+Eine Spende ab dem mittleren Betrag gilt als Medium. Standings gehen von -10 bis 10. Bei oder
+unter der feindlichen Linie gilt als feindlich, bei oder über der freundlichen Linie als
+freundlich. Bei Mitgliedern nutzen Bericht und Mail-Prüfung die Fenster oben. Bewerber werden
+auf alles geprüft, und ältere Punkte stehen als Hintergrund. Ein Aufenthalt kürzer als die
+Sprungdauer gilt als Sprung. Abrufpaket und Abstand steuern, wie schnell öffentliche Daten zu
+fremden Charakteren nachgeladen werden. Ein Haufen ist so viele fremde Charaktere in einer
+Corporation.
+
+Ein auf der Seite gespeicherter Wert gewinnt über eine Umgebungsvariable. Eine
+Umgebungsvariable gewinnt über die Datei. Die Datei gewinnt über den Startwert. Eine kaputte
+Datei oder Variable verhindert weiterhin, dass Sovrel startet.
+
+<details>
+<summary>Erweitert: Konfiguration als Code</summary>
+
+Nutze das, wenn die Zahlen in einer Datei oder in der Umgebung stehen sollen, nicht nur auf
+der Seite. Datei und `.env` bleiben außerhalb von Git.
 
 **Eine JSON-Datei** außerhalb des Repositorys, benannt durch `REPORTER_THRESHOLDS_FILE`. Mit
 Compose hängst du die Datei in den Container (ein Volume in `docker-compose.override.yml`) und
 setzt die Variable auf diesen Pfad im Container. Die Datei ist ein Objekt aus Schwellenname und
-Zahl. Schlüssel, die du weglässt, bleiben auf dem Platzhalter. Ein unbekannter Schlüssel oder
-eine Zahl außerhalb des Bereichs verhindert, dass Sovrel startet.
+Zahl. Schlüssel, die du weglässt, bleiben auf dem Startwert, außer die Seite hat den Schlüssel
+gespeichert. Ein unbekannter Schlüssel oder eine Zahl außerhalb des Bereichs verhindert, dass
+Sovrel startet.
 
 ```json
 {
-  "isk_medium_amount": 1,
-  "corp_hop_days": 1,
-  "corp_cluster_min_characters": 1
+  "isk_medium_amount": 500000000,
+  "corp_hop_days": 14
 }
 ```
 
 **Umgebungsvariablen**, eine pro Schlüssel: `REPORTER_THRESHOLD_` plus der Schlüssel in
-Großbuchstaben. `REPORTER_THRESHOLD_CORP_HOP_DAYS=1`. Steht derselbe Schlüssel in der Datei und
+Großbuchstaben. `REPORTER_THRESHOLD_CORP_HOP_DAYS=14`. Steht derselbe Schlüssel in der Datei und
 in einer Variable, gewinnt die Variable. Standings liegen zwischen -10 und 10. Jede andere
 Schwelle ist null oder größer.
 
 Die Schlüssel sind `isk_medium_amount`, `hostile_standing_max`, `friendly_standing_min`,
 `hostile_mail_days`, `member_report_days`, `applicant_background_days`, `corp_hop_days`,
 `lookup_batch`, `lookup_refresh_days` und `corp_cluster_min_characters`.
+
+</details>
 
 ## Übliche Setups
 

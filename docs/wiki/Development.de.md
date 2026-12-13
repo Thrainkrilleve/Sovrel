@@ -160,15 +160,17 @@ SOVREL_REPORTER_CHECKS=/path/outside/this/repo/reporter_checks.rs cargo build -p
 
 Die Datei wird in das Modul `checks` eingefügt. Sie muss `private_checks` definieren und einen
 `CheckProvider` zurückgeben. Sie kann `Ctx`, `Finding`, `Checkpoint`, `CheckFuture` und die
-Helfer in dieser Datei benutzen. Fenster und Beträge liest du mit `Config::threshold` (die
-privaten Werte der Installation, dann die Platzhalter). Ein Befund braucht einen stabilen
+Helfer in dieser Datei benutzen. Fenster und Beträge liest du mit `Config::threshold` (ein auf
+Admin → Hintergrundprüfungen gespeicherter Wert, dann eine Umgebungsvariable, dann eine
+JSON-Datei, dann der Startwert). Ein Befund braucht einen stabilen
 `dedup_key` und eine passende Zeile in `reporter_patterns`, damit er im Bericht erscheint. Das
 ist vertrauenswürdiger Server-Code, in das Binary kompiliert, kein abgeschottetes Add-on.
 
 Prüfungen, die eigene Zahlen brauchen, deklarieren sie in `CheckProvider::thresholds` als
 `(key, default, description)`. Diese Schlüssel stehen unter Admin → Background Checks und lassen
-sich wie die öffentlichen setzen, mit `REPORTER_THRESHOLDS_FILE` oder
-`REPORTER_THRESHOLD_<KEY>`; ihre Standardwerte bleiben in deiner Datei. Um das Docker-Image mit
+sich dort wie die öffentlichen setzen. `REPORTER_THRESHOLDS_FILE` oder
+`REPORTER_THRESHOLD_<KEY>` können sie zusätzlich setzen; ihre Standardwerte bleiben in deiner
+Datei. Um das Docker-Image mit
 deinen Prüfungen zu bauen, kopiere die Datei nach `crates/core-api/private/` (von git ignoriert)
 und übergib das Build-Argument
 `SOVREL_REPORTER_CHECKS=/src/crates/core-api/private/reporter_checks.rs`.
@@ -195,8 +197,8 @@ fn private_checks() -> Box<dyn CheckProvider> {
 }
 ```
 
-Für den öffentlichen Build bleibt die Variable ungesetzt. Die Schwellen selbst setzt du zur
-Laufzeit: [Konfiguration](Configuration.md#background-check-thresholds).
+Für den öffentlichen Build bleibt die Variable ungesetzt. Die Schwellen setzt du unter
+Admin → Hintergrundprüfungen: [Konfiguration](Configuration.md#background-check-thresholds).
 
 ## Konventionen
 

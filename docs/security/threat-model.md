@@ -146,10 +146,11 @@ path, now fixed.)
   including location, ship, home station, last login, skill points and birthday for pilots
   who share those categories.
 - The detection rules are not in the public repository (`reporter/checks.rs` is an empty
-  provider). Operators who want background checks compile their own, from a file outside this
-  repository (`SOVREL_REPORTER_CHECKS`). The threshold numbers in the source are placeholders;
-  a deployment sets its own in private configuration (`REPORTER_THRESHOLDS_FILE` or
-  `REPORTER_THRESHOLD_*`). With neither, Sovrel runs on the placeholders and reports stay empty.
+  provider). Installs that want background checks compile their own, from a file outside this
+  repository (`SOVREL_REPORTER_CHECKS`). Without those rules, reports stay empty. Thresholds
+  start at generic values and are changed on Admin → Background Checks (`reporter.manage`).
+  `REPORTER_THRESHOLDS_FILE` or `REPORTER_THRESHOLD_*` can override a key that the page has not
+  saved. A saved value wins. A bad file or variable refuses to boot.
 
 ## Integrity of the record
 

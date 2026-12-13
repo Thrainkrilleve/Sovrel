@@ -46,8 +46,8 @@ Everything is on the [documentation site](https://docs.thrainkrill.space/).
 | Build from source | [Development](docs/wiki/Development.md) |
 
 The public build ships with background-check (Reporter) checks empty, so reports stay empty
-until an operator compiles their own checks from outside this repository. The threshold
-numbers in the source are placeholders; set the real ones in private configuration. See
+until detection rules are added at build time. Set the thresholds under Admin → Background
+Checks. No files needed. See
 [Configuration](docs/wiki/Configuration.md#background-check-thresholds).
 
 ## Quick start
