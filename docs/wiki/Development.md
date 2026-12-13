@@ -156,6 +156,13 @@ values, then the placeholders). A finding needs a stable `dedup_key` and a match
 `reporter_patterns` row to show up on a report. This is trusted server code, compiled into
 the binary, not a sandboxed add-on.
 
+Checks that need numbers of their own declare them in `CheckProvider::thresholds` as
+`(key, default, description)`. Those keys are listed on Admin → Background Checks and can be
+set like the public ones, with `REPORTER_THRESHOLDS_FILE` or `REPORTER_THRESHOLD_<KEY>`, and
+their defaults stay in your file. To build the Docker image with your checks, copy the file
+into `crates/core-api/private/` (ignored by git) and pass the build argument
+`SOVREL_REPORTER_CHECKS=/src/crates/core-api/private/reporter_checks.rs`.
+
 ```rust
 struct PrivateChecks;
 

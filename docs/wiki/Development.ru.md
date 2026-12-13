@@ -158,6 +158,13 @@ SOVREL_REPORTER_CHECKS=/path/outside/this/repo/reporter_checks.rs cargo build -p
 чтобы она попала в отчёт. Это доверенный код сервера, вкомпилированный в бинарник, а не
 изолированное дополнение.
 
+Проверки, которым нужны свои числа, объявляют их в `CheckProvider::thresholds` как
+`(key, default, description)`. Эти ключи видны на странице Admin → Background Checks и задаются
+так же, как публичные, через `REPORTER_THRESHOLDS_FILE` или `REPORTER_THRESHOLD_<KEY>`; их
+значения по умолчанию остаются в твоём файле. Чтобы собрать Docker-образ со своими проверками,
+скопируй файл в `crates/core-api/private/` (git его игнорирует) и передай аргумент сборки
+`SOVREL_REPORTER_CHECKS=/src/crates/core-api/private/reporter_checks.rs`.
+
 ```rust
 struct PrivateChecks;
 

@@ -207,14 +207,24 @@ impl Config {
     }
 }
 
-fn known_threshold(key: &str) -> bool {
-    DEFAULT_THRESHOLDS.iter().any(|(k, _, _)| *k == key)
+/// Every threshold: [`DEFAULT_THRESHOLDS`], then the ones the installed checks declare
+/// ([`checks::CheckProvider::thresholds`]). A declared key that repeats a public one is ignored.
+pub fn all_thresholds() -> impl Iterator<Item = &'static (&'static str, f64, &'static str)> {
+    DEFAULT_THRESHOLDS.iter().chain(
+        checks::declared_thresholds()
+            .iter()
+            .filter(|(k, _, _)| !DEFAULT_THRESHOLDS.iter().any(|(p, _, _)| p == k)),
+    )
 }
 
-/// The in-repo placeholder for `key`. Panics on a name that is not in [`DEFAULT_THRESHOLDS`].
+fn known_threshold(key: &str) -> bool {
+    all_thresholds().any(|(k, _, _)| *k == key)
+}
+
+/// The built-in default for `key`: the placeholder in [`DEFAULT_THRESHOLDS`], or the default
+/// the installed checks declared. Panics on a name that is in neither.
 pub fn placeholder_threshold(key: &str) -> f64 {
-    DEFAULT_THRESHOLDS
-        .iter()
+    all_thresholds()
         .find(|(k, _, _)| *k == key)
         .map(|(_, v, _)| *v)
         .unwrap_or_else(|| panic!("unknown Reporter threshold {key}"))
@@ -542,6 +552,13 @@ mod tests {
         c.thresholds.insert("corp_hop_days".into(), 4.0);
         assert_eq!(c.resolve("corp_hop_days", &over), 4.0);
         assert_eq!(c.days("corp_hop_days"), chrono::Duration::days(4));
+    }
+
+    #[test]
+    #[cfg(not(sovrel_private_reporter_checks))]
+    fn the_public_build_declares_no_extra_thresholds() {
+        assert_eq!(all_thresholds().count(), DEFAULT_THRESHOLDS.len());
+        assert!(!known_threshold("donor_burst_min_payers"));
     }
 
     #[test]

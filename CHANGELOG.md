@@ -22,6 +22,10 @@
   (Configuration). A value saved under Admin → Background Checks still wins. The public
   build's checks stay empty; `SOVREL_REPORTER_CHECKS` compiles a private check file into
   the server. See Development.
+- **Private checks can declare their own thresholds** (`CheckProvider::thresholds`): listed on
+  Admin → Background Checks and settable like the public ones, with their defaults kept in the
+  private file. The Dockerfile takes `SOVREL_REPORTER_CHECKS` as a build argument, and
+  `crates/core-api/private/` is ignored by git for that file.
 - **Minimum supported Rust is 1.97** (`rust-version` on the workspace), the floor of the
   locked tree (wasmtime 51). CI still builds with 1.100.1.
 - **The cloudflared connector reports its status** on the Compose network (`--metrics

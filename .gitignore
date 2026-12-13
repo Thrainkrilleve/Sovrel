@@ -13,6 +13,9 @@
 # Database backups (docker-compose.yml backup service)
 /backups/
 
+# Private background checks for a local build (SOVREL_REPORTER_CHECKS). Never committed.
+/crates/core-api/private/
+
 # Self-hosted runner caches (bind-mounted; may be large)
 /docker/ci-runner/data/
 
