@@ -11,6 +11,8 @@ images, each pinned by digest, and needs no checkout.
         exit 1 unless the three image tags in docker-compose.yml are v0.7.0
     release_compose.py write v0.7.0 OUT --sovrel sha256:.. --backup sha256:.. --cloudflared sha256:..
         write the release's compose file to OUT
+    release_compose.py write v0.7.0 OUT --local
+        the same without digests, for images built on this machine (the CI installer test)
 """
 import argparse
 import pathlib
@@ -66,8 +68,10 @@ def strip_builds(text: str) -> str:
     return "".join(out)
 
 
-def release(text: str, version: str, digests: dict[str, str]) -> str:
+def release(text: str, version: str, digests: dict[str, str] | None) -> str:
     for name, rx in IMAGES.items():
+        if digests is None:
+            continue
         digest = digests[name]
         if name == "sovrel":
             text = rx.sub(lambda m: f"{m.group(1)}:{version}@{digest}}}", text)
@@ -85,8 +89,9 @@ def main() -> int:
     w = sub.add_parser("write")
     w.add_argument("version")
     w.add_argument("out")
+    w.add_argument("--local", action="store_true")
     for name in IMAGES:
-        w.add_argument(f"--{name}", required=True)
+        w.add_argument(f"--{name}")
     args = parser.parse_args()
     text = COMPOSE.read_text()
     problems = check(text, args.version)
@@ -97,11 +102,13 @@ def main() -> int:
     if args.cmd == "check":
         print(f"docker-compose.yml names {args.version} for all three images.")
         return 0
-    digests = {name: getattr(args, name) for name in IMAGES}
-    for name, digest in digests.items():
-        if not DIGEST.match(digest):
-            print(f"--{name}: not a sha256 digest: {digest}", file=sys.stderr)
-            return 1
+    digests = None
+    if not args.local:
+        digests = {name: getattr(args, name) or "" for name in IMAGES}
+        for name, digest in digests.items():
+            if not DIGEST.match(digest):
+                print(f"--{name}: not a sha256 digest: {digest!r}", file=sys.stderr)
+                return 1
     out = release(text, args.version, digests)
     if "build:" in out or "pull_policy" in out or "./docker/" in out:
         print("the release compose file still refers to the checkout", file=sys.stderr)

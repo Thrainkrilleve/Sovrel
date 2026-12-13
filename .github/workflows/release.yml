@@ -60,9 +60,14 @@ jobs:
             exit 1
           fi
           echo "Tag ${GITHUB_REF_NAME} matches core-api and web/package.json."
+          # The release's compose file and installer are made from docker-compose.yml, so its
+          # three ghcr.io image tags must name this release too.
+          python3 scripts/release_compose.py check "${GITHUB_REF_NAME}"
 
   # Each platform builds on a native runner: no QEMU, so arm64 isn't emulated.
   # Stays on GitHub-hosted runners, so a tag still publishes when the dev PC is off.
+  # Sovrel, the backup service and the cloudflared connector are published and signed the
+  # same way. The installer is built last, in `publish`, from the other three digests.
   build-amd64:
     name: Build linux/amd64
     needs: versions
@@ -85,9 +90,65 @@ jobs:
       platform: linux/arm64
       runner: ubuntu-24.04-arm
 
+  backup-amd64:
+    name: Build backup linux/amd64
+    needs: versions
+    uses: ./.github/workflows/release-build.yml
+    permissions:
+      contents: read
+      packages: write
+    with:
+      platform: linux/amd64
+      runner: ubuntu-24.04
+      image: sovrel-backup
+      context: docker/backup
+      file: docker/backup/Dockerfile
+
+  backup-arm64:
+    name: Build backup linux/arm64
+    needs: versions
+    uses: ./.github/workflows/release-build.yml
+    permissions:
+      contents: read
+      packages: write
+    with:
+      platform: linux/arm64
+      runner: ubuntu-24.04-arm
+      image: sovrel-backup
+      context: docker/backup
+      file: docker/backup/Dockerfile
+
+  cloudflared-amd64:
+    name: Build cloudflared linux/amd64
+    needs: versions
+    uses: ./.github/workflows/release-build.yml
+    permissions:
+      contents: read
+      packages: write
+    with:
+      platform: linux/amd64
+      runner: ubuntu-24.04
+      image: sovrel-cloudflared
+      context: .
+      file: docker/cloudflared/Dockerfile
+
+  cloudflared-arm64:
+    name: Build cloudflared linux/arm64
+    needs: versions
+    uses: ./.github/workflows/release-build.yml
+    permissions:
+      contents: read
+      packages: write
+    with:
+      platform: linux/arm64
+      runner: ubuntu-24.04-arm
+      image: sovrel-cloudflared
+      context: .
+      file: docker/cloudflared/Dockerfile
+
   publish:
-    name: Publish image and draft release
-    needs: [build-amd64, build-arm64]
+    name: Publish images, installer and draft release
+    needs: [build-amd64, build-arm64, backup-amd64, backup-arm64, cloudflared-amd64, cloudflared-arm64]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -95,12 +156,26 @@ jobs:
       id-token: write
       attestations: write
     steps:
-      - name: Image name
-        id: image
+      - name: Check out (SHA-256 repository)
+        env:
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          # actions/checkout creates a SHA-1 repository and cannot fetch this one.
+          git init --quiet --object-format=sha256 .
+          git remote add origin "https://github.com/${REPO}"
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          git -c "http.extraheader=AUTHORIZATION: basic ${auth}" fetch --quiet --depth 1 origin "$SHA"
+          git checkout --quiet --detach FETCH_HEAD
+
+      - name: Registry
+        id: registry
         run: |
           set -euo pipefail
           owner=$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
-          echo "name=ghcr.io/${owner}/sovrel" >> "$GITHUB_OUTPUT"
+          echo "name=ghcr.io/${owner}" >> "$GITHUB_OUTPUT"
 
       - name: Set up Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
@@ -112,42 +187,96 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Join the platforms under the version tag
-        id: build
-        env:
-          IMAGE: ${{ steps.image.outputs.name }}
-          TAG: ${{ github.ref_name }}
-          AMD64: ${{ needs.build-amd64.outputs.digest }}
-          ARM64: ${{ needs.build-arm64.outputs.digest }}
-        run: |
-          set -euo pipefail
-          # Each source is an index holding the image and its SBOM and provenance, so the
-          # attestations carry over into the joined index.
-          docker buildx imagetools create --tag "${IMAGE}:${TAG}" "${IMAGE}@${AMD64}" "${IMAGE}@${ARM64}"
-          digest=$(docker buildx imagetools inspect "${IMAGE}:${TAG}" --format '{{.Manifest.Digest}}')
-          echo "digest=${digest}" >> "$GITHUB_OUTPUT"
-
       - name: Install cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
-      - name: Sign the image
+      # Each source is an index holding the image and its SBOM and provenance, so the
+      # attestations carry over into the joined index.
+      - name: Join the platforms under the version tag, and sign
+        id: join
         env:
-          IMAGE: ${{ steps.image.outputs.name }}
-          DIGEST: ${{ steps.build.outputs.digest }}
-        run: cosign sign --yes "${IMAGE}@${DIGEST}"
+          REGISTRY: ${{ steps.registry.outputs.name }}
+          TAG: ${{ github.ref_name }}
+          SOVREL_AMD64: ${{ needs.build-amd64.outputs.digest }}
+          SOVREL_ARM64: ${{ needs.build-arm64.outputs.digest }}
+          BACKUP_AMD64: ${{ needs.backup-amd64.outputs.digest }}
+          BACKUP_ARM64: ${{ needs.backup-arm64.outputs.digest }}
+          CLOUDFLARED_AMD64: ${{ needs.cloudflared-amd64.outputs.digest }}
+          CLOUDFLARED_ARM64: ${{ needs.cloudflared-arm64.outputs.digest }}
+        run: |
+          set -euo pipefail
+          join() {
+            image="${REGISTRY}/$1"
+            docker buildx imagetools create --tag "${image}:${TAG}" "${image}@$2" "${image}@$3"
+            digest=$(docker buildx imagetools inspect "${image}:${TAG}" --format '{{.Manifest.Digest}}')
+            cosign sign --yes "${image}@${digest}"
+            echo "$4=${digest}" >> "$GITHUB_OUTPUT"
+          }
+          join sovrel "$SOVREL_AMD64" "$SOVREL_ARM64" sovrel
+          join sovrel-backup "$BACKUP_AMD64" "$BACKUP_ARM64" backup
+          join sovrel-cloudflared "$CLOUDFLARED_AMD64" "$CLOUDFLARED_ARM64" cloudflared
+
+      - name: Write the release's compose file
+        env:
+          TAG: ${{ github.ref_name }}
+          SOVREL: ${{ steps.join.outputs.sovrel }}
+          BACKUP: ${{ steps.join.outputs.backup }}
+          CLOUDFLARED: ${{ steps.join.outputs.cloudflared }}
+        run: |
+          set -euo pipefail
+          python3 scripts/release_compose.py write "$TAG" docker/installer/release-compose.yml \
+            --sovrel "$SOVREL" --backup "$BACKUP" --cloudflared "$CLOUDFLARED"
+          mkdir -p release-assets
+          cp docker/installer/release-compose.yml release-assets/docker-compose.yml
+          # GitHub renames an asset that starts with a dot, so the template is env.example.
+          cp .env.example release-assets/env.example
+
+      # Only COPY instructions, so both platforms build here without emulation.
+      - name: Build and push the installer
+        id: installer
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/installer/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          build-args: |
+            BACKUP_IMAGE=${{ steps.registry.outputs.name }}/sovrel-backup@${{ steps.join.outputs.backup }}
+          tags: ${{ steps.registry.outputs.name }}/sovrel-installer:${{ github.ref_name }}
+          push: true
+          sbom: true
+          provenance: mode=max
+
+      - name: Sign the installer and the compose file
+        env:
+          REGISTRY: ${{ steps.registry.outputs.name }}
+          DIGEST: ${{ steps.installer.outputs.digest }}
+        run: |
+          set -euo pipefail
+          cosign sign --yes "${REGISTRY}/sovrel-installer@${DIGEST}"
+          cosign sign-blob --yes --bundle release-assets/docker-compose.yml.sigstore.json \
+            release-assets/docker-compose.yml
 
       - name: Draft GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-          IMAGE: ${{ steps.image.outputs.name }}
-          DIGEST: ${{ steps.build.outputs.digest }}
+          REGISTRY: ${{ steps.registry.outputs.name }}
+          SOVREL: ${{ steps.join.outputs.sovrel }}
+          BACKUP: ${{ steps.join.outputs.backup }}
+          CLOUDFLARED: ${{ steps.join.outputs.cloudflared }}
+          INSTALLER: ${{ steps.installer.outputs.digest }}
         run: |
           set -euo pipefail
-          notes=$(printf '%s\n\n%s\n' \
+          IMAGE="${REGISTRY}/sovrel"
+          DIGEST="${SOVREL}"
+          notes=$(printf '%s\n' \
             "Image: ${IMAGE}@${DIGEST}" \
-            "Keyless cosign signature. Buildx attached an SBOM and a provenance attestation to the image.")
+            "Backup: ${REGISTRY}/sovrel-backup@${BACKUP}" \
+            "Connector: ${REGISTRY}/sovrel-cloudflared@${CLOUDFLARED}" \
+            "Installer: ${REGISTRY}/sovrel-installer@${INSTALLER}" \
+            "" \
+            "Keyless cosign signatures. Buildx attached an SBOM and a provenance attestation to each image. docker-compose.yml pins the first three by digest; docker-compose.yml.sigstore.json is its cosign bundle.")
           # A release made by hand for this tag (before or during the build) gets the image
-          # digest added to its notes, instead of a second, draft release beside it.
+          # digests added to its notes, instead of a second, draft release beside it.
           if body=$(gh release view "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --json body --jq .body 2>/dev/null); then
             case "$body" in
               *"${IMAGE}@${DIGEST}"*) ;;
@@ -162,3 +291,7 @@ jobs:
               --generate-notes \
               --notes "$notes"
           fi
+          gh release upload "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --clobber \
+            release-assets/docker-compose.yml \
+            release-assets/docker-compose.yml.sigstore.json \
+            release-assets/env.example
