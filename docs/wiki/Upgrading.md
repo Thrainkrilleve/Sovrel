@@ -12,6 +12,9 @@ Before every upgrade:
 1. Read the release notes on the [releases page](https://github.com/Thrainkrilleve/Sovrel/releases)
    for new settings.
 2. Take a database backup: `docker compose exec backup sh /usr/local/bin/backup.sh now`.
+   A release that encrypts backups will refuse this until `BACKUP_AGE_RECIPIENT` is set.
+   Do that first ([Backups](Backups.md#before-you-update-an-existing-install)), or the nightly
+   job fails until you do. It does not fall back to a plaintext dump.
 
 Then check out the new release, so the compose file matches the image:
 

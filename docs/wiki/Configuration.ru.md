@@ -61,7 +61,8 @@ Compose пересоздаёт контейнеры, у которых изме�
 | `REPORTER_THRESHOLD_*` | нет | не задан | Один порог фоновой проверки. Имя — это `REPORTER_THRESHOLD_` плюс ключ заглавными буквами, например `REPORTER_THRESHOLD_CORP_HOP_DAYS`. Для того же ключа переменная побеждает файл. Пустое значение значит «не задано». |
 | `BACKUP_DIR` | нет | `./backups` | Docker Compose: папка, куда служба `backup` пишет ежедневные резервные копии базы. Копируй её за пределы сервера. См. [Эксплуатация → Резервные копии](Operations.md#backups). |
 | `BACKUP_HOUR` | нет | `3` | Docker Compose: час (UTC, от 0 до 23) ежедневного резервного копирования. |
-| `BACKUP_KEEP_DAYS` | нет | `14` | Docker Compose: копии старше этого числа дней удаляются; три самые новые остаются всегда. |
+| `BACKUP_KEEP_DAYS` | нет | `14` | Docker Compose: ежедневные копии старше этого числа дней удаляются; три самые новые остаются всегда. |
+| `BACKUP_AGE_RECIPIENT`, `BACKUP_S3_*`, `OPS_DISCORD_WEBHOOK` | см. английскую страницу | | Шифрование, необязательная копия в S3 и Discord. Все переменные: [Configuration.md](Configuration.md) и [Backups.md](Backups.md). |
 | `RUST_LOG` | нет | `core_api=info,esi_engine=info,tower_http=info,sqlx=warn` | Подробность логов. См. [Эксплуатация → Логи](Operations.md#logs). |
 | `SOVREL_IMAGE` | рекомендуется | релизный тег в `docker-compose.yml` | Docker Compose: образ Sovrel для запуска. Задай `ghcr.io/thrainkrilleve/sovrel@sha256:…`, дайджест, который ты проверил через cosign ([Установка, шаг 2](Installation.md#2-get-sovrel-and-check-the-image)). |
 | `POSTGRES_PASSWORD` | **да** | — | Docker Compose: пароль владельца схемы (`sovrel_owner`) встроенного PostgreSQL. Только буквы и цифры. Действует только при первом создании тома базы данных. **Секрет.** |

@@ -28,7 +28,7 @@ flowchart LR
 | `shared-models` crate | 各 crate 之间共享的类型。 |
 | `cloudflared` | 只凭连接器令牌运行 Cloudflare Tunnel 连接器的 Compose 服务。它位于边缘网络，无法访问 PostgreSQL。系统管理 → 隧道 可以在 Cloudflare 上创建隧道，但不会启动或停止这个容器。 |
 | `caddy` | 可选的 Compose 服务（`--profile caddy`），负责获取证书并把 HTTPS 转发给 `core-api`。 |
-| `backup` | 每天转储数据库、检查每份转储并清理旧转储的 Compose 服务。 |
+| `backup` | 每天转储数据库、用 age 加密、检查并清理旧转储的 Compose 服务。 |
 
 ## 一个请求的流程
 

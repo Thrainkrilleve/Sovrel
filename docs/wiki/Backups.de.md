@@ -13,9 +13,12 @@ Zwei Dinge müssen gesichert werden, und zwar **getrennt**:
 | Die PostgreSQL-Datenbank | Täglich, plus vor Upgrades | Nicht auf dem Server |
 | `VAULT_MASTER_KEYS` (und der Rest der `.env`) | Einmal, dann bei jeder Änderung | Passwort-Manager |
 
-Ein Datenbank-Backup ohne den Vault-Schlüssel kann gespeicherte Tokens nicht entschlüsseln. Wenn beides
-getrennt liegt, ist ein gestohlenes Backup allein für einen Angreifer nutzlos. Ein Backup enthält trotzdem,
-was Piloten teilen (Wallets, Kontakte, Mail-Header), also halte die Kopien privat.
+Ein Datenbank-Backup ohne den Vault-Schlüssel kann gespeicherte Tokens nicht entschlüsseln. Das galt nur
+für die Tokens: Wallets, Kontakte und Mail-Header lagen im Dump im Klartext. Neue Backups werden mit age
+verschlüsselt (ein eigener Schlüssel, nicht `VAULT_MASTER_KEYS`). Ohne den age-Geheimschlüssel ist die Datei
+nicht lesbar. Beide Schlüssel gehören in den Passwort-Manager, nicht auf den Server. Die Einrichtung,
+die Off-Site-Kopie und das Wiederherstellen stehen in der englischen [Backups.md](Backups.md). Die Befehle
+weiter unten beschreiben das alte unverschlüsselte Format und gelten nicht für eine `.dump.age`-Datei.
 
 **Automatische Backups (Docker Compose).** Der Dienst `backup` sichert die Datenbank jeden Tag um
 03:00 UTC nach `./backups` auf dem Server, und einmal beim Start, wenn kein Backup jünger als einen Tag

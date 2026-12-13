@@ -14,6 +14,8 @@ cookie, token, trust boundary or plugin interface. (Strategy review item 2.8.)
 | Character summaries (`character_snapshots`) | Wallet balance, asset counts, mail subjects and senders, location: what a spy wants about a pilot |
 | Audit log | The record of who had access to what; tampering hides abuse |
 | Discord bot token | Manage roles and nicknames on the alliance server |
+| Database backups | A full copy of the database. Encrypted dumps need the age secret key, which is not on the server. Plaintext upgrade dumps do not |
+| Off-site backup credentials | Write (and, when retention is done by the job, delete) objects in the backup bucket |
 
 ## Trust boundaries
 
@@ -41,6 +43,7 @@ Browser ──► Edge (Cloudflare / Caddy / nginx / tunnel) ──► Sovrel co
   the old account.
 - **Core → Discord.** Discord OAuth only proves which Discord user a pilot is; it never grants
   anything in Sovrel. The bot only adds or removes roles mapped in Access Control.
+- **Backup service → object store.** The `backup` container holds the database owner password, the age *public* recipient, and, when configured, the object-store credentials and the operations Discord webhook. It does not hold the age secret key or `VAULT_MASTER_KEYS`. It can open outbound connections to the object store and to Discord. It is not published on a host port. A stolen encrypted dump is not readable without the age secret key. A stolen server still has the live database and the vault key. The object-store token should be scoped to the one bucket. If it can delete, a compromised server can delete remote history; a token that cannot delete, plus a bucket lifecycle rule, avoids that, and the job then reports retention as failed instead of deleting.
 - **Add-ons.** Built. An add-on is a WebAssembly component in a sandbox. It gets only the
   capabilities an admin approved when it was installed, never the vault key or the database
   password. Installing one needs a passkey. See [Writing add-ons](../wiki/Writing-Add-ons.md).

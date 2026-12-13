@@ -122,12 +122,15 @@ services:
       - internal
       - edge
 
-  # Daily database backups into BACKUP_DIR (./backups by default), checked and pruned. See
-  # docs/wiki/Operations.md#backups. Copy that folder off the server; the vault key in .env is
-  # backed up separately, never next to the dumps.
+  # Daily database backups into BACKUP_DIR (./backups by default). Each dump is checked,
+  # encrypted to BACKUP_AGE_RECIPIENT, and pruned. An optional S3-compatible copy
+  # (Cloudflare R2 included) uploads only the encrypted file. The age secret key and
+  # VAULT_MASTER_KEYS both stay off the server. See docs/wiki/Backups.md.
+  # The image is built on the server. Keep its Postgres tag identical to `postgres` above.
   backup:
-    # Same tag as postgres: pg_dump refuses a server newer than itself.
-    image: postgres:18.7-alpine
+    build:
+      context: ./docker/backup
+    image: sovrel-backup:18.7
     restart: unless-stopped
     depends_on:
       postgres:
@@ -138,10 +141,27 @@ services:
       PGUSER: sovrel_owner
       PGDATABASE: sovrel
       PGPASSWORD: ${POSTGRES_PASSWORD}
+      # Used only when a restore creates a missing sovrel_app role. The owner password
+      # above can already do that; this sets the role's password to the one Sovrel uses.
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?Set POSTGRES_APP_PASSWORD in .env (letters and digits only)}
       BACKUP_HOUR: ${BACKUP_HOUR:-3}
       BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:-}
+      BACKUP_AGE_RECIPIENT_FILE: ${BACKUP_AGE_RECIPIENT_FILE:-}
+      BACKUP_ALLOW_PLAINTEXT: ${BACKUP_ALLOW_PLAINTEXT:-}
+      BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}
+      BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-}
+      BACKUP_S3_PREFIX: ${BACKUP_S3_PREFIX:-}
+      BACKUP_S3_REGION: ${BACKUP_S3_REGION:-auto}
+      BACKUP_S3_ACCESS_KEY_ID: ${BACKUP_S3_ACCESS_KEY_ID:-}
+      BACKUP_S3_SECRET_ACCESS_KEY: ${BACKUP_S3_SECRET_ACCESS_KEY:-}
+      BACKUP_S3_KEEP_DAYS: ${BACKUP_S3_KEEP_DAYS:-}
+      BACKUP_S3_KEEP_COUNT: ${BACKUP_S3_KEEP_COUNT:-}
+      BACKUP_S3_ALLOW_HTTP: ${BACKUP_S3_ALLOW_HTTP:-}
+      OPS_DISCORD_WEBHOOK: ${OPS_DISCORD_WEBHOOK:-}
     volumes:
       - ./docker/backup/backup.sh:/usr/local/bin/backup.sh:ro
+      - ./docker/backup/restore.sh:/usr/local/bin/restore.sh:ro
       - ${BACKUP_DIR:-./backups}:/backups
     # Runs as root with no capabilities except writing into the backup folder, whoever owns it.
     # Dumps are written readable by their owner only.

@@ -8,6 +8,8 @@ revoked at CCP.
 This is the emergency control for leaked ESI tokens. It does not replace rotating `VAULT_MASTER_KEYS` or the
 database passwords after the copy is contained.
 
+An age-encrypted backup needs its own secret key, which is not `VAULT_MASTER_KEYS`, before the file can be read. A plaintext dump does not: daily backups from before encryption, and the `sovrel-pg*-before-upgrade-….dump` and `sovrel-pg*-before-rollback-….dump` files from a Postgres upgrade, are readable to anyone who has the file. Treat one of those like a copy of the database.
+
 > **First:** 1. Emergency revoke (Admin → Emergency). 2. Rotate the EVE secret. 3. Rotate the
 > vault key and the database passwords. 4. Tell pilots to sign in again. The steps below are the
 > same list with the details.

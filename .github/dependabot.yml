@@ -128,6 +128,8 @@ updates:
   # Image tags in the compose files (postgres, caddy). Sovrel's own images are built
   # from this repository, so they are ignored. The CI workflows start postgres with
   # `docker run`, which Dependabot doesn't read: keep those tags in step by hand.
+  # docker/backup/Dockerfile's FROM tag is the same postgres tag. Keep it in step by
+  # hand too; a separate Dependabot bump would let pg_dump and the server drift.
   - package-ecosystem: docker-compose
     directories:
       - /

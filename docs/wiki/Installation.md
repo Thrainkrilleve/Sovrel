@@ -325,8 +325,8 @@ application's callback must be `PUBLIC_URL/sso/callback`. After the switch, open
 - [ ] `https://auth.example.com` loads, and **Sign in with EVE Online** works from a phone on mobile data (outside your network).
 - [ ] **Admin → IT** shows Status `ok`, Database `connected`, an SDE release, protocol `https`, and no warnings.
 - [ ] Linking an alt works: **Characters & Tokens → + Link Alt Character**.
-- [ ] `VAULT_MASTER_KEYS` and the EVE secret are in your password manager.
-- [ ] The `backup` service has written its first backup, and the backup folder is copied off the server ([Backups](Backups.md)).
+- [ ] `VAULT_MASTER_KEYS`, the EVE secret, and the age backup secret key are in your password manager. The age key is not the vault key ([Backups](Backups.md)).
+- [ ] `BACKUP_AGE_RECIPIENT` is set, and the `backup` service has written a `sovrel-….dump.age` file ([Backups](Backups.md)). An off-site copy is configured, or you have another copy of that encrypted file off the server.
 - [ ] Sovrel comes back after a reboot. Every service has `restart: unless-stopped`, so this only needs Docker itself to start at boot (in Docker Desktop, turn on starting it when you sign in).
 
 Done. Pilots can now sign in at your public address.

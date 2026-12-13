@@ -25,7 +25,7 @@ upgrade breaks a running service. Two kinds of change need different handling:
 | Component | Pinned in | Keeps data? | What a major means | Support window (checked 2026-12-11) |
 |---|---|---|---|---|
 | PostgreSQL | `docker-compose.yml` (`postgres`, `backup`), `docker/ci-runner/docker-compose.yml`, the `docker run` lines in `ci.yml`, `coverage.yml`, `api-scan.yml` | Yes, the whole database | The data folder can't be read by the new major: dump and restore, or `pg_upgrade` | 17 until 2029-11-08, 18 until 2030-11-14, 19 (out 2026-11-19) until 2031-11-19. Minor releases at least every three months |
-| Backup service | `docker-compose.yml` (`postgres` image) | Dumps in `BACKUP_DIR` | `pg_dump` refuses a server newer than itself, so it moves with Postgres | Same as Postgres |
+| Backup service | `docker/backup/Dockerfile` (`FROM postgres:18.7-alpine`, same tag as the `postgres` service) | Dumps in `BACKUP_DIR` | `pg_dump` refuses a server newer than itself, so the Dockerfile tag moves with Postgres. Dependabot does not bump that file | Same as Postgres |
 | Sovrel | `SOVREL_IMAGE` in `.env` | Schema, through migrations | Migrations are forward-only; the CI guard and the upgrade test cover them | Ours |
 | cloudflared | `docker/cloudflared/Dockerfile` (built on the host) | No, only the token | Calendar versions: each January looks like a "major" to Dependabot but isn't one | Cloudflare supports releases within one year of the newest |
 | Caddy (optional) | `docker-compose.yml` | Certificates and ACME account in `caddy_data` | A Caddy 3 could change storage or the command line | 2.11 today; no 3 announced |
