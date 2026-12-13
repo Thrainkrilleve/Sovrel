@@ -239,8 +239,8 @@ jobs:
           context: .
           file: docker/installer/Dockerfile
           platforms: linux/amd64,linux/arm64
-          build-args: |
-            BACKUP_IMAGE=${{ steps.registry.outputs.name }}/sovrel-backup@${{ steps.join.outputs.backup }}
+          build-contexts: |
+            backup=docker-image://${{ steps.registry.outputs.name }}/sovrel-backup@${{ steps.join.outputs.backup }}
           tags: ${{ steps.registry.outputs.name }}/sovrel-installer:${{ github.ref_name }}
           push: true
           sbom: true

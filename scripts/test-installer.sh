@@ -51,7 +51,13 @@ python3 "$REPO/scripts/release_compose.py" write "$VERSION" "$REPO/docker/instal
 
 step "build the backup and installer images"
 docker build -q -t "$BACKUP_IMAGE" "$REPO/docker/backup" >/dev/null
-docker build -q -t "$INSTALLER" --build-arg "BACKUP_IMAGE=$BACKUP_IMAGE" \
+# The release passes the backup image as docker-image://…; here it is the one file the
+# installer takes from it, copied out of the image just built.
+mkdir -p "$WORK/backup-ctx/usr/bin"
+cid=$(docker create "$BACKUP_IMAGE")
+docker cp -L "$cid:/usr/bin/age-keygen" "$WORK/backup-ctx/usr/bin/age-keygen"
+docker rm "$cid" >/dev/null
+docker buildx build -q --load -t "$INSTALLER" --build-context "backup=$WORK/backup-ctx" \
     -f "$REPO/docker/installer/Dockerfile" "$REPO" >/dev/null
 
 step "init refuses a run with nothing mounted"

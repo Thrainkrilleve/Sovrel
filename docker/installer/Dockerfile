@@ -11,10 +11,11 @@
 # base is the same Alpine release as that image (postgres:18.7-alpine is Alpine 3.25).
 #
 # Build context: the repository root, after scripts/release_compose.py has written
-# docker/installer/release-compose.yml.
-
-ARG BACKUP_IMAGE=ghcr.io/thrainkrilleve/sovrel-backup:v0.6.1
-FROM ${BACKUP_IMAGE} AS backup
+# docker/installer/release-compose.yml. The backup image comes in as a named build context,
+# so every FROM stays pinned by digest:
+#
+#   docker buildx build --build-context backup=docker-image://ghcr.io/<owner>/sovrel-backup@sha256:… \
+#     -f docker/installer/Dockerfile .
 
 FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
 COPY --from=backup /usr/bin/age-keygen /usr/bin/age-keygen

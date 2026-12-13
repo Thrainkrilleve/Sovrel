@@ -99,7 +99,7 @@ def self_test() -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--job", choices=("app", "deps", "docker", "backup"))
+    parser.add_argument("--job", choices=("app", "deps", "docker", "backup", "installer"))
     parser.add_argument("--all", action="store_true")
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
