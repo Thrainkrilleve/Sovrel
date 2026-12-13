@@ -64,7 +64,9 @@ Datenbankpasswörter, `SOVREL_DOMAIN` für Caddy, `CLOUDFLARE_TUNNEL_TOKEN` für
 | `BACKUP_KEEP_DAYS` | nein | `14` | Docker Compose: tägliche Backups, die älter als so viele Tage sind, werden gelöscht; die drei neuesten bleiben immer. |
 | `BACKUP_AGE_RECIPIENT`, `BACKUP_S3_*`, `OPS_DISCORD_WEBHOOK` | siehe englische Seite | | Verschlüsselung, optionale S3-Kopie und Discord. Alle Variablen: [Configuration.md](Configuration.md) und [Backups.md](Backups.md). |
 | `RUST_LOG` | nein | `core_api=info,esi_engine=info,tower_http=info,sqlx=warn` | Detailgrad des Logs. Siehe [Betrieb → Logs](Server-Health.md#logs). |
-| `SOVREL_IMAGE` | empfohlen | das Release-Tag in `docker-compose.yml` | Docker Compose: das Sovrel-Image, das ausgeführt wird. Setze es auf `ghcr.io/thrainkrilleve/sovrel@sha256:…`, den Digest, den du mit cosign geprüft hast ([Installation, Schritt 2](Installation.md#check-the-images)). |
+| `SOVREL_IMAGE` | nein | das Image, das `docker-compose.yml` festlegt | Docker Compose: ein anderes Sovrel-Image, etwa ein eigener Build. Die Compose-Datei des Releases legt das signierte Image schon per Digest fest, die meisten Installationen lassen das also leer ([Installation → Die Images prüfen](Installation.md#check-the-images)). |
+| `SOVREL_SETUP_TOKEN` | nein | — | Der einmalige Setup-Link `PUBLIC_URL/sso/setup?token=…`: die erste EVE-Anmeldung darüber wird Superadmin. 32 bis 128 Buchstaben, Ziffern, `-` oder `_`; der Installer schreibt einen. Er wirkt nicht mehr, sobald er benutzt wurde oder solange ein Superadmin existiert ([Installation, Schritt 5](Installation.md#5-become-superadmin-with-the-setup-link)). **Geheim**, bis er benutzt ist. |
+| `COMPOSE_PROFILES` | nein | — | Liest Docker Compose selbst. `caddy` startet das eingebaute Caddy bei jedem `docker compose up`. |
 | `POSTGRES_PASSWORD` | **ja** | — | Docker Compose: Passwort des Schema-Besitzers (`sovrel_owner`) des mitgelieferten PostgreSQL. Nur Buchstaben und Ziffern. Wirkt nur, wenn das Datenbank-Volume zum ersten Mal angelegt wird. **Geheim.** |
 | `POSTGRES_APP_PASSWORD` | **ja** | — | Docker Compose: Passwort der Rolle, unter der Sovrel läuft (`sovrel_app`). Nur Buchstaben und Ziffern. Wirkt nur, wenn das Datenbank-Volume zum ersten Mal angelegt wird. **Geheim.** |
 | `SOVREL_PORT` | nein | `8080` | Docker Compose: der Port auf `127.0.0.1`, unter dem Sovrel auf diesem Rechner veröffentlicht wird. |
@@ -146,7 +148,7 @@ Die Schlüssel sind `isk_medium_amount`, `hostile_standing_max`, `friendly_stand
 ## Übliche Setups
 
 Diese kommen in `.env`, zusätzlich zu den Einstellungen, die jede Installation braucht
-([Installation, Schritt 3](Installation.md#2-run-the-installer)).
+([Installation, Schritt 2](Installation.md#2-run-the-installer)).
 
 **Lokaler Test auf deinem eigenen PC**
 

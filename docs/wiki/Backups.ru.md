@@ -23,50 +23,53 @@
 
 `BACKUP_ALLOW_PLAINTEXT=1` пишет открытый `.dump` и никогда его не загружает. Только для базы разработчика.
 
-## Before you update an existing install
+## A new backup key
 
-Выпуск с этой задачей не пишет открытый дамп. Пока нет `BACKUP_AGE_RECIPIENT`, каждая попытка падает, страница IT это показывает, и Discord получает сообщение, если задан `OPS_DISCORD_WEBHOOK`. Сделай это **до** `docker compose up -d`.
+Пару ключей создаёт установщик: `init` для новой установки и `upgrade` для установки, у которой
+ключа нет ([Установка](Installation.md#2-run-the-installer)). Пока не задан `BACKUP_AGE_RECIPIENT`,
+каждая попытка нарочно падает, без открытого дампа взамен. Страница IT и баннер на каждой странице
+показывают сбой, `docker compose ps` показывает службу `backup` как `unhealthy`, а в Discord
+уходит сообщение, если задан `OPS_DISCORD_WEBHOOK`.
 
-1. Один раз собери образ резервного копирования (это не голый образ Postgres; в нём есть `age` и AWS CLI):
+Новую пару вручную (ключ потерян или установка без установщика) создаёт `age-keygen` из образа
+резервного копирования. Он печатает секрет и ничего не пишет на диск:
 
-    ```bash
-    docker compose build backup
-    ```
+```bash
+docker run --rm --entrypoint age-keygen ghcr.io/thrainkrilleve/sovrel-backup:<release>
+```
 
-2. Создай ключ:
-
-    ```bash
-    mkdir -p backup-identity
-    docker compose run --rm --no-deps \
-      -v "$PWD/backup-identity:/out" \
-      --entrypoint age-keygen backup -o /out/key.txt
-    ```
-
-    В Windows (PowerShell): `New-Item -ItemType Directory -Force backup-identity` и `-v "${PWD}/backup-identity:/out"`.
-
-    Файл на машине, `backup-identity/key.txt`, — секрет (`AGE-SECRET-KEY-PQ-1…`). `-o backup-key.txt` без тома пишет файл внутрь контейнера, и `--rm` его удаляет. В стандартный поток ошибок также печатается `Public key: age1pq1…`. Строка `# public key: ` в файле — тот же получатель. Весь файл в менеджер паролей. Не коммить, не оставляй на сервере, не клади в окружение работающей службы. Удали `backup-identity/`, когда секрет сохранён.
-
-3. В `.env` одна строка, получатель целиком:
+1. Вывод — это секрет (`AGE-SECRET-KEY-PQ-1…`, с двумя строками комментариев). Сохрани его целиком
+   в менеджере паролей. Не оставляй его на сервере и в окружении службы копирования. Это не
+   `VAULT_MASTER_KEYS`.
+2. Строка `# public key: age1pq1…` — это получатель. Впиши значение целиком в `.env`:
 
     ```ini
     BACKUP_AGE_RECIPIENT=age1pq1...
     ```
 
-    Вместо этого можно файл: `BACKUP_AGE_RECIPIENT_FILE` — путь внутри контейнера к файлу только со строкой `age1pq1…` (или со строкой `# public key:`). В файле не должно быть `AGE-SECRET-KEY-`. Если заданы оба, используется файл.
+    Вместо этого подойдёт смонтированный файл: задай `BACKUP_AGE_RECIPIENT_FILE` — путь внутри
+    контейнера к файлу, где есть только строка `age1pq1…`. В файле не должно быть
+    `AGE-SECRET-KEY-`. Смонтируй его в Compose override. Если заданы оба, используется файл.
 
-4. Пересоздай службу:
-
-    ```bash
-    docker compose up -d --build backup
-    ```
-
-5. Сними копию сейчас:
+3. Пересоздай службу и сделай одну копию:
 
     ```bash
-    docker compose exec backup sh /usr/local/bin/backup.sh now
+    docker compose up -d backup
+    docker compose exec backup backup.sh now
     ```
 
-    Новый файл — `sovrel-<время UTC>.dump.age`. На Admin → IT он должен быть зашифрованным.
+    Новый файл — `sovrel-<UTC time>.dump.age`. Admin → IT показывает копию как зашифрованную.
+    В `docker compose logs backup` нет ни секретного ключа, ни секрета хранилища объектов, ни
+    адреса вебхука Discord.
+
+Новый ключ действует только для новых копий. Храни старый секрет, пока хранишь сделанные с ним копии.
+
+## Health
+
+У службы `backup` есть проверка состояния Compose (`backup.sh health`). Она `unhealthy`, когда
+шифрование не настроено, последний запуск упал или самой новой ежедневной копии больше 36 часов.
+Новая установка с ключом и ещё без копий считается здоровой. Это видно в `docker compose ps`, а
+`docker compose exec backup backup.sh health` печатает причину.
 
 ## Schedule, retention, and names that are kept forever
 

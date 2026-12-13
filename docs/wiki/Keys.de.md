@@ -12,7 +12,7 @@ Tägliche Dumps werden an einen öffentlichen age-Empfänger verschlüsselt (`BA
 
 Rotiere, wenn jemand geht, der den Schlüssel hatte, oder nach Plan.
 
-1. Erzeuge einen neuen Schlüssel ([Installation, Schritt 3](Installation.md#install-without-the-installer)).
+1. Erzeuge einen neuen Schlüssel ([Installation → Ohne Installer installieren](Installation.md#install-without-the-installer)).
 2. **Füge** ihn mit einer höheren Version hinzu und behalte den alten: `VAULT_MASTER_KEYS=1:<old>,2:<new>`.
 3. Führe `docker compose up -d` aus (Compose erstellt `sovrel` mit dem neuen Wert neu). Neue und erneuerte Tokens werden mit Schlüssel 2 verschlüsselt. Bestehende Tokens lassen sich weiter mit Schlüssel 1 entschlüsseln.
 4. Lass Schlüssel 1 eingetragen, während die Tokens umziehen. Ein Token wird mit Schlüssel 2 neu

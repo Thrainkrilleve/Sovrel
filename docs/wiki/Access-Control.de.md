@@ -146,7 +146,9 @@ Superadmins ändern. Der erzwungene State wird auf der State-Seite und im Kontob
 
 - **Superadmin** umgeht alles. Beschränke das auf zwei oder drei vertrauenswürdige Personen. Ein Superadmin ernennt
   oder entzieht andere unter **Admin → Benutzer**; niemand kann dort seinen eigenen Superadmin entfernen.
-- Der allererste Superadmin wird auf dem Server angelegt, nachdem sich dieser Charakter angemeldet hat:
+- Der allererste Superadmin kommt über den einmaligen Setup-Link des Installers
+  ([Installation, Schritt 5](Installation.md#5-become-superadmin-with-the-setup-link)), oder auf dem
+  Server, nachdem sich dieser Charakter angemeldet hat:
   `docker compose exec sovrel core-api superadmin grant "Main Name"`
   (`revoke` mit demselben Namen nimmt es wieder weg). Ein Apostroph im Namen ist ungefährlich.
 - Jede Statusänderung wird in die Tabelle `audit_logs` geschrieben. Ein Datenbank-Trigger blockiert Änderungen und

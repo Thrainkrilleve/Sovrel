@@ -58,7 +58,9 @@ Sovrel 从环境变量读取设置。使用 Docker Compose 时，把它们写在
 | `BACKUP_KEEP_DAYS` | 否 | `14` | Docker Compose：超过这么多天的每日备份会被删除；最新的三份始终保留。 |
 | `BACKUP_AGE_RECIPIENT`、`BACKUP_S3_*`、`OPS_DISCORD_WEBHOOK` | 见英文页 | | 加密、可选的 S3 副本和 Discord。全部变量见 [Configuration.md](Configuration.md) 和 [Backups.md](Backups.md)。 |
 | `RUST_LOG` | 否 | `core_api=info,esi_engine=info,tower_http=info,sqlx=warn` | 日志详细程度。见[运维 → 日志](Server-Health.md#logs)。 |
-| `SOVREL_IMAGE` | 推荐 | `docker-compose.yml` 中的版本标签 | Docker Compose：要运行的 Sovrel 镜像。设为 `ghcr.io/thrainkrilleve/sovrel@sha256:…`，即你用 cosign 检查过的摘要（[安装，第 2 步](Installation.md#check-the-images)）。 |
+| `SOVREL_IMAGE` | 否 | `docker-compose.yml` 固定的镜像 | Docker Compose：要运行的另一个 Sovrel 镜像，例如你自己的构建。发布版 compose 文件已经按摘要固定了签名镜像，所以大多数安装不设置它（[安装 → 检查镜像](Installation.md#check-the-images)）。 |
+| `SOVREL_SETUP_TOKEN` | 否 | — | 一次性设置链接 `PUBLIC_URL/sso/setup?token=…`：通过它的第一次 EVE 登录会成为超级管理员。32 到 128 个字母、数字、`-` 或 `_`；安装程序会写入一个。用过之后，或只要存在超级管理员，它就不起作用（[安装，第 5 步](Installation.md#5-become-superadmin-with-the-setup-link)）。使用之前是**机密**。 |
+| `COMPOSE_PROFILES` | 否 | — | 由 Docker Compose 自己读取。`caddy` 会在每次 `docker compose up` 时启动内置 Caddy。 |
 | `POSTGRES_PASSWORD` | **是** | — | Docker Compose：内置 PostgreSQL 的表结构所有者（`sovrel_owner`）的密码。只含字母和数字。只在首次创建数据库卷时生效。**机密。** |
 | `POSTGRES_APP_PASSWORD` | **是** | — | Docker Compose：Sovrel 运行时所用角色（`sovrel_app`）的密码。只含字母和数字。只在首次创建数据库卷时生效。**机密。** |
 | `SOVREL_PORT` | 否 | `8080` | Docker Compose：Sovrel 在本机 `127.0.0.1` 上发布的端口。 |
@@ -119,7 +121,7 @@ Sovrel 从环境变量读取设置。使用 Docker Compose 时，把它们写在
 
 ## 常见配置
 
-这些写在 `.env` 中，在每个安装都需要的设置之上（[安装，第 3 步](Installation.md#2-run-the-installer)）。
+这些写在 `.env` 中，在每个安装都需要的设置之上（[安装，第 2 步](Installation.md#2-run-the-installer)）。
 
 **在你自己的电脑上本地测试**
 

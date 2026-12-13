@@ -23,50 +23,55 @@ Eine verschlüsselte Datei allein ist nicht lesbar. Ein **unverschlüsselter** D
 
 `BACKUP_ALLOW_PLAINTEXT=1` schreibt einen Klartext-`.dump` und lädt ihn nie hoch. Nur für eine Entwicklungs-Datenbank.
 
-## Before you update an existing install
+## A new backup key
 
-Ein Release mit diesem Job schreibt keinen Klartext-Dump. Solange `BACKUP_AGE_RECIPIENT` fehlt, schlägt jeder Versuch fehl, die IT-Seite zeigt das, und Discord wird benachrichtigt, wenn `OPS_DISCORD_WEBHOOK` gesetzt ist. Mach das **vor** `docker compose up -d`.
+Der Installer erzeugt das Schlüsselpaar: `init` bei einer neuen Installation und `upgrade` bei
+einer Installation ohne Schlüssel ([Installation](Installation.md#2-run-the-installer)). Solange
+`BACKUP_AGE_RECIPIENT` fehlt, schlägt jeder Versuch absichtlich fehl, ohne Klartext-Ersatz. Die
+IT-Seite und ein Banner auf jeder Seite zeigen den Fehler, `docker compose ps` zeigt den Dienst
+`backup` als `unhealthy`, und Discord wird benachrichtigt, wenn `OPS_DISCORD_WEBHOOK` gesetzt ist.
 
-1. Baue das Backup-Image einmal (es ist nicht das reine Postgres-Image; es bringt `age` und die AWS CLI mit):
+Ein neues Paar von Hand (ein verlorener Schlüssel oder eine Installation ohne Installer) erzeugt
+`age-keygen` aus dem Backup-Image. Es gibt das Geheimnis aus und schreibt nichts:
 
-    ```bash
-    docker compose build backup
-    ```
+```bash
+docker run --rm --entrypoint age-keygen ghcr.io/thrainkrilleve/sovrel-backup:<release>
+```
 
-2. Erzeuge einen Schlüssel:
-
-    ```bash
-    mkdir -p backup-identity
-    docker compose run --rm --no-deps \
-      -v "$PWD/backup-identity:/out" \
-      --entrypoint age-keygen backup -o /out/key.txt
-    ```
-
-    Unter Windows (PowerShell): `New-Item -ItemType Directory -Force backup-identity` und `-v "${PWD}/backup-identity:/out"`.
-
-    Die Datei auf dem Rechner, `backup-identity/key.txt`, ist das Geheimnis (`AGE-SECRET-KEY-PQ-1…`). `-o backup-key.txt` ohne Mount schreibt die Datei in den Container, und `--rm` löscht sie. Auf der Standardfehlerausgabe steht außerdem `Public key: age1pq1…`. Die Zeile `# public key: ` in der Datei ist derselbe Empfänger. Die ganze Datei gehört in den Passwort-Manager. Nicht committen, nicht auf dem Server lassen, nicht in die Umgebung des laufenden Backup-Dienstes. Lösche `backup-identity/`, sobald das Geheimnis liegt.
-
-3. In der `.env`, eine Zeile, der ganze Empfänger:
+1. Die Ausgabe ist das Geheimnis (`AGE-SECRET-KEY-PQ-1…`, mit zwei Kommentarzeilen). Leg alles
+   in den Passwort-Manager. Lass es nicht auf dem Server und nicht in der Umgebung des
+   Backup-Dienstes. Es ist nicht `VAULT_MASTER_KEYS`.
+2. Die Zeile `# public key: age1pq1…` ist der Empfänger. Trag den ganzen Wert in die `.env` ein:
 
     ```ini
     BACKUP_AGE_RECIPIENT=age1pq1...
     ```
 
-    Stattdessen geht eine Datei: `BACKUP_AGE_RECIPIENT_FILE` zeigt im Container auf eine Datei, die nur die Zeile `age1pq1…` enthält (oder die Zeile `# public key:` aus der Identität). Die Datei darf `AGE-SECRET-KEY-` nicht enthalten. Wenn beides gesetzt ist, gilt die Datei.
+    Eine eingehängte Datei geht auch: setz `BACKUP_AGE_RECIPIENT_FILE` auf einen Pfad im
+    Container, der nur die Zeile `age1pq1…` enthält. Die Datei darf kein `AGE-SECRET-KEY-`
+    enthalten. Häng sie in einem Compose-Override ein. Sind beide gesetzt, gilt die Datei.
 
-4. Dienst neu erzeugen:
-
-    ```bash
-    docker compose up -d --build backup
-    ```
-
-5. Ein Backup jetzt, und das Ergebnis ansehen:
+3. Erstelle den Dienst neu und mach ein Backup:
 
     ```bash
-    docker compose exec backup sh /usr/local/bin/backup.sh now
+    docker compose up -d backup
+    docker compose exec backup backup.sh now
     ```
 
-    Die neue Datei heißt `sovrel-<UTC-Zeit>.dump.age`. Admin → IT soll sie als verschlüsselt zeigen.
+    Die neue Datei heißt `sovrel-<UTC time>.dump.age`. Admin → IT zeigt das Backup als
+    verschlüsselt. `docker compose logs backup` enthält weder den geheimen Schlüssel noch das
+    Object-Store-Geheimnis noch die Discord-Webhook-URL.
+
+Ein neuer Schlüssel gilt nur für neue Backups. Bewahr das alte Geheimnis auf, solange du damit
+gemachte Backups behältst.
+
+## Health
+
+Der Dienst `backup` hat einen Compose-Healthcheck (`backup.sh health`). Er ist `unhealthy`, wenn
+die Verschlüsselung nicht eingerichtet ist, der letzte Lauf fehlgeschlagen ist oder das neueste
+Tages-Backup älter als 36 Stunden ist. Eine neue Installation mit Schlüssel und noch ohne Backup
+gilt als gesund. `docker compose ps` zeigt es, und `docker compose exec backup backup.sh health`
+nennt den Grund.
 
 ## Schedule, retention, and names that are kept forever
 

@@ -12,7 +12,7 @@
 
 在持有密钥的人离开时，或按计划轮换。
 
-1. 生成一个新密钥（[安装，第 3 步](Installation.md#install-without-the-installer)）。
+1. 生成一个新密钥（[安装 → 不用安装程序安装](Installation.md#install-without-the-installer)）。
 2. 以更高的版本号**添加**它，同时保留旧密钥：`VAULT_MASTER_KEYS=1:<old>,2:<new>`。
 3. 运行 `docker compose up -d`（Compose 会用新值重新创建 `sovrel`）。新的和刷新过的令牌用密钥 2 加密。现有令牌仍用密钥 1 解密。
 4. 在令牌迁移期间保留密钥 1。令牌每次刷新时都会用密钥 2 重新加密，而每日刷新扫描会刷新所有可用的令牌，所以一两天之内

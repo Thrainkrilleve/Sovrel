@@ -23,50 +23,46 @@ age 密钥和 `VAULT_MASTER_KEYS` 是两把不同的钥匙。恢复时两把都�
 
 `BACKUP_ALLOW_PLAINTEXT=1` 会写出明文 `.dump`，并且永不上传。只用于开发数据库。
 
-## Before you update an existing install
+## A new backup key
 
-包含这项工作的版本不会再写明文转储。在设置 `BACKUP_AGE_RECIPIENT` 之前，每次尝试都会失败，IT 页面会显示失败，如果设置了 `OPS_DISCORD_WEBHOOK`，Discord 会收到通知。在 `docker compose up -d` **之前**做完这些。
+密钥对由安装程序生成：新安装用 `init`，没有密钥的安装用 `upgrade`（[安装](Installation.md#2-run-the-installer)）。
+在设置 `BACKUP_AGE_RECIPIENT` 之前，每次尝试都会故意失败，没有明文退路。IT 页面和每个页面上的横幅都会显示失败，
+`docker compose ps` 会把 `backup` 服务显示为 `unhealthy`，如果设置了 `OPS_DISCORD_WEBHOOK`，Discord 会收到通知。
 
-1. 构建一次备份镜像（它不是原样的 Postgres 镜像；它带有 `age` 和 AWS CLI）：
+要手动生成新的密钥对（密钥丢失，或不用安装程序的安装），从备份镜像运行 `age-keygen`。它只打印私钥，不写入任何文件：
 
-    ```bash
-    docker compose build backup
-    ```
+```bash
+docker run --rm --entrypoint age-keygen ghcr.io/thrainkrilleve/sovrel-backup:<release>
+```
 
-2. 生成一把密钥：
-
-    ```bash
-    mkdir -p backup-identity
-    docker compose run --rm --no-deps \
-      -v "$PWD/backup-identity:/out" \
-      --entrypoint age-keygen backup -o /out/key.txt
-    ```
-
-    Windows（PowerShell）用 `New-Item -ItemType Directory -Force backup-identity` 和 `-v "${PWD}/backup-identity:/out"`。
-
-    主机上的 `backup-identity/key.txt` 才是私钥（`AGE-SECRET-KEY-PQ-1…`）。不挂载卷就用 `-o backup-key.txt`，文件写在容器里，`--rm` 会把它删掉。标准错误也会打印 `Public key: age1pq1…`。文件里以 `# public key: ` 开头的那一行是同一个接收者。把整个文件放进密码管理器。不要提交，不要留在服务器上，不要放进正在运行的备份服务的环境里。私钥存好之后删除 `backup-identity/`。
-
-3. 在 `.env` 里写一行，接收者要完整：
+1. 输出就是私钥（`AGE-SECRET-KEY-PQ-1…`，带两行注释）。把全部内容放进密码管理器。不要留在服务器上，也不要放进备份服务的环境。
+   它不是 `VAULT_MASTER_KEYS`。
+2. `# public key: age1pq1…` 这一行是接收者。把完整的值写入 `.env`：
 
     ```ini
     BACKUP_AGE_RECIPIENT=age1pq1...
     ```
 
-    也可以用文件：`BACKUP_AGE_RECIPIENT_FILE` 指向容器内只含 `age1pq1…` 那一行的文件（或身份文件里的 `# public key:` 行）。文件里不能有 `AGE-SECRET-KEY-`。两者都设置时，用文件。
+    也可以改用挂载的文件：把 `BACKUP_AGE_RECIPIENT_FILE` 设为容器内的一个路径，该文件只包含 `age1pq1…` 这一行。
+    文件中不能有 `AGE-SECRET-KEY-`。在 Compose override 中挂载它。两者都设置时，以文件为准。
 
-4. 重建服务：
-
-    ```bash
-    docker compose up -d --build backup
-    ```
-
-5. 立刻做一次备份：
+3. 重新创建服务，然后做一次备份：
 
     ```bash
-    docker compose exec backup sh /usr/local/bin/backup.sh now
+    docker compose up -d backup
+    docker compose exec backup backup.sh now
     ```
 
-    新文件是 `sovrel-<UTC 时间>.dump.age`。Admin → IT 应显示它已加密。
+    新文件是 `sovrel-<UTC time>.dump.age`。Admin → IT 会显示备份已加密。`docker compose logs backup`
+    中不会出现私钥、对象存储密钥或 Discord webhook URL。
+
+新密钥只对新备份生效。只要还保留用旧密钥做的备份，就要保留旧私钥。
+
+## Health
+
+`backup` 服务有一个 Compose 健康检查（`backup.sh health`）。当加密没有设置、上一次运行失败，或最新的每日备份超过
+36 小时时，它是 `unhealthy`。有密钥但还没有备份的新安装算作健康。`docker compose ps` 会显示它，
+`docker compose exec backup backup.sh health` 会打印原因。
 
 ## Schedule, retention, and names that are kept forever
 
