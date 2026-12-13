@@ -28,7 +28,7 @@ who gets in and what each person can do, and the Discord roles follow along by t
 - **Your other tools:** let them sign in with Sovrel, read what pilots share and borrow EVE
   access. Or install add-ons that run walled off inside Sovrel.
 - **Moving from Alliance Auth:** import its accounts, characters, States, groups and Discord
-  links.
+  links, plus blacklist, fleets and PAPs, fittings, SRP and buyback settings.
 
 ## Documentation
 

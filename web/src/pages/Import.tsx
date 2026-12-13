@@ -17,6 +17,8 @@ interface Header {
   counts: Record<string, number>;
   exported: string[];
   skipped: string[];
+  /** Apps the exporter found but couldn't read (another version of the app). */
+  failed?: Record<string, string>;
 }
 interface ImportRow {
   id: string;
@@ -25,7 +27,32 @@ interface ImportRow {
   uploaded_at: string;
   uploaded_by_name: string | null;
   decided_at: string | null;
-  report: Record<string, number> | null;
+  report: (Record<string, number> & { apps?: AppsReport }) | null;
+}
+/* Mirrors crates/core-api/src/aa_import_apps.rs */
+interface AppsPlan {
+  blacklist: number;
+  blacklist_already: number;
+  blacklist_on_sovrel: string[];
+  fleets: number;
+  paps: number;
+  doctrines: number;
+  fits: number;
+  srp_requests: number;
+  buyback_programs: number;
+  buyback_contracts: number | null;
+  needs_unit: boolean;
+  units: { id: string; kind: string; name: string }[];
+}
+interface AppsReport {
+  blacklist_added: number;
+  fleets_added: number;
+  paps_added: number;
+  doctrines_added: number;
+  fits_added: number;
+  srp_added: number;
+  buyback_added: number;
+  left_out: string[];
 }
 interface Plan {
   accounts_new: number;
@@ -42,6 +69,7 @@ interface Plan {
   discord_links: number;
   discord_conflicts: number;
   permissions: { aa: string; description: string; used_by: string[]; suggested: string[] }[];
+  apps: AppsPlan;
 }
 
 const card = "rounded-xl border border-line bg-surface p-5";
@@ -184,9 +212,61 @@ function Stat({ n, text, warn }: { n: number; text: string; warn?: boolean }) {
   );
 }
 
+function AppData({ apps, unit, setUnit }: { apps: AppsPlan; unit: string; setUnit: (u: string) => void }) {
+  const any =
+    apps.blacklist + apps.blacklist_on_sovrel.length + apps.fleets + apps.fits + apps.srp_requests + apps.buyback_programs > 0;
+  if (!any) return null;
+  return (
+    <section className={card}>
+      <h2 className={label}>App data</h2>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <Stat n={apps.blacklist} text="blacklist entries" />
+        {apps.blacklist_already > 0 && <Stat n={apps.blacklist_already} text="already on the blacklist (left as they are)" />}
+        <Stat n={apps.fleets} text="fleets" />
+        <Stat n={apps.paps} text="PAPs" />
+        <Stat n={apps.doctrines} text="doctrines" />
+        <Stat n={apps.fits} text="fits" />
+        <Stat n={apps.srp_requests} text="SRP requests" />
+        <Stat n={apps.buyback_programs} text="buyback programs (imported turned off)" />
+        {apps.buyback_contracts != null && <Stat n={apps.buyback_contracts} text="past buyback contracts (stay in AA)" />}
+      </div>
+      {apps.blacklist_on_sovrel.length > 0 && (
+        <p className="mt-3 text-sm text-amber-300">
+          On Sovrel accounts, so not blacklisted here: {apps.blacklist_on_sovrel.join(", ")}. Blacklist those accounts from their
+          pages.
+        </p>
+      )}
+      {apps.needs_unit && (
+        <label className="mt-4 block">
+          <span className={label}>Fleets, doctrines, SRP and buyback go to</span>
+          <select
+            value={unit}
+            onChange={(e) => setUnit(e.target.value)}
+            className="w-full max-w-sm rounded-md border border-line bg-canvas px-2 py-1.5 text-sm text-slate-100"
+          >
+            <option value="">Pick a corporation or alliance (or leave them out)</option>
+            {apps.units.map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.name} ({u.kind})
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {apps.srp_requests > 0 && (
+        <p className="mt-2 text-xs text-slate-500">
+          SRP needs each loss's killmail: Sovrel reads the ones it doesn't have from EVE when you apply, asking zKillboard for
+          the killmail's key where Alliance Auth only kept a zKillboard link.
+        </p>
+      )}
+    </section>
+  );
+}
+
 function Preview({ id, onClose }: { id: string; onClose: () => void }) {
   const [data, setData] = useState<{ import: ImportRow; plan: Plan | null } | null>(null);
   const [map, setMap] = useState<Record<string, string[]>>({});
+  const [unit, setUnit] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -194,7 +274,12 @@ function Preview({ id, onClose }: { id: string; onClose: () => void }) {
     apiGet<{ import: ImportRow; plan: Plan | null }>(`/api/v1/admin/imports/${id}`)
       .then((d) => {
         setData(d);
-        if (d.plan) setMap(Object.fromEntries(d.plan.permissions.map((p) => [p.aa, p.suggested])));
+        if (d.plan) {
+          setMap(Object.fromEntries(d.plan.permissions.map((p) => [p.aa, p.suggested])));
+          const units = d.plan.apps.units;
+          // One corporation or alliance: nothing to choose.
+          if (units.filter((u) => u.kind !== "coalition").length === 1) setUnit(units.find((u) => u.kind !== "coalition")!.id);
+        }
       })
       .catch((e) => setError(errorMessage(e)));
   }, [id]);
@@ -203,16 +288,17 @@ function Preview({ id, onClose }: { id: string; onClose: () => void }) {
   const apply = async () => {
     if (!data?.plan) return;
     const removed = data.plan.states_removed.map((s) => s.name).join(", ");
+    const noUnit = data.plan.apps.needs_unit && !unit;
     if (
       !confirm(
-        `Apply this import?${removed ? `\n\nSovrel's States ${removed} are removed and every account is placed by Alliance Auth's States.` : ""}\n\nThis can't be undone from here.`,
+        `Apply this import?${removed ? `\n\nSovrel's States ${removed} are removed and every account is placed by Alliance Auth's States.` : ""}${noUnit ? "\n\nNo corporation or alliance is picked, so fleets, doctrines, SRP and buyback are left out." : ""}\n\nThis can't be undone from here.`,
       )
     )
       return;
     setBusy(true);
     setError(null);
     try {
-      await apiSend("POST", `/api/v1/admin/imports/${id}/apply`, { permissions: map });
+      await apiSend("POST", `/api/v1/admin/imports/${id}/apply`, { permissions: map, unit_id: unit || null });
       load();
     } catch (e) {
       setError(errorMessage(e));
@@ -247,10 +333,26 @@ function Preview({ id, onClose }: { id: string; onClose: () => void }) {
         <section className={card}>
           <h2 className={label}>Applied {row.decided_at ? when(row.decided_at) : ""}</h2>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {Object.entries(row.report).map(([k, v]) => (
-              <Stat key={k} n={v} text={k.replaceAll("_", " ")} />
-            ))}
+            {Object.entries(row.report)
+              .filter((e): e is [string, number] => typeof e[1] === "number")
+              .map(([k, v]) => (
+                <Stat key={k} n={v} text={k.replaceAll("_", " ")} />
+              ))}
+            {row.report.apps &&
+              Object.entries(row.report.apps)
+                .filter((e): e is [string, number] => typeof e[1] === "number")
+                .map(([k, v]) => <Stat key={k} n={v} text={k.replaceAll("_", " ")} />)}
           </div>
+          {row.report.apps && row.report.apps.left_out.length > 0 && (
+            <>
+              <h3 className={`${label} mt-4`}>Left out (do these by hand)</h3>
+              <ul className="list-disc space-y-1 pl-5 text-sm text-slate-300">
+                {row.report.apps.left_out.map((l) => (
+                  <li key={l}>{l}</li>
+                ))}
+              </ul>
+            </>
+          )}
         </section>
       )}
       {row.status === "discarded" && <p className="text-sm text-slate-400">Discarded.</p>}
@@ -343,6 +445,8 @@ function Preview({ id, onClose }: { id: string; onClose: () => void }) {
             </ul>
           </section>
 
+          <AppData apps={plan.apps} unit={unit} setUnit={setUnit} />
+
           <section className={card}>
             <h2 className={label}>Permissions</h2>
             <p className="mb-3 text-sm text-slate-400">
@@ -380,6 +484,18 @@ function Preview({ id, onClose }: { id: string; onClose: () => void }) {
             <section className={card}>
               <h2 className={label}>Not imported (set up by hand)</h2>
               <p className="text-sm text-slate-400">{row.header.skipped.join(", ")}</p>
+            </section>
+          )}
+          {row.header.failed && Object.keys(row.header.failed).length > 0 && (
+            <section className={card}>
+              <h2 className={label}>Couldn't be read from Alliance Auth</h2>
+              <ul className="space-y-1 text-sm text-slate-400">
+                {Object.entries(row.header.failed).map(([app, why]) => (
+                  <li key={app}>
+                    <code>{app}</code>: {why}
+                  </li>
+                ))}
+              </ul>
             </section>
           )}
 

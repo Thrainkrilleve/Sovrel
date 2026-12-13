@@ -33,6 +33,11 @@ EXPORTED_APPS = {
     "allianceauth.groupmanagement",
     "allianceauth.services.modules.discord",
     "securegroups",
+    "blacklist",
+    "afat",
+    "fittings",
+    "aasrp",
+    "buybackprogram",
 }
 
 
@@ -293,6 +298,180 @@ def _smart_groups():
     return {"smart_groups": groups, "smart_filters": filters, "smart_filter_names": names}
 
 
+def _fk(obj, attr):
+    """The EVE ID behind an optional EveCharacter/EveCorporationInfo link, or None."""
+    obj = getattr(obj, attr, None)
+    if obj is None:
+        return None
+    for name in ("character_id", "corporation_id", "alliance_id"):
+        if hasattr(obj, name):
+            return getattr(obj, name)
+    return None
+
+
+def _blacklist():
+    """aa-blacklist: notes on characters, corporations and alliances, blacklisted or not."""
+    from blacklist.models import EveNote
+
+    return {
+        "blacklist_notes": [
+            {
+                "id": n.pk,
+                "eve_id": n.eve_id,
+                "name": n.eve_name,
+                "category": n.eve_catagory,
+                "blacklisted": bool(n.blacklisted),
+                "restricted": bool(n.restricted),
+                "ultra_restricted": bool(n.ultra_restricted),
+                "added_by": n.added_by or "",
+                "added_at": _iso(n.added_at),
+                "reason": n.reason or "",
+            }
+            for n in EveNote.objects.all()
+        ]
+    }
+
+
+def _afat():
+    """AFAT: fleets (FAT links) and the PAPs (FATs) in them."""
+    from afat.models import Duration, Fat, FatLink
+
+    minutes = {}
+    for d in Duration.objects.all():
+        minutes[d.fleet_id] = max(minutes.get(d.fleet_id, 0), d.duration or 0)
+    fleets = [
+        {
+            "id": f.pk,
+            "name": f.fleet or "",
+            "created": _iso(f.created),
+            "creator_user_id": f.creator_id,
+            "fc_character_id": _fk(f, "character"),
+            "fleet_type": (f.link_type.name if f.link_type_id else "") or f.fleet_type or "",
+            "doctrine": str(f.doctrine or ""),
+            "duration_minutes": minutes.get(f.pk),
+        }
+        for f in FatLink.objects.select_related("character", "link_type")
+    ]
+    paps = [
+        {
+            "fleet_id": p.fatlink_id,
+            "character_id": _fk(p, "character"),
+            "ship_type_id": p.ship_id,
+            "ship": p.shiptype or "",
+            "solar_system_id": p.solar_system_id,
+        }
+        for p in Fat.objects.select_related("character")
+    ]
+    return {"fleets": fleets, "paps": [p for p in paps if p["character_id"]]}
+
+
+def _fittings():
+    """Fittings: fits with their items (ESI flags), and the doctrines that list them."""
+    from fittings.models import Doctrine, Fitting, FittingItem
+
+    items = {}
+    for i in FittingItem.objects.all():
+        items.setdefault(i.fit_id, []).append({"type_id": i.type_id, "flag": i.flag, "quantity": i.quantity})
+    fits = [
+        {
+            "id": f.pk,
+            "name": f.name,
+            "description": f.description or "",
+            "ship_type_id": f.ship_type_type_id,
+            "items": items.get(f.pk, []),
+        }
+        for f in Fitting.objects.all()
+    ]
+    doctrines = [
+        {
+            "id": d.pk,
+            "name": d.name,
+            "description": d.description or "",
+            "fittings": [f.pk for f in d.fittings.all()],
+        }
+        for d in Doctrine.objects.all()
+    ]
+    return {"fittings": fits, "doctrines": doctrines}
+
+
+def _srp():
+    """aasrp: SRP links (one per fleet) and the requests in them. Comments are left out."""
+    from aasrp.models import SrpLink, SrpRequest
+
+    links = [
+        {
+            "id": link.pk,
+            "name": link.srp_name or "",
+            "status": link.srp_status or "",
+            "doctrine": link.fleet_doctrine or "",
+            "fleet_time": _iso(link.fleet_time),
+            "creator_user_id": link.creator_id,
+        }
+        for link in SrpLink.objects.all()
+    ]
+    requests = [
+        {
+            "id": r.pk,
+            "srp_link_id": r.srp_link_id,
+            "creator_user_id": r.creator_id,
+            "character_id": _fk(r, "character"),
+            "ship_type_id": r.ship_id,
+            "killmail_id": r.killmail_id,
+            "killboard_link": r.killboard_link or "",
+            "info": r.additional_info or "",
+            "status": r.request_status or "",
+            "loss_amount": r.loss_amount,
+            "payout_amount": r.payout_amount,
+            "reject_info": r.reject_info or "",
+            "post_time": _iso(r.post_time),
+        }
+        for r in SrpRequest.objects.select_related("character")
+    ]
+    return {"srp_links": links, "srp_requests": requests}
+
+
+def _buyback():
+    """Buyback Program: each program's settings. Contracts are only counted."""
+    from buybackprogram.models import Program, ProgramItem
+
+    try:
+        from buybackprogram.models import Contract
+
+        contracts = Contract.objects.count()
+    except Exception:  # noqa: BLE001
+        contracts = None
+    programs = []
+    for p in Program.objects.select_related("owner", "owner__character__character", "owner__corporation"):
+        owner = p.owner
+        programs.append({
+            "id": p.pk,
+            "name": p.name or "",
+            "tax": p.tax,
+            "price_type": str(p.price_type or ""),
+            "expiration": str(p.expiration or ""),
+            "is_public": bool(p.is_public),
+            "is_corporation": bool(p.is_corporation),
+            "receiver_character_id": owner.character.character.character_id if owner and owner.character else None,
+            "corporation_id": owner.corporation.corporation_id if owner and owner.corporation else None,
+            "locations": [loc.name for loc in p.location.all()],
+            "item_rules": ProgramItem.objects.filter(program=p).count(),
+            "restricted_to_groups": [g.pk for g in p.restricted_to_group.all()],
+            "restricted_to_states": [s.name for s in p.restricted_to_state.all()],
+        })
+    return {"buyback_programs": programs, "buyback_contract_count": contracts}
+
+
+# App → reader. Each runs only when its app is installed; one that fails (a version with other
+# fields) is named in the header instead of stopping the export.
+APP_READERS = {
+    "blacklist": _blacklist,
+    "afat": _afat,
+    "fittings": _fittings,
+    "aasrp": _srp,
+    "buybackprogram": _buyback,
+}
+
+
 def build():
     """Reads everything in one read-only transaction. Returns (header, body bytes)."""
     import django
@@ -312,6 +491,15 @@ def build():
                 body["discord"] = _discord()
             if "securegroups" in installed:
                 body.update(_smart_groups())
+            failed = {}
+            for app, reader in APP_READERS.items():
+                if app not in installed:
+                    continue
+                try:
+                    with transaction.atomic():
+                        body.update(reader())
+                except Exception as e:  # noqa: BLE001 - one app's schema must not stop the rest
+                    failed[app] = f"{type(e).__name__}: {e}"[:300]
     finally:
         if connection.vendor == "mysql":
             with connection.cursor() as cur:
@@ -326,13 +514,18 @@ def build():
         "exported_at": datetime.now(timezone.utc).isoformat(),
         "allianceauth": getattr(allianceauth, "__version__", None),
         "django": django.get_version(),
-        "exported": sorted(a for a in installed if a in EXPORTED_APPS),
+        "exported": sorted(a for a in installed if a in EXPORTED_APPS and a not in failed),
+        "failed": failed,
         "skipped": sorted(
             a
             for a in installed
-            if a not in EXPORTED_APPS and a not in PLUMBING and not a.startswith("allianceauth.theme")
+            if (a not in EXPORTED_APPS or a in failed)
+            and a not in PLUMBING
+            and not a.startswith("allianceauth.theme")
         ),
-        "counts": {k: len(v) for k, v in body.items() if k != "smart_filter_names"},
+        "counts": {
+            k: len(v) for k, v in body.items() if isinstance(v, (list, dict)) and k != "smart_filter_names"
+        },
         "body_sha256": hashlib.sha256(raw).hexdigest(),
     }
     return header, raw
@@ -352,4 +545,4 @@ def write(path_or_file):
 # `python manage.py shell < exporter.py` with SOVREL_EXPORT_OUT set.
 if os.environ.get("SOVREL_EXPORT_OUT"):
     _h = write(os.environ["SOVREL_EXPORT_OUT"])
-    print(json.dumps({k: _h[k] for k in ("allianceauth", "counts", "skipped")}, indent=1))
+    print(json.dumps({k: _h[k] for k in ("allianceauth", "counts", "skipped", "failed")}, indent=1))

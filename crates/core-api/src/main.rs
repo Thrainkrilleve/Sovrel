@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 mod aa_import;
+mod aa_import_apps;
 mod account;
 mod account_activity;
 mod addons;

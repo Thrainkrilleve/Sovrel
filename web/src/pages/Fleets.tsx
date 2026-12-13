@@ -74,7 +74,7 @@ interface Pap {
   ship_type_id: number | null;
   solar_system_id: number | null;
   system_name: string | null;
-  source: "esi" | "link" | "manual";
+  source: "esi" | "link" | "manual" | "import";
   recorded_at: string;
   mine: boolean;
 }
@@ -96,6 +96,7 @@ const SOURCE: Record<Pap["source"], string> = {
   esi: "EVE fleet",
   link: "PAP link",
   manual: "Added",
+  import: "Alliance Auth",
 };
 const when = (s: string) =>
   new Date(s).toLocaleString(undefined, {

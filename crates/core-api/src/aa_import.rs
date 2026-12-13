@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 //! Alliance Auth import (docs/design/aa-import.md), slice 1: accounts, characters, States,
-//! groups, memberships, requests and Discord links from an `aa-sovrel-export` file.
+//! groups, memberships, requests and Discord links from an `aa-sovrel-export` file. App data
+//! (slice 2) is in `aa_import_apps`.
 //!
 //! Superadmins only. Upload checks the file and keeps it; the preview is computed against the
 //! database as it is now and writes nothing; apply runs in one transaction and records what
@@ -98,6 +99,9 @@ pub struct Body {
     /// Names of the EVE IDs the smart filters point at, by ID.
     #[serde(default)]
     pub smart_filter_names: BTreeMap<String, AaName>,
+    /// Blacklist, fleets and PAPs, fittings, SRP and buyback (slice 2).
+    #[serde(flatten)]
+    pub apps: crate::aa_import_apps::Apps,
 }
 
 #[derive(Deserialize, Debug)]
@@ -351,6 +355,7 @@ pub struct Plan {
     pub discord_links: usize,
     pub discord_conflicts: usize,
     pub permissions: Vec<PermissionPlan>,
+    pub apps: crate::aa_import_apps::AppsPlan,
 }
 
 #[derive(Serialize, Debug)]
@@ -428,7 +433,7 @@ async fn existing_characters(
     Ok(rows.into_iter().map(|(c, a, h)| (c, (a, h))).collect())
 }
 
-async fn linked(tx: &mut Tx<'_>, kind: &str) -> Result<HashMap<i64, Uuid>, AdminError> {
+pub(crate) async fn linked(tx: &mut Tx<'_>, kind: &str) -> Result<HashMap<i64, Uuid>, AdminError> {
     let rows: Vec<(i64, Uuid)> = sqlx::query_as(
         "SELECT source_id, target_id FROM import_links WHERE source = $1 AND kind = $2",
     )
@@ -634,6 +639,8 @@ async fn plan(tx: &mut Tx<'_>, body: &Body) -> Result<Plan, AdminError> {
             suggested: suggest(code).to_vec(),
         });
     }
+    let imported: HashSet<i64> = body.characters.iter().map(|c| c.character_id).collect();
+    p.apps = crate::aa_import_apps::plan(tx, &body.apps, &imported).await?;
     Ok(p)
 }
 
@@ -657,9 +664,10 @@ pub struct Report {
     pub discord_linked: usize,
     pub permissions_granted: usize,
     pub group_rules_imported: usize,
+    pub apps: crate::aa_import_apps::AppsReport,
 }
 
-async fn link(
+pub(crate) async fn link(
     tx: &mut Tx<'_>,
     kind: &str,
     source_id: i64,
@@ -1203,6 +1211,9 @@ struct ApplyInput {
     /// AA permission → the Sovrel permissions to grant in its place.
     #[serde(default)]
     permissions: BTreeMap<String, Vec<String>>,
+    /// The corporation or alliance fleets, doctrines, SRP and buyback go to.
+    #[serde(default)]
+    unit_id: Option<Uuid>,
 }
 
 async fn apply(
@@ -1216,6 +1227,30 @@ async fn apply(
     require_superadmin(&viewer)?;
     session::require_same_origin(&headers, &state.config.public_origin())?;
     crate::mfa::require_step_up(&state, &viewer, crate::mfa::Level::Any, "import.apply").await?;
+    if let Some(unit) = input.unit_id {
+        let known: bool =
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM org_units WHERE id = $1)")
+                .bind(unit)
+                .fetch_one(&state.db)
+                .await
+                .map_err(db_error)?;
+        if !known {
+            return Err(bad("Pick a corporation or alliance that exists"));
+        }
+    }
+    // SRP needs the killmails in Sovrel; reading them calls out, so it happens before the
+    // transaction. A killmail already read stays, whatever the import does.
+    let unread = match load(&state, id).await? {
+        (row, Some(file)) if row.status == "uploaded" => {
+            let (_, body) = parse(&file).map_err(bad)?;
+            if input.unit_id.is_some() {
+                crate::aa_import_apps::fetch_srp_killmails(&state, &body.apps).await
+            } else {
+                BTreeSet::new()
+            }
+        }
+        _ => BTreeSet::new(),
+    };
     let mut tx = state.db.begin().await.map_err(db_error)?;
     let file: Option<Vec<u8>> = sqlx::query_scalar(
         "SELECT file FROM import_files WHERE id = $1 AND status = 'uploaded' FOR UPDATE",
@@ -1227,7 +1262,9 @@ async fn apply(
     .flatten();
     let file = file.ok_or_else(|| conflict("This import was already applied or discarded"))?;
     let (header, body) = parse(&file).map_err(bad)?;
-    let report = run(&mut tx, &body, id, &input.permissions).await?;
+    let mut report = run(&mut tx, &body, id, &input.permissions).await?;
+    report.apps =
+        crate::aa_import_apps::run(&mut tx, &body.apps, id, input.unit_id, &unread).await?;
     sqlx::query(
         "UPDATE import_files SET status = 'applied', file = NULL, decided_by = $2, decided_at = NOW(),
                 report = $3 WHERE id = $1",
@@ -1245,7 +1282,8 @@ async fn apply(
         "import.applied",
         "import",
         id,
-        json!({ "allianceauth": header.allianceauth, "report": report, "permissions": input.permissions }),
+        json!({ "allianceauth": header.allianceauth, "report": report, "permissions": input.permissions,
+                "unit_id": input.unit_id }),
     )
     .await?;
     tx.commit().await.map_err(db_error)?;

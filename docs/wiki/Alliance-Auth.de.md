@@ -17,22 +17,33 @@ diese Konten in Sovrel, ohne dass sich alle neu registrieren. Eine neue Allianz 
 Konten, Charaktere, States, Gruppen, Mitgliedschaften, offene Gruppenanfragen, Discord-Verknüpfungen
 und Smart Groups (Secure Groups von Alliance Auth, wo Sovrel eine passende Regel hat).
 
+Aus diesen Alliance-Auth-Apps, wenn sie installiert sind:
+
+| Alliance-Auth-App | In Sovrel |
+|---|---|
+| Blacklist (`aa-blacklist`) | **Admin → Sperrliste**: gesperrte Charaktere, Corporations und Allianzen, mit Grund, wer sie eingetragen hat und wann, und der Stufe eingeschränkt oder streng eingeschränkt. |
+| Fleet Activity Tracking (AFAT) | **Flotten & PAPs**: jede Flotte mit Name, Art, Doktrin, FC und Zeit, und jeder PAP mit Schiff und System. |
+| Fittings | **Doktrinen**: jede Doktrin mit ihren Fits. Fits ohne Doktrin landen in einer Doktrin namens *Fittings from Alliance Auth*. |
+| Ship Replacement (`aasrp`) | **SRP-Auszahlungen**: jede Anfrage mit Status und Auszahlung. |
+| Buyback Program | **Ankaufprogramme**: Name, Vertragscharakter und Satz (100 % minus die Steuer) des Programms, ausgeschaltet, bis ihr es geprüft habt. |
+
+Flotten, Doktrinen, SRP und Ankaufprogramme gehören in Sovrel zu einer Corporation oder Allianz. Die
+Vorschau fragt, zu welcher.
+
 ## Was nicht mitkommt
 
-Im Export sind keine ESI-Tokens, und es werden auch keine angelegt. Daten aus den anderen Apps
-von Alliance Auth kommen nicht mit:
+Im Export sind keine ESI-Tokens, und es werden auch keine angelegt. Außerdem fallen weg und
+stehen in der Vorschau oder im Ergebnis:
 
-- Blacklist
-- Fleets und PAPs
-- Fittings
-- SRP
-- Timer
-- HR-Bewerbungen
-- Buyback
+- in Alliance Auth gesperrte Charaktere, die auf einem Sovrel-Konto sind: sperrt stattdessen das
+  Konto auf seiner Seite
+- Ankaufregeln pro Item (Steuern pro Item, abgelehnte Items) und alte Ankaufverträge
+- SRP-Anfragen, deren Killmail sich nicht lesen lässt oder deren Pilot nicht importiert wurde
+- Daten aus den anderen Apps von Alliance Auth, die der Export-Kopf als übersprungen listet. Legt
+  sie in Sovrel von Hand an.
 
-Der Export-Kopf listet diese Apps als übersprungen. Legt sie in Sovrel von Hand an. States, die
-einzelne Charaktere nennen (oft ein *Blacklist*-State), haben kein Gegenstück: tragt diese
-Charaktere selbst unter **Admin → Blacklist** ein.
+States, die einzelne Charaktere nennen (oft ein *Blacklist*-State), haben kein Gegenstück: tragt
+diese Charaktere selbst unter **Admin → Sperrliste** ein.
 
 ## Piloten melden sich neu an
 
@@ -60,9 +71,16 @@ steht nie im Export und nie in Sovrel.
 - Gruppen und offene Anfragen
 - verwendete Alliance-Auth-Berechtigungen. Hakt die Sovrel-Berechtigung an, die für jede steht. Ohne Haken wird nichts vergeben.
 - Secure-Group-Filter, für die Sovrel keine Regel hat. Die stehen in der Liste und fallen weg.
+- Sperrlisten-Einträge, Flotten und PAPs, Doktrinen und Fits, SRP-Anfragen und Ankaufprogramme,
+  und die Corporation oder Allianz, zu der die letzten vier gehören
+
+SRP braucht die Killmail jedes Verlusts. Beim Anwenden liest Sovrel die, die es noch nicht hat,
+bei EVE und fragt zKillboard nach dem Schlüssel der Killmail, wenn Alliance Auth nur einen
+zKillboard-Link hat.
 
 Prüft die übersprungenen Charaktere und die Haken, bevor ihr anwendet. Das Anwenden läuft in
-einer Transaktion. Ein späterer Export fügt hinzu, was neu ist, und lässt den Rest.
+einer Transaktion. Ein späterer Export fügt hinzu, was neu ist, und lässt den Rest: was schon in
+Sovrel ist, wird nicht geändert. Das Ergebnis listet alles, was wegfiel, zum Nachtragen von Hand.
 
 ## Zurück
 
