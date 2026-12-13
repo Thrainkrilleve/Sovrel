@@ -29,6 +29,7 @@ mod jobs;
 mod leadership;
 mod local_admin;
 mod local_admin_cli;
+mod memorial;
 mod menu_layout;
 mod mfa;
 mod modules;
@@ -341,6 +342,7 @@ async fn async_main(
         .merge(home::router())
         .merge(pilot::router())
         .merge(leadership::router())
+        .merge(memorial::router())
         .merge(users::router())
         .merge(account::router())
         .merge(account_activity::router())

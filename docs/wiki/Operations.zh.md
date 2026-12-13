@@ -62,6 +62,10 @@ Sovrel 安装的日常运行。健康的安装是已签名的镜像、PostgreSQL
 
 现已单独成页：[成员与合规](Organisation.md#members-and-compliance)。
 
+### 已升天
+
+现已单独成页：[已升天](Organisation.md#ascended)。
+
 ### 背景审查、报告和 HR
 
 给领导和 HR 的报告。公开发布的构建没有启用任何规则，所以在管理员编写规则或在系统管理 → 背景审查 → 规则里加入可选起始包之前，报告一直是空的。起始包在你启用之前保持关闭。规则包以 JSON 导入和导出。[背景审查、报告和 HR](Organisation.md#background-checks-reports-and-hr)。

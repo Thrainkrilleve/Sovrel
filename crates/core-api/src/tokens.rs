@@ -418,6 +418,8 @@ pub async fn sweep(state: &AppState) -> Result<SweepReport, String> {
            AND NOT EXISTS (
                SELECT 1 FROM characters c JOIN accounts a ON a.id = c.account_id
                WHERE c.character_id = t.character_id AND a.blacklisted_at IS NOT NULL)
+           AND NOT EXISTS (
+               SELECT 1 FROM memorial_characters mc WHERE mc.character_id = t.character_id)
          ORDER BY t.last_refreshed_at ASC NULLS FIRST
          LIMIT $2",
     )

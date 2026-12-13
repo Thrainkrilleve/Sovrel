@@ -693,6 +693,18 @@ pub async fn check_group(
     .into_iter()
     .collect();
     let member_set: HashSet<Uuid> = members.iter().map(|(a, _)| *a).collect();
+    // Ascended accounts stay in the groups they already have, and are not added. Removing
+    // them would ask Discord sync to drop roles; that sync is a no-op for them, and the
+    // membership is left as it was when they were marked.
+    let ascended: HashSet<Uuid> = sqlx::query_scalar(
+        "SELECT account_id FROM memorials
+         WHERE account_id IS NOT NULL AND ($1::uuid IS NULL OR account_id = $1)",
+    )
+    .bind(only)
+    .fetch_all(&mut **tx)
+    .await?
+    .into_iter()
+    .collect();
 
     if g.kind == "auto" {
         let blocked: HashSet<Uuid> = sqlx::query_scalar(
@@ -705,13 +717,16 @@ pub async fn check_group(
         .collect();
         let mut add: Vec<Uuid> = pass
             .iter()
-            .filter(|a| !member_set.contains(a) && !blocked.contains(a))
+            .filter(|a| !member_set.contains(a) && !blocked.contains(a) && !ascended.contains(a))
             .copied()
             .collect();
         add.sort();
         report.added = add;
     }
     for (account, source) in &members {
+        if ascended.contains(account) {
+            continue;
+        }
         let passes = pass.contains(account);
         match (passes, source.as_str(), graced.get(account)) {
             (true, _, Some(_)) => report.grace_cleared.push(*account),

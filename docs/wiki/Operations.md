@@ -60,6 +60,10 @@ The same character, as the pilot sees it and as a leader's background-check view
 
 Who is registered, who needs attention, and a CSV export. [Members and compliance](Organisation.md#members-and-compliance).
 
+### Ascended
+
+See [Ascended](Organisation.md#ascended).
+
 ### Background checks, reports and HR
 
 Reports for leaders and HR. The public build ships with no rules enabled, so reports stay empty until an admin builds rules or adds the optional starter pack under Admin → Background Checks → Rules. The starter pack stays off until you enable it. Packs import and export as JSON. [Background checks, reports and HR](Organisation.md#background-checks-reports-and-hr).

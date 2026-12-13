@@ -43,7 +43,7 @@ export function ShareReminder({
   const [grant, setGrant] = useState<GrantTarget | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
-  if (state.status !== "ready" || !info) return null;
+  if (state.status !== "ready" || !info || state.me.ascended) return null;
   const requested = info.available.filter(
     (c) => c.level === "requested" && !c.required,
   );

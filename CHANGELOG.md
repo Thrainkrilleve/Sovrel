@@ -5,6 +5,26 @@
 
 ## Unreleased
 
+### New
+
+- **Ascended.** An admin with `members.memorial` can mark a pilot who has died — the main and
+  every alt, or one character who never registered, by EVE character ID — with a date and an
+  optional note. They leave Members & compliance (character totals, missing tokens, needs
+  action, Discord, and the registration gap) and background jobs stop collecting their private
+  EVE data, refreshing their token, checking the account and changing their groups. Discord
+  roles are left as they are; an admin changes those in Discord. The Ascended page under
+  Members is visible to signed-in members. Undo puts them back. The memorial is not deleted
+  by data retention, and it stores only public identity plus the date and note. See Organisation.
+
+### Fixed
+
+- **Character sweep log.** `esi.character.sweep` used to finish with `removed=N`. That number
+  is rows deleted from stored character data: either the 180-day retention of journal,
+  transactions, skill history, mail, notifications and finished contracts and orders, or
+  snapshot and detail rows whose token no longer grants that section. It is not characters
+  removed from the member list, and member counts do not change because of it. The line now
+  says `retention_purged` and `scopes_forgotten`.
+
 ## [0.6.1] - 2026-12-13
 
 ### Fixed

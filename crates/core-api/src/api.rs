@@ -240,6 +240,8 @@ pub struct MeResponse {
     recovery: bool,
     /// The local account's username; `None` for EVE accounts.
     username: Option<String>,
+    /// The account is on the Ascended page. Reminders and compliance skip it.
+    ascended: bool,
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -337,6 +339,10 @@ pub async fn me(
         .filter(|c| c.token_status.as_deref() == Some("valid"))
         .count() as i64;
 
+    let ascended = crate::memorial::account_is_ascended(&state.db, account.account_id)
+        .await
+        .map_err(db_error)?;
+
     let username: Option<String> = if account.local {
         sqlx::query_scalar("SELECT username FROM local_admins WHERE account_id = $1")
             .bind(account.account_id)
@@ -390,6 +396,7 @@ pub async fn me(
         local: account.local,
         recovery: account.recovery,
         username,
+        ascended,
     }))
 }
 

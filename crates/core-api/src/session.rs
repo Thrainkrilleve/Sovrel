@@ -541,6 +541,8 @@ mod guest_tests {
             "/api/v1/hr/applicants",
             "/api/v1/me/addon-consents",
             "/api/v1/me/addon-consents/zkill-feed",
+            "/api/v1/memorials",
+            "/api/v1/memorials/00000000-0000-0000-0000-000000000001",
         ] {
             assert!(!guest_may(no), "{no} should be closed to guests");
         }

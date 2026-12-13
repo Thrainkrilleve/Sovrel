@@ -182,11 +182,15 @@ async fn run_job(state: &AppState, job: BackgroundJob) {
             }
         }),
         pilot::SWEEP_QUEUE => pilot::sweep(state).await.map(|r| {
-            if r.fetched + r.failed > 0 || r.removed > 0 {
+            // retention_purged is old private rows (180 days). scopes_forgotten is stored
+            // sections whose token no longer grants them. Neither is a character leaving
+            // the member list.
+            if r.fetched + r.failed > 0 || r.retention_purged + r.scopes_forgotten > 0 {
                 tracing::info!(
                     fetched = r.fetched,
                     failed = r.failed,
-                    removed = r.removed,
+                    retention_purged = r.retention_purged,
+                    scopes_forgotten = r.scopes_forgotten,
                     "Character sweep done"
                 );
             }

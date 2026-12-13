@@ -386,6 +386,7 @@ async fn run_locked(state: &AppState, force: bool) -> Result<Value, String> {
         "SELECT DISTINCT c.account_id FROM characters c
          JOIN accounts a ON a.id = c.account_id
          WHERE a.blacklisted_at IS NULL
+           AND NOT EXISTS (SELECT 1 FROM memorials m WHERE m.account_id = a.id)
          ORDER BY c.account_id",
     )
     .fetch_all(&state.db)

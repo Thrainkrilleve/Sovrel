@@ -863,10 +863,18 @@ async fn plan_managed(db: &sqlx::PgPool) -> Result<BTreeSet<u64>, sqlx::Error> {
 }
 
 /// Syncs one account's Discord member. Unlinked accounts (and Discord being off) are a no-op.
+/// An ascended account is also a no-op: Sovrel leaves their Discord roles untouched, and an
+/// admin changes those roles in Discord if they want to.
 pub async fn sync_account(state: &AppState, account: Uuid) -> Result<(), String> {
     let Some(cfg) = &state.config.discord else {
         return Ok(());
     };
+    if crate::memorial::account_is_ascended(&state.db, account)
+        .await
+        .map_err(|e| e.to_string())?
+    {
+        return Ok(());
+    }
     let plan = plan_for(&state.db, account)
         .await
         .map_err(|e| e.to_string())?;
@@ -939,6 +947,8 @@ pub async fn sweep(state: &AppState) -> Result<SweepReport, String> {
     let due: Vec<Uuid> = sqlx::query_scalar(
         "SELECT id FROM accounts
          WHERE discord_id IS NOT NULL
+           -- Ascended pilots keep the roles they have. Sovrel does not sync them.
+           AND NOT EXISTS (SELECT 1 FROM memorials m WHERE m.account_id = accounts.id)
            AND (discord_synced_at IS NULL OR discord_synced_at < NOW() - make_interval(secs => $1))
          ORDER BY discord_synced_at NULLS FIRST
          LIMIT $2",
@@ -963,6 +973,7 @@ pub async fn sweep(state: &AppState) -> Result<SweepReport, String> {
         "DELETE FROM discord_retired_roles r
          WHERE NOT EXISTS (SELECT 1 FROM accounts a
                            WHERE a.discord_id IS NOT NULL
+                             AND NOT EXISTS (SELECT 1 FROM memorials m WHERE m.account_id = a.id)
                              AND (a.discord_synced_at IS NULL OR a.discord_synced_at < r.retired_at))",
     )
     .execute(&state.db)
@@ -981,6 +992,7 @@ pub async fn sweep(state: &AppState) -> Result<SweepReport, String> {
 const QUEUE_SQL: &str = "INSERT INTO background_jobs (queue, priority, payload, max_attempts)
      SELECT $1, 'standard', jsonb_build_object('account_id', $2::text), 5
      WHERE EXISTS (SELECT 1 FROM accounts WHERE id = $2 AND discord_id IS NOT NULL)
+       AND NOT EXISTS (SELECT 1 FROM memorials m WHERE m.account_id = $2)
        AND NOT EXISTS (SELECT 1 FROM background_jobs
                        WHERE queue = $1 AND payload->>'account_id' = $2::text
                          AND failed_at IS NULL AND locked_at IS NULL)";
