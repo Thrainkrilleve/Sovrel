@@ -815,7 +815,7 @@ export function Organisation() {
           )}
 
           {section === "settings" && (
-            <div className="grid items-start gap-5 xl:grid-cols-2">
+            <div className="grid min-w-0 items-start gap-5 xl:grid-cols-2">
               <ModuleSettings onChanged={() => setScopesKey((k) => k + 1)} />
               <DefaultMenu />
               <div className="xl:col-span-2">

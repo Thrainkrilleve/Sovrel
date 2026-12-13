@@ -806,8 +806,8 @@ function GroupsTab({
   });
 
   return (
-    <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.1fr)_minmax(26rem,34rem)]">
-      <section className="space-y-2 rounded-xl border border-line bg-surface p-3">
+    <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1.1fr)_minmax(26rem,34rem)]">
+      <section className="min-w-0 space-y-2 rounded-xl border border-line bg-surface p-3">
         <p className="px-1 text-sm text-slate-400">Groups add permissions on top of a pilot’s State: SIGs, fleet commanders, directors.</p>
         <div className="flex flex-wrap items-center gap-2">
           <ListSearch value={query} onChange={setQuery} placeholder={t("groups.search")} />
@@ -824,7 +824,7 @@ function GroupsTab({
             ))}
           </div>
         </div>
-        <div className="overflow-x-auto">
+        <div className="min-w-0 overflow-x-auto">
           <table className="rail w-full text-sm">
             <thead>
               <tr className="border-b border-line text-left text-[13px] font-semibold tracking-wide text-slate-400 uppercase">
@@ -850,7 +850,7 @@ function GroupsTab({
                 >
                   <th scope="row" className="py-2 pr-3 text-left font-semibold text-slate-100">{g.name}</th>
                   <td className="py-2 pr-3 text-slate-300">{t(`groups.filter.${g.kind}`)}</td>
-                  <td className="py-2 font-mono-tabular text-slate-300">{g.member_count}</td>
+                  <td className="py-2 text-slate-300 tabular-nums">{g.member_count}</td>
                 </tr>
               ))}
               {shown.length === 0 && (
@@ -872,7 +872,7 @@ function GroupsTab({
         </button>
       </section>
 
-      <div className="rounded-xl border border-line bg-surface p-5">
+      <div className="min-w-0 rounded-xl border border-line bg-surface p-5">
         {selected === "new" ? (
           <GroupEditor
             key="new"
@@ -1088,7 +1088,7 @@ function Matrix({ data }: { data: Access }) {
   return (
     <div className="space-y-2">
       <p className="text-xs text-slate-400">Who holds each permission. A pilot has a permission if their State or any of their groups grants it. Edit on the States and Groups tabs.</p>
-      <div className="overflow-x-auto rounded-xl border border-line bg-surface">
+      <div className="min-w-0 overflow-x-auto rounded-xl border border-line bg-surface">
         <table className="w-full text-left text-sm">
           <thead>
             <tr className="border-b border-line">

@@ -41,13 +41,13 @@ export function Pager({ page, pages, total, setPage }: { page: number; pages: nu
   const btn = "rounded-lg p-1.5 text-slate-400 hover:bg-raised hover:text-slate-100 disabled:opacity-30 disabled:hover:bg-transparent";
   return (
     <nav className="mt-3 flex items-center justify-end gap-2 text-xs text-slate-400" aria-label="Pages">
-      <span className="font-mono-tabular">
+      <span className="tabular-nums">
         {from}–{to} of {total}
       </span>
       <button className={btn} onClick={() => setPage(page - 1)} disabled={page === 0} aria-label="Previous page">
         <ChevronLeft className="h-4 w-4" />
       </button>
-      <span className="font-mono-tabular">
+      <span className="tabular-nums">
         {page + 1} / {pages}
       </span>
       <button className={btn} onClick={() => setPage(page + 1)} disabled={page >= pages - 1} aria-label="Next page">
@@ -100,7 +100,7 @@ export function Pagination({
           ))}
         </select>
       </label>
-      <span className="font-mono-tabular">{t("table.range", { from, to, total })}</span>
+      <span className="tabular-nums">{t("table.range", { from, to, total })}</span>
       <button type="button" className={btn} onClick={() => onOffset(Math.max(0, offset - limit))} disabled={offset === 0} aria-label={t("table.prev")}>
         <ChevronLeft className="h-4 w-4" />
       </button>
@@ -136,7 +136,7 @@ export function SortHeader({
   const { t } = useT();
   const active = sort === column;
   return (
-    <th className={`py-2 pr-3 text-[13px] font-semibold tracking-wide text-slate-400 uppercase ${align === "right" ? "text-right" : "text-left"}`} aria-sort={active ? (dir === "asc" ? "ascending" : "descending") : "none"}>
+    <th className={`px-3 py-2 text-[13px] font-semibold tracking-wide text-slate-400 uppercase ${align === "right" ? "text-right" : "text-left"}`} aria-sort={active ? (dir === "asc" ? "ascending" : "descending") : "none"}>
       <button
         type="button"
         className={`inline-flex items-center gap-1 hover:text-slate-100 ${align === "right" ? "ml-auto" : ""}`}

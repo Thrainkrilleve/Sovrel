@@ -117,7 +117,7 @@ function Row({ e, onAccount }: { e: AuditEntry; onAccount?: (id: string) => void
   return (
     <li className="px-3 py-2 text-xs">
       <div className="flex flex-wrap items-baseline gap-x-2">
-        <span className="w-32 shrink-0 font-mono-tabular text-slate-400">{when(e.created_at)}</span>
+        <span className="w-36 shrink-0 text-slate-400 tabular-nums">{when(e.created_at)}</span>
         <span className="font-semibold text-slate-100">{actionText(e.action)}</span>
         <span className="text-slate-400">
           {e.target_type === "account" && onAccount ? (

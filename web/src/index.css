@@ -92,10 +92,13 @@ body {
   margin-inline: auto;
   width: 100%;
   max-width: 64rem;
+  /* Let a wide table scroll inside the page instead of stretching the shell and getting clipped. */
+  min-width: 0;
 }
 .page-wide {
   width: 100%;
   max-width: none;
+  min-width: 0;
 }
 
 /* Compact density overrides for HR / Logistics tables. 13px stays readable; 12px does not. */

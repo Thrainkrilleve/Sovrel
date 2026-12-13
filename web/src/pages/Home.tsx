@@ -553,8 +553,8 @@ function UnitPage({
         )}
       </section>
 
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="space-y-4">
+      <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="min-w-0 space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-xs font-semibold tracking-wider text-slate-400 uppercase">
               Updates
@@ -592,7 +592,7 @@ function UnitPage({
           ))}
         </div>
 
-        <aside className="space-y-4">
+        <aside className="min-w-0 space-y-4">
           <About key={detail.about} detail={detail} onChanged={load} />
           {u.kind === "corporation" && !u.is_holding && detail.can_lead && (
             <HoldingCorps unitId={u.id} onOpen={onOpen} />
