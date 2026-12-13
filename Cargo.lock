@@ -656,7 +656,7 @@ dependencies = [
  "mime_guess",
  "p256",
  "qrcode",
- "rand 0.10.4",
+ "rand 0.10.5",
  "regex",
  "reqwest",
  "rpassword",
@@ -1013,7 +1013,7 @@ dependencies = [
  "p521",
  "pbkdf2",
  "pkcs8",
- "rand 0.10.4",
+ "rand 0.10.5",
  "rsa",
  "sec1",
  "serde",
@@ -1388,24 +1388,24 @@ dependencies = [
 
 [[package]]
 name = "esf"
-version = "1.3.0"
+version = "1.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c06eefac820346d91a6b9fbf71588e99f56c60148f1e74544a4e9588a649fa5c"
+checksum = "db84efcb7c7f28eff66942cfbeda196e1480373e0b9f211b2f23435194939603"
 
 [[package]]
 name = "esf-data"
-version = "15.2.1"
+version = "15.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "728e9e6d5c4f5fbe97181c699504a4d9b0faea74da7c2ea68f072a5cd1151c33"
+checksum = "b4c865e291b0ee98697abb7c0f943771861856b2356188b3302e28d7996af62b"
 dependencies = [
  "flatbuffers",
 ]
 
 [[package]]
 name = "esf-dogma-engine"
-version = "15.2.1"
+version = "15.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "aca206356def50540feff5f36db8ab25d4b269166d2f43bfbd75d27db6f4cf1a"
+checksum = "4e51699813f80c99c162a666b6e1c0330da7265c4a68ed5f05a1283d3895ad40"
 dependencies = [
  "esf-data",
  "serde",
@@ -1415,9 +1415,9 @@ dependencies = [
 
 [[package]]
 name = "esf-format"
-version = "15.2.1"
+version = "15.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2d0043b6043dd25f831631bb6d32ee2143cd5f7e7582c7edb34a86fb9a21dd89"
+checksum = "632430344d5e1c0c586d71a3ae036a224cc33aa41414a2d87a0acae62d592e31"
 dependencies = [
  "elsa",
  "esf",
@@ -3056,7 +3056,7 @@ dependencies = [
  "bytes",
  "getrandom 0.4.3",
  "lru-slab",
- "rand 0.10.4",
+ "rand 0.10.5",
  "rand_pcg",
  "ring",
  "rustc-hash",
@@ -3111,9 +3111,9 @@ dependencies = [
 
 [[package]]
 name = "rand"
-version = "0.10.4"
+version = "0.10.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8f6fa277c67e6ea590466f04c3fe82cb509f0864fe470643e5570de9514a9b11"
+checksum = "c3c39e495a89562f371647a166266ac5e2e5e1734a9961edbf41222eab2697d7"
 dependencies = [
  "chacha20",
  "getrandom 0.4.3",
@@ -3597,9 +3597,9 @@ dependencies = [
 
 [[package]]
 name = "serde"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4148590afebada386688f18773da617792bf2ef03ffc1e4cbd2b1d45b023e0ba"
+checksum = "8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9"
 dependencies = [
  "serde_core",
  "serde_derive",
@@ -3627,18 +3627,18 @@ dependencies = [
 
 [[package]]
 name = "serde_core"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "67dca2c9c51e58a4791a4b1ed58308b39c64224d349a935ab5039aa360942a48"
+checksum = "10d1b8f4d9b0d838d1d99669695e4f1624eee663c864b8082bf19e9ee97d9d28"
 dependencies = [
  "serde_derive",
 ]
 
 [[package]]
 name = "serde_derive"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7a5d71263a5a7d47b41f6b3f06ba276f10cc18b0931f1799f710578e2309348"
+checksum = "b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -3869,7 +3869,7 @@ dependencies = [
  "base64 0.23.1",
  "ed25519-dalek",
  "hex",
- "rand 0.10.4",
+ "rand 0.10.5",
  "reqwest",
  "semver",
  "serde",
@@ -4045,7 +4045,7 @@ dependencies = [
  "log",
  "md-5",
  "memchr",
- "rand 0.10.4",
+ "rand 0.10.5",
  "serde",
  "serde_json",
  "sha2 0.11.3",
@@ -5063,7 +5063,7 @@ dependencies = [
  "bytes",
  "futures",
  "libc",
- "rand 0.10.4",
+ "rand 0.10.5",
  "rustix",
  "rustix-linux-procfs",
  "thiserror 2.0.21",
@@ -5176,7 +5176,7 @@ dependencies = [
  "der-parser",
  "hex",
  "nom",
- "rand 0.10.4",
+ "rand 0.10.5",
  "rand_chacha 0.10.0",
  "serde",
  "serde_cbor_2",
