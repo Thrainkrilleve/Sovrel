@@ -38,6 +38,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use std::net::SocketAddr;
+use std::sync::{Mutex as StdMutex, OnceLock};
 use zeroize::Zeroizing;
 
 pub const CLOUDFLARE_API: &str = "https://api.cloudflare.com/client/v4";
@@ -500,6 +501,122 @@ impl ConnectorStatus {
 }
 
 // ---------------------------------------------------------------------------
+// Asking the connector how it is (TUNNEL_METRICS_URL)
+// ---------------------------------------------------------------------------
+
+/// What cloudflared's `/ready` says, for the IT page and Admin → Tunnel.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct TunnelProbe {
+    /// `connected` (at least one connection to Cloudflare), `down` (cloudflared answers but
+    /// has no connection) or `unreachable` (no answer from its metrics address).
+    pub state: &'static str,
+    pub connections: u32,
+    /// When this Sovrel process first saw the current connector run.
+    pub since: Option<DateTime<Utc>>,
+    /// Connector restarts this Sovrel process has seen (a new connector ID each time).
+    pub restarts: u32,
+    pub error: Option<String>,
+}
+
+/// The body of cloudflared's `/ready`.
+#[derive(Deserialize)]
+struct Ready {
+    #[serde(rename = "readyConnections", default)]
+    ready_connections: u32,
+    #[serde(rename = "connectorId", default)]
+    connector_id: Option<String>,
+}
+
+/// The connector run last seen, to count restarts. One process, in memory.
+#[derive(Default)]
+struct Seen {
+    id: Option<String>,
+    since: Option<DateTime<Utc>>,
+    restarts: u32,
+}
+
+fn seen() -> &'static StdMutex<Seen> {
+    static SEEN: OnceLock<StdMutex<Seen>> = OnceLock::new();
+    SEEN.get_or_init(StdMutex::default)
+}
+
+/// Records a connector ID: a new one after another means cloudflared restarted.
+fn note_connector(seen: &mut Seen, id: Option<String>, now: DateTime<Utc>) {
+    let Some(id) = id.filter(|i| !i.is_empty()) else {
+        return;
+    };
+    if seen.id.as_deref() == Some(id.as_str()) {
+        return;
+    }
+    if seen.id.is_some() {
+        seen.restarts += 1;
+    }
+    seen.id = Some(id);
+    seen.since = Some(now);
+}
+
+/// Reads a `/ready` answer.
+fn read_ready(status: u16, body: &[u8]) -> Result<Ready, String> {
+    match serde_json::from_slice::<Ready>(body) {
+        Ok(r) => Ok(r),
+        Err(_) if status == 200 => {
+            Err("cloudflared answered, but not with its /ready report".into())
+        }
+        Err(_) => Err(format!("cloudflared answered {status}")),
+    }
+}
+
+/// Asks the connector at `base` (TUNNEL_METRICS_URL) whether it's connected. Takes at most a
+/// few seconds; never fails, an error is part of the answer.
+pub async fn probe(http: &reqwest::Client, base: &str) -> TunnelProbe {
+    let answer = async {
+        let res = http
+            .get(format!("{base}/ready"))
+            .timeout(std::time::Duration::from_secs(3))
+            .send()
+            .await
+            .map_err(|e| {
+                if e.is_timeout() {
+                    "no answer within 3 seconds".to_string()
+                } else {
+                    "can't reach its metrics address".to_string()
+                }
+            })?;
+        let status = res.status().as_u16();
+        let body = res
+            .bytes()
+            .await
+            .map_err(|_| "the answer was cut off".to_string())?;
+        read_ready(status, &body)
+    }
+    .await;
+    let mut seen = seen().lock().unwrap_or_else(|e| e.into_inner());
+    match answer {
+        Ok(ready) => {
+            note_connector(&mut seen, ready.connector_id, Utc::now());
+            TunnelProbe {
+                state: if ready.ready_connections > 0 {
+                    "connected"
+                } else {
+                    "down"
+                },
+                connections: ready.ready_connections,
+                since: seen.since,
+                restarts: seen.restarts,
+                error: None,
+            }
+        }
+        Err(e) => TunnelProbe {
+            state: "unreachable",
+            connections: 0,
+            since: None,
+            restarts: seen.restarts,
+            error: Some(e),
+        },
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Stored configuration
 // ---------------------------------------------------------------------------
 
@@ -706,7 +823,15 @@ async fn status(
         connector: if mode == "none" {
             ConnectorStatus::off()
         } else {
-            ConnectorStatus::external(None)
+            let mut connector = ConnectorStatus::external(None);
+            if let Some(url) = &state.config.tunnel_metrics_url {
+                let p = probe(&state.http, url).await;
+                connector.connections = p.connections;
+                connector.since = p.since;
+                connector.restarts = p.restarts;
+                connector.last_error = p.error;
+            }
+            connector
         },
         public_url: state.config.public_url.clone(),
         public_url_matches,
@@ -931,7 +1056,45 @@ async fn remove(
 mod tests {
     use super::*;
     use axum::{extract::Path as AxPath, routing::get as axget};
-    use std::sync::{Arc, Mutex as StdMutex};
+    use std::sync::Arc;
+
+    #[test]
+    fn a_new_connector_id_counts_as_a_restart() {
+        let mut seen = Seen::default();
+        let t0: DateTime<Utc> = "2026-12-12T10:00:00Z".parse().unwrap();
+        let t1: DateTime<Utc> = "2026-12-12T11:00:00Z".parse().unwrap();
+        note_connector(&mut seen, Some("a".into()), t0);
+        assert_eq!((seen.restarts, seen.since), (0, Some(t0)));
+        note_connector(&mut seen, Some("a".into()), t1);
+        note_connector(&mut seen, None, t1);
+        assert_eq!((seen.restarts, seen.since), (0, Some(t0)));
+        note_connector(&mut seen, Some("b".into()), t1);
+        assert_eq!((seen.restarts, seen.since), (1, Some(t1)));
+    }
+
+    #[test]
+    fn ready_answers() {
+        let r = read_ready(
+            200,
+            br#"{"status":200,"readyConnections":4,"connectorId":"x"}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            (r.ready_connections, r.connector_id.as_deref()),
+            (4, Some("x"))
+        );
+        let r = read_ready(
+            503,
+            br#"{"status":503,"readyConnections":0,"connectorId":"x"}"#,
+        )
+        .unwrap();
+        assert_eq!(r.ready_connections, 0);
+        assert!(read_ready(200, b"OK").is_err());
+        assert_eq!(
+            read_ready(404, b"not found").err().as_deref(),
+            Some("cloudflared answered 404")
+        );
+    }
 
     #[test]
     fn hostnames() {

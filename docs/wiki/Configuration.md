@@ -16,8 +16,8 @@ listed under `sovrel: environment:` in `docker-compose.yml`. So:
   limits, `TELEMETRY_URL`, `UPDATE_CHECK` and `RUST_LOG`.
 - **Built or fixed by the compose file:** `DATABASE_URL` and `DATABASE_MIGRATE_URL` (from
   `POSTGRES_APP_PASSWORD` and `POSTGRES_PASSWORD`), `BIND_ADDR`, `TRUSTED_PROXIES` (plus
-  `TRUSTED_PROXIES_EXTRA`), `CF_HEADER_PEERS`, `TUNNEL_ORIGIN`, and `TUNNEL_CONNECTOR` (set
-  when `CLOUDFLARE_TUNNEL_TOKEN` is). Values for these in `.env` are ignored.
+  `TRUSTED_PROXIES_EXTRA`), `CF_HEADER_PEERS`, `TUNNEL_ORIGIN`, and `TUNNEL_CONNECTOR` and
+  `TUNNEL_METRICS_URL` (both set when `CLOUDFLARE_TUNNEL_TOKEN` is). Values for these in `.env` are ignored.
 
 The rest of `.env` configures Compose and the other services: `SOVREL_IMAGE`, the database
 passwords, `SOVREL_DOMAIN` for Caddy, `CLOUDFLARE_TUNNEL_TOKEN` for the connector,

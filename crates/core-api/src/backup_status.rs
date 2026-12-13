@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Thrainkrilleve
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! The database backups' last result, for System Health. The `backup` Compose service
+//! The database backups' last result, for the IT page. The `backup` Compose service
 //! (`docker/backup/backup.sh`) writes it to `system_config` ('backup.status') after each run;
 //! Sovrel only reads it.
 
@@ -12,6 +12,10 @@ use sqlx::PgPool;
 const KEY: &str = "backup.status";
 /// A good backup older than this is late: the service runs daily.
 const STALE_AFTER_HOURS: i64 = 36;
+/// The backup disk is low below this share of its size (percent)...
+const LOW_DISK_PERCENT: i64 = 10;
+/// ...or below this many of the last good backup's size.
+const LOW_DISK_BACKUPS: i64 = 5;
 
 /// What the backup script stores.
 #[derive(Deserialize, Default)]
@@ -25,6 +29,8 @@ struct Stored {
     last_ok_at: Option<DateTime<Utc>>,
     last_ok_file: Option<String>,
     last_ok_bytes: Option<i64>,
+    disk_total_bytes: Option<i64>,
+    disk_free_bytes: Option<i64>,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -41,6 +47,12 @@ pub struct BackupStatus {
     pub last_ok_bytes: Option<i64>,
     pub keep_days: Option<i64>,
     pub hour_utc: Option<i64>,
+    /// The backup folder's disk, as of the last run. `None` from a backup service that
+    /// doesn't report it yet.
+    pub disk_total_bytes: Option<i64>,
+    pub disk_free_bytes: Option<i64>,
+    /// Free space is under 10% of the disk, or under five backups' worth.
+    pub disk_low: bool,
 }
 
 pub async fn load(db: &PgPool) -> BackupStatus {
@@ -65,6 +77,9 @@ fn from_value(value: Option<serde_json::Value>, now: DateTime<Utc>) -> BackupSta
             last_ok_bytes: None,
             keep_days: None,
             hour_utc: None,
+            disk_total_bytes: None,
+            disk_free_bytes: None,
+            disk_low: false,
         };
     };
     let fresh = stored
@@ -77,6 +92,11 @@ fn from_value(value: Option<serde_json::Value>, now: DateTime<Utc>) -> BackupSta
     } else {
         "stale"
     };
+    let disk_low = disk_is_low(
+        stored.disk_total_bytes,
+        stored.disk_free_bytes,
+        stored.last_ok_bytes,
+    );
     BackupStatus {
         state,
         last_run_at: stored.at,
@@ -86,7 +106,21 @@ fn from_value(value: Option<serde_json::Value>, now: DateTime<Utc>) -> BackupSta
         last_ok_bytes: stored.last_ok_bytes,
         keep_days: stored.keep_days,
         hour_utc: stored.hour_utc,
+        disk_total_bytes: stored.disk_total_bytes,
+        disk_free_bytes: stored.disk_free_bytes,
+        disk_low,
     }
+}
+
+fn disk_is_low(total: Option<i64>, free: Option<i64>, last_backup: Option<i64>) -> bool {
+    let (Some(total), Some(free)) = (total, free) else {
+        return false;
+    };
+    let under_share =
+        total > 0 && free.saturating_mul(100) < total.saturating_mul(LOW_DISK_PERCENT);
+    let under_backups =
+        last_backup.is_some_and(|b| b > 0 && free < b.saturating_mul(LOW_DISK_BACKUPS));
+    under_share || under_backups
 }
 
 #[cfg(test)]
@@ -96,6 +130,32 @@ mod tests {
 
     fn at(s: &str) -> DateTime<Utc> {
         s.parse().unwrap()
+    }
+
+    #[test]
+    fn low_disk() {
+        const G: i64 = 1 << 30;
+        // Plenty of room.
+        assert!(!disk_is_low(Some(900 * G), Some(300 * G), Some(5 << 20)));
+        // Under 10% of the disk.
+        assert!(disk_is_low(Some(900 * G), Some(80 * G), Some(5 << 20)));
+        // Room for fewer than five more backups.
+        assert!(disk_is_low(Some(900 * G), Some(200 * G), Some(50 * G)));
+        // Not reported: no warning.
+        assert!(!disk_is_low(None, None, Some(5 << 20)));
+        assert!(!disk_is_low(Some(0), Some(0), None));
+    }
+
+    #[test]
+    fn disk_space_is_read() {
+        let v = json!({ "ok": true, "at": "2026-12-09T03:00:05Z",
+                        "last_ok_at": "2026-12-09T03:00:05Z", "last_ok_bytes": 10,
+                        "disk_total_bytes": 1000, "disk_free_bytes": 50 });
+        let s = from_value(Some(v), at("2026-12-09T04:00:00Z"));
+        assert_eq!(
+            (s.disk_total_bytes, s.disk_free_bytes, s.disk_low),
+            (Some(1000), Some(50), true)
+        );
     }
 
     #[test]

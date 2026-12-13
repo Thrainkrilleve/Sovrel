@@ -14,7 +14,7 @@ Sovrel 从环境变量读取设置。使用 Docker Compose 时，把它们写在
   五个 `DISCORD_*` 设置、四个 `OIDC_*_PER_MINUTE` 限制、`TELEMETRY_URL`、`UPDATE_CHECK` 和 `RUST_LOG`。
 - **由 compose 文件生成或固定**：`DATABASE_URL` 和 `DATABASE_MIGRATE_URL`（由 `POSTGRES_APP_PASSWORD` 和 `POSTGRES_PASSWORD` 生成）、
   `BIND_ADDR`、`TRUSTED_PROXIES`（加上 `TRUSTED_PROXIES_EXTRA`）、`CF_HEADER_PEERS`、`TUNNEL_ORIGIN`，以及
-  `TUNNEL_CONNECTOR`（设置了 `CLOUDFLARE_TUNNEL_TOKEN` 时设置）。在 `.env` 中为它们设置的值会被忽略。
+  `TUNNEL_CONNECTOR` 和 `TUNNEL_METRICS_URL`（设置了 `CLOUDFLARE_TUNNEL_TOKEN` 时设置）。在 `.env` 中为它们设置的值会被忽略。
 
 `.env` 中的其余设置用于配置 Compose 和其他服务：`SOVREL_IMAGE`、数据库密码、供 Caddy 使用的 `SOVREL_DOMAIN`、
 供连接器使用的 `CLOUDFLARE_TUNNEL_TOKEN`、`SOVREL_PORT`，以及 `BACKUP_*` 设置。

@@ -187,11 +187,13 @@ host work.
 | Whether the last backup reached offsite | The `backup` service's status | Planned |
 | Update policy, last update, the services it recreated, its result, a rollback if there was one | Written by `sovrel update` | Planned |
 | Schema version | `_sqlx_migrations` | Built |
+| Build: version, commit, signed release image or built on the host | Build arguments compiled in (`SOVREL_COMMIT`, `SOVREL_BUILD`; the release workflow sets them) | Built |
 | Image digest | The running process | Planned. The process can't see its own digest; `sovrel update` will record it |
 | Job queue: waiting, retrying, running, failed, each failure's last error | `background_jobs` | Built (`it.rs`) |
 | The static data check: last run, result, running now | The SDE loop, in memory | Built |
-| Tunnel: connected, restarts | The `cloudflared` service (Sovrel no longer runs the connector, so how it reads this is open) | Planned |
-| Disk free on the backup volume | The `backup` service's status | Planned |
+| Tunnel: connected, connections, restarts | cloudflared's `/ready` on its metrics address (`TUNNEL_METRICS_URL`, Compose network only). Restarts are new connector IDs seen by this process | Built |
+| Disk free on the backup volume | The `backup` service's status, written after each run; warns under 10% or five backups' worth | Built |
+| Recent IT actions: the last ten, who and when | `audit_logs` (`it.*` and `emergency.maintenance`), for those with `admin.audit.view` | Built |
 | **Commands**: a pop-out cheat sheet of the host commands, for the host this install runs on | Static text | Built for today's `docker compose` commands. Switches to `sovrel …` as the host tool lands |
 
 **Actions that stay on the page,** each with its own permission, the same-origin check and an

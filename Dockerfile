@@ -23,6 +23,10 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 # One target cache per platform, so amd64 and arm64 builds never share build output.
 ARG TARGETPLATFORM
+# What the IT page shows as this build: the commit it came from, and `release` for the signed
+# release image (the release workflow sets both). A build on the host is `local`.
+ARG SOVREL_COMMIT=""
+ARG SOVREL_BUILD=local
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY crates crates

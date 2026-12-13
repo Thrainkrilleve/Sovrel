@@ -13,7 +13,7 @@
 # Each backup is a pg_dump custom-format file in /backups, checked with pg_restore --list
 # before it counts. Backups older than BACKUP_KEEP_DAYS are deleted after a good run, but the
 # newest three always stay, so a run of failures never deletes the last good copies. The
-# result goes to system_config ('backup.status') for System Health; the details are in this
+# result goes to system_config ('backup.status') for the IT page; the details are in this
 # container's log.
 #
 # Connection: PGHOST, PGUSER, PGPASSWORD, PGDATABASE (set by docker-compose.yml).
@@ -35,10 +35,16 @@ if [ "$HOUR" -gt 23 ] || [ "$KEEP" -lt 1 ]; then
     exit 1
 fi
 
-# Records the outcome for System Health. $1 ok|failed, $2 file, $3 bytes, $4 reason.
+# Records the outcome for the IT page. $1 ok|failed, $2 file, $3 bytes, $4 reason.
+# Also the backup folder's disk size and free space, in KiB (empty if df can't tell).
 record() {
+    disk=$(df -Pk "$DIR" 2>/dev/null | awk 'NR == 2 { print $2 " " $4 }')
+    total_kb=${disk% *}
+    free_kb=${disk#* }
+    case "$total_kb$free_kb" in ''|*[!0-9]*) total_kb="" free_kb="" ;; esac
     psql -q -X -v ON_ERROR_STOP=1 \
-        -v ok="$1" -v file="$2" -v bytes="$3" -v reason="$4" -v keep="$KEEP" -v hour="$HOUR" <<'SQL' >/dev/null || log "could not record the result in the database"
+        -v ok="$1" -v file="$2" -v bytes="$3" -v reason="$4" -v keep="$KEEP" -v hour="$HOUR" \
+        -v total_kb="$total_kb" -v free_kb="$free_kb" <<'SQL' >/dev/null || log "could not record the result in the database"
 INSERT INTO system_config (key, value, updated_at)
 VALUES ('backup.status', jsonb_build_object(
         'ok', :'ok' = 'ok',
@@ -48,6 +54,8 @@ VALUES ('backup.status', jsonb_build_object(
         'reason', :'reason',
         'keep_days', (:'keep')::int,
         'hour_utc', (:'hour')::int,
+        'disk_total_bytes', NULLIF(:'total_kb', '')::bigint * 1024,
+        'disk_free_bytes', NULLIF(:'free_kb', '')::bigint * 1024,
         'last_ok_at', CASE WHEN :'ok' = 'ok'
             THEN to_char(NOW() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') END,
         'last_ok_file', CASE WHEN :'ok' = 'ok' THEN :'file' END,

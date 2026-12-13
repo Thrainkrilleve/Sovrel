@@ -18,8 +18,8 @@ Compose пересоздаёт контейнеры, у которых изме�
   `TELEMETRY_URL`, `UPDATE_CHECK` и `RUST_LOG`.
 - **Собираются или фиксируются compose-файлом:** `DATABASE_URL` и `DATABASE_MIGRATE_URL` (из
   `POSTGRES_APP_PASSWORD` и `POSTGRES_PASSWORD`), `BIND_ADDR`, `TRUSTED_PROXIES` (плюс
-  `TRUSTED_PROXIES_EXTRA`), `CF_HEADER_PEERS`, `TUNNEL_ORIGIN` и `TUNNEL_CONNECTOR` (задаётся,
-  когда задан `CLOUDFLARE_TUNNEL_TOKEN`). Значения для них в `.env` игнорируются.
+  `TRUSTED_PROXIES_EXTRA`), `CF_HEADER_PEERS`, `TUNNEL_ORIGIN`, а также `TUNNEL_CONNECTOR` и
+  `TUNNEL_METRICS_URL` (оба задаются, когда задан `CLOUDFLARE_TUNNEL_TOKEN`). Значения для них в `.env` игнорируются.
 
 Остальное в `.env` настраивает Compose и другие службы: `SOVREL_IMAGE`, пароли базы
 данных, `SOVREL_DOMAIN` для Caddy, `CLOUDFLARE_TUNNEL_TOKEN` для коннектора,

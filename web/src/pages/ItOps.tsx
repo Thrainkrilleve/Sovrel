@@ -11,6 +11,28 @@ interface ItOverview {
   schema_version: number | null;
   maintenance: boolean;
   discord_configured: boolean;
+  build: {
+    version: string;
+    commit: string | null;
+    kind: "release" | "local" | "source";
+  };
+  /** Present when TUNNEL_METRICS_URL is set. */
+  tunnel: {
+    state: "connected" | "down" | "unreachable";
+    connections: number;
+    since: string | null;
+    restarts: number;
+    error: string | null;
+  } | null;
+  /** Null without admin.audit.view. */
+  recent:
+    | {
+        at: string;
+        action: string;
+        by: string | null;
+        metadata: Record<string, unknown>;
+      }[]
+    | null;
   sde: {
     running: boolean;
     requested: boolean;
@@ -40,6 +62,50 @@ interface ItOverview {
 
 function when(iso: string | null): string {
   return iso ? new Date(iso).toLocaleString() : "never";
+}
+
+function buildText(b: ItOverview["build"]): string {
+  const kind =
+    b.kind === "release"
+      ? "signed release image"
+      : b.kind === "local"
+        ? "image built on this server"
+        : "built from source";
+  const commit = b.commit ? ` from ${b.commit.slice(0, 7)}` : "";
+  return `${b.version}, ${kind}${commit}`;
+}
+
+function tunnelText(t: NonNullable<ItOverview["tunnel"]>): string {
+  const restarts =
+    t.restarts > 0
+      ? `, ${t.restarts} restart${t.restarts === 1 ? "" : "s"} seen`
+      : "";
+  if (t.state === "connected") {
+    const n = `${t.connections} connection${t.connections === 1 ? "" : "s"}`;
+    return `connected, ${n}${t.since ? ` since ${when(t.since)}` : ""}${restarts}`;
+  }
+  if (t.state === "down") return `not connected to Cloudflare${restarts}`;
+  return `no answer from the connector: ${t.error ?? "unknown error"}`;
+}
+
+/** One line for an IT action in the audit log. */
+function actionText(a: NonNullable<ItOverview["recent"]>[number]): string {
+  const m = a.metadata;
+  switch (a.action) {
+    case "it.job_retried":
+      return typeof m.queue === "string"
+        ? `retried a ${m.queue} job`
+        : "retried a failed job";
+    case "it.sde_import":
+      return "checked the static data";
+    case "it.discord_sync":
+      return `re-checked Discord roles${typeof m.accounts === "number" ? ` (${m.accounts} accounts)` : ""}`;
+    case "it.maintenance":
+    case "emergency.maintenance":
+      return `turned maintenance ${m.enabled === false ? "off" : "on"}${a.action === "emergency.maintenance" ? " (Emergency page)" : ""}`;
+    default:
+      return a.action;
+  }
 }
 
 /** "now" when due, the time when due today, otherwise the date and time. */
@@ -183,6 +249,14 @@ export function ItOperations({ onChanged }: { onChanged: () => void }) {
           value={data.maintenance ? "on" : "off"}
           good={!data.maintenance}
         />
+        <Row label="Build" value={buildText(data.build)} />
+        {data.tunnel && (
+          <Row
+            label="Tunnel"
+            value={tunnelText(data.tunnel)}
+            good={data.tunnel.state === "connected"}
+          />
+        )}
         <div className="flex flex-wrap gap-2 pt-3">
           {can("it.trigger_sde_import") && (
             <Button
@@ -273,6 +347,34 @@ export function ItOperations({ onChanged }: { onChanged: () => void }) {
         </p>
       </Card>
 
+      {data.recent && (
+        <Card title="Recent IT actions">
+          {data.recent.length === 0 ? (
+            <p className="text-xs text-slate-400">None in the last 90 days.</p>
+          ) : (
+            <ul className="divide-y divide-slate-800/60">
+              {data.recent.map((a, i) => (
+                <li
+                  key={`${a.at}-${i}`}
+                  className="flex items-baseline justify-between gap-4 py-1.5 text-xs"
+                >
+                  <span className="text-slate-200">
+                    <span className="text-slate-400">{a.by ?? "someone"}</span>{" "}
+                    {actionText(a)}
+                  </span>
+                  <span className="shrink-0 font-mono-tabular text-slate-500">
+                    {when(a.at)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="pt-2 text-xs text-slate-500">
+            The full history is on Admin → Audit Log.
+          </p>
+        </Card>
+      )}
+
       <Card title={`Failed jobs (${data.failed_total})`}>
         {data.failed.length === 0 ? (
           <p className="text-xs text-emerald-300">No failed jobs.</p>
@@ -335,7 +437,10 @@ const COMMANDS: { group: string; items: { what: string; cmd: string }[] }[] = [
   {
     group: "Backups",
     items: [
-      { what: "Back up now", cmd: "docker compose exec backup backup.sh now" },
+      {
+        what: "Back up now",
+        cmd: "docker compose exec backup sh /usr/local/bin/backup.sh now",
+      },
       {
         what: "Stop Sovrel before a restore",
         cmd: "docker compose stop sovrel",

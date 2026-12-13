@@ -34,6 +34,8 @@ pub const MAINTENANCE_MODE: &str = "it.maintenance_mode";
 const FAILED_SHOWN: i64 = 50;
 /// A job's last error is cut to this many characters on the page.
 const ERROR_SHOWN: usize = 500;
+/// Recent IT actions listed on the page, from the last 90 days.
+const RECENT_SHOWN: i64 = 10;
 
 pub fn router() -> Router<AppState> {
     Router::new()
@@ -118,10 +120,76 @@ struct Overview {
     schema_version: Option<i64>,
     maintenance: bool,
     discord_configured: bool,
+    build: Build,
+    /// The tunnel connector, when TUNNEL_METRICS_URL is set.
+    tunnel: Option<crate::tunnel::TunnelProbe>,
+    /// The last IT actions and maintenance switches. `None` without `admin.audit.view`.
+    recent: Option<Vec<RecentAction>>,
     sde: SdeStatus,
     queues: Vec<QueueRow>,
     failed: Vec<FailedJob>,
     failed_total: i64,
+}
+
+/// What this binary is: set at build time (Dockerfile build arguments).
+#[derive(Serialize, Debug, PartialEq)]
+struct Build {
+    version: &'static str,
+    /// The git commit it was built from, when the build said.
+    commit: Option<&'static str>,
+    /// `release` (the signed image from the release workflow), `local` (an image built on
+    /// the host) or `source` (built outside Docker, such as `cargo run`).
+    kind: &'static str,
+}
+
+fn build_info(commit: Option<&'static str>, kind: Option<&'static str>) -> Build {
+    let commit =
+        commit.filter(|c| (7..=64).contains(&c.len()) && c.bytes().all(|b| b.is_ascii_hexdigit()));
+    let kind = match kind.map(str::trim) {
+        Some("release") => "release",
+        Some(k) if !k.is_empty() => "local",
+        _ => "source",
+    };
+    Build {
+        version: env!("CARGO_PKG_VERSION"),
+        commit,
+        kind,
+    }
+}
+
+#[derive(Serialize)]
+struct RecentAction {
+    at: DateTime<Utc>,
+    action: String,
+    /// The actor's main character, or `None` for a deleted account or a host command.
+    by: Option<String>,
+    metadata: serde_json::Value,
+}
+
+async fn recent_actions(db: &sqlx::PgPool) -> Result<Vec<RecentAction>, AdminError> {
+    let mut rows: Vec<crate::audit::Entry> = sqlx::query_as(
+        "SELECT id, created_at, action, actor_account_id, target_type, target_id, metadata,
+                NULL::text AS client_ip
+         FROM audit_logs
+         WHERE created_at > NOW() - INTERVAL '90 days'
+           AND (action LIKE 'it.%' OR action = 'emergency.maintenance')
+         ORDER BY created_at DESC, id DESC
+         LIMIT $1",
+    )
+    .bind(RECENT_SHOWN)
+    .fetch_all(db)
+    .await
+    .map_err(db_error)?;
+    crate::audit::label(db, &mut rows).await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| RecentAction {
+            at: r.created_at,
+            action: r.action,
+            by: r.actor_name,
+            metadata: r.metadata,
+        })
+        .collect())
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -191,10 +259,22 @@ async fn overview(
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .clone();
+    let tunnel = match &state.config.tunnel_metrics_url {
+        Some(url) => Some(crate::tunnel::probe(&state.http, url).await),
+        None => None,
+    };
+    let recent = if account.has_permission(crate::audit::PERMISSION) {
+        Some(recent_actions(&state.db).await?)
+    } else {
+        None
+    };
     Ok(Json(Overview {
         schema_version,
         maintenance: state.maintenance.load(Ordering::Relaxed),
         discord_configured: state.config.discord.is_some(),
+        build: build_info(option_env!("SOVREL_COMMIT"), option_env!("SOVREL_BUILD")),
+        tunnel,
+        recent,
         sde,
         queues,
         failed,
@@ -388,6 +468,20 @@ fn shorten(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn build_kinds_and_commits() {
+        let b = build_info(Some("7c253ce0a1b2"), Some("release"));
+        assert_eq!((b.commit, b.kind), (Some("7c253ce0a1b2"), "release"));
+        assert_eq!(build_info(Some("abc"), Some("local")).commit, None);
+        assert_eq!(
+            build_info(Some("not-a-commit!"), Some("local")).commit,
+            None
+        );
+        assert_eq!(build_info(None, Some("local")).kind, "local");
+        assert_eq!(build_info(None, Some(" ")).kind, "source");
+        assert_eq!(build_info(None, None).kind, "source");
+    }
 
     #[test]
     fn long_errors_are_cut_on_a_character_boundary() {

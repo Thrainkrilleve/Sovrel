@@ -73,6 +73,8 @@ services:
       # Set when a connector token is configured. The token itself is not passed in.
       TUNNEL_CONNECTOR: ${CLOUDFLARE_TUNNEL_TOKEN:+external}
       TUNNEL_ORIGIN: http://sovrel:8080
+      # Where the IT page asks the connector whether it's connected (its /ready).
+      TUNNEL_METRICS_URL: ${CLOUDFLARE_TUNNEL_TOKEN:+http://cloudflared:20241}
       TRUST_CLOUDFLARE_IPS: ${TRUST_CLOUDFLARE_IPS:-false}
       HSTS_INCLUDE_SUBDOMAINS: ${HSTS_INCLUDE_SUBDOMAINS:-false}
       CONSENT_POLICY_VERSION: ${CONSENT_POLICY_VERSION:-4}

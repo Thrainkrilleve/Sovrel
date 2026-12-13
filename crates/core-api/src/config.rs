@@ -51,6 +51,9 @@ pub struct AppConfig {
     /// Where the connector sends traffic. Compose sets `http://sovrel:8080`. Unset uses the
     /// bind address, which is what a cloudflared on the same machine would use.
     pub tunnel_origin: Option<String>,
+    /// TUNNEL_METRICS_URL: the cloudflared service's metrics address, which the IT page asks
+    /// whether the tunnel is connected. Compose sets it when a tunnel token is configured.
+    pub tunnel_metrics_url: Option<String>,
     /// `/oauth/authorize` requests per minute per client IP.
     pub oidc_authorize_per_minute: u32,
     /// `/oauth/token` and `/oauth/revoke` requests per minute per client id and IP.
@@ -284,6 +287,7 @@ impl AppConfig {
         let tunnel_external =
             non_empty("TUNNEL_CONNECTOR").is_some_and(|v| v.eq_ignore_ascii_case("external"));
         let tunnel_origin = non_empty("TUNNEL_ORIGIN");
+        let tunnel_metrics_url = parse_tunnel_metrics_url(non_empty("TUNNEL_METRICS_URL"))?;
         let oidc_authorize_per_minute = per_minute(
             "OIDC_AUTHORIZE_PER_MINUTE",
             crate::throttle::OIDC_AUTHORIZE_PER_MINUTE_DEFAULT,
@@ -331,6 +335,7 @@ impl AppConfig {
         Ok(Self {
             tunnel_external,
             tunnel_origin,
+            tunnel_metrics_url,
             bind_addr,
             public_url,
             source_url,
@@ -439,6 +444,7 @@ impl fmt::Debug for AppConfig {
             .field("consent_policy_version", &self.consent_policy_version)
             .field("tunnel_external", &self.tunnel_external)
             .field("tunnel_origin", &self.tunnel_origin)
+            .field("tunnel_metrics_url", &self.tunnel_metrics_url)
             .field("oidc_authorize_per_minute", &self.oidc_authorize_per_minute)
             .field("oidc_token_per_minute", &self.oidc_token_per_minute)
             .field("oidc_token_ip_per_minute", &self.oidc_token_ip_per_minute)
@@ -494,9 +500,41 @@ pub fn parse_update_check(raw: Option<&str>) -> Result<bool, String> {
     }
 }
 
+/// Reads TUNNEL_METRICS_URL: an http(s) base address such as `http://cloudflared:20241`, with
+/// no path. Unset or empty: the IT page doesn't ask the connector.
+pub fn parse_tunnel_metrics_url(raw: Option<String>) -> Result<Option<String>, String> {
+    let Some(raw) = raw else { return Ok(None) };
+    let url = reqwest::Url::parse(&raw).map_err(|_| {
+        "TUNNEL_METRICS_URL must be a URL such as http://cloudflared:20241".to_string()
+    })?;
+    if !matches!(url.scheme(), "http" | "https")
+        || url.host_str().is_none()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.path() != "/"
+        || url.query().is_some()
+    {
+        return Err("TUNNEL_METRICS_URL must be http(s)://host:port with no path".into());
+    }
+    Ok(Some(raw.trim_end_matches('/').to_string()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tunnel_metrics_url_rules() {
+        assert_eq!(parse_tunnel_metrics_url(None), Ok(None));
+        assert_eq!(
+            parse_tunnel_metrics_url(Some("http://cloudflared:20241/".into())),
+            Ok(Some("http://cloudflared:20241".into()))
+        );
+        assert!(parse_tunnel_metrics_url(Some("cloudflared:20241".into())).is_err());
+        assert!(parse_tunnel_metrics_url(Some("ftp://cloudflared:20241".into())).is_err());
+        assert!(parse_tunnel_metrics_url(Some("http://cloudflared:20241/ready".into())).is_err());
+        assert!(parse_tunnel_metrics_url(Some("http://u:p@cloudflared:20241".into())).is_err());
+    }
 
     #[test]
     fn update_check_rules() {
@@ -550,6 +588,7 @@ mod tests {
             affiliation_interval_mins: AFFILIATION_INTERVAL_DEFAULT,
             tunnel_external: false,
             tunnel_origin: None,
+            tunnel_metrics_url: None,
             oidc_authorize_per_minute: 30,
             oidc_token_per_minute: 120,
             oidc_token_ip_per_minute: 60,

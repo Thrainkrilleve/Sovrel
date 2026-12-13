@@ -3,6 +3,30 @@
 
 # Changelog
 
+## Unreleased
+
+### New
+
+- **More on the IT page.** The Server card shows the build (version, the commit it came from,
+  and whether it's the signed release image or an image built on the server) and, with a
+  Cloudflare tunnel, whether the connector is connected, with how many connections and how often
+  it restarted. A **Recent IT actions** list shows the last ten retries, static data checks,
+  Discord re-checks and maintenance switches, with who and when, to those who can read the audit
+  log. **Database backups** shows the free space on the backup disk, and the page warns when it
+  runs low. See Operations → The IT page.
+
+### Changed
+
+- **The cloudflared connector reports its status** on the Compose network (`--metrics
+  0.0.0.0:20241`, no port published), and Compose gives Sovrel `TUNNEL_METRICS_URL` when a
+  tunnel token is set. The connector image is rebuilt with the release's new tag.
+- **The backup service records the backup disk's size and free space** with each run.
+
+### Fixed
+
+- **Host commands:** "Back up now" on the IT page is now
+  `docker compose exec backup sh /usr/local/bin/backup.sh now`, which works on every install.
+
 ## v0.5.1 (2026-12-12)
 
 Same code as v0.5.0. v0.5.0's GitHub release went out with only the generated list of pull
