@@ -21,7 +21,7 @@ git fetch --tags
 git checkout <release>       # the tag you're moving to, from the releases page
 ```
 
-按照[安装，第 2 步](Installation.md#2-get-sovrel-and-check-the-image)用 `cosign verify` 验证新标签，把新的摘要写入
+按照[安装，第 2 步](Installation.md#check-the-images)用 `cosign verify` 验证新标签，把新的摘要写入
 `.env` 中的 `SOVREL_IMAGE`，然后：
 
 ```bash

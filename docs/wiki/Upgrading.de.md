@@ -24,7 +24,7 @@ git checkout <release>       # the tag you're moving to, from the releases page
 ```
 
 Prüfe das neue Tag mit `cosign verify` wie in
-[Installation, Schritt 2](Installation.md#2-get-sovrel-and-check-the-image), trage den neuen Digest in
+[Installation, Schritt 2](Installation.md#check-the-images), trage den neuen Digest in
 `SOVREL_IMAGE` in der `.env` ein und dann:
 
 ```bash

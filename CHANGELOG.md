@@ -7,6 +7,24 @@
 
 ### New
 
+- **Installer.** Each release publishes a signed `sovrel-installer` image. In an empty folder,
+  `docker run --rm -it -v "${PWD}:/work" ghcr.io/thrainkrilleve/sovrel-installer:<release> init`
+  asks for the EVE application, the address and how HTTPS is provided. It then writes
+  `docker-compose.yml`, `.env` (random database passwords, the vault key, the backup key pair's
+  public half and a setup token) and `backups/`, and shows the backup secret key and the vault
+  key once. The same line with `upgrade` moves an install to that release and reports new
+  settings. No clone, no key commands. See Installation and Upgrading.
+- **Signed backup and connector images.** The release workflow builds and signs
+  `sovrel-backup` and `sovrel-cloudflared` like Sovrel. The release attaches a
+  `docker-compose.yml` that pins all three by digest, signed with `cosign sign-blob`. The
+  repository's compose file still builds those two from a checkout.
+- **Setup link for the first superadmin.** `PUBLIC_URL/sso/setup?token=…` (from the installer,
+  or the log): the first EVE sign-in through it becomes superadmin, once. It does nothing after
+  that, or while any superadmin exists. `core-api superadmin grant` still works.
+- **Backups fail loudly.** The `backup` service has a healthcheck: `unhealthy` without a key,
+  after a failed run, or with no backup for 36 hours. A banner on every page tells admins with
+  Server health access when backups are failing.
+
 - **Ascended.** An admin with `members.memorial` can mark a pilot who has died — the main and
   every alt, or one character who never registered, by EVE character ID — with a date and an
   optional note. They leave Members & compliance (character totals, missing tokens, needs

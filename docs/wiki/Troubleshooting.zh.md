@@ -27,7 +27,7 @@ Compose 在启动任何东西之前就停止了：`.env` 中某个每个安装�
 
 ### `VAULT_MASTER_KEYS is missing or malformed`
 值必须是 `<version>:<64 hex characters>`，例如 `1:3fa9…`（一个密钥共 66 个字符）。常见原因：缺少 `1:`、复制进了空格或引号、
-密钥太短，或同一个版本号用了两次。生成一个新密钥（[安装，第 3 步](Installation.md#3-fill-in-the-settings)），
+密钥太短，或同一个版本号用了两次。生成一个新密钥（[安装，第 3 步](Installation.md#install-without-the-installer)），
 除非飞行员已经存储了令牌：这种情况下请从备份中恢复原来的密钥。
 
 ### `error communicating with database` / `Connection refused` / `password authentication failed`
@@ -122,7 +122,7 @@ EVE 应用不允许 Sovrel 请求的某个权限范围。打开**系统管理 �
 请使用 `PUBLIC_URL` 的地址；使用 Vite 开发服务器时设置 `PUBLIC_URL=http://localhost:5173`。
 
 ### 我看不到系统管理菜单
-该账户不是超级管理员，也没有管理权限。见[安装，第 5 步](Installation.md#5-sign-in-and-make-yourself-superadmin)。
+该账户不是超级管理员，也没有管理权限。见[安装，第 5 步](Installation.md#5-become-superadmin-with-the-setup-link)。
 
 ### `Missing required permission`
 页面或 API 需要该账户没有的权限。对普通飞行员来说这是正常的。

@@ -24,7 +24,7 @@ git checkout <release>       # the tag you're moving to, from the releases page
 ```
 
 Проверь новый тег через `cosign verify`, как в
-[Установка, шаг 2](Installation.md#2-get-sovrel-and-check-the-image), впиши новый дайджест в
+[Установка, шаг 2](Installation.md#check-the-images), впиши новый дайджест в
 `SOVREL_IMAGE` в `.env`, затем:
 
 ```bash

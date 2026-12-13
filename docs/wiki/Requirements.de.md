@@ -25,7 +25,7 @@ nicht kompiliert. Compose baut hier zwei Images, außerhalb dieser Signatur: das
 **Eingehend:** eine HTTPS-Adresse, die deine Piloten erreichen, zum Beispiel
 `https://auth.example.com`. Sovrel selbst lauscht auf einfachem HTTP (standardmäßig Port 8080)
 hinter einem Reverse Proxy oder Tunnel, der HTTPS übernimmt. Siehe
-[Installation, Schritt 6](Installation.md#6-put-it-behind-https).
+[Installation, Schritt 6](Installation.md#4-put-it-behind-https).
 
 **Ausgehend** (HTTPS, Port 443) vom Server zu:
 

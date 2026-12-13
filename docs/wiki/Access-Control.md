@@ -147,8 +147,9 @@ superadmin's State. The forced State is shown on the State page and on the accou
 
 - **Superadmin** bypasses everything. Keep it to two or three trusted people. A superadmin makes
   or unmakes others on **Admin → Users**; nobody can remove their own superadmin there.
-- The very first superadmin is made on the server, after that character has signed in
-  ([Installation, step 5](Installation.md#5-sign-in-and-make-yourself-superadmin)):
+- The very first superadmin comes from the installer's one-time setup link
+  ([Installation, step 5](Installation.md#5-become-superadmin-with-the-setup-link)), or on the
+  server, after that character has signed in:
   `docker compose exec sovrel core-api superadmin grant "Main Name"`.
   `revoke` with the same name removes it. An apostrophe in the name is safe: the name is not
   pasted into SQL.

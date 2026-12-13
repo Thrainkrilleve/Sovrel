@@ -30,7 +30,7 @@ Compose остановился, ничего не запустив: настро
 ### `VAULT_MASTER_KEYS is missing or malformed`
 Значение должно быть `<version>:<64 hex characters>`, например `1:3fa9…` (всего 66 символов для
 одного ключа). Частые причины: нет `1:`, скопировался пробел или кавычка, ключ слишком короткий или один и тот же
-номер версии использован дважды. Сгенерируй новый ключ ([Установка, шаг 3](Installation.md#3-fill-in-the-settings)),
+номер версии использован дважды. Сгенерируй новый ключ ([Установка, шаг 3](Installation.md#install-without-the-installer)),
 если только у пилотов ещё нет сохранённых токенов: в этом случае восстанови исходный ключ из резервной копии.
 
 ### `error communicating with database` / `Connection refused` / `password authentication failed`
@@ -144,7 +144,7 @@ dev-сервера Vite задай `PUBLIC_URL=http://localhost:5173`.
 
 ### Я не вижу меню администрирования
 Аккаунт не суперадмин и не имеет разрешений админа. См.
-[Установка, шаг 5](Installation.md#5-sign-in-and-make-yourself-superadmin).
+[Установка, шаг 5](Installation.md#5-become-superadmin-with-the-setup-link).
 
 ### `Missing required permission`
 Странице или API нужно разрешение, которого у аккаунта нет. Для обычных пилотов это ожидаемо.

@@ -19,7 +19,7 @@ Sovrel 本身从已签名的发布镜像运行，所以这个程序不在服务�
 ## 网络
 
 **入站**：一个飞行员能访问的 HTTPS 地址，例如 `https://auth.example.com`。Sovrel 本身在反向代理或隧道后面
-监听普通 HTTP（默认端口 8080），由代理或隧道处理 HTTPS。见[安装，第 6 步](Installation.md#6-put-it-behind-https)。
+监听普通 HTTP（默认端口 8080），由代理或隧道处理 HTTPS。见[安装，第 6 步](Installation.md#4-put-it-behind-https)。
 
 **出站**（HTTPS，端口 443），从服务器到：
 

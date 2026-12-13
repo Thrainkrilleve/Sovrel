@@ -33,7 +33,7 @@ für `POSTGRES_APP_PASSWORD`, `VAULT_MASTER_KEYS`, `EVE_CLIENT_ID`, `EVE_CLIENT_
 Der Wert muss `<version>:<64 hex characters>` sein, zum Beispiel `1:3fa9…` (insgesamt 66 Zeichen
 für einen Schlüssel). Häufige Ursachen: `1:` fehlt, ein mitkopiertes Leerzeichen oder
 Anführungszeichen, ein zu kurzer Schlüssel oder dieselbe Versionsnummer zweimal. Erzeuge einen
-neuen Schlüssel ([Installation, Schritt 3](Installation.md#3-fill-in-the-settings)), außer
+neuen Schlüssel ([Installation, Schritt 3](Installation.md#install-without-the-installer)), außer
 Piloten haben schon Tokens gespeichert: Dann stell den ursprünglichen Schlüssel aus deinem Backup
 wieder her.
 
@@ -158,7 +158,7 @@ die Adresse aus `PUBLIC_URL`, oder setze für den Vite-Dev-Server
 
 ### Ich sehe das Admin-Menü nicht
 Das Konto ist kein Superadmin und hat keine Admin-Berechtigungen. Siehe
-[Installation, Schritt 5](Installation.md#5-sign-in-and-make-yourself-superadmin).
+[Installation, Schritt 5](Installation.md#5-become-superadmin-with-the-setup-link).
 
 ### `Missing required permission`
 Die Seite oder API braucht eine Berechtigung, die das Konto nicht hat. Für normale Piloten

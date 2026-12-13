@@ -37,7 +37,7 @@ pages. You run it yourself, on any machine with Docker. It's free and open sourc
 - EVE logins are stored encrypted.
 - Admin powers can need a second step: a passkey, security key or authenticator app.
 - An emergency stop locks everything down if something goes wrong.
-- Releases are signed. [Check the image](wiki/Installation.md#2-get-sovrel-and-check-the-image) before you run it. How Sovrel protects data is in the [threat model](https://github.com/Thrainkrilleve/Sovrel/blob/main/docs/security/threat-model.md).
+- Releases are signed. [Check the image](wiki/Installation.md#check-the-images) before you run it. How Sovrel protects data is in the [threat model](https://github.com/Thrainkrilleve/Sovrel/blob/main/docs/security/threat-model.md).
 
 ## Where to start
 

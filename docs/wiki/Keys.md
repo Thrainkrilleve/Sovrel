@@ -13,7 +13,7 @@ Daily dumps are encrypted to an age public recipient (`BACKUP_AGE_RECIPIENT`). T
 
 Rotate when someone who had the key leaves, or on a schedule.
 
-1. Generate a new key ([Installation, step 3](Installation.md#3-fill-in-the-settings)).
+1. Generate a new key ([Installation → Install without the installer](Installation.md#install-without-the-installer)).
 2. **Add** it with a higher version and keep the old one: `VAULT_MASTER_KEYS=1:<old>,2:<new>`.
 3. Run `docker compose up -d` (Compose recreates `sovrel` with the new value). New and refreshed tokens are encrypted with key 2. Existing tokens still decrypt with key 1.
 4. Keep key 1 listed while tokens move over. A token is re-encrypted with key 2 whenever it is
