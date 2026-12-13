@@ -10,10 +10,6 @@ Jedes Thema unten hat eine eigene Seite. Die Überschriften bleiben hier, damit 
 
 Steht jetzt hier: [Upgrades](Upgrading.md#upgrading).
 
-### PostgreSQL upgraden
-
-Steht jetzt hier: [PostgreSQL upgraden](Upgrading.md#upgrading-postgresql).
-
 ## Backups
 
 Steht jetzt hier: [Backups](Backups.md#what-a-backup-is).

@@ -12,7 +12,6 @@ import { defineConfig } from 'astro/config';
 import { satteri } from '@astrojs/markdown-satteri';
 import starlight from '@astrojs/starlight';
 import mermaid from 'astro-mermaid';
-import starlightAnnouncement from 'starlight-announcement';
 import starlightBlog from 'starlight-blog';
 import starlightChangelogs, { makeChangelogsSidebarLinks } from 'starlight-changelogs';
 import starlightCodeBlockFullscreen from 'starlight-codeblock-fullscreen';
@@ -193,26 +192,6 @@ export default defineConfig({
               },
             ],
           },
-        }),
-        // A notice at the top of every page, for upgrade steps readers must not miss. Readers can
-        // close it. Set startDate/endDate to schedule one.
-        starlightAnnouncement({
-          announcements: [
-            {
-              id: 'postgres-18-upgrade',
-              variant: 'caution',
-              content: {
-                en: 'Upgrading from v0.4.0 or older? Run scripts/upgrade-postgres.sh before docker compose up. A new install already uses PostgreSQL 18.',
-                de: 'Upgrade von v0.4.0 oder älter? Führe scripts/upgrade-postgres.sh aus, bevor du docker compose up startest. Eine neue Installation nutzt bereits PostgreSQL 18.',
-                ru: 'Обновляешься с v0.4.0 или старше? Запусти scripts/upgrade-postgres.sh до docker compose up. Новая установка уже на PostgreSQL 18.',
-                'zh-CN': '从 v0.4.0 或更早版本升级？请在 docker compose up 之前运行 scripts/upgrade-postgres.sh。新安装已经使用 PostgreSQL 18。',
-              },
-              link: {
-                text: { en: 'How to upgrade', de: 'So geht das Upgrade', ru: 'Как обновить', 'zh-CN': '升级方法' },
-                href: '/wiki/Upgrading/#upgrading-postgresql',
-              },
-            },
-          ],
         }),
       ],
     }),

@@ -7,7 +7,7 @@
 #   backup.sh          run forever: back up at BACKUP_HOUR (UTC) every day, and once at start
 #                      if the newest daily backup is more than a day old
 #   backup.sh now      one backup now, then exit
-#   backup.sh prune    delete old daily backups, then exit (one-off dumps are kept)
+#   backup.sh prune    delete old daily backups, then exit (other names are kept)
 #   backup.sh fetch <name.dump.age>
 #                      download one encrypted backup from the object store into /backups
 #
@@ -23,10 +23,8 @@
 #
 # Daily files are named sovrel-YYYY-MM-DDTHHMMSSZ.dump.age (or .dump when the
 # plaintext opt-out is on). Prune deletes only those names, and always keeps the
-# newest three. Anything else in the folder — including
-# sovrel-pg17-before-upgrade-….dump and sovrel-pg18-before-rollback-….dump from
-# scripts/upgrade-postgres.sh — is kept until someone deletes it. Those upgrade
-# dumps are plaintext: the upgrade has to read them back without the age key.
+# newest three. Anything else in the folder is kept until someone deletes it, so
+# a file placed there by hand is not removed.
 #
 # The result goes to system_config ('backup.status') for the IT page. Secrets
 # (the age identity, S3 secret, webhook URL) are never written to the log.
@@ -428,7 +426,7 @@ aws_reason() {
 }
 
 # Deletes daily backups older than KEEP days, except the newest MIN_KEEP.
-# One-off names never match is_daily, so they are not deleted.
+# Names that are not daily backups never match is_daily, so they are not deleted.
 prune() {
     list=/tmp/sovrel-prune.list
     : >"$list"
@@ -448,7 +446,7 @@ prune() {
             rm -f "$DIR/$f" && log "deleted $f (older than $KEEP days)"
         fi
     done <"$list"
-    # Leftovers from a run that was killed mid-dump. Not one-off dumps.
+    # Leftovers from a run that was killed mid-dump. Other names in the folder stay.
     find "$DIR" -maxdepth 1 -name '.sovrel-*.partial' -mmin +1440 -exec rm -f {} \;
 }
 

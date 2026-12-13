@@ -19,7 +19,7 @@ Der age-Schlüssel und `VAULT_MASTER_KEYS` sind verschiedene Schlüssel. Eine Wi
 
 Neue Dumps werden mit [age](https://github.com/FiloSottile/age) 1.4 verschlüsselt. `age-keygen` schreibt einen Post-Quantum-Empfänger (ML-KEM-768 und X25519). Der Dienst bekommt nur den öffentlichen Empfänger (`age1pq1…`, etwa 2.000 Zeichen) und kann nicht entschlüsseln, was er schreibt. Ein alter X25519-Empfänger (`age1…` ohne zweite `1`) wird abgelehnt.
 
-Eine verschlüsselte Datei allein ist nicht lesbar. Ein **unverschlüsselter** Dump schon. Ältere Tages-Dumps und die Einmal-Dateien von `scripts/upgrade-postgres.sh` (`sovrel-pg17-before-upgrade-….dump`, `sovrel-pg18-before-rollback-….dump`) sind Klartext. Sie enthalten Wallets, Kontakte und Mail-Header im Klartext. Lösche sie, oder verschlüssele sie und lösche danach den Klartext, sobald das Upgrade steht. Sie werden nicht hochgeladen, und das nächtliche Aufräumen löscht sie nicht.
+Eine verschlüsselte Datei allein ist nicht lesbar. Ein **unverschlüsselter** Dump schon. Ein Tages-Dump von vor der Verschlüsselung ist Klartext. Er enthält Wallets, Kontakte und Mail-Header im Klartext. Lösche diese Dateien, oder verschlüssele sie und lösche danach den Klartext. Ein Klartext-Opt-out wird nicht hochgeladen. Tages-Namen werden aufgeräumt; eine Datei, deren Name kein Tages-Backup ist, bleibt, bis du sie löschst.
 
 `BACKUP_ALLOW_PLAINTEXT=1` schreibt einen Klartext-`.dump` und lädt ihn nie hoch. Nur für eine Entwicklungs-Datenbank.
 
@@ -76,7 +76,7 @@ sovrel-YYYY-MM-DDTHHMMSSZ.dump.age
 sovrel-YYYY-MM-DDTHHMMSSZ.dump
 ```
 
-Alles andere im Ordner bleibt, bis du es löschst. Dazu gehören `sovrel-pg17-before-upgrade-<Zeit>.dump` und `sovrel-pg18-before-rollback-<Zeit>.dump`. Die sind Klartext, weil das Upgrade sie ohne den age-Schlüssel wieder lesen muss. Sie werden nicht hochgeladen. Entferne sie, wenn das Upgrade steht.
+Alles andere im Ordner bleibt, bis du es löschst. Dazu gehört eine umbenannte Handkopie, die nicht zum Tages-Muster passt, und eine unfertige Datei (`.sovrel-*.partial`), die jünger als ein Tag ist. Ältere Reste eines abgebrochenen Laufs werden entfernt.
 
 ## Off-site copy
 

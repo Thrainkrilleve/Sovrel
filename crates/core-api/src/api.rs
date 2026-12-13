@@ -174,7 +174,7 @@ pub async fn admin_health(
     }
     if backup.disk_low {
         warnings.push(format!(
-            "The backup disk is nearly full: {} free. Free up space on the server before backups start failing (an old Postgres copy kept by scripts/upgrade-postgres.sh can be removed with forget-old).",
+            "The backup disk is nearly full: {} free. Free up space on the server before backups start failing.",
             backup.disk_free_bytes.map(human_bytes).unwrap_or_default()
         ));
     }

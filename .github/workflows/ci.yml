@@ -276,10 +276,10 @@ jobs:
           fi
           cargo deny --log-level warn --manifest-path ./Cargo.toml --all-features check
 
-  # 3. Format, lint and test the Rust workspace against Postgres 18. The job's name still says
-  # 17 because the Main ruleset requires a check by that name; rename both together.
+  # 3. Format, lint and test the Rust workspace against Postgres 18, the same image as
+  # docker-compose.yml. The Main ruleset requires this job's name.
   rust:
-    name: Backend (Rust + Postgres 17)
+    name: Backend (Rust + Postgres 18)
     needs: frontend
     if: ${{ !contains(fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"'), 'self-hosted') || github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}

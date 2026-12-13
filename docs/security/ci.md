@@ -22,7 +22,6 @@ version that commit was. Dependabot's `github-actions` updates keep those pins c
 | Trivy | push to `main`, nightly, and pull requests that touch dependencies or Dockerfiles. Other pull requests exit 0 | `trivy fs` on the repository. No image build | a CRITICAL or HIGH vulnerability that has a fix |
 | API scan | pull request, push to `main`, weekly, and by hand. A diff without Rust, migration or web changes exits 0 | Starts Sovrel with an empty database inside the job, checks that every `/api/v1` route refuses a request without a session, then fuzzes the API as a superadmin with Schemathesis | a route answers without a session, any 5xx, or the scan session stops working |
 | Sovrel CI / Backup round trip | pull request and push to `main`. A diff that does not touch `docker/backup`, `docker-compose.yml`, the round-trip script, or this workflow exits 0. GitHub-hosted only | `scripts/test-backup-roundtrip.sh`: Postgres 18, age encryption, an S3 stand-in, prune, fetch, and restore including a missing `sovrel_app` role | a plaintext dump is written, the round trip does not match, or a secret appears in the log |
-| Postgres upgrade | pull requests and pushes to `main` that touch the upgrade script, `docker-compose.yml`, `docker/postgres`, `docker/backup`, migrations or the `Dockerfile`; weekly; and by hand. GitHub-hosted only. Not a required check | Builds the Sovrel image from the tree, starts v0.4.0 (the last release on Postgres 17) with test data, then runs `scripts/test-upgrade-postgres.sh`: starting the new release first must be refused, `scripts/upgrade-postgres.sh run` must move the data to Postgres 18 unchanged with Sovrel healthy, then `rollback`, `run` again and `forget-old`. The new tree's backup service is given an age recipient generated in the job | any step's check fails: data that differs, an unhealthy Sovrel, old data left behind or lost |
 | Coverage | push to `main`, weekly, and by hand, public repository only (GitHub-hosted) | `cargo llvm-cov` over the unit and PostgreSQL tests; the summary goes in the run summary and the LCOV file is kept as an artifact for 30 days. Nothing is sent to an outside service | the tests fail (a low number never fails it) |
 | OpenSSF Scorecard | pull request, push to `main`, and weekly, only while the repository is public | Scorecard. Results are published only when the repository is public. `SCORECARD_TOKEN`, when set, is the `repo_token` | the Scorecard action itself fails |
 | Release | tag `v*` only | multi-arch image (`linux/amd64`, `linux/arm64`) to `ghcr.io/<owner>/sovrel`, keyless cosign signature, Buildx SBOM and provenance, GitHub release draft | the build, push, sign, or draft fails |
@@ -121,12 +120,14 @@ Turn these on in the repository settings. This change does not set them.
    - `SPDX headers`
    - `Frontend (React + TypeScript)`
    - `cargo-deny`
-   - `Backend (Rust + Postgres 17)` (the name is kept so this rule still matches; the job runs
-     Postgres 18)
+   - `Backend (Rust + Postgres 18)`
    - `Analyze (rust)`
    - `Analyze (javascript-typescript)`
    - `gitleaks`
    - `trivy`
+
+   The Main ruleset requires `Backend (Rust + Postgres 18)`. `Postgres 17 to 18 upgrade` was
+   not a required check.
 
    Leave `OpenSSF Scorecard` off this list on a private fork: the job doesn't run there,
    so GitHub would wait on a check that never reports.
@@ -227,9 +228,8 @@ entries on its own. You can also delete them under Settings → Actions → Runn
    sudo install -d -o 70 -g 70 -m 0700 ~/ci-runner-data/postgres-18
    ```
 
-   The test database has a folder per Postgres major and is never upgraded. A runner set up
-   on Postgres 17 needs `postgres-18` created as above; its old `postgres` folder can be
-   deleted.
+   The test database has a folder per Postgres major and is never upgraded. The folder above
+   is the Postgres 18 data directory the compose service mounts.
 
    On docker-ce, `/srv/ci-runner` can replace `~/ci-runner-data`. On Docker
    Desktop, that path has to be added under Settings → Resources → File sharing

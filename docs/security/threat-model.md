@@ -14,7 +14,7 @@ cookie, token, trust boundary or plugin interface. (Strategy review item 2.8.)
 | Character summaries (`character_snapshots`) | Wallet balance, asset counts, mail subjects and senders, location: what a spy wants about a pilot |
 | Audit log | The record of who had access to what; tampering hides abuse |
 | Discord bot token | Manage roles and nicknames on the alliance server |
-| Database backups | A full copy of the database. Encrypted dumps need the age secret key, which is not on the server. Plaintext upgrade dumps do not |
+| Database backups | A full copy of the database. Encrypted dumps need the age secret key, which is not on the server. A plaintext dump from before encryption does not |
 | Off-site backup credentials | Write (and, when retention is done by the job, delete) objects in the backup bucket |
 
 ## Trust boundaries

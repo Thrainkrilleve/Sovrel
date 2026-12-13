@@ -24,8 +24,8 @@ name: sovrel
 
 services:
   postgres:
-    # A new major can't read the old major's data: move with scripts/upgrade-postgres.sh,
-    # never by changing this tag alone (docs/wiki/Operations.md, "Upgrading PostgreSQL").
+    # Postgres 18. This major's data lives in 18/docker under the volume mount. A new major
+    # can't read that folder. Don't change the major by editing this tag alone.
     image: postgres:18.7-alpine
     restart: unless-stopped
     environment:
@@ -34,9 +34,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (letters and digits only)}
       POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?Set POSTGRES_APP_PASSWORD in .env (letters and digits only)}
     volumes:
-      # Postgres 18 and later keep each major's data in <major>/docker under this one mount. An
-      # install made on Postgres 17 has its data at the volume's root, and the 18 image refuses
-      # to start on it until scripts/upgrade-postgres.sh has moved it.
+      # One mount for the data directory. Postgres 18 keeps this major's files in 18/docker.
       - pgdata:/var/lib/postgresql
       - ./docker/postgres/init-app-role.sh:/docker-entrypoint-initdb.d/10-app-role.sh:ro
     # No ports: Postgres is only reachable on the sovrel network.

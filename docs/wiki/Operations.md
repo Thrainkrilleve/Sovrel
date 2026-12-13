@@ -8,10 +8,6 @@ Each topic below is its own page. The headings stay here so older links still op
 
 See [Upgrading](Upgrading.md#upgrading).
 
-### Upgrading PostgreSQL
-
-See [Upgrading PostgreSQL](Upgrading.md#upgrading-postgresql).
-
 ## Backups
 
 See [Backups](Backups.md#what-a-backup-is).

@@ -2,7 +2,7 @@
 
 # 升级
 
-把一套安装升级到新的 Sovrel 发布版。PostgreSQL 的新大版本有单独的步骤。
+把一套安装升级到新的 Sovrel 发布版。
 
 ## 升级
 
@@ -44,46 +44,3 @@ docker compose up -d
 > **绝不要编辑 `migrations/` 中的文件**。Sovrel 会逐字节地把每个文件与已经应用的内容比对。发布镜像自带一份副本，
 > 所以只有用修改过的代码构建的镜像才会遇到这个问题。见
 > [故障排除 → migration was modified](Troubleshooting.md#migration--was-previously-applied-but-has-been-modified)。
-
-### 升级 PostgreSQL
-
-PostgreSQL 的小版本（从 18.7 到 18.8）随 Sovrel 版本一起提供，你无需做任何事。新的大版本（从 17 到 18）无法读取旧大版本的数据，
-所以切换到新大版本的那个 Sovrel 版本会在发布说明中注明，并且必须在启动整个服务栈之前用 `scripts/upgrade-postgres.sh` 迁移数据库。
-这个脚本会用旧大版本转储数据库，把旧数据保留在同一个卷中，恢复到新大版本，检查每张表的行数是否一致，启动 Sovrel，并做第一份备份。
-它可以在 Linux 上运行，在 Windows 上则从 WSL shell 中运行（Docker Desktop 本来就使用 WSL 2）。
-
-1. 检出新版本并设置它的 `SOVREL_IMAGE`，同上。**先不要运行 `docker compose up`。**
-2. 查看脚本将要做什么。这一步不会改动任何东西：
-
-    ```bash
-    scripts/upgrade-postgres.sh check
-    ```
-
-3. 运行它。整个过程中 Sovrel 都不可用，对大多数联盟来说只需一两分钟。它需要相当于数据库两倍大小的可用磁盘空间，空间不够时会拒绝开始：
-
-    ```bash
-    scripts/upgrade-postgres.sh run
-    ```
-
-    如果在 Sovrel 启动并健康之前出现任何失败，脚本会把旧数据放回原处并告诉你。检出你之前的版本，运行 `docker compose up -d`，即可照旧继续。
-
-4. 启动服务栈的其余部分：`docker compose up -d`（如果使用 Caddy，加上 `--profile caddy`）。
-
-如果你的用户不加 `sudo` 就无法运行 `docker`，请在命令前加上 `sudo`。
-
-如果你在运行脚本之前就启动了新版本，`postgres` 容器会不断重启，并报 `Error: in 18+, these Docker images are configured to store database data in
-a format which is compatible with "pg_ctlcluster"`。这是镜像拒绝在旧数据上启动，没有任何数据丢失。运行脚本即可。
-
-**回滚**。旧数据会一直保留在卷中，直到你删除它。要回退：
-
-```bash
-scripts/upgrade-postgres.sh rollback --yes
-git checkout v0.4.0             # the release you came from, and its SOVREL_IMAGE
-docker compose up -d
-```
-
-回滚会丢失升级之后写入的所有内容。脚本会先把那个数据库作为转储保存在备份文件夹中（`sovrel-pg18-before-rollback-….dump`），
-但较新大版本的转储不能直接加载到旧版本中。
-
-**释放空间**。当 Sovrel 在新大版本上运行良好一段时间后，用 `scripts/upgrade-postgres.sh forget-old --yes` 删除旧数据。
-此后唯一的回退方式就是从转储中恢复。
