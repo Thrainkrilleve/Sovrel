@@ -17,6 +17,13 @@
 
 ### Changed
 
+- **Background-check thresholds in the source are placeholders**, not a detection policy.
+  Set this install's values with `REPORTER_THRESHOLDS_FILE` or `REPORTER_THRESHOLD_*`
+  (Configuration). A value saved under Admin → Background Checks still wins. The public
+  build's checks stay empty; `SOVREL_REPORTER_CHECKS` compiles a private check file into
+  the server. See Development.
+- **Minimum supported Rust is 1.97** (`rust-version` on the workspace), the floor of the
+  locked tree (wasmtime 51). CI still builds with 1.100.1.
 - **The cloudflared connector reports its status** on the Compose network (`--metrics
   0.0.0.0:20241`, no port published), and Compose gives Sovrel `TUNNEL_METRICS_URL` when a
   tunnel token is set. The connector image is rebuilt with the release's new tag.
@@ -24,6 +31,10 @@
 
 ### Fixed
 
+- **MFA:** a TOTP-only account can still enroll its first passkey from a stolen session plus a
+  phished authenticator code. That case, and recovery with `core-api mfa-reset`, is documented.
+  Tests cover passkey registration and assertion, `set_required` and `keep_last_factor`.
+- **SECURITY.md** describes the supported line as the latest release and `main`.
 - **Host commands:** "Back up now" on the IT page is now
   `docker compose exec backup sh /usr/local/bin/backup.sh now`, which works on every install.
 

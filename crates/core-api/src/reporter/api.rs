@@ -19,9 +19,9 @@
 use super::{
     BLACKLIST_PERMISSION, Config, DEFAULT_THRESHOLDS, MANAGE_PERMISSION, RUN_QUEUE, alerts,
     blacklist::{self, ENTRY_COLS, Entry, redact, viewer_restriction},
-    load_config,
+    deployment_default, load_config,
     report::{self, STORED_SELECT, Stored},
-    save_config, set_webhook, webhook,
+    save_config, set_webhook, validate_threshold, webhook,
 };
 use crate::{
     AppState,
@@ -897,10 +897,10 @@ async fn settings(
     let config = load_config(&state.db).await.map_err(db_error)?;
     let thresholds: Vec<Threshold> = DEFAULT_THRESHOLDS
         .iter()
-        .map(|(k, v, d)| Threshold {
+        .map(|(k, _, d)| Threshold {
             key: k,
             value: config.threshold(k),
-            default: *v,
+            default: deployment_default(k),
             description: d,
         })
         .collect();
@@ -989,19 +989,8 @@ async fn save_settings(
     let mut to = serde_json::Map::new();
     if let Some(t) = input.thresholds {
         for (k, v) in t {
-            if !DEFAULT_THRESHOLDS.iter().any(|(d, _, _)| *d == k) {
-                return Err(bad(format!("Unknown setting {k}")));
-            }
-            if !v.is_finite() || v.abs() > 1e15 {
-                return Err(bad(format!("{k} must be a number")));
-            }
-            if (k.ends_with("_standing_max") || k.ends_with("_standing_min"))
-                && !(-10.0..=10.0).contains(&v)
-            {
-                return Err(bad("Standings run from -10 to 10"));
-            }
-            if !k.contains("standing") && v < 0.0 {
-                return Err(bad(format!("{k} can't be negative")));
+            if let Err(msg) = validate_threshold(&k, v) {
+                return Err(bad(msg));
             }
             from.insert(k.clone(), json!(before.threshold(&k)));
             to.insert(k.clone(), json!(v));

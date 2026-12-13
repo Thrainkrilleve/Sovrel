@@ -144,8 +144,11 @@ path, now fixed.)
 - Opening the member list is audit-logged. It is the leadership view of who is in the unit,
   including location, ship, home station, last login, skill points and birthday for pilots
   who share those categories.
-- The detection rules are not in the public repository (`reporter/checks.rs` is a stub).
-  Operators who want background checks supply their own.
+- The detection rules are not in the public repository (`reporter/checks.rs` is an empty
+  provider). Operators who want background checks compile their own, from a file outside this
+  repository (`SOVREL_REPORTER_CHECKS`). The threshold numbers in the source are placeholders;
+  a deployment sets its own in private configuration (`REPORTER_THRESHOLDS_FILE` or
+  `REPORTER_THRESHOLD_*`). With neither, Sovrel runs on the placeholders and reports stay empty.
 
 ## Integrity of the record
 
@@ -197,6 +200,10 @@ Userinfo accepts a bearer token only. The consent page cannot be framed. See
 - Until `admin_mfa_required` is on, a stolen session of a superadmin who has no second factor
   can add the attacker's own passkey and pass step-up. Turn the requirement on once operators
   have enrolled.
+- On an account whose only second factor is an authenticator app, a stolen session and a
+  phished authenticator code can enroll the first passkey. That passkey then owns the passkey
+  tier: an authenticator code can no longer add or remove one. Recovery is
+  `core-api mfa-reset <main character name>` on the server, which removes every factor.
 - There is no account that works without EVE SSO yet (the local install account, MFA part 2).
 
 - Rate-limit and token-cache state is per process: fine for one instance, not for several.

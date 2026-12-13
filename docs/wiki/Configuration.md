@@ -13,7 +13,8 @@ listed under `sovrel: environment:` in `docker-compose.yml`. So:
 - **From `.env`:** `VAULT_MASTER_KEYS`, `EVE_CLIENT_ID`, `EVE_CLIENT_SECRET`, `PUBLIC_URL`,
   `SOURCE_URL`, `TRUST_CLOUDFLARE_IPS`, `HSTS_INCLUDE_SUBDOMAINS`, `CONSENT_POLICY_VERSION`,
   `AFFILIATION_INTERVAL_MINUTES`, the five `DISCORD_*` settings, the four `OIDC_*_PER_MINUTE`
-  limits, `TELEMETRY_URL`, `UPDATE_CHECK` and `RUST_LOG`.
+  limits, `TELEMETRY_URL`, `UPDATE_CHECK`, `REPORTER_THRESHOLDS_FILE`, each
+  `REPORTER_THRESHOLD_*` setting and `RUST_LOG`.
 - **Built or fixed by the compose file:** `DATABASE_URL` and `DATABASE_MIGRATE_URL` (from
   `POSTGRES_APP_PASSWORD` and `POSTGRES_PASSWORD`), `BIND_ADDR`, `TRUSTED_PROXIES` (plus
   `TRUSTED_PROXIES_EXTRA`), `CF_HEADER_PEERS`, `TUNNEL_ORIGIN`, and `TUNNEL_CONNECTOR` and
@@ -54,6 +55,8 @@ passwords, `SOVREL_DOMAIN` for Caddy, `CLOUDFLARE_TUNNEL_TOKEN` for the connecto
 | `OIDC_JWKS_PER_MINUTE` | no | `60` | How many `/oauth/jwks` requests one client IP may make in a minute. 1 to 10000. |
 | `TELEMETRY_URL` | no | the project's receiver | Where the opt-in daily usage report goes. `off` disables it for this install, whatever the switch on the IT page says. Any other value must be an `https://` URL with no username or password, or Sovrel won't start. Nothing is sent until a superadmin turns the report on. See [Telemetry](Telemetry.md). |
 | `UPDATE_CHECK` | no | `on` | Once a day Sovrel asks GitHub for the latest Sovrel release, and the IT page says when a newer one is out. Nothing about this install is sent. `off` stops it. See [Telemetry → Update check](Telemetry.md#update-check). |
+| `REPORTER_THRESHOLDS_FILE` | no | unset | Path to a JSON file of background-check thresholds, kept outside the git repository. See [Background-check thresholds](#background-check-thresholds). |
+| `REPORTER_THRESHOLD_*` | no | unset | One background-check threshold. The name is `REPORTER_THRESHOLD_` plus the key in capitals, for example `REPORTER_THRESHOLD_CORP_HOP_DAYS`. A variable wins over the file for that key. Empty is unset. |
 | `BACKUP_DIR` | no | `./backups` | Docker Compose: the folder the `backup` service writes daily database backups to. Copy it off the server. See [Operations → Backups](Operations.md#backups). |
 | `BACKUP_HOUR` | no | `3` | Docker Compose: the hour (UTC, 0 to 23) of the daily backup. |
 | `BACKUP_KEEP_DAYS` | no | `14` | Docker Compose: backups older than this many days are deleted; the newest three always stay. |
@@ -63,6 +66,39 @@ passwords, `SOVREL_DOMAIN` for Caddy, `CLOUDFLARE_TUNNEL_TOKEN` for the connecto
 | `POSTGRES_APP_PASSWORD` | **yes** | — | Docker Compose: password of the role Sovrel runs as (`sovrel_app`). Letters and digits only. Takes effect only when the database volume is first created. **Secret.** |
 | `SOVREL_PORT` | no | `8080` | Docker Compose: the port on `127.0.0.1` where Sovrel is published on this machine. |
 | `SOVREL_DOMAIN` | with Caddy | `localhost` | Docker Compose, `--profile caddy`: the domain Caddy gets a certificate for. Its DNS must point at this server. |
+
+## Background-check thresholds
+
+The numbers compiled into Sovrel are placeholders, not an operator's detection policy. The
+public build also ships with the Reporter checks empty
+([Development](Development.md#background-check-checks)). Reports stay empty until you add
+checks. Thresholds still have to be yours if you run checks.
+
+Set them in one of these ways, or both. Keep the file and the values out of git (`.env` is
+already ignored). A value saved under Admin → Background Checks overrides both. With nothing
+set, Sovrel runs on the placeholders.
+
+**A JSON file** outside the repository, named by `REPORTER_THRESHOLDS_FILE`. With Compose,
+mount the file into the container (a `docker-compose.override.yml` volume) and set the
+variable to that path inside the container. The file is an object of threshold name to
+number. Keys you leave out stay on the placeholder. An unknown key, or a number out of
+range, stops Sovrel from starting.
+
+```json
+{
+  "isk_medium_amount": 1,
+  "corp_hop_days": 1,
+  "corp_cluster_min_characters": 1
+}
+```
+
+**Environment variables**, one per key: `REPORTER_THRESHOLD_` plus the key in capitals.
+`REPORTER_THRESHOLD_CORP_HOP_DAYS=1`. When the same key is in the file and a variable, the
+variable wins. Standings are -10 to 10. Every other threshold is zero or greater.
+
+The keys are `isk_medium_amount`, `hostile_standing_max`, `friendly_standing_min`,
+`hostile_mail_days`, `member_report_days`, `applicant_background_days`, `corp_hop_days`,
+`lookup_batch`, `lookup_refresh_days` and `corp_cluster_min_characters`.
 
 ## Common setups
 

@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 //! Background checks: a port of Reporter (aa-reporter 0.17.1) into Sovrel. The detection rules
-//! themselves are not in the public repository; see `checks.rs`.
+//! themselves are not in the public repository; see `checks.rs`. The numbers in
+//! [`DEFAULT_THRESHOLDS`] are placeholders. A deployment sets its own with
+//! `REPORTER_THRESHOLDS_FILE` or `REPORTER_THRESHOLD_*` (see `docs/wiki/Configuration.md`).
 //!
 //! - **Checks** (`checks.rs`) read Sovrel's own detail tables (wallet journal, contracts,
 //!   contacts, mail headers, killmails, corp history) and store **findings** with evidence.
@@ -70,51 +72,57 @@ pub const LOW: i16 = 10;
 pub const MEDIUM: i16 = 20;
 pub const HIGH: i16 = 30;
 
-/// Defaults for every threshold. A key missing from the stored config falls back to these.
+/// Placeholder defaults. These are not an operator's detection policy: every install that
+/// cares about the numbers sets them outside this repository (`REPORTER_THRESHOLDS_FILE`
+/// and/or `REPORTER_THRESHOLD_<KEY>`). A key missing from the stored admin config falls
+/// back to that private layer, then to the placeholder here. With nothing set, Sovrel runs
+/// on the placeholders.
 pub const DEFAULT_THRESHOLDS: &[(&str, f64, &str)] = &[
     (
         "isk_medium_amount",
-        1_000_000_000.0,
+        1.0,
         "A donation this large (ISK) is Medium",
     ),
     (
         "hostile_standing_max",
-        -5.0,
+        0.0,
         "Standing at or below this is hostile",
     ),
     (
         "friendly_standing_min",
-        5.0,
+        1.0,
         "Standing at or above this is friendly",
     ),
     (
         "hostile_mail_days",
-        90.0,
+        1.0,
         "Members: mail this recent is checked against the hostile list",
     ),
     (
         "member_report_days",
-        90.0,
+        1.0,
         "Members: activity this recent reaches the report",
     ),
     (
         "applicant_background_days",
-        365.0,
+        1.0,
         "Applicants: older items are background",
     ),
-    ("corp_hop_days", 30.0, "A stay this short is a hop"),
-    ("lookup_batch", 100.0, "Counterparties looked up per run"),
+    ("corp_hop_days", 1.0, "A stay this short is a hop"),
+    ("lookup_batch", 1.0, "Counterparties looked up per run"),
     (
         "lookup_refresh_days",
-        7.0,
+        1.0,
         "Look a counterparty up again after this long",
     ),
     (
         "corp_cluster_min_characters",
-        3.0,
+        1.0,
         "Off-Sovrel counterparties in one corp",
     ),
 ];
+
+const THRESHOLD_ENV_PREFIX: &str = "REPORTER_THRESHOLD_";
 
 /// Reporter's settings (one row in `system_config`). The webhook URL is stored apart, sealed.
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -177,14 +185,18 @@ impl Config {
     }
 
     pub fn threshold(&self, key: &str) -> f64 {
+        self.resolve(key, deployment_overrides())
+    }
+
+    /// Saved admin value, then `over` (the private deployment layer), then the placeholder.
+    fn resolve(&self, key: &str, over: &BTreeMap<String, f64>) -> f64 {
         if let Some(v) = self.thresholds.get(key) {
             return *v;
         }
-        DEFAULT_THRESHOLDS
-            .iter()
-            .find(|(k, _, _)| *k == key)
-            .map(|(_, v, _)| *v)
-            .unwrap_or_else(|| panic!("unknown Reporter threshold {key}"))
+        if let Some(v) = over.get(key) {
+            return *v;
+        }
+        placeholder_threshold(key)
     }
     pub fn days(&self, key: &str) -> chrono::Duration {
         chrono::Duration::seconds((self.threshold(key) * 86_400.0) as i64)
@@ -193,6 +205,143 @@ impl Config {
     pub fn minutes(&self, key: &str) -> chrono::Duration {
         chrono::Duration::seconds((self.threshold(key) * 60.0) as i64)
     }
+}
+
+fn known_threshold(key: &str) -> bool {
+    DEFAULT_THRESHOLDS.iter().any(|(k, _, _)| *k == key)
+}
+
+/// The in-repo placeholder for `key`. Panics on a name that is not in [`DEFAULT_THRESHOLDS`].
+pub fn placeholder_threshold(key: &str) -> f64 {
+    DEFAULT_THRESHOLDS
+        .iter()
+        .find(|(k, _, _)| *k == key)
+        .map(|(_, v, _)| *v)
+        .unwrap_or_else(|| panic!("unknown Reporter threshold {key}"))
+}
+
+/// The value an admin sees as the default: private deployment config, else the placeholder.
+pub fn deployment_default(key: &str) -> f64 {
+    deployment_overrides()
+        .get(key)
+        .copied()
+        .unwrap_or_else(|| placeholder_threshold(key))
+}
+
+/// Same rules as the settings page: known key, finite, standings in -10..=10, nothing else negative.
+pub fn validate_threshold(key: &str, value: f64) -> Result<(), String> {
+    if !known_threshold(key) {
+        return Err(format!("Unknown setting {key}"));
+    }
+    if !value.is_finite() || value.abs() > 1e15 {
+        return Err(format!("{key} must be a number"));
+    }
+    let standing = key.ends_with("_standing_max") || key.ends_with("_standing_min");
+    if standing && !(-10.0..=10.0).contains(&value) {
+        return Err("Standings run from -10 to 10".into());
+    }
+    if !standing && value < 0.0 {
+        return Err(format!("{key} can't be negative"));
+    }
+    Ok(())
+}
+
+fn overrides_cell() -> &'static std::sync::OnceLock<BTreeMap<String, f64>> {
+    static CELL: std::sync::OnceLock<BTreeMap<String, f64>> = std::sync::OnceLock::new();
+    &CELL
+}
+
+fn deployment_overrides() -> &'static BTreeMap<String, f64> {
+    overrides_cell().get_or_init(|| {
+        load_from_process_env().unwrap_or_else(|e| panic!("Reporter thresholds: {e}"))
+    })
+}
+
+/// Read `REPORTER_THRESHOLDS_FILE` and `REPORTER_THRESHOLD_*` once, at startup.
+/// A bad file or variable refuses to boot, so a deployment does not silently run on placeholders.
+pub fn load_deployment_thresholds() -> Result<(), String> {
+    let map = load_from_process_env()?;
+    let n = map.len();
+    match overrides_cell().set(map) {
+        Ok(()) => {
+            if n > 0 {
+                tracing::info!(
+                    keys = n,
+                    "Reporter thresholds loaded from private configuration"
+                );
+            }
+            Ok(())
+        }
+        Err(map) => {
+            if overrides_cell().get() == Some(&map) {
+                Ok(())
+            } else {
+                Err("Reporter thresholds changed after they were loaded".into())
+            }
+        }
+    }
+}
+
+fn load_from_process_env() -> Result<BTreeMap<String, f64>, String> {
+    let file = match std::env::var("REPORTER_THRESHOLDS_FILE") {
+        Ok(path) if !path.trim().is_empty() => {
+            let path = path.trim();
+            let text = std::fs::read_to_string(path)
+                .map_err(|e| format!("REPORTER_THRESHOLDS_FILE ({path}) could not be read: {e}"))?;
+            Some(text)
+        }
+        _ => None,
+    };
+    let pairs: Vec<(String, String)> = std::env::vars()
+        .filter(|(name, _)| name.starts_with(THRESHOLD_ENV_PREFIX))
+        .collect();
+    let borrowed: Vec<(&str, &str)> = pairs
+        .iter()
+        .map(|(name, value)| (name.as_str(), value.as_str()))
+        .collect();
+    parse_overrides(file.as_deref(), &borrowed)
+}
+
+/// File JSON first, then env vars (a variable wins over the file for the same key).
+/// An empty variable is ignored. Unknown keys and out-of-range numbers are errors.
+fn parse_overrides(
+    file_json: Option<&str>,
+    env_pairs: &[(&str, &str)],
+) -> Result<BTreeMap<String, f64>, String> {
+    let mut out = BTreeMap::new();
+    if let Some(text) = file_json {
+        let value: serde_json::Value = serde_json::from_str(text)
+            .map_err(|e| format!("REPORTER_THRESHOLDS_FILE is not JSON: {e}"))?;
+        let obj = value
+            .as_object()
+            .ok_or("REPORTER_THRESHOLDS_FILE must be a JSON object")?;
+        for (key, raw) in obj {
+            let n = raw
+                .as_f64()
+                .ok_or_else(|| format!("{key} in REPORTER_THRESHOLDS_FILE must be a number"))?;
+            validate_threshold(key, n)?;
+            out.insert(key.clone(), n);
+        }
+    }
+    for (name, raw) in env_pairs {
+        if !name.starts_with(THRESHOLD_ENV_PREFIX) {
+            continue;
+        }
+        if raw.trim().is_empty() {
+            continue;
+        }
+        let key = name[THRESHOLD_ENV_PREFIX.len()..].to_ascii_lowercase();
+        if !known_threshold(&key) {
+            return Err(format!("Unknown Reporter threshold variable {name}"));
+        }
+        let n: f64 = raw
+            .trim()
+            .parse()
+            .map_err(|_| format!("{name} must be a number"))?;
+        validate_threshold(&key, n)?;
+        out.insert(key, n);
+    }
+    Ok(out)
 }
 
 /// Whether the alliance sheet should be fetched now: daily, and hourly after a failure.
@@ -379,12 +528,43 @@ mod tests {
     }
 
     #[test]
-    fn thresholds_fall_back_to_defaults() {
+    fn thresholds_fall_back_to_placeholders_then_saved_values() {
+        assert_eq!(placeholder_threshold("isk_medium_amount"), 1.0);
+        assert_eq!(placeholder_threshold("corp_hop_days"), 1.0);
+        assert_eq!(placeholder_threshold("corp_cluster_min_characters"), 1.0);
+        assert_eq!(placeholder_threshold("hostile_standing_max"), 0.0);
+        assert_eq!(placeholder_threshold("friendly_standing_min"), 1.0);
+        let mut over = BTreeMap::new();
+        over.insert("corp_hop_days".into(), 12.0);
         let mut c = Config::default();
-        assert_eq!(c.threshold("corp_hop_days"), 30.0);
-        c.thresholds.insert("corp_hop_days".into(), 10.0);
-        assert_eq!(c.threshold("corp_hop_days"), 10.0);
-        assert_eq!(c.days("corp_hop_days"), chrono::Duration::days(10));
+        assert_eq!(c.resolve("corp_hop_days", &BTreeMap::new()), 1.0);
+        assert_eq!(c.resolve("corp_hop_days", &over), 12.0);
+        c.thresholds.insert("corp_hop_days".into(), 4.0);
+        assert_eq!(c.resolve("corp_hop_days", &over), 4.0);
+        assert_eq!(c.days("corp_hop_days"), chrono::Duration::days(4));
+    }
+
+    #[test]
+    fn private_threshold_config_overrides_placeholders() {
+        let file = r#"{"corp_hop_days": 12, "isk_medium_amount": 8}"#;
+        let parsed =
+            parse_overrides(Some(file), &[("REPORTER_THRESHOLD_CORP_HOP_DAYS", "4")]).unwrap();
+        assert_eq!(parsed["isk_medium_amount"], 8.0);
+        assert_eq!(
+            parsed["corp_hop_days"], 4.0,
+            "an env var wins over the file"
+        );
+        let skipped = parse_overrides(None, &[("REPORTER_THRESHOLD_CORP_HOP_DAYS", "  ")]).unwrap();
+        assert!(skipped.is_empty(), "an empty variable is unset");
+        assert!(parse_overrides(Some(r#"{"not_a_threshold": 1}"#), &[]).is_err());
+        assert!(
+            parse_overrides(None, &[("REPORTER_THRESHOLD_NO_SUCH", "1")])
+                .unwrap_err()
+                .contains("NO_SUCH")
+        );
+        assert!(parse_overrides(Some(r#"{"hostile_standing_max": 11}"#), &[]).is_err());
+        assert!(parse_overrides(Some(r#"{"corp_hop_days": -1}"#), &[]).is_err());
+        assert!(parse_overrides(Some("[]"), &[]).is_err());
     }
 
     #[test]

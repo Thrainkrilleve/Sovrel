@@ -69,7 +69,9 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-Tests that need PostgreSQL are skipped unless `DATABASE_URL` is set. Point it at a
+Tests that need PostgreSQL are skipped unless `DATABASE_URL` is set. The MFA database
+tests are the exception in CI: when `CI=true` they fail if `DATABASE_URL` is unset, instead
+of skipping. Point it at a
 **disposable** database: the tests apply migrations themselves and the queue test clears
 `background_jobs`. `SDE_LIVE=1` also runs a live import of CCP's current SDE.
 
@@ -133,6 +135,48 @@ IDs are turned into names on the server.
   does not have the scope, the page asks the pilot to grant it and does not call ESI.
 - **For the web app:** signed-in clients can call `GET /api/v1/universe/names?ids=…` and
   `GET /api/v1/universe/types?ids=…`, up to 1000 IDs at a time.
+
+## Background-check checks
+
+The public build's Reporter checks return no findings (`crates/core-api/src/reporter/checks.rs`).
+Lists, reports, alerts and the blacklist still run. To compile your own checks, point
+`SOVREL_REPORTER_CHECKS` at a Rust file that is **not** in this repository and rebuild:
+
+```bash
+SOVREL_REPORTER_CHECKS=/path/outside/this/repo/reporter_checks.rs cargo build -p core-api
+```
+
+The file is included inside the `checks` module. It must define `private_checks`, returning
+a `CheckProvider`. It can use `Ctx`, `Finding`, `Checkpoint`, `CheckFuture` and the helpers
+in that file. Read windows and amounts with `Config::threshold` (the deployment's private
+values, then the placeholders). A finding needs a stable `dedup_key` and a matching
+`reporter_patterns` row to show up on a report. This is trusted server code, compiled into
+the binary, not a sandboxed add-on.
+
+```rust
+struct PrivateChecks;
+
+impl CheckProvider for PrivateChecks {
+    fn character_checks<'a>(
+        &'a self,
+        _ctx: &'a mut Ctx<'_>,
+        _cp: &'a Checkpoint,
+    ) -> CheckFuture<'a> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    fn account_checks<'a>(&'a self, _ctx: &'a mut Ctx<'_>) -> CheckFuture<'a> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+}
+
+fn private_checks() -> Box<dyn CheckProvider> {
+    Box::new(PrivateChecks)
+}
+```
+
+Leave the variable unset for the public build. The threshold numbers themselves are set at
+run time: [Configuration](Configuration.md#background-check-thresholds).
 
 ## Conventions
 

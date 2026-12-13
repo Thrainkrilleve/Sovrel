@@ -3,6 +3,7 @@ name = "core-api"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+rust-version.workspace = true
 
 [dependencies]
 shared-models = { path = "../shared-models" }
@@ -57,3 +58,6 @@ toml.workspace = true
 [dev-dependencies]
 # Paused clocks for timing tests (buyback pricing deadline).
 tokio = { workspace = true, features = ["test-util"] }
+# Software authenticator for WebAuthn registration and assertion tests.
+# Same 0.6.2 line as webauthn-rs, so the credential types match.
+webauthn-authenticator-rs = { version = "=0.6.2", features = ["softpasskey"] }

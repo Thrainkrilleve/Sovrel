@@ -12,6 +12,18 @@
 4. Sign off each commit (`git commit -s`) to certify the
    [Developer Certificate of Origin](https://developercertificate.org/).
 
+A squash merge on GitHub uses the pull request title and body as the commit on `main`,
+and that message does not inherit `Signed-off-by` from the branch commits. The person
+merging must edit the squash message so it still ends with a sign-off trailer, for example:
+
+```
+Signed-off-by: Name <email>
+```
+
+Use the identity the commits were signed with. Do not merge a squash whose message has
+no `Signed-off-by` line. There is no DCO workflow in this repository; the trailer is the
+check.
+
 Security problems go through [SECURITY.md](SECURITY.md), never a public issue.
 
 ## Translations
