@@ -76,7 +76,11 @@ done
 [ "$(stat -c '%u' "$WORK/install/.env")" = "$(id -u)" ] || fail ".env is not owned by the folder's owner"
 [ "$(stat -c '%a' "$WORK/install/.env")" = 600 ] || fail ".env is not mode 600"
 cat "$WORK/install/.env" >/dev/null || fail "the folder's owner can't read .env"
-if grep -rq 'AGE-SECRET-KEY-' "$WORK/install"; then fail "the backup secret key was written to a file"; fi
+# .env carries a comment that names the key's prefix, so look for the key itself.
+secret=$(grep -o 'AGE-SECRET-KEY-PQ-1[0-9A-Z]*' "$OUT" | head -n 1)
+[ "${#secret}" -gt 40 ] || fail "init did not print the backup secret key"
+if grep -rqF "$secret" "$WORK/install"; then fail "the backup secret key was written to a file"; fi
+if grep -rEq 'AGE-SECRET-KEY-PQ-1[0-9A-Z]{20}' "$WORK/install"; then fail "a backup secret key is in a file"; fi
 grep -q '^BACKUP_AGE_RECIPIENT=age1pq1' "$WORK/install/.env" || fail "no backup recipient in .env"
 grep -Eq '^POSTGRES_PASSWORD=[A-Za-z0-9]{32}$' "$WORK/install/.env" || fail "bad database password"
 grep -Eq '^VAULT_MASTER_KEYS=1:[0-9a-f]{64}$' "$WORK/install/.env" || fail "bad vault key"
