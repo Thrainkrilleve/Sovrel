@@ -20,7 +20,7 @@ import { ListSkeleton } from "../components/Skeleton";
 import { evePortrait } from "../lib/eveImages";
 import { ListSearch, PAGE_SIZE, Pager, usePaged } from "../components/Pager";
 import { useMe } from "../lib/me";
-import { stagger } from "../lib/motion";
+import { useT } from "../i18n";
 
 /* ── API shapes (mirror crates/core-api/src/groups.rs) ─────────────────────────── */
 
@@ -135,7 +135,10 @@ export function Groups() {
   const [groups, setGroups] = useState<GroupCard[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [managing, setManaging] = useState<GroupCard | null>(null);
+  const [query, setQuery] = useState("");
+  const [kind, setKind] = useState<"all" | "mine" | GroupCard["kind"]>("all");
   const { reload: reloadMe } = useMe();
+  const { t } = useT();
 
   const load = useCallback(() => {
     apiGet<GroupCard[]>("/api/v1/groups")
@@ -153,15 +156,16 @@ export function Groups() {
     reloadMe();
   }, [load, reloadMe]);
 
-  const mine =
-    groups?.filter((g) => g.status === "member" || g.status === "manager") ??
-    [];
-  const others =
-    groups?.filter((g) => g.status !== "member" && g.status !== "manager") ??
-    [];
+  const needle = query.trim().toLowerCase();
+  const shown = (groups ?? []).filter((g) => {
+    if (kind === "mine" && g.status !== "member" && g.status !== "manager") return false;
+    if (kind !== "all" && kind !== "mine" && g.kind !== kind) return false;
+    if (!needle) return true;
+    return `${g.name} ${g.description} ${g.rules ?? ""}`.toLowerCase().includes(needle);
+  });
 
   return (
-    <div className="page space-y-8">
+    <div className="page-wide space-y-5">
       <div>
         <h1 className="text-xl font-bold text-slate-100">Groups &amp; SIGs</h1>
         <p className="text-xs text-slate-400">
@@ -185,39 +189,45 @@ export function Groups() {
         </div>
       )}
 
-      {mine.length > 0 && (
-        <section className="space-y-3">
-          <h2 className="text-sm font-semibold text-slate-100">Your groups</h2>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {mine.map((g, i) => (
-              <Card
-                key={g.id}
-                group={g}
-                index={i}
-                onChanged={changed}
-                onManage={() => setManaging(g)}
-              />
-            ))}
+      {groups && groups.length > 0 && (
+        <section className="rounded-xl border border-line bg-surface p-4">
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <ListSearch value={query} onChange={setQuery} placeholder={t("groups.search")} />
+            <div className="flex flex-wrap gap-1" role="group" aria-label={t("groups.col.type")}>
+              {(["all", "mine", "open", "requestable", "hidden", "auto"] as const).map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setKind(k)}
+                  className={`rounded-full px-2.5 py-1 text-sm ${kind === k ? "chip-on" : "text-slate-400 hover:text-slate-200"}`}
+                >
+                  {t(`groups.filter.${k}`)}
+                </button>
+              ))}
+            </div>
           </div>
-        </section>
-      )}
-
-      {others.length > 0 && (
-        <section className="space-y-3">
-          <h2 className="text-sm font-semibold text-slate-100">
-            {mine.length ? "More groups" : "Groups"}
-          </h2>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {others.map((g, i) => (
-              <Card
-                key={g.id}
-                group={g}
-                index={mine.length + i}
-                onChanged={changed}
-                onManage={() => setManaging(g)}
-              />
-            ))}
-          </div>
+          {shown.length === 0 ? (
+            <p className="text-sm text-slate-400">{t("groups.empty")}</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-line text-left text-[13px] font-semibold tracking-wide text-slate-400 uppercase">
+                    <th className="py-2 pr-3">{t("groups.col.name")}</th>
+                    <th className="py-2 pr-3">{t("groups.col.action")}</th>
+                    <th className="py-2 pr-3">{t("groups.col.type")}</th>
+                    <th className="py-2 pr-3">{t("groups.col.members")}</th>
+                    <th className="py-2">{t("groups.col.status")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {shown.map((g) => (
+                    <Card key={g.id} group={g} onChanged={changed} onManage={() => setManaging(g)} />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </section>
       )}
 
@@ -234,12 +244,10 @@ export function Groups() {
 
 function Card({
   group: g,
-  index,
   onChanged,
   onManage,
 }: {
   group: GroupCard;
-  index: number;
   onChanged: () => void;
   onManage: () => void;
 }) {
@@ -247,6 +255,7 @@ function Card({
   const [error, setError] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const [note, setNote] = useState("");
+  const { t } = useT();
   const isMember = g.status === "member" || g.status === "manager";
 
   const act = async (fn: () => Promise<unknown>) => {
@@ -279,141 +288,121 @@ function Card({
     void act(() => apiSend("POST", `/api/v1/groups/${g.id}/leave`));
   };
 
+  const statusText =
+    g.status === "manager"
+      ? t("groups.status.manager")
+      : g.status === "member"
+        ? t("groups.status.member")
+        : g.status === "pending"
+          ? t("groups.status.pending")
+          : t("groups.status.none");
+
   return (
-    <article
-      className={`nx-rise flex flex-col rounded-xl border p-4 transition-colors ${isMember ? "border-accent/40 bg-accent/[0.05]" : "border-line bg-surface"}`}
-      style={stagger(index)}
-    >
-      <div className="flex items-start justify-between gap-2">
-        <h3 className="font-semibold text-slate-100">{g.name}</h3>
-        <span className="flex shrink-0 items-center gap-1 rounded-full border border-line px-2 py-0.5 text-[13px] font-semibold tracking-wider text-slate-400 uppercase">
-          {g.kind === "hidden" && <EyeOff className="h-3 w-3" />}
-          {KIND_LABEL[g.kind]}
-        </span>
-      </div>
-      <p className="mt-1.5 line-clamp-3 flex-1 text-xs text-slate-400">
-        {g.description || "No description."}
-      </p>
-      {g.rules && (
-        <p className="mt-1.5 text-xs text-slate-400">
-          <span className="font-semibold text-slate-300">Rules:</span> {g.rules}
-        </p>
-      )}
-      {g.grace_until && (
-        <p className="mt-1.5 rounded-lg bg-warn/10 px-2 py-1 text-xs text-warn">
-          You no longer meet this group&apos;s rules. You leave it on {new Date(g.grace_until).toLocaleDateString()} unless you meet them
-          again.
-        </p>
-      )}
-
-      <div className="mt-3 flex items-center gap-3 text-xs text-slate-400">
-        <span className="flex items-center gap-1">
-          <Users className="h-3.5 w-3.5" /> {g.member_count}
-        </span>
-        {g.status === "manager" && (
-          <span className="flex items-center gap-1 text-accent">
-            <Crown className="h-3.5 w-3.5" /> Manager
-          </span>
-        )}
-        {g.can_manage && g.pending_count > 0 && (
-          <span className="rounded-full bg-warn/15 px-2 py-0.5 font-semibold text-warn">
-            {g.pending_count} request{g.pending_count === 1 ? "" : "s"}
-          </span>
-        )}
-      </div>
-
-      {asking && (
-        <div className="mt-3 space-y-2">
-          <textarea
-            className={`${input} min-h-[60px] text-xs`}
-            value={note}
-            maxLength={500}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder="Optional note for the managers (e.g. your experience)"
-            autoFocus
-          />
-          <div className="flex justify-end gap-2">
-            <button
-              onClick={() => setAsking(false)}
-              className="px-2 text-xs text-slate-400 hover:text-slate-200"
-            >
-              Cancel
-            </button>
-            <button
-              onClick={() => join(note.trim() || undefined)}
-              disabled={busy}
-              className={primaryBtn}
-            >
-              Send request
-            </button>
-          </div>
-        </div>
-      )}
-
-      {error && <p className="mt-2 text-xs text-crit">{error}</p>}
-
-      {!asking && (
-        <div className="mt-4 flex items-center justify-between gap-2 border-t border-line pt-3">
-          <div>
+    <>
+      <tr className={`border-b border-line/60 align-top ${isMember ? "is-selected" : "hover:bg-raised/40"}`}>
+        <td className="py-2 pr-3">
+          <div className="font-semibold text-slate-100">{g.name}</div>
+          <p className="max-w-xl text-slate-400">{g.description || "No description."}</p>
+          {g.rules && (
+            <p className="mt-1 text-slate-400">
+              <span className="font-semibold text-slate-300">Rules:</span> {g.rules}
+            </p>
+          )}
+          {g.grace_until && (
+            <p className="mt-1 text-warn">
+              You no longer meet this group&apos;s rules. You leave it on {new Date(g.grace_until).toLocaleDateString()} unless you meet them again.
+            </p>
+          )}
+        </td>
+        <td className="py-2 pr-3">
+          <div className="flex flex-wrap items-center gap-2">
             {isMember ? (
-              <button
-                onClick={leave}
-                disabled={busy}
-                className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-crit"
-              >
-                <LogOut className="h-3.5 w-3.5" /> Leave
+              <button type="button" onClick={leave} disabled={busy} className="inline-flex items-center gap-1.5 text-slate-300 hover:text-crit">
+                <LogOut className="h-3.5 w-3.5" /> {t("groups.leave")}
               </button>
             ) : g.status === "pending" ? (
-              <span className="flex items-center gap-2 text-xs text-slate-400">
-                Request sent
-                <button
-                  onClick={() =>
-                    act(() => apiSend("POST", `/api/v1/groups/${g.id}/leave`))
-                  }
-                  disabled={busy}
-                  className="text-slate-400 underline hover:text-slate-200"
-                >
-                  Withdraw
-                </button>
-              </span>
+              <button
+                type="button"
+                onClick={() => act(() => apiSend("POST", `/api/v1/groups/${g.id}/leave`))}
+                disabled={busy}
+                className="text-slate-300 underline hover:text-slate-100"
+              >
+                {t("groups.withdraw")}
+              </button>
             ) : !g.eligible ? (
-              <span className="flex items-center gap-1.5 text-xs text-slate-400">
-                <Lock className="h-3.5 w-3.5" /> Not open to your State
+              <span className="inline-flex items-center gap-1.5 text-slate-400">
+                <Lock className="h-3.5 w-3.5" /> {t("groups.locked")}
               </span>
             ) : g.kind === "open" ? (
-              <button
-                onClick={() => join()}
-                disabled={busy}
-                className={primaryBtn}
-              >
-                {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Join
+              <button type="button" onClick={() => join()} disabled={busy} className={primaryBtn}>
+                {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />} {t("groups.join")}
               </button>
             ) : g.kind === "requestable" ? (
-              <button
-                onClick={() => setAsking(true)}
-                disabled={busy}
-                className={primaryBtn}
-              >
-                Ask to join
+              <button type="button" onClick={() => setAsking((v) => !v)} disabled={busy} className={primaryBtn}>
+                {t("groups.ask")}
               </button>
             ) : g.kind === "auto" ? (
-              <span className="text-xs text-slate-400">
-                Added by its rules
-              </span>
+              <span className="text-slate-400">{t("groups.rules")}</span>
             ) : (
-              <span className="text-xs text-slate-400">
-                Managers add members
-              </span>
+              <span className="text-slate-400">{t("groups.invite")}</span>
+            )}
+            {g.can_manage && (
+              <button type="button" onClick={onManage} className={ghostBtn}>
+                <Settings2 className="h-3.5 w-3.5" /> {t("groups.manage")}
+              </button>
             )}
           </div>
-          {g.can_manage && (
-            <button onClick={onManage} className={ghostBtn}>
-              <Settings2 className="h-3.5 w-3.5" /> Manage
-            </button>
+        </td>
+        <td className="py-2 pr-3 whitespace-nowrap text-slate-300">
+          <span className="inline-flex items-center gap-1">
+            {g.kind === "hidden" && <EyeOff className="h-3.5 w-3.5" />}
+            {KIND_LABEL[g.kind]}
+          </span>
+        </td>
+        <td className="py-2 pr-3 font-mono-tabular text-slate-300">
+          <span className="inline-flex items-center gap-1">
+            <Users className="h-3.5 w-3.5 text-slate-400" /> {g.member_count}
+          </span>
+          {g.can_manage && g.pending_count > 0 && (
+            <div className="mt-1 text-warn">{g.pending_count} request{g.pending_count === 1 ? "" : "s"}</div>
           )}
-        </div>
+        </td>
+        <td className="py-2 whitespace-nowrap text-slate-300">
+          {g.status === "manager" && <Crown className="mr-1 inline h-3.5 w-3.5 text-accent" />}
+          {statusText}
+        </td>
+      </tr>
+      {asking && (
+        <tr className="border-b border-line/60">
+          <td colSpan={5} className="py-2">
+            <div className="flex flex-wrap items-end gap-2">
+              <textarea
+                className={`${input} min-h-[60px] max-w-xl text-sm`}
+                value={note}
+                maxLength={500}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder={t("groups.note")}
+                aria-label={t("groups.note")}
+                autoFocus
+              />
+              <button type="button" onClick={() => setAsking(false)} className="px-2 text-sm text-slate-400 hover:text-slate-200">
+                {t("groups.cancel")}
+              </button>
+              <button type="button" onClick={() => join(note.trim() || undefined)} disabled={busy} className={primaryBtn}>
+                {t("groups.send")}
+              </button>
+            </div>
+          </td>
+        </tr>
       )}
-    </article>
+      {error && (
+        <tr>
+          <td colSpan={5} className="py-1 text-crit">
+            {error}
+          </td>
+        </tr>
+      )}
+    </>
   );
 }
 

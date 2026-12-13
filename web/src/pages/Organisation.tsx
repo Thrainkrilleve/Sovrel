@@ -707,6 +707,7 @@ export function Organisation() {
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false);
   const [scopesKey, setScopesKey] = useState(0);
+  const [section, setSection] = useState<"structure" | "settings">("structure");
 
   const load = useCallback(() => {
     apiGet<AdminOrg>("/api/v1/admin/org")
@@ -732,7 +733,7 @@ export function Organisation() {
   const childrenOf = (id: string) => data?.units.filter((u) => u.parent_id === id) ?? [];
 
   return (
-    <div className="page space-y-5">
+    <div className="page-wide space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-xl font-bold text-slate-100">Organisation</h1>
@@ -764,6 +765,21 @@ export function Organisation() {
             alliance is led by its executor corporation's CEO and directors. Corporation pages appear by themselves when a pilot from a member alliance signs in.
           </p>
 
+          <nav className="flex gap-1 border-b border-line" aria-label="Organisation">
+            {(["structure", "settings"] as const).map((id) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setSection(id)}
+                className={`-mb-px border-b-2 px-3 py-2 text-sm ${section === id ? "border-accent text-slate-100" : "border-transparent text-slate-400 hover:text-slate-200"}`}
+              >
+                {id === "structure" ? "Structure" : "Settings"}
+              </button>
+            ))}
+          </nav>
+
+          {section === "structure" && (
+          <>
           {root.kind === "coalition" && (
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-semibold text-slate-100">Structure</h2>
@@ -795,10 +811,18 @@ export function Organisation() {
           <div className="overflow-hidden rounded-xl border border-line bg-surface">
             <OrgNode unit={root} data={data} onChanged={load} depth={0} />
           </div>
+          </>
+          )}
 
-          <ModuleSettings onChanged={() => setScopesKey((k) => k + 1)} />
-          <DefaultMenu />
-          <ScopeSettings reloadKey={scopesKey} />
+          {section === "settings" && (
+            <div className="grid items-start gap-5 xl:grid-cols-2">
+              <ModuleSettings onChanged={() => setScopesKey((k) => k + 1)} />
+              <DefaultMenu />
+              <div className="xl:col-span-2">
+                <ScopeSettings reloadKey={scopesKey} />
+              </div>
+            </div>
+          )}
         </>
       )}
     </div>

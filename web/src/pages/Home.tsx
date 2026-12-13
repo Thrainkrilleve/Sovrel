@@ -553,7 +553,7 @@ function UnitPage({
         )}
       </section>
 
-      <div className="grid gap-5 lg:grid-cols-[1fr_18rem]">
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-xs font-semibold tracking-wider text-slate-400 uppercase">
@@ -936,7 +936,7 @@ export function Home() {
   }
 
   return (
-    <div className="page space-y-5">
+    <div className="page-wide space-y-5">
       <ShareReminder />
       <div className="flex flex-wrap items-center gap-2">
         {org.chain.map((u) => (

@@ -8,6 +8,7 @@ import { apiGet, apiSend, errorMessage } from "../lib/api";
 import { evePortrait, typeRender } from "../lib/eveImages";
 import { Disclosure, type GrantTarget, type ScopeCategory } from "../components/Disclosure";
 import { StructureHint } from "../components/StructureHint";
+import { TrainingQueue, queueProgress } from "../components/TrainingQueue";
 
 /** Mirrors `Profile` in crates/core-api/src/pilot.rs. */
 interface CharacterRow {
@@ -214,7 +215,7 @@ export function PilotView({ id }: { id: number }) {
       )}
 
       <div className="grid gap-5 lg:grid-cols-[1fr_18rem]">
-        <div className="grid content-start gap-4 md:grid-cols-2">
+        <div className="grid content-start gap-4 md:grid-cols-2 2xl:grid-cols-3">
           {profile.sections
             .filter((s) => s.key !== "public")
             .map((s) => (
@@ -223,6 +224,7 @@ export function PilotView({ id }: { id: number }) {
                 s={s}
                 profile={profile}
                 own={profile.own}
+                className={s.key === "skills" ? "md:col-span-2" : undefined}
                 onShare={(category) => setGrant({ characterId: profile.character.character_id, characterName: profile.character.character_name, categories: [category] })}
                 onChanged={load}
               />
@@ -261,18 +263,20 @@ function SectionCard({
   own,
   onShare,
   onChanged,
+  className,
 }: {
   s: SectionView;
   profile: Profile;
   own: boolean;
   onShare: (category: string) => void;
   onChanged: () => void;
+  className?: string;
 }) {
   const title = TITLES[s.key] ?? s.key;
   const body = useMemo(() => (s.state === "on" && s.data ? <SectionBody s={s} profile={profile} /> : null), [s, profile]);
 
   return (
-    <section className="flex flex-col rounded-xl border border-line bg-surface p-4">
+    <section className={`flex flex-col rounded-xl border border-line bg-surface p-4 ${className ?? ""}`}>
       <header className="mb-2 flex items-center gap-2">
         <h2 className="flex-1 text-sm font-semibold text-slate-100">{title}</h2>
         {s.category?.sensitive && <span className="rounded-full bg-warn/15 px-2 py-0.5 text-[13px] font-semibold text-warn">Private</span>}
@@ -407,17 +411,28 @@ function SectionBody({ s, profile }: { s: SectionView; profile: Profile }) {
               </li>
             ))}
           </ul>
-          <div className="text-xs text-slate-300">
+          <div>
+            <h3 className="mb-2 text-sm font-semibold text-slate-100">Training queue</h3>
             {d.queue_length > 0 ? (
-              <>
-                Training <strong>{type(d.queue[0]?.skill_id)} {d.queue[0]?.level}</strong>
-                <span className="text-slate-400">
-                  {" "}
-                  · {d.queue_length} in queue{d.queue_ends ? `, ends ${date(d.queue_ends)}` : ""}
-                </span>
-              </>
+              <TrainingQueue
+                rows={(d.queue as {
+                  skill_id: number;
+                  level: number;
+                  finish_date: string | null;
+                  start_date?: string | null;
+                  level_start_sp?: number | null;
+                  level_end_sp?: number | null;
+                  training_start_sp?: number | null;
+                }[]).map((q, i) => ({
+                  key: `${q.skill_id}-${q.level}-${i}`,
+                  name: type(q.skill_id),
+                  level: q.level,
+                  finish: q.finish_date,
+                  progress: i === 0 ? queueProgress({ ...q, finish_date: q.finish_date }) : null,
+                }))}
+              />
             ) : (
-              <span className="text-warn/80">Skill queue is empty</span>
+              <p className="text-sm text-warn/80">The skill queue is empty.</p>
             )}
           </div>
           <div className="text-xs text-slate-400">

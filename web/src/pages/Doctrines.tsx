@@ -228,7 +228,7 @@ export function Doctrines() {
   if (error) return <Note>{error}</Note>;
   if (!data) return <Loading />;
   return (
-    <div className="space-y-4">
+    <div className="page-wide space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         <h1 className="text-xl font-semibold text-slate-100">Doctrines</h1>
         <span className="flex-1" />

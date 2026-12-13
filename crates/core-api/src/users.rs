@@ -485,15 +485,17 @@ async fn detail(
     .await
     .map_err(db_error)?;
 
-    let (history, history_more) = auditlog::fetch(
+    let fetched = auditlog::fetch(
         db,
         &Filter {
             account: Some(id),
+            limit: Some(HISTORY),
             ..Filter::default()
         },
-        HISTORY,
     )
     .await?;
+    let history = fetched.entries;
+    let history_more = fetched.has_more;
 
     let ids: Vec<i64> = characters
         .iter()

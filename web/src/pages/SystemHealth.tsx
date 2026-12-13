@@ -69,7 +69,7 @@ export function SystemHealth() {
   useEffect(load, [load]);
 
   return (
-    <div className="page space-y-5">
+    <div className="page-wide space-y-5">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-xl font-bold text-slate-100">IT</h1>

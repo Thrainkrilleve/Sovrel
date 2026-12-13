@@ -668,10 +668,108 @@ async fn lift_account(
 // The blacklist itself
 // ---------------------------------------------------------------------------
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Default)]
 struct BlacklistQuery {
     q: Option<String>,
     source: Option<String>,
+    limit: Option<i64>,
+    offset: Option<i64>,
+    sort: Option<String>,
+    dir: Option<String>,
+}
+
+/// Whitelisted `ORDER BY` for the blacklist table. Never interpolates the caller's text.
+fn blacklist_order(sort: Option<&str>, dir: Option<&str>) -> Result<&'static str, AdminError> {
+    let sort = sort.map(str::trim).filter(|s| !s.is_empty());
+    let dir = dir.map(str::trim).filter(|s| !s.is_empty());
+    let Some(sort) = sort else {
+        return if dir.is_some() {
+            Err(bad("Choose a column to sort"))
+        } else {
+            Ok("source DESC, lower(name) ASC, id ASC")
+        };
+    };
+    let desc = match dir {
+        Some("desc") => true,
+        Some("asc") | None => false,
+        Some(_) => return Err(bad("Sort direction must be asc or desc")),
+    };
+    let sql = match (sort, desc) {
+        ("name", false) => "lower(name) ASC, id ASC",
+        ("name", true) => "lower(name) DESC, id DESC",
+        ("type", false) => "entity_type ASC, lower(name) ASC",
+        ("type", true) => "entity_type DESC, lower(name) ASC",
+        ("source", false) => "source ASC, lower(name) ASC",
+        ("source", true) => "source DESC, lower(name) ASC",
+        ("added", false) => "created_at ASC, id ASC",
+        ("added", true) => "created_at DESC, id DESC",
+        ("restriction", false) => "restriction ASC, lower(name) ASC",
+        ("restriction", true) => "restriction DESC, lower(name) ASC",
+        _ => return Err(bad("Unknown sort column")),
+    };
+    Ok(sql)
+}
+
+const BLACKLIST_WHERE: &str = "
+         WHERE ($1::text IS NULL OR name ILIKE $1 OR main_name ILIKE $1)
+           AND ($2::text IS NULL OR source = $2)";
+
+/// One page of the blacklist. Permission is checked before the query, and a bad page
+/// size or offset returns an error instead of a wider page.
+async fn query_blacklist(
+    db: &sqlx::PgPool,
+    viewer: &CurrentAccount,
+    q: &BlacklistQuery,
+) -> Result<Value, AdminError> {
+    may_read_blacklist(viewer)?;
+    let (limit, offset) = crate::audit::page_window(q.limit, q.offset, 0)?;
+    let order = blacklist_order(q.sort.as_deref(), q.dir.as_deref())?;
+    let source = match q.source.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        None => None,
+        Some("alliance" | "sovrel") => q.source.clone(),
+        Some(_) => return Err(bad("Source must be alliance or sovrel")),
+    };
+    let search = match q.q.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        None => None,
+        Some(s) if s.chars().count() > 200 => return Err(bad("Search is too long")),
+        Some(s) => Some(format!("%{}%", crate::audit::like_escape(s))),
+    };
+    let total: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT COUNT(*) FROM blacklist_entries {BLACKLIST_WHERE}"
+    )))
+    .bind(&search)
+    .bind(&source)
+    .fetch_one(db)
+    .await
+    .map_err(db_error)?;
+    let rows: Vec<Entry> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {ENTRY_COLS} FROM blacklist_entries
+         {BLACKLIST_WHERE}
+         ORDER BY {order}
+         LIMIT $3 OFFSET $4"
+    )))
+    .bind(&search)
+    .bind(&source)
+    .bind(limit)
+    .bind(offset)
+    .fetch_all(db)
+    .await
+    .map_err(db_error)?;
+    let level = viewer_restriction(viewer);
+    let counts: Vec<(String, i64)> =
+        sqlx::query_as("SELECT source, COUNT(*) FROM blacklist_entries GROUP BY source")
+            .fetch_all(db)
+            .await
+            .map_err(db_error)?;
+    Ok(json!({
+        "entries": rows.into_iter().map(|e| redact(e, level)).collect::<Vec<_>>(),
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+        "counts": counts.into_iter().collect::<std::collections::HashMap<_, _>>(),
+        "can_manage": viewer.has_permission(BLACKLIST_PERMISSION),
+        "restriction_level": level,
+    }))
 }
 
 fn may_read_blacklist(viewer: &CurrentAccount) -> Result<(), AdminError> {
@@ -690,35 +788,7 @@ async fn list_blacklist(
     viewer: CurrentAccount,
     Query(q): Query<BlacklistQuery>,
 ) -> Result<Json<Value>, AdminError> {
-    may_read_blacklist(&viewer)?;
-    let search =
-        q.q.as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(|s| format!("%{}%", crate::audit::like_escape(s)));
-    let rows: Vec<Entry> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT {ENTRY_COLS} FROM blacklist_entries
-         WHERE ($1::text IS NULL OR name ILIKE $1 OR main_name ILIKE $1)
-           AND ($2::text IS NULL OR source = $2)
-         ORDER BY source DESC, lower(name) LIMIT 500"
-    )))
-    .bind(search)
-    .bind(q.source.filter(|s| s == "alliance" || s == "sovrel"))
-    .fetch_all(&state.db)
-    .await
-    .map_err(db_error)?;
-    let level = viewer_restriction(&viewer);
-    let counts: Vec<(String, i64)> =
-        sqlx::query_as("SELECT source, COUNT(*) FROM blacklist_entries GROUP BY source")
-            .fetch_all(&state.db)
-            .await
-            .map_err(db_error)?;
-    Ok(Json(json!({
-        "entries": rows.into_iter().map(|e| redact(e, level)).collect::<Vec<_>>(),
-        "counts": counts.into_iter().collect::<std::collections::HashMap<_, _>>(),
-        "can_manage": viewer.has_permission(BLACKLIST_PERMISSION),
-        "restriction_level": level,
-    })))
+    query_blacklist(&state.db, &viewer, &q).await.map(Json)
 }
 
 #[derive(Deserialize)]
@@ -1718,5 +1788,135 @@ mod settings_json {
         let t = reset.thresholds.unwrap();
         assert_eq!(t.get("corp_hop_days").copied(), Some(None));
         assert_eq!(t.get("isk_medium_amount").copied(), Some(Some(500.0)));
+    }
+}
+
+#[cfg(test)]
+mod blacklist_page {
+    use super::{BlacklistQuery, blacklist_order, may_read_blacklist, query_blacklist};
+    use crate::session::CurrentAccount;
+    use axum::http::StatusCode;
+    use std::collections::HashSet;
+    use uuid::Uuid;
+
+    fn viewer(perms: &[&str]) -> CurrentAccount {
+        CurrentAccount {
+            account_id: Uuid::nil(),
+            state_id: None,
+            is_superadmin: false,
+            permissions: perms
+                .iter()
+                .map(|p| (*p).to_string())
+                .collect::<HashSet<_>>(),
+            authenticated_at: chrono::Utc::now(),
+            session_id: Uuid::nil(),
+            mfa_at: None,
+            mfa_method: None,
+            local: false,
+            recovery: false,
+            guest: perms.is_empty(),
+        }
+    }
+
+    #[test]
+    fn blacklist_read_is_denied_without_permission() {
+        let err = may_read_blacklist(&viewer(&[])).unwrap_err();
+        assert_eq!(err.0, StatusCode::FORBIDDEN);
+        assert!(may_read_blacklist(&viewer(&["blacklist.manage"])).is_ok());
+        assert!(may_read_blacklist(&viewer(&["reporter.manage"])).is_ok());
+        assert!(may_read_blacklist(&viewer(&["hr.audit.view"])).is_ok());
+    }
+
+    #[test]
+    fn blacklist_sort_is_a_whitelist() {
+        assert!(blacklist_order(None, None).is_ok());
+        assert!(blacklist_order(Some("name;drop"), Some("asc")).is_err());
+        assert!(blacklist_order(None, Some("desc")).is_err());
+        assert!(blacklist_order(Some("added"), Some("nope")).is_err());
+        assert!(
+            blacklist_order(Some("name"), Some("asc"))
+                .unwrap()
+                .starts_with("lower(name)")
+        );
+    }
+
+    #[tokio::test]
+    async fn blacklist_page_bounds_and_denied_viewer() {
+        let Some(url) = std::env::var("DATABASE_URL").ok() else {
+            eprintln!("DATABASE_URL not set; skipping");
+            return;
+        };
+        let _lock = crate::exclusive_db_test(&url).await;
+        let db = sqlx::PgPool::connect(&url).await.expect("connect");
+        sqlx::migrate!("../../migrations")
+            .run(&db)
+            .await
+            .expect("migrate");
+
+        let denied = query_blacklist(&db, &viewer(&[]), &BlacklistQuery::default())
+            .await
+            .unwrap_err();
+        assert_eq!(denied.0, StatusCode::FORBIDDEN);
+
+        let marker = format!("Demo Blacklist {}", Uuid::new_v4().simple());
+        for i in 0..30 {
+            sqlx::query(
+                "INSERT INTO blacklist_entries (source, entity_id, entity_type, name, reason, added_by)
+                 VALUES ('sovrel', $1, 'character', $2, 'demo reason', 'Demo Officer')",
+            )
+            .bind(8_800_000_000_000_i64 + i)
+            .bind(format!("{marker} {i}"))
+            .execute(&db)
+            .await
+            .unwrap();
+        }
+        let reader = viewer(&["hr.audit.view"]);
+        let q = BlacklistQuery {
+            q: Some(marker.clone()),
+            limit: Some(25),
+            ..BlacklistQuery::default()
+        };
+        let page = query_blacklist(&db, &reader, &q).await.unwrap();
+        assert_eq!(page["total"], 30);
+        assert_eq!(page["entries"].as_array().unwrap().len(), 25);
+        assert_eq!(page["limit"], 25);
+        let q2 = BlacklistQuery {
+            q: Some(marker.clone()),
+            limit: Some(25),
+            offset: Some(25),
+            ..BlacklistQuery::default()
+        };
+        let next = query_blacklist(&db, &reader, &q2).await.unwrap();
+        assert_eq!(next["entries"].as_array().unwrap().len(), 5);
+        let q3 = BlacklistQuery {
+            q: Some(marker.clone()),
+            limit: Some(25),
+            offset: Some(10_000),
+            ..BlacklistQuery::default()
+        };
+        let empty = query_blacklist(&db, &reader, &q3).await.unwrap();
+        assert!(empty["entries"].as_array().unwrap().is_empty());
+        assert_eq!(empty["total"], 30);
+        let bad = BlacklistQuery {
+            limit: Some(15),
+            ..BlacklistQuery::default()
+        };
+        assert_eq!(
+            query_blacklist(&db, &reader, &bad).await.unwrap_err().0,
+            StatusCode::BAD_REQUEST
+        );
+        let far = BlacklistQuery {
+            offset: Some(-5),
+            ..BlacklistQuery::default()
+        };
+        assert_eq!(
+            query_blacklist(&db, &reader, &far).await.unwrap_err().0,
+            StatusCode::BAD_REQUEST
+        );
+        sqlx::query("DELETE FROM blacklist_entries WHERE name LIKE $1")
+            .bind(format!("{marker}%"))
+            .execute(&db)
+            .await
+            .unwrap();
     }
 }

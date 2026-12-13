@@ -2,11 +2,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Ban, Loader2, Play, Plus, Send, Trash2 } from "lucide-react";
 import { apiGet, apiSend, errorMessage } from "../lib/api";
 import { evePortrait } from "../lib/eveImages";
 import { RulesTab } from "./CheckRules";
+import { Pagination, SortHeader, isPageSize, type PageSize } from "../components/Pager";
+import { useT } from "../i18n";
 
 /* Types: mirror crates/core-api/src/reporter/api.rs */
 
@@ -122,7 +124,7 @@ function useAction() {
 
 function Page({ title, lead, children }: { title: string; lead: string; children: React.ReactNode }) {
   return (
-    <div className="nx-quick mx-auto max-w-5xl space-y-4">
+    <div className="nx-quick page-wide space-y-4">
       <header>
         <h1 className="text-xl font-bold text-slate-100">{title}</h1>
         <p className="mt-1 text-sm text-slate-400">{lead}</p>
@@ -637,15 +639,54 @@ interface Entry {
 }
 interface BlacklistView {
   entries: Entry[];
+  total: number;
+  limit: number;
+  offset: number;
   counts: Record<string, number>;
   can_manage: boolean;
   restriction_level: number;
 }
 
+const BL_SORTS = ["name", "type", "source", "added", "restriction"] as const;
+
 export function BlacklistPage() {
-  const [q, setQ] = useState("");
-  const [source, setSource] = useState("");
-  const url = `/api/v1/blacklist?${new URLSearchParams({ ...(q.trim() ? { q: q.trim() } : {}), ...(source ? { source } : {}) })}`;
+  const { t } = useT();
+  const [params, setParams] = useSearchParams();
+  const source = params.get("source") ?? "";
+  const sort = BL_SORTS.includes((params.get("sort") ?? "name") as (typeof BL_SORTS)[number]) ? (params.get("sort") ?? "name") : "name";
+  const dir = params.get("dir") === "desc" ? "desc" : "asc";
+  const limit: PageSize = isPageSize(Number(params.get("limit"))) ? (Number(params.get("limit")) as PageSize) : 50;
+  const offset = Math.max(0, Number(params.get("offset") ?? 0) || 0);
+  const [q, setQ] = useState(params.get("q") ?? "");
+  const set = (patch: Record<string, string | null>, resetOffset = true) => {
+    const next = new URLSearchParams(params);
+    for (const [k, v] of Object.entries(patch)) {
+      if (v) next.set(k, v);
+      else next.delete(k);
+    }
+    if (resetOffset && !("offset" in patch)) next.delete("offset");
+    setParams(next, { replace: true });
+  };
+  useEffect(() => {
+    const handle = setTimeout(() => {
+      if ((params.get("q") ?? "") === q.trim()) return;
+      const next = new URLSearchParams(params);
+      if (q.trim()) next.set("q", q.trim());
+      else next.delete("q");
+      next.delete("offset");
+      setParams(next, { replace: true });
+    }, 300);
+    return () => clearTimeout(handle);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q]);
+  const url = `/api/v1/blacklist?${new URLSearchParams({
+    limit: String(limit),
+    offset: String(offset),
+    sort,
+    dir,
+    ...(params.get("q") ? { q: params.get("q")! } : {}),
+    ...(source ? { source } : {}),
+  })}`;
   const { data, error, reload } = useLoad<BlacklistView>(url);
   const [name, setName] = useState("");
   const [reason, setReason] = useState("");
@@ -656,15 +697,16 @@ export function BlacklistPage() {
       title="Blacklist"
       lead="Blacklisting an account, or a character on the Sovrel blacklist, blocks that character from signing in and ends its sessions. Corporation entries, alliance entries and the alliance sheet do not block sign-in: they flag dealings in reports. Blacklist an account from its Report tab; add anyone else here."
     >
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
       {data?.can_manage && (
-        <section className={`${card} space-y-2`}>
+        <section className={`${card} space-y-2 xl:col-start-2`}>
           <h2 className="text-sm font-semibold text-slate-200">Add to the Sovrel blacklist</h2>
           <div className="flex flex-wrap gap-2">
             <input className={`${input} min-w-56 flex-1`} placeholder="Exact character, corporation or alliance name" value={name} onChange={(e) => setName(e.target.value)} />
             <select className={input} value={restriction} onChange={(e) => setRestriction(Number(e.target.value))}>
-              {["Reason: anyone who can read the list", "Reason: restricted", "Reason: ultra restricted"].slice(0, data.restriction_level + 1).map((t, i) => (
-                <option key={t} value={i}>
-                  {t}
+              {["Reason: anyone who can read the list", "Reason: restricted", "Reason: ultra restricted"].slice(0, data.restriction_level + 1).map((label, i) => (
+                <option key={label} value={i}>
+                  {label}
                 </option>
               ))}
             </select>
@@ -688,67 +730,96 @@ export function BlacklistPage() {
           {a.view}
         </section>
       )}
-      <section className={`${card} space-y-3`}>
+      <section className={`${card} space-y-3 xl:col-start-1 xl:row-start-1`}>
         <div className="flex flex-wrap items-center gap-2">
-          <input className={`${input} min-w-56 flex-1`} placeholder="Search names" value={q} onChange={(e) => setQ(e.target.value)} />
-          <select className={input} value={source} onChange={(e) => setSource(e.target.value)}>
-            <option value="">Both lists</option>
-            <option value="sovrel">Sovrel ({data?.counts.sovrel ?? 0})</option>
-            <option value="alliance">Alliance sheet ({data?.counts.alliance ?? 0})</option>
+          <input className={`${input} min-w-56 flex-1`} placeholder={t("blacklist.search")} aria-label={t("blacklist.search")} value={q} onChange={(e) => setQ(e.target.value)} />
+          <select className={input} value={source} aria-label={t("blacklist.col.source")} onChange={(e) => set({ source: e.target.value || null })}>
+            <option value="">{t("blacklist.source.both")}</option>
+            <option value="sovrel">{t("blacklist.source.sovrel")} ({data?.counts.sovrel ?? 0})</option>
+            <option value="alliance">{t("blacklist.source.alliance")} ({data?.counts.alliance ?? 0})</option>
           </select>
         </div>
-        {error && <p className="text-xs text-red-300">{error}</p>}
+        {error && <p className="text-sm text-crit">{error}</p>}
         {!data ? (
           <Loader2 className="mx-auto h-5 w-5 animate-spin text-slate-500" />
-        ) : data.entries.length === 0 ? (
-          <p className="text-xs text-slate-500">No entries.</p>
         ) : (
-          <ul className="divide-y divide-line/60">
-            {data.entries.map((e) => (
-              <li key={e.id} className="flex items-start gap-3 py-2 text-sm">
-                {e.entity_id ? (
-                  <img src={evePortrait(imgKind(e.entity_type), e.entity_id, 32)} alt="" className="h-8 w-8 rounded" />
-                ) : (
-                  <span className="h-8 w-8 rounded bg-canvas" title="Name not found in EVE" />
-                )}
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    {e.account_id ? (
-                      <Link to={`/account/${e.account_id}?tab=report`} className="font-semibold text-accent hover:underline">
-                        {e.name}
-                      </Link>
-                    ) : (
-                      <span className="font-semibold text-slate-100">{e.name}</span>
-                    )}
-                    <span className="text-[11px] text-slate-500">
-                      {e.entity_type} · {e.source === "alliance" ? "alliance sheet" : "Sovrel"}
-                      {e.main_name && e.main_name !== e.name && <> · main {e.main_name}</>}
-                      {e.added_on && <> · {e.added_on}</>}
-                      {e.added_by && <> · by {e.added_by}</>}
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-400">{e.reason || <em className="text-slate-500">Reason restricted</em>}</p>
-                </div>
-                {data.can_manage && e.source === "sovrel" && !e.account_id && (
-                  <button
-                    className="text-slate-500 hover:text-red-300"
-                    aria-label={`Remove ${e.name}`}
-                    onClick={() =>
-                      window.confirm(`Remove ${e.name} from the Sovrel blacklist?`) &&
-                      a.run(async () => {
-                        await apiSend("DELETE", `/api/v1/blacklist/${e.id}`);
-                        reload();
-                      })
-                    }
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-line">
+                    <SortHeader label={t("blacklist.col.name")} column="name" sort={sort} dir={dir} onSort={(column) => set({ sort: column, dir: sort === column && dir === "asc" ? "desc" : "asc" })} />
+                    <SortHeader label={t("blacklist.col.type")} column="type" sort={sort} dir={dir} onSort={(column) => set({ sort: column, dir: sort === column && dir === "asc" ? "desc" : "asc" })} />
+                    <SortHeader label={t("blacklist.col.source")} column="source" sort={sort} dir={dir} onSort={(column) => set({ sort: column, dir: sort === column && dir === "asc" ? "desc" : "asc" })} />
+                    <SortHeader label={t("blacklist.col.added")} column="added" sort={sort} dir={dir} onSort={(column) => set({ sort: column, dir: sort === column && dir === "asc" ? "desc" : "asc" })} />
+                    <th className="py-2 pr-3 text-left text-[13px] font-semibold tracking-wide text-slate-400 uppercase">{t("blacklist.col.reason")}</th>
+                    <th className="py-2 text-left text-[13px] font-semibold tracking-wide text-slate-400 uppercase"><span className="sr-only">{t("groups.col.action")}</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.entries.length === 0 && (
+                    <tr>
+                      <td colSpan={6} className="py-6 text-center text-slate-400">{t("blacklist.empty")}</td>
+                    </tr>
+                  )}
+                  {data.entries.map((e) => (
+                    <tr key={e.id} className="border-b border-line/50 align-top hover:bg-raised/40">
+                      <th scope="row" className="py-2 pr-3 text-left font-semibold text-slate-100">
+                        <span className="flex items-center gap-2">
+                          {e.entity_id ? (
+                            <img src={evePortrait(imgKind(e.entity_type), e.entity_id, 32)} alt="" className="h-7 w-7 rounded" />
+                          ) : (
+                            <span className="h-7 w-7 rounded bg-canvas" title="Name not found in EVE" />
+                          )}
+                          {e.account_id ? (
+                            <Link to={`/account/${e.account_id}?tab=report`} className="hover:underline">{e.name}</Link>
+                          ) : (
+                            e.name
+                          )}
+                        </span>
+                        {e.main_name && e.main_name !== e.name && <div className="mt-0.5 pl-9 text-[13px] font-normal text-slate-400">main {e.main_name}</div>}
+                      </th>
+                      <td className="py-2 pr-3 text-slate-300">{e.entity_type}</td>
+                      <td className="py-2 pr-3 text-slate-300">{e.source === "alliance" ? t("blacklist.source.alliance") : t("blacklist.source.sovrel")}</td>
+                      <td className="py-2 pr-3 text-slate-400">
+                        {e.added_on || "—"}
+                        {e.added_by && <div className="text-[13px]">{e.added_by}</div>}
+                      </td>
+                      <td className="py-2 pr-3 text-slate-300">{e.reason || <em className="text-slate-500">{t("blacklist.restricted")}</em>}</td>
+                      <td className="py-2">
+                        {data.can_manage && e.source === "sovrel" && !e.account_id && (
+                          <button
+                            type="button"
+                            className="text-slate-400 hover:text-crit"
+                            aria-label={t("blacklist.remove", { name: e.name })}
+                            onClick={() =>
+                              window.confirm(`Remove ${e.name} from the Sovrel blacklist?`) &&
+                              a.run(async () => {
+                                await apiSend("DELETE", `/api/v1/blacklist/${e.id}`);
+                                reload();
+                              })
+                            }
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <Pagination
+              offset={data.offset}
+              limit={isPageSize(data.limit) ? data.limit : limit}
+              total={data.total}
+              onOffset={(next) => set({ offset: next ? String(next) : null }, false)}
+              onLimit={(next) => set({ limit: String(next) })}
+            />
+          </>
         )}
       </section>
+      </div>
     </Page>
   );
 }
@@ -813,7 +884,7 @@ export function HrQueue() {
           ["rejected", "Rejected"],
           ["all", "All"],
         ].map(([k, t]) => (
-          <button key={k} onClick={() => setStatus(k)} className={`rounded-full px-2.5 py-1 text-xs ${status === k ? "bg-accent/15 text-accent" : "text-slate-400 hover:text-slate-200"}`}>
+          <button key={k} type="button" onClick={() => setStatus(k)} className={`rounded-full px-2.5 py-1 text-sm ${status === k ? "chip-on" : "text-slate-400 hover:text-slate-200"}`}>
             {t}
           </button>
         ))}
@@ -825,64 +896,71 @@ export function HrQueue() {
       ) : data.applicants.length === 0 ? (
         <p className={`${card} text-sm text-slate-400`}>Nobody here.</p>
       ) : (
-        <ul className="space-y-2">
-          {data.applicants.map((p) => (
-            <li key={p.account_id} className={`${card} flex flex-wrap items-start gap-3`}>
-              {p.main_id && <img src={evePortrait("characters", p.main_id, 64)} alt="" className="h-10 w-10 rounded-xl" />}
-              <div className="min-w-0 flex-1 space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  {data.can_view_reports ? (
-                    <Link to={`/account/${p.account_id}?tab=report`} className="font-semibold text-slate-100 hover:text-accent">
-                      {p.main_name ?? "Unknown"}
-                    </Link>
-                  ) : (
-                    <span className="font-semibold text-slate-100">{p.main_name ?? "Unknown"}</span>
+        <div className="overflow-x-auto rounded-xl border border-line bg-surface">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-line text-left text-[13px] font-semibold tracking-wide text-slate-400 uppercase">
+                <th className="px-3 py-2">Pilot</th>
+                <th className="px-3 py-2">Corporation</th>
+                <th className="px-3 py-2">Status</th>
+                <th className="px-3 py-2">Report</th>
+                <th className="px-3 py-2">Signed up</th>
+                {data.can_act && <th className="px-3 py-2">Action</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {data.applicants.map((p) => (
+                <tr key={p.account_id} className="border-b border-line/50 align-top hover:bg-raised/40">
+                  <th scope="row" className="px-3 py-2 text-left font-semibold text-slate-100">
+                    <span className="flex items-center gap-2">
+                      {p.main_id && <img src={evePortrait("characters", p.main_id, 64)} alt="" className="h-7 w-7 rounded-full" />}
+                      {data.can_view_reports ? (
+                        <Link to={`/account/${p.account_id}?tab=report`} className="hover:underline">{p.main_name ?? "Unknown"}</Link>
+                      ) : (
+                        p.main_name ?? "Unknown"
+                      )}
+                    </span>
+                  </th>
+                  <td className="px-3 py-2 text-slate-300">{p.corporation ?? "—"}</td>
+                  <td className="px-3 py-2">
+                    <span className={`rounded-full px-2 py-0.5 text-[13px] ${STATUS_STYLE[p.status]}`}>
+                      {p.status}
+                      {p.claimed_by && ` · ${p.claimed_by}`}
+                    </span>
+                    {p.blacklisted && <div className="mt-1 text-[13px] font-semibold text-crit">Blacklisted</div>}
+                  </td>
+                  <td className="px-3 py-2 text-slate-300">
+                    {(p.high ?? 0) > 0 && <span className="mr-2 text-crit">{p.high} High</span>}
+                    {(p.medium ?? 0) > 0 && <span className="mr-2 text-warn">{p.medium} Medium</span>}
+                    {p.top && <div className="max-w-md text-slate-400">{p.top}</div>}
+                    {!p.summary_built && <div className="text-slate-500">Not checked yet</div>}
+                    {p.note && <div className="text-slate-500">Note: {p.note}</div>}
+                  </td>
+                  <td className="px-3 py-2 whitespace-nowrap text-slate-400">{when(p.registered)}</td>
+                  {data.can_act && (
+                    <td className="px-3 py-2">
+                      <div className="flex flex-wrap gap-1.5">
+                        {p.status === "new" && (
+                          <button type="button" className={button} disabled={a.busy} onClick={() => act(p.account_id, "claim")}>Claim</button>
+                        )}
+                        {p.status === "claimed" && p.claimed_by_me && (
+                          <>
+                            <button type="button" className={button} disabled={a.busy} onClick={() => act(p.account_id, "approve")}>Approve</button>
+                            <button type="button" className={button} disabled={a.busy} onClick={() => act(p.account_id, "reject")}>Reject</button>
+                            <button type="button" className={button} disabled={a.busy} onClick={() => act(p.account_id, "release")}>Release</button>
+                          </>
+                        )}
+                        {(p.status === "approved" || p.status === "rejected") && (
+                          <button type="button" className={button} disabled={a.busy} onClick={() => act(p.account_id, "reopen")}>Reopen</button>
+                        )}
+                      </div>
+                    </td>
                   )}
-                  <span className={`rounded-full px-2 py-0.5 text-[11px] ${STATUS_STYLE[p.status]}`}>
-                    {p.status}
-                    {p.claimed_by && ` · ${p.claimed_by}`}
-                  </span>
-                  {p.blacklisted && <span className="rounded-full bg-red-500/20 px-2 py-0.5 text-[11px] font-semibold text-red-200">Blacklisted</span>}
-                  {(p.high ?? 0) > 0 && <span className="rounded-full bg-red-500/15 px-2 py-0.5 text-[11px] text-red-300">{p.high} High</span>}
-                  {(p.medium ?? 0) > 0 && <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] text-amber-300">{p.medium} Medium</span>}
-                </div>
-                <p className="text-xs text-slate-400">
-                  {p.corporation ?? "—"} · {p.characters} character{p.characters === 1 ? "" : "s"} · signed up {when(p.registered)}
-                  {!p.summary_built && " · not checked yet"}
-                </p>
-                {p.top && <p className="text-xs text-slate-300">{p.top}</p>}
-                {p.note && <p className="text-xs text-slate-500">Note: {p.note}</p>}
-              </div>
-              {data.can_act && (
-                <div className="flex flex-wrap gap-1.5">
-                  {p.status === "new" && (
-                    <button className={button} disabled={a.busy} onClick={() => act(p.account_id, "claim")}>
-                      Claim
-                    </button>
-                  )}
-                  {p.status === "claimed" && p.claimed_by_me && (
-                    <>
-                      <button className={button} disabled={a.busy} onClick={() => act(p.account_id, "approve")}>
-                        Approve
-                      </button>
-                      <button className={button} disabled={a.busy} onClick={() => act(p.account_id, "reject")}>
-                        Reject
-                      </button>
-                      <button className={button} disabled={a.busy} onClick={() => act(p.account_id, "release")}>
-                        Release
-                      </button>
-                    </>
-                  )}
-                  {(p.status === "approved" || p.status === "rejected") && (
-                    <button className={button} disabled={a.busy} onClick={() => act(p.account_id, "reopen")}>
-                      Reopen
-                    </button>
-                  )}
-                </div>
-              )}
-            </li>
-          ))}
-        </ul>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </Page>
   );

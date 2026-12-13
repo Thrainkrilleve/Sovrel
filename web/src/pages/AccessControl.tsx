@@ -9,6 +9,7 @@ import { ListSkeleton } from "../components/Skeleton";
 import { ListSearch, PAGE_SIZE, Pager } from "../components/Pager";
 import { evePortrait } from "../lib/eveImages";
 import { useMe } from "../lib/me";
+import { useT } from "../i18n";
 import { GroupRules } from "../components/GroupRules";
 
 /* ── API shapes (mirror crates/core-api/src/admin.rs) ─────────────────────────── */
@@ -308,7 +309,7 @@ function StatesTab({ data, onChanged }: { data: Access; onChanged: () => void })
               <button
                 onClick={() => setSelected(s.id)}
                 className={`w-full rounded-xl border px-3.5 py-3 text-left transition-colors ${
-                  s.id === selected ? "border-accent/60 bg-accent/10" : "border-line bg-surface hover:border-slate-600"
+                  s.id === selected ? "is-selected border-line" : "border-line bg-surface hover:border-slate-600"
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
@@ -792,43 +793,84 @@ function GroupsTab({
     initialId && data.groups.some((g) => g.id === initialId) ? initialId : (data.groups[0]?.id ?? "new"),
   );
   const current = data.groups.find((g) => g.id === selected);
+  const { t } = useT();
+  const [query, setQuery] = useState("");
+  const [kind, setKind] = useState<"all" | GroupDef["kind"]>("all");
   useEffect(() => {
     if (selected !== "new" && !current) setSelected(data.groups[0]?.id ?? "new");
   }, [selected, current, data.groups]);
+  const needle = query.trim().toLowerCase();
+  const shown = data.groups.filter((g) => {
+    if (kind !== "all" && g.kind !== kind) return false;
+    return !needle || `${g.name} ${g.description}`.toLowerCase().includes(needle);
+  });
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[280px_1fr]">
-      <aside className="space-y-2">
-        <p className="px-1 text-xs text-slate-400">Groups add permissions on top of a pilot’s State: SIGs, fleet commanders, directors.</p>
-        <ul className="space-y-1.5">
-          {data.groups.map((g) => (
-            <li key={g.id}>
+    <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.1fr)_minmax(26rem,34rem)]">
+      <section className="space-y-2 rounded-xl border border-line bg-surface p-3">
+        <p className="px-1 text-sm text-slate-400">Groups add permissions on top of a pilot’s State: SIGs, fleet commanders, directors.</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <ListSearch value={query} onChange={setQuery} placeholder={t("groups.search")} />
+          <div className="flex flex-wrap gap-1">
+            {(["all", "open", "requestable", "hidden", "auto"] as const).map((k) => (
               <button
-                onClick={() => setSelected(g.id)}
-                className={`w-full rounded-xl border px-3.5 py-3 text-left transition-colors ${
-                  g.id === selected ? "border-accent/60 bg-accent/10" : "border-line bg-surface hover:border-slate-600"
-                }`}
+                key={k}
+                type="button"
+                onClick={() => setKind(k)}
+                className={`rounded-full px-2.5 py-1 text-sm ${kind === k ? "chip-on" : "text-slate-400 hover:text-slate-200"}`}
               >
-                <div className="truncate font-semibold text-slate-100">{g.name}</div>
-                <div className="mt-1 flex gap-3 text-xs text-slate-400">
-                  <span className="capitalize">{g.kind}</span>
-                  <span>
-                    {g.member_count} member{g.member_count === 1 ? "" : "s"}
-                  </span>
-                </div>
+                {t(`groups.filter.${k}`)}
               </button>
-            </li>
-          ))}
-        </ul>
+            ))}
+          </div>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-line text-left text-[13px] font-semibold tracking-wide text-slate-400 uppercase">
+                <th className="py-2 pr-3">{t("groups.col.name")}</th>
+                <th className="py-2 pr-3">{t("groups.col.type")}</th>
+                <th className="py-2">{t("groups.col.members")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((g) => (
+                <tr
+                  key={g.id}
+                  tabIndex={0}
+                  aria-selected={g.id === selected}
+                  onClick={() => setSelected(g.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setSelected(g.id);
+                    }
+                  }}
+                  className={`cursor-pointer border-b border-line/50 ${g.id === selected ? "is-selected" : "hover:bg-raised/40"}`}
+                >
+                  <th scope="row" className="py-2 pr-3 text-left font-semibold text-slate-100">{g.name}</th>
+                  <td className="py-2 pr-3 text-slate-300">{t(`groups.filter.${g.kind}`)}</td>
+                  <td className="py-2 font-mono-tabular text-slate-300">{g.member_count}</td>
+                </tr>
+              ))}
+              {shown.length === 0 && (
+                <tr>
+                  <td colSpan={3} className="py-4 text-slate-400">{t("groups.empty")}</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
         <button
+          type="button"
           onClick={() => setSelected("new")}
-          className={`flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-dashed py-3 text-xs font-semibold transition-colors ${
-            selected === "new" ? "border-accent text-accent" : "border-line text-slate-400 hover:border-accent hover:text-accent"
+          className={`flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed py-2 text-sm font-semibold ${
+            selected === "new" ? "chip-on" : "border-line text-slate-400 hover:text-slate-200"
           }`}
         >
           <Plus className="h-3.5 w-3.5" /> New Group
         </button>
-      </aside>
+      </section>
 
       <div className="rounded-xl border border-line bg-surface p-5">
         {selected === "new" ? (

@@ -14,6 +14,7 @@ import { HrSnapshotTab } from "./HrSnapshot";
 import { useMe } from "../lib/me";
 import { StructureHint } from "../components/StructureHint";
 import { ListSkeleton } from "../components/Skeleton";
+import { TrainingQueue, queueProgress } from "../components/TrainingQueue";
 
 /* ------------------------------------------------------------------------ */
 /* Types: mirror crates/core-api/src/account.rs                             */
@@ -78,14 +79,6 @@ function ago(s: string | null | undefined): string {
   if (mins < 60) return `${mins} min ago`;
   if (mins < 48 * 60) return `${Math.round(mins / 60)} h ago`;
   return `${Math.round(mins / 1440)} days ago`;
-}
-function until(s: string | null): string {
-  if (!s) return "paused";
-  const mins = Math.round((new Date(s).getTime() - Date.now()) / 60000);
-  if (mins <= 0) return "done";
-  if (mins < 60) return `${mins} min`;
-  if (mins < 48 * 60) return `${Math.floor(mins / 60)} h ${mins % 60} min`;
-  return `${Math.floor(mins / 1440)} d ${Math.floor((mins % 1440) / 60)} h`;
 }
 const placeName = (names: Record<string, string>, id: number) =>
   names[id] ?? (id > 1e12 ? `Player structure #${id}` : id >= 30000000 && id < 33000000 ? `System #${id}` : `#${id}`);
@@ -212,7 +205,7 @@ export function Account() {
               )}
             </div>
           </div>
-          <dl className="grid grid-cols-2 gap-x-6 gap-y-1 sm:grid-cols-5">
+          <dl className="grid w-full grid-cols-2 gap-x-6 gap-y-1 sm:w-auto sm:grid-cols-5">
             <Total label="Characters" value={data.characters.length} />
             <Total label="Skill points" value={sp(data.totals.total_sp)} />
             <Total label="Wallets" value={`${isk(data.totals.balance)} ISK`} />
@@ -279,7 +272,7 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
   return (
     <button
       onClick={onClick}
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs ${active ? "border-accent bg-accent/12 text-slate-100" : "border-line text-slate-400 hover:text-slate-200"}`}
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-sm ${active ? "chip-on border-transparent" : "border-line text-slate-400 hover:text-slate-200"}`}
     >
       {children}
     </button>
@@ -518,7 +511,7 @@ function SkillsTab({ account, character }: { account: Overview; character: numbe
           Showing <strong className="text-slate-200">{who?.character_name}</strong>. Skills are per character; pick one above.
         </p>
       )}
-      <div className="grid gap-4 lg:grid-cols-[1fr_22rem]">
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(28rem,36rem)]">
         <section className={card}>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <Total label="Total" value={`${sp(data.total_sp ?? 0)} SP`} />
@@ -528,35 +521,24 @@ function SkillsTab({ account, character }: { account: Overview; character: numbe
           </div>
           <SpChart points={data.history} />
         </section>
-        <section className={card}>
-          <h2 className="mb-2 text-sm font-semibold text-slate-100">Training queue</h2>
+        <section className={`${card} xl:col-span-1`}>
+          <h2 className="mb-3 text-sm font-semibold text-slate-100">Training queue</h2>
           {data.queue.length === 0 ? (
-            <p className="text-xs text-warn/80">The skill queue is empty.</p>
+            <p className="text-sm text-warn/80">The skill queue is empty.</p>
           ) : (
-            <ol className="max-h-64 space-y-1.5 overflow-y-auto">
-              {data.queue.map((q, i) => {
-                const span = (q.level_end_sp ?? 0) - (q.level_start_sp ?? 0);
-                const done = i === 0 && span > 0 && q.training_start_sp != null ? ((q.training_start_sp - (q.level_start_sp ?? 0)) / span) * 100 : 0;
-                return (
-                  <li key={q.queue_position} className="text-xs">
-                    <div className="flex justify-between gap-2 text-slate-300">
-                      <button className="flex min-w-0 items-center gap-1.5 truncate text-left hover:text-slate-100" onClick={() => pick(q.skill_id)}>
-                        <span className={`h-2 w-2 shrink-0 rounded-full ${colorOf(q.group_name ?? "Other").bg}`} />
-                        <span className="truncate">
-                          {q.name ?? `#${q.skill_id}`} {ROMAN[q.finished_level]}
-                        </span>
-                      </button>
-                      <span className="font-mono-tabular text-slate-400">{until(q.finish_date)}</span>
-                    </div>
-                    {i === 0 && (
-                      <div className="mt-0.5 h-1 rounded bg-canvas">
-                        <div className="h-1 rounded bg-accent/70" style={{ width: `${Math.max(2, Math.min(100, done))}%` }} />
-                      </div>
-                    )}
-                  </li>
-                );
-              })}
-            </ol>
+            <TrainingQueue
+              rows={data.queue.map((q, i) => ({
+                key: q.queue_position,
+                name: q.name ?? `#${q.skill_id}`,
+                level: q.finished_level,
+                finish: q.finish_date,
+                progress: i === 0 ? queueProgress(q) : null,
+              }))}
+              onPick={(key) => {
+                const row = data.queue.find((q) => q.queue_position === key);
+                if (row) pick(row.skill_id);
+              }}
+            />
           )}
         </section>
       </div>

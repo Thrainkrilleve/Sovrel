@@ -23,7 +23,37 @@ use std::collections::HashMap;
 use uuid::Uuid;
 
 pub const PERMISSION: &str = "admin.audit.view";
+/// Default page size. Callers may ask for 25, 50 or 100; anything else is rejected.
 pub const PAGE_SIZE: i64 = 50;
+const PAGE_SIZES: [i64; 3] = [25, 50, 100];
+/// Offset past this is rejected rather than scanning the log.
+const MAX_OFFSET: i64 = 100_000;
+
+/// `limit` must be 25, 50 or 100 (50 when omitted). `offset` wins over `page`.
+/// A negative page, an offset outside `0..=MAX_OFFSET`, or a page past 200 is an error.
+pub(crate) fn page_window(
+    limit: Option<i64>,
+    offset: Option<i64>,
+    page: i64,
+) -> Result<(i64, i64), AdminError> {
+    let limit = limit.unwrap_or(PAGE_SIZE);
+    if !PAGE_SIZES.contains(&limit) {
+        return Err(bad("Page size must be 25, 50 or 100"));
+    }
+    let offset = match offset {
+        Some(offset) => offset,
+        None => {
+            if !(0..=200).contains(&page) {
+                return Err(bad("Page out of range"));
+            }
+            page.saturating_mul(limit)
+        }
+    };
+    if !(0..=MAX_OFFSET).contains(&offset) {
+        return Err(bad("Page out of range"));
+    }
+    Ok((limit, offset))
+}
 
 pub fn router() -> Router<AppState> {
     Router::new().route("/admin/audit", get(list))
@@ -61,9 +91,58 @@ pub struct Filter {
     pub q: Option<String>,
     pub since: Option<DateTime<Utc>>,
     pub until: Option<DateTime<Utc>>,
-    /// 0-based.
+    /// 0-based. Used when `offset` is omitted, so older links still open the same page.
     #[serde(default)]
     pub page: i64,
+    /// 25, 50 or 100. Omitted means [`PAGE_SIZE`]. Any other value is rejected.
+    pub limit: Option<i64>,
+    /// Row offset. When set, `page` is ignored.
+    pub offset: Option<i64>,
+    /// Case-insensitive match on the actor's main character name or local-admin username.
+    pub actor_q: Option<String>,
+    /// `when`, `actor`, `action` or `target`. Omitted keeps newest-first.
+    pub sort: Option<String>,
+    /// `asc` or `desc`. With `sort` and no direction, `when` is newest-first and the others are ascending.
+    pub dir: Option<String>,
+}
+
+/// Whitelisted `ORDER BY`. The string is a static fragment, never the caller's text.
+pub(crate) fn audit_order(
+    sort: Option<&str>,
+    dir: Option<&str>,
+) -> Result<&'static str, AdminError> {
+    let sort = sort.map(str::trim).filter(|s| !s.is_empty());
+    let dir = dir.map(str::trim).filter(|s| !s.is_empty());
+    let Some(sort) = sort else {
+        return if dir.is_some() {
+            Err(bad("Choose a column to sort"))
+        } else {
+            Ok("l.id DESC")
+        };
+    };
+    let desc = match (sort, dir) {
+        (_, Some("desc")) => true,
+        (_, Some("asc")) => false,
+        (_, Some(_)) => return Err(bad("Sort direction must be asc or desc")),
+        ("when", None) => true,
+        (_, None) => false,
+    };
+    let sql = match (sort, desc) {
+        ("when", false) => "l.id ASC",
+        ("when", true) => "l.id DESC",
+        ("action", false) => "l.action ASC, l.id DESC",
+        ("action", true) => "l.action DESC, l.id DESC",
+        ("target", false) => "l.target_type ASC, l.target_id ASC, l.id DESC",
+        ("target", true) => "l.target_type DESC, l.target_id DESC, l.id DESC",
+        ("actor", false) => {
+            "(SELECT MIN(c.character_name) FROM characters c WHERE c.account_id = l.actor_account_id AND c.is_main) ASC NULLS LAST, l.id DESC"
+        }
+        ("actor", true) => {
+            "(SELECT MIN(c.character_name) FROM characters c WHERE c.account_id = l.actor_account_id AND c.is_main) DESC NULLS LAST, l.id DESC"
+        }
+        _ => return Err(bad("Unknown sort column")),
+    };
+    Ok(sql)
 }
 
 /// `%` and `_` typed by an admin match literally.
@@ -73,32 +152,7 @@ pub fn like_escape(s: &str) -> String {
         .replace('_', "\\_")
 }
 
-/// One page of entries, newest first, plus whether an older page exists.
-pub async fn fetch(
-    db: &sqlx::PgPool,
-    f: &Filter,
-    limit: i64,
-) -> Result<(Vec<Entry>, bool), AdminError> {
-    if f.page < 0 || f.page > 200 {
-        return Err(bad("Page out of range"));
-    }
-    let (action_exact, action_prefix) =
-        match f.action.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-            Some(a) if a.ends_with('.') => (None, Some(format!("{}%", like_escape(a)))),
-            Some(a) => (Some(a.to_string()), None),
-            None => (None, None),
-        };
-    let q =
-        f.q.as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(|s| format!("%{}%", like_escape(s)));
-    let account = f.account.map(|a| a.to_string());
-
-    let mut rows: Vec<Entry> = sqlx::query_as(
-        "SELECT id, created_at, action, actor_account_id, target_type, target_id, metadata,
-                host(client_ip) AS client_ip
-         FROM audit_logs l
+const AUDIT_WHERE: &str = "
          WHERE ($1::text IS NULL OR l.action = $1)
            AND ($2::text IS NULL OR l.action LIKE $2)
            AND ($3::uuid IS NULL OR l.actor_account_id = $3)
@@ -112,25 +166,90 @@ pub async fn fetch(
            AND ($5::text IS NULL OR l.target_id ILIKE $5 OR l.metadata::text ILIKE $5)
            AND ($6::timestamptz IS NULL OR l.created_at >= $6)
            AND ($7::timestamptz IS NULL OR l.created_at < $7)
-         ORDER BY l.id DESC
-         LIMIT $8 OFFSET $9",
-    )
-    .bind(action_exact)
-    .bind(action_prefix)
+           AND ($8::text IS NULL OR EXISTS (
+                SELECT 1 FROM characters c
+                WHERE c.account_id = l.actor_account_id AND c.is_main AND c.character_name ILIKE $8)
+             OR EXISTS (
+                SELECT 1 FROM local_admins a
+                WHERE a.account_id = l.actor_account_id AND a.username ILIKE $8))";
+
+fn contains_pattern(raw: Option<&str>) -> Result<Option<String>, AdminError> {
+    let Some(s) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
+        return Ok(None);
+    };
+    if s.chars().count() > 200 {
+        return Err(bad("Search is too long"));
+    }
+    Ok(Some(format!("%{}%", like_escape(s))))
+}
+
+/// One page of the audit log, plus the filtered total. Page size and offset are validated
+/// before any query. A viewer who fails [`authorize`] never reaches this.
+pub async fn fetch(db: &sqlx::PgPool, f: &Filter) -> Result<Fetched, AdminError> {
+    let (limit, offset) = page_window(f.limit, f.offset, f.page)?;
+    let order = audit_order(f.sort.as_deref(), f.dir.as_deref())?;
+    let (action_exact, action_prefix) =
+        match f.action.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            Some(a) if a.ends_with('.') => (None, Some(format!("{}%", like_escape(a)))),
+            Some(a) => (Some(a.to_string()), None),
+            None => (None, None),
+        };
+    let q = contains_pattern(f.q.as_deref())?;
+    let actor_q = contains_pattern(f.actor_q.as_deref())?;
+    let account = f.account.map(|a| a.to_string());
+
+    let total: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT COUNT(*) FROM audit_logs l {AUDIT_WHERE}"
+    )))
+    .bind(&action_exact)
+    .bind(&action_prefix)
     .bind(f.actor)
-    .bind(account)
-    .bind(q)
+    .bind(&account)
+    .bind(&q)
     .bind(f.since)
     .bind(f.until)
-    .bind(limit + 1)
-    .bind(f.page * limit)
+    .bind(&actor_q)
+    .fetch_one(db)
+    .await
+    .map_err(db_error)?;
+
+    let mut rows: Vec<Entry> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT id, created_at, action, actor_account_id, target_type, target_id, metadata,
+                host(client_ip) AS client_ip
+         FROM audit_logs l
+         {AUDIT_WHERE}
+         ORDER BY {order}
+         LIMIT $9 OFFSET $10"
+    )))
+    .bind(&action_exact)
+    .bind(&action_prefix)
+    .bind(f.actor)
+    .bind(&account)
+    .bind(&q)
+    .bind(f.since)
+    .bind(f.until)
+    .bind(&actor_q)
+    .bind(limit)
+    .bind(offset)
     .fetch_all(db)
     .await
     .map_err(db_error)?;
-    let more = rows.len() as i64 > limit;
-    rows.truncate(limit as usize);
     label(db, &mut rows).await?;
-    Ok((rows, more))
+    Ok(Fetched {
+        total,
+        limit,
+        offset,
+        has_more: offset + (rows.len() as i64) < total,
+        entries: rows,
+    })
+}
+
+pub struct Fetched {
+    pub entries: Vec<Entry>,
+    pub total: i64,
+    pub limit: i64,
+    pub offset: i64,
+    pub has_more: bool,
 }
 
 /// Fills in actor and target names with one query per kind of target.
@@ -217,10 +336,21 @@ pub(crate) async fn label(db: &sqlx::PgPool, rows: &mut [Entry]) -> Result<(), A
 #[derive(Serialize)]
 pub struct Page {
     entries: Vec<Entry>,
+    /// Floor of `offset / limit`, so a link that used `page` still round-trips.
     page: i64,
+    offset: i64,
+    limit: i64,
+    total: i64,
     has_more: bool,
     /// Every action seen so far, for the filter.
     actions: Vec<String>,
+}
+
+/// Fail closed: missing `admin.audit.view` is forbidden, before any row is read.
+pub(crate) fn authorize(account: &CurrentAccount) -> Result<(), AdminError> {
+    account
+        .require(PERMISSION)
+        .map_err(|(s, m)| (s, m.to_string()))
 }
 
 pub async fn list(
@@ -228,10 +358,8 @@ pub async fn list(
     account: CurrentAccount,
     Query(filter): Query<Filter>,
 ) -> Result<Json<Page>, AdminError> {
-    account
-        .require(PERMISSION)
-        .map_err(|(s, m)| (s, m.to_string()))?;
-    let (entries, has_more) = fetch(&state.db, &filter, PAGE_SIZE).await?;
+    authorize(&account)?;
+    let fetched = fetch(&state.db, &filter).await?;
     // Loose index scan: one probe per distinct action instead of reading the whole log.
     let actions: Vec<String> = sqlx::query_scalar(
         "WITH RECURSIVE a AS (
@@ -245,9 +373,12 @@ pub async fn list(
     .await
     .map_err(db_error)?;
     Ok(Json(Page {
-        entries,
-        page: filter.page,
-        has_more,
+        page: fetched.offset / fetched.limit,
+        offset: fetched.offset,
+        limit: fetched.limit,
+        total: fetched.total,
+        has_more: fetched.has_more,
+        entries: fetched.entries,
         actions,
     }))
 }
@@ -260,5 +391,133 @@ mod tests {
     fn like_escape_makes_wildcards_literal() {
         assert_eq!(like_escape("50%_off\\"), "50\\%\\_off\\\\");
         assert_eq!(like_escape("plain"), "plain");
+    }
+
+    #[test]
+    fn page_window_rejects_bad_bounds() {
+        assert!(page_window(Some(10), None, 0).is_err(), "only 25, 50, 100");
+        assert!(page_window(Some(0), None, 0).is_err());
+        assert!(page_window(Some(500), None, 0).is_err());
+        assert!(page_window(Some(25), Some(-1), 0).is_err());
+        assert!(page_window(Some(50), Some(100_001), 0).is_err());
+        assert!(page_window(None, None, -1).is_err());
+        assert!(page_window(None, None, 201).is_err());
+        assert_eq!(page_window(None, None, 0).unwrap(), (50, 0));
+        assert_eq!(page_window(Some(25), None, 3).unwrap(), (25, 75));
+        assert_eq!(page_window(Some(100), Some(100), 99).unwrap(), (100, 100));
+    }
+
+    #[test]
+    fn sort_is_a_whitelist() {
+        assert_eq!(audit_order(None, None).unwrap(), "l.id DESC");
+        assert!(audit_order(Some("id;drop"), Some("asc")).is_err());
+        assert!(audit_order(None, Some("desc")).is_err());
+        assert!(audit_order(Some("when"), Some("sideways")).is_err());
+        assert!(
+            audit_order(Some("when"), Some("asc"))
+                .unwrap()
+                .contains("ASC")
+        );
+        assert!(
+            !audit_order(Some("actor"), Some("desc"))
+                .unwrap()
+                .contains(';')
+        );
+    }
+
+    #[test]
+    fn audit_read_is_denied_without_permission() {
+        let viewer = crate::session::CurrentAccount {
+            account_id: Uuid::nil(),
+            state_id: None,
+            is_superadmin: false,
+            permissions: Default::default(),
+            authenticated_at: chrono::Utc::now(),
+            session_id: Uuid::nil(),
+            mfa_at: None,
+            mfa_method: None,
+            local: false,
+            recovery: false,
+            guest: true,
+        };
+        let err = authorize(&viewer).unwrap_err();
+        assert_eq!(err.0, axum::http::StatusCode::FORBIDDEN);
+
+        let mut allowed = viewer;
+        allowed.permissions.insert(PERMISSION.to_string());
+        assert!(authorize(&allowed).is_ok());
+    }
+
+    #[tokio::test]
+    async fn audit_page_respects_limit_and_offset() {
+        let Some(url) = std::env::var("DATABASE_URL").ok() else {
+            eprintln!("DATABASE_URL not set; skipping");
+            return;
+        };
+        let _lock = crate::exclusive_db_test(&url).await;
+        let db = sqlx::PgPool::connect(&url).await.expect("connect");
+        sqlx::migrate!("../../migrations")
+            .run(&db)
+            .await
+            .expect("migrate");
+        let actor: Uuid =
+            sqlx::query_scalar("INSERT INTO accounts (is_superadmin) VALUES (false) RETURNING id")
+                .fetch_one(&db)
+                .await
+                .unwrap();
+        sqlx::query(
+            "INSERT INTO characters (character_id, account_id, character_name, owner_hash, is_main, corporation_id)
+             VALUES ($1, $2, 'Demo Auditor', $3, TRUE, 98000099)",
+        )
+        .bind(9_100_000_000_099_i64)
+        .bind(actor)
+        .bind("hash-audit-demo")
+        .execute(&db)
+        .await
+        .unwrap();
+        for i in 0..30 {
+            sqlx::query(
+                "INSERT INTO audit_logs (actor_account_id, action, target_type, target_id, metadata)
+                 VALUES ($1, 'demo.page', 'account', $2, '{}'::jsonb)",
+            )
+            .bind(actor)
+            .bind(format!("demo-audit-{i}"))
+            .execute(&db)
+            .await
+            .unwrap();
+        }
+        let mut filter = Filter {
+            action: Some("demo.page".into()),
+            limit: Some(25),
+            ..Filter::default()
+        };
+        let page = fetch(&db, &filter).await.unwrap();
+        assert_eq!(page.total, 30);
+        assert_eq!(page.entries.len(), 25);
+        assert!(page.has_more);
+        filter.offset = Some(25);
+        let next = fetch(&db, &filter).await.unwrap();
+        assert_eq!(next.entries.len(), 5);
+        assert!(!next.has_more);
+        filter.offset = Some(500);
+        let empty = fetch(&db, &filter).await.unwrap();
+        assert!(empty.entries.is_empty());
+        assert_eq!(empty.total, 30);
+        filter.limit = Some(10);
+        assert!(fetch(&db, &filter).await.is_err());
+        sqlx::query("DELETE FROM audit_logs WHERE action = 'demo.page'")
+            .execute(&db)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM characters WHERE character_id = $1")
+            .bind(9_100_000_000_099_i64)
+            .execute(&db)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM accounts WHERE id = $1")
+            .bind(actor)
+            .execute(&db)
+            .await
+            .unwrap();
     }
 }

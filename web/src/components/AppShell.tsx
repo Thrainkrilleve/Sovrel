@@ -28,7 +28,20 @@ export function AppShell() {
   useAllianceAccent(main?.alliance_id, main?.corporation_id);
 
   const [collapsed, setCollapsed] = useState(false);
-  const [compact, setCompact] = useState(false);
+  const [compact, setCompact] = useState(() => {
+    try {
+      return localStorage.getItem("sovrel.density") === "compact";
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem("sovrel.density", compact ? "compact" : "comfortable");
+    } catch {
+      /* storage blocked */
+    }
+  }, [compact]);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const [narrow, setNarrow] = useState(false);
@@ -290,7 +303,7 @@ export function AppShell() {
                         className={({ isActive }) =>
                           `flex items-center gap-2.5 rounded-lg py-1.5 text-[13px] transition-colors max-md:min-h-11 ${spacing} ${
                             isActive
-                              ? "bg-accent/12 font-semibold text-accent"
+                              ? "is-selected font-semibold text-slate-100"
                               : "text-slate-400 hover:bg-raised hover:text-slate-100"
                           }`
                         }

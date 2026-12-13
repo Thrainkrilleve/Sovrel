@@ -121,7 +121,7 @@ export function Services() {
   const d = status?.linked;
 
   return (
-    <div className="page space-y-5">
+    <div className="page-wide space-y-5">
       <div>
         <h1 className="text-xl font-bold text-slate-100">Connected Services</h1>
         <p className="text-xs text-slate-400">Accounts outside EVE that Sovrel keeps in step with your access.</p>

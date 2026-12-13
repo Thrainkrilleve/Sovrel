@@ -202,7 +202,7 @@ export function Buyback() {
   };
 
   return (
-    <div className="space-y-4">
+    <div className="page-wide space-y-4">
       <h1 className="text-xl font-semibold text-slate-100">Buyback</h1>
       <p className="text-sm text-slate-400">
         Sell items to your corporation or alliance at a share of the Jita buy
@@ -503,7 +503,7 @@ export function BuybackPrograms() {
   );
 
   return (
-    <div className="space-y-4">
+    <div className="page-wide space-y-4">
       <h1 className="text-xl font-semibold text-slate-100">Buyback Programs</h1>
       {data.manageable_units.length === 0 ? (
         <Note>
