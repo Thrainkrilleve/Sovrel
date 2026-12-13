@@ -61,6 +61,7 @@ pub fn router() -> Router<AppState> {
         .route("/login", get(start_login))
         .route("/start", post(start_with_disclosure))
         .route("/callback", get(handle_callback))
+        .route("/setup", get(crate::first_setup::open_link))
         .route("/logout", post(logout))
 }
 
@@ -858,7 +859,11 @@ async fn handle_callback(
             "Could not create session",
         ))?;
 
-    // 9. "Connect corp wallet": make this character the corporation's wallet source.
+    // 9. The setup link from `init`: the first superadmin, while there is none.
+    let (pkce_jar, made_superadmin) =
+        crate::first_setup::claim(&state, pkce_jar, account_id, client_ip).await;
+
+    // 10. "Connect corp wallet": make this character the corporation's wallet source.
     let (pkce_jar, to) = match pkce.corp_wallet_unit {
         None if pkce.corp_structures_unit.is_some() => {
             let unit = pkce.corp_structures_unit.expect("checked above");
@@ -906,6 +911,8 @@ async fn handle_callback(
                 pkce_jar.remove(crate::oidc::resume_removal_cookie()),
                 format!("/oauth/consent?txn={txn}"),
             ),
+            // A new superadmin adds a passkey next (docs/wiki/Admin-MFA.md).
+            _ if made_superadmin => (pkce_jar, "/security?setup=1".to_string()),
             _ => (pkce_jar, "/".to_string()),
         },
     };

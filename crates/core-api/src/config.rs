@@ -31,6 +31,9 @@ pub struct AppConfig {
     /// registered as confidential (web) clients.
     pub eve_client_secret: Option<String>,
     pub vault_master_keys: String,
+    /// SOVREL_SETUP_TOKEN: the one-time setup link's token (`init` writes it). It makes the
+    /// first superadmin only while there is none (`first_setup`).
+    pub setup_token: Option<String>,
     pub trust_cloudflare_ips: bool,
     pub trusted_proxies: Vec<String>,
     /// Peers that may set `CF-Connecting-IP`, besides Cloudflare's own ranges and loopback.
@@ -329,6 +332,8 @@ impl AppConfig {
             );
         }
 
+        let setup_token =
+            crate::first_setup::parse_setup_token(env::var("SOVREL_SETUP_TOKEN").ok().as_deref())?;
         let telemetry_url = parse_telemetry_url(env::var("TELEMETRY_URL").ok().as_deref())?;
         let update_check = parse_update_check(env::var("UPDATE_CHECK").ok().as_deref())?;
 
@@ -344,6 +349,7 @@ impl AppConfig {
             eve_client_id,
             eve_client_secret,
             vault_master_keys,
+            setup_token,
             trust_cloudflare_ips,
             trusted_proxies,
             cf_header_peers,
@@ -436,6 +442,10 @@ impl fmt::Debug for AppConfig {
                 &self.eve_client_secret.as_ref().map(|_| "REDACTED"),
             )
             .field("vault_master_keys", &"REDACTED")
+            .field(
+                "setup_token",
+                &self.setup_token.as_ref().map(|_| "REDACTED"),
+            )
             .field("trust_cloudflare_ips", &self.trust_cloudflare_ips)
             .field("trusted_proxies", &self.trusted_proxies)
             .field("cf_header_peers", &self.cf_header_peers)
@@ -572,6 +582,7 @@ mod tests {
             eve_client_id: "public-id".into(),
             eve_client_secret: Some("top-secret-value".into()),
             vault_master_keys: "1:deadbeef".into(),
+            setup_token: None,
             trust_cloudflare_ips: false,
             trusted_proxies: vec![],
             cf_header_peers: vec![],
