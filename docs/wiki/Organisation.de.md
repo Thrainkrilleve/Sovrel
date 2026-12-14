@@ -136,7 +136,9 @@ Medium hat; es öffnet den Bericht.
 
 **Aufgestiegen** (unter Mitglieder) sehen alle angemeldeten Mitglieder. Wer `members.memorial`
 hat, markiert einen Piloten, der gestorben ist: den Main und alle Twinks, oder einen Charakter,
-der sich nie registriert hat, über die EVE-Charakter-ID. Der Eintrag speichert die öffentliche
+der sich nie registriert hat. Der Dialog sucht nach Namen: Ein registrierter Pilot wird über
+jeden Teil des Namens gefunden, ein Pilot, der sich nie registriert hat, über den vollen Namen
+bei EVE (eine Charakter-ID geht auch). Der Eintrag speichert die öffentliche
 Charakter-ID, den Namen, die Corporation und das Portrait, das Datum des Abschieds und eine
 optionale kurze Notiz. Keine Mails, keine Wallet, kein Standort und keine anderen privaten
 EVE-Daten.
