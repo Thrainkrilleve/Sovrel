@@ -70,8 +70,8 @@ pub struct AppConfig {
     /// Where the opt-in daily telemetry report goes. `None`: telemetry can't be turned on
     /// (TELEMETRY_URL=off, or no receiver configured). See `telemetry.rs`.
     pub telemetry_url: Option<String>,
-    /// Look up the latest Sovrel release once a day (UPDATE_CHECK, on by default). See
-    /// `update_check.rs`.
+    /// Look up the latest Sovrel release every six hours and on the IT page's Refresh
+    /// (UPDATE_CHECK, on by default). See `update_check.rs`.
     pub update_check: bool,
 }
 
