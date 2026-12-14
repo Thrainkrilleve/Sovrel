@@ -57,7 +57,7 @@ services:
       - internal
 
   sovrel:
-    image: ${SOVREL_IMAGE:-ghcr.io/thrainkrilleve/sovrel:v0.6.5}
+    image: ${SOVREL_IMAGE:-ghcr.io/thrainkrilleve/sovrel:v0.6.6}
     restart: unless-stopped
     depends_on:
       postgres:
@@ -141,7 +141,7 @@ services:
   backup:
     build:
       context: ./docker/backup
-    image: ghcr.io/thrainkrilleve/sovrel-backup:v0.6.5
+    image: ghcr.io/thrainkrilleve/sovrel-backup:v0.6.6
     pull_policy: build
     restart: unless-stopped
     depends_on:
@@ -200,7 +200,7 @@ services:
     build:
       context: .
       dockerfile: docker/cloudflared/Dockerfile
-    image: ghcr.io/thrainkrilleve/sovrel-cloudflared:v0.6.5
+    image: ghcr.io/thrainkrilleve/sovrel-cloudflared:v0.6.6
     pull_policy: build
     restart: unless-stopped
     depends_on:

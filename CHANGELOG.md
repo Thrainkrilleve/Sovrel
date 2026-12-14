@@ -5,6 +5,16 @@
 
 ## Unreleased
 
+## [0.6.6] - 2026-12-13
+
+### Fixed
+
+- **Release files.** The v0.6.5 release page has no `docker-compose.yml`,
+  `docker-compose.yml.sigstore.json` or `env.example`, because it was published before the
+  build finished and GitHub locks a published release. v0.6.6 is the same code as v0.6.5, released
+  again with those files. The v0.6.5 images are fine; anyone who installed or updated to v0.6.5
+  with the installer needs no action. To install by hand, use the v0.6.6 files.
+
 ## [0.6.5] - 2026-12-13
 
 ### New
