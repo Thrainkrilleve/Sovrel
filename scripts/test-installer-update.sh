@@ -89,7 +89,15 @@ sign() {
 }
 
 step "images"
-docker pull -q "ghcr.io/thrainkrilleve/sovrel:$APP_TAG" >/dev/null
+# The fake releases run a real Sovrel image. On a release PR the compose file already pins a tag
+# that is published only after the merge, so fall back to the newest released one.
+SRC_TAG=$APP_TAG
+if ! docker pull -q "ghcr.io/thrainkrilleve/sovrel:$SRC_TAG" >/dev/null 2>&1; then
+    SRC_TAG=$(sed -n 's/^## \[\([0-9][0-9.]*\)\].*/v\1/p' "$REPO/CHANGELOG.md" | grep -vxF "$APP_TAG" | head -n 1)
+    [ -n "$SRC_TAG" ] || fail "sovrel:$APP_TAG isn't published and the changelog names no earlier release"
+    echo "sovrel:$APP_TAG isn't published yet; the fake releases run sovrel:$SRC_TAG"
+    docker pull -q "ghcr.io/thrainkrilleve/sovrel:$SRC_TAG" >/dev/null
+fi
 docker build -q -t sovrel-test-backup "$REPO/docker/backup" >/dev/null
 docker build -q -t sovrel-test-cloudflared -f "$REPO/docker/cloudflared/Dockerfile" "$REPO" >/dev/null
 docker build -q -t sovrel-test-broken - >/dev/null <<'EOF'
@@ -126,11 +134,11 @@ release() {
         --build-context "backup=$WORK/ctx-backup" --build-context "tool=$WORK/ctx-tool" \
         -f "$REPO/docker/installer/Dockerfile" "$REPO" >/dev/null
 }
-release v0.0.1 "ghcr.io/thrainkrilleve/sovrel:$APP_TAG" yes
-release v0.0.2 "ghcr.io/thrainkrilleve/sovrel:$APP_TAG" yes
+release v0.0.1 "ghcr.io/thrainkrilleve/sovrel:$SRC_TAG" yes
+release v0.0.2 "ghcr.io/thrainkrilleve/sovrel:$SRC_TAG" yes
 release v0.0.3 sovrel-test-broken yes
 # A different digest from the signed one, so no earlier signature applies to it.
-printf 'FROM ghcr.io/thrainkrilleve/sovrel:%s\nLABEL org.sovrel.test=unsigned\n' "$APP_TAG" |
+printf 'FROM ghcr.io/thrainkrilleve/sovrel:%s\nLABEL org.sovrel.test=unsigned\n' "$SRC_TAG" |
     docker build -q -t sovrel-test-unsigned - >/dev/null
 release v0.0.4 sovrel-test-unsigned no
 
