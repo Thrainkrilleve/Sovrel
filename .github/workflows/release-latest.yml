@@ -5,11 +5,18 @@
 # the one docker run line in the install guide always gets the newest published installer.
 # A draft or a prerelease never moves it. The tag names the same signed digest; nothing is
 # rebuilt.
+#
+# It runs when a release is published and again when the Release workflow finishes, because a
+# release published by hand while that workflow is still building has no installer image yet.
+# Whichever run finds both the published release and the image moves the tag; the other skips.
 name: Release latest
 
 on:
   release:
     types: [published]
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
 
 permissions:
   contents: read
@@ -21,7 +28,11 @@ concurrency:
 jobs:
   latest:
     name: Tag the installer as latest
-    if: ${{ !github.event.release.prerelease && startsWith(github.event.release.tag_name, 'v') }}
+    if: >-
+      ${{ (github.event_name == 'release' && !github.event.release.prerelease
+           && startsWith(github.event.release.tag_name, 'v'))
+       || (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push'
+           && startsWith(github.event.workflow_run.head_branch, 'v')) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -39,7 +50,8 @@ jobs:
 
       - name: Move latest to this release's installer
         env:
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ github.event.release.tag_name || github.event.workflow_run.head_branch }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           owner=$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
@@ -48,6 +60,17 @@ jobs:
             v[0-9]*) ;;
             *) echo "::error::Unexpected tag ${TAG}"; exit 1 ;;
           esac
-          digest=$(docker buildx imagetools inspect "${image}:${TAG}" --format '{{.Manifest.Digest}}')
+          # Only a published, non-prerelease release moves latest, whichever event started this.
+          state=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --json isDraft,isPrerelease --jq 'if .isDraft or .isPrerelease then "no" else "yes" end' \
+            2>/dev/null || echo none)
+          if [ "$state" != yes ]; then
+            echo "${TAG} isn't a published release yet; latest stays where it is."
+            exit 0
+          fi
+          if ! digest=$(docker buildx imagetools inspect "${image}:${TAG}" --format '{{.Manifest.Digest}}' 2>/dev/null); then
+            echo "::notice::${image}:${TAG} isn't built yet. latest moves when the Release workflow finishes."
+            exit 0
+          fi
           docker buildx imagetools create --tag "${image}:latest" "${image}@${digest}"
           echo "sovrel-installer:latest is now ${TAG} (${digest})"
