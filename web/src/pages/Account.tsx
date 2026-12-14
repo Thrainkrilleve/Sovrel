@@ -594,8 +594,8 @@ function SkillsTab({ account, character }: { account: Overview; character: numbe
           Showing <strong className="text-slate-200">{who?.character_name}</strong>. Skills are per character; pick one above.
         </p>
       )}
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(28rem,36rem)]">
-        <section className={card}>
+      <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(28rem,36rem)]">
+        <section className={`${card} min-w-0`}>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <Total label="Total" value={`${sp(data.total_sp ?? 0)} SP`} />
             <Total label="Unallocated" value={`${sp(data.unallocated_sp ?? 0)} SP`} />
@@ -604,7 +604,7 @@ function SkillsTab({ account, character }: { account: Overview; character: numbe
           </div>
           <SpChart points={data.history} />
         </section>
-        <section className={`${card} xl:col-span-1`}>
+        <section className={`${card} min-w-0 xl:col-span-1`}>
           <h2 className="mb-3 text-sm font-semibold text-slate-100">Training queue</h2>
           {data.queue.length === 0 ? (
             <p className="text-sm text-warn/80">The skill queue is empty.</p>

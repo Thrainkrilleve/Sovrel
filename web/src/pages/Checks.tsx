@@ -697,9 +697,9 @@ export function BlacklistPage() {
       title="Blacklist"
       lead="Blacklisting an account, or a character on the Sovrel blacklist, blocks that character from signing in and ends its sessions. Corporation entries, alliance entries and the alliance sheet do not block sign-in: they flag dealings in reports. Blacklist an account from its Report tab; add anyone else here."
     >
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
       {data?.can_manage && (
-        <section className={`${card} space-y-2 xl:col-start-2`}>
+        <section className={`${card} min-w-0 space-y-2 xl:col-start-2`}>
           <h2 className="text-sm font-semibold text-slate-200">Add to the Sovrel blacklist</h2>
           <div className="flex flex-wrap gap-2">
             <input className={`${input} min-w-56 flex-1`} placeholder="Exact character, corporation or alliance name" value={name} onChange={(e) => setName(e.target.value)} />
@@ -730,7 +730,7 @@ export function BlacklistPage() {
           {a.view}
         </section>
       )}
-      <section className={`${card} space-y-3 xl:col-start-1 xl:row-start-1`}>
+      <section className={`${card} min-w-0 space-y-3 xl:col-start-1 xl:row-start-1`}>
         <div className="flex flex-wrap items-center gap-2">
           <input className={`${input} min-w-56 flex-1`} placeholder={t("blacklist.search")} aria-label={t("blacklist.search")} value={q} onChange={(e) => setQ(e.target.value)} />
           <select className={input} value={source} aria-label={t("blacklist.col.source")} onChange={(e) => set({ source: e.target.value || null })}>
@@ -744,8 +744,8 @@ export function BlacklistPage() {
           <Loader2 className="mx-auto h-5 w-5 animate-spin text-slate-500" />
         ) : (
           <>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+            <div className="min-w-0 overflow-x-auto">
+              <table className="w-full min-w-[40rem] text-left text-sm">
                 <thead>
                   <tr className="border-b border-line">
                     <SortHeader label={t("blacklist.col.name")} column="name" sort={sort} dir={dir} onSort={(column) => set({ sort: column, dir: sort === column && dir === "asc" ? "desc" : "asc" })} />
@@ -896,8 +896,8 @@ export function HrQueue() {
       ) : data.applicants.length === 0 ? (
         <p className={`${card} text-sm text-slate-400`}>Nobody here.</p>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-line bg-surface">
-          <table className="w-full text-sm">
+        <div className="min-w-0 overflow-x-auto rounded-xl border border-line bg-surface">
+          <table className="w-full min-w-[48rem] text-left text-sm">
             <thead>
               <tr className="border-b border-line text-left text-[13px] font-semibold tracking-wide text-slate-400 uppercase">
                 <th className="px-3 py-2">Pilot</th>

@@ -54,6 +54,12 @@
 
 ### Fixed
 
+- **Desktop layout regressions.** The training queue scrolls inside the card again, and skill
+  levels and time left use the interface font with tabular numerals. Command Overview puts
+  the pilot cards under the welcome banner, in a grid. The audit log uses the width of the
+  page, with timestamps in that same font. The tunnel status card stacks its counts and the
+  stop/restart hint. Wide tables scroll inside the page instead of being clipped.
+
 - **Character sweep log.** `esi.character.sweep` used to finish with `removed=N`. That number
   is rows deleted from stored character data: either the 180-day retention of journal,
   transactions, skill history, mail, notifications and finished contracts and orders, or
@@ -66,8 +72,8 @@
 - **Desktop layout.** Groups & SIGs and Admin → Access Control → Groups are compact
   searchable tables (name, type, members, status, join or leave) instead of large tiles.
   The character training queue lines skill, level and time left up in columns, with the
-  progress bar under the skill that is training, and the list grows on a desktop instead
-  of scrolling inside the card. Blacklist and the audit log are server-paged tables
+  progress bar under the skill that is training. The list scrolls inside the card.
+  Blacklist and the audit log are server-paged tables
   (`limit` 25, 50 or 100, plus `offset`), with a total, sortable columns and, on the
   audit log, actor, action and date filters. A bad page size or offset is rejected, and
   both endpoints still refuse anyone without permission before they read a row. Command

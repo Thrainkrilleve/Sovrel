@@ -24,12 +24,10 @@ export function Overview() {
   const needsAttention = me.characters.filter((c) => c.token_status !== "valid");
 
   return (
-    <div className={`mx-auto w-full max-w-[90rem] space-y-6 xl:grid xl:grid-cols-[minmax(0,1.35fr)_minmax(20rem,0.85fr)] xl:items-start xl:gap-6 xl:space-y-0 ${firstVisit ? "nx-reveal" : "nx-quick"}`}>
+    <div className={`mx-auto w-full max-w-[90rem] space-y-6 ${firstVisit ? "nx-reveal" : "nx-quick"}`}>
       <Hero me={me} main={main} />
-      <div className="space-y-6">
-        <Filmstrip characters={[main, ...alts]} />
-        {needsAttention.length > 0 && <Attention characters={needsAttention} />}
-      </div>
+      <Filmstrip characters={[main, ...alts]} />
+      {needsAttention.length > 0 && <Attention characters={needsAttention} />}
     </div>
   );
 }
@@ -37,7 +35,7 @@ export function Overview() {
 function Hero({ me, main }: { me: Me; main: CharacterInfo }) {
   const access = me.is_superadmin ? "Superadmin" : (me.state?.name ?? "No state");
   return (
-    <section className="relative isolate min-h-[320px] overflow-hidden rounded-3xl bg-[#080B10] ring-1 ring-white/5 xl:min-h-[560px]">
+    <section className="relative isolate min-h-[420px] overflow-hidden rounded-3xl bg-[#080B10] ring-1 ring-white/5">
       {/* Corporation logo watermark, huge and faint, behind the type. (Alliance art belongs on an alliance page.) */}
       <img
         src={evePortrait("corporations", main.corporation_id, 256)}
@@ -60,7 +58,7 @@ function Hero({ me, main }: { me: Me; main: CharacterInfo }) {
         <div className="absolute inset-0 bg-gradient-to-t from-[#080B10]/85 to-transparent to-30%" />
       </div>
 
-      <div className="flex min-h-[320px] max-w-xl flex-col justify-end gap-6 p-8 sm:p-10 xl:min-h-[560px]">
+      <div className="flex min-h-[420px] max-w-xl flex-col justify-end gap-6 p-8 sm:p-10">
         <div>
           <div className="nx-rise text-xs font-semibold tracking-[0.3em] text-accent uppercase" style={stagger(0)}>
             Welcome back
@@ -136,9 +134,9 @@ function Filmstrip({ characters }: { characters: CharacterInfo[] }) {
           Manage →
         </Link>
       </div>
-      <ul className="flex gap-4 overflow-x-auto pb-2 xl:grid xl:grid-cols-2 xl:overflow-visible">
+      <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 2xl:grid-cols-8">
         {characters.map((c, i) => (
-          <li key={c.character_id} className="nx-rise w-32 shrink-0 xl:w-auto" style={stagger(4 + i)}>
+          <li key={c.character_id} className="nx-rise min-w-0" style={stagger(4 + i)}>
             <Link viewTransition to="/characters" className="group block" title={tokenLabel(c)}>
               <div className={`relative overflow-hidden rounded-xl ring-2 ${ringFor(c)}`}>
                 <img
@@ -158,7 +156,7 @@ function Filmstrip({ characters }: { characters: CharacterInfo[] }) {
             </Link>
           </li>
         ))}
-        <li className="nx-rise w-32 shrink-0 xl:w-auto" style={stagger(4 + characters.length)}>
+        <li className="nx-rise min-w-0" style={stagger(4 + characters.length)}>
           <button
             onClick={() => setLinking(true)}
             className="grid aspect-square w-full place-items-center rounded-xl border-2 border-dashed border-white/10 text-slate-400 transition-colors hover:border-accent hover:text-accent"

@@ -209,8 +209,8 @@ export function Groups() {
           {shown.length === 0 ? (
             <p className="text-sm text-slate-400">{t("groups.empty")}</p>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="rail w-full text-sm">
+            <div className="min-w-0 overflow-x-auto">
+              <table className="rail w-full min-w-[40rem] text-left text-sm">
                 <thead>
                   <tr className="border-b border-line text-left text-[13px] font-semibold tracking-wide text-slate-400 uppercase">
                     <th className="py-2 pr-3">{t("groups.col.name")}</th>
@@ -359,7 +359,7 @@ function Card({
             {KIND_LABEL[g.kind]}
           </span>
         </td>
-        <td className="py-2 pr-3 font-mono-tabular text-slate-300">
+        <td className="py-2 pr-3 text-slate-300 tabular-nums">
           <span className="inline-flex items-center gap-1">
             <Users className="h-3.5 w-3.5 text-slate-400" /> {g.member_count}
           </span>
@@ -562,7 +562,7 @@ function ManageDrawer({
               <section className="space-y-2">
                 <h3 className="text-sm font-semibold text-slate-100">
                   Requests{" "}
-                  <span className="font-mono-tabular text-xs text-slate-400">
+                  <span className="text-xs text-slate-400 tabular-nums">
                     {view.requests.length}
                   </span>
                 </h3>
@@ -640,7 +640,7 @@ function ManageDrawer({
               <section className="space-y-2">
                 <h3 className="text-sm font-semibold text-slate-100">
                   Members{" "}
-                  <span className="font-mono-tabular text-xs text-slate-400">
+                  <span className="text-xs text-slate-400 tabular-nums">
                     {view.member_total}
                   </span>
                 </h3>

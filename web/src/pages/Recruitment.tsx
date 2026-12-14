@@ -565,8 +565,8 @@ export function Applications() {
       </nav>
       {data && data.applications.length === 0 && <p className="text-sm text-slate-400">No applications here.</p>}
       {data && data.applications.length > 0 && (
-        <div className="overflow-x-auto rounded-xl border border-line bg-surface">
-          <table className="w-full text-sm">
+        <div className="min-w-0 overflow-x-auto rounded-xl border border-line bg-surface">
+          <table className="w-full min-w-[36rem] text-left text-sm">
             <thead>
               <tr className="border-b border-line text-left text-[13px] font-semibold tracking-wide text-slate-400 uppercase">
                 <th className="px-3 py-2">Applicant</th>

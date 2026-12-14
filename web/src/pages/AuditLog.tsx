@@ -168,15 +168,15 @@ export function AuditLog() {
       {!data && !error && <ListSkeleton />}
       {data && (
         <>
-          <div className="overflow-x-auto rounded-xl border border-line bg-surface">
-            <table className="w-full text-sm">
+          <div className="w-full min-w-0 overflow-x-auto rounded-xl border border-line bg-surface">
+            <table className="w-full min-w-[44rem] text-left text-sm">
               <thead>
                 <tr className="border-b border-line">
                   <SortHeader label={t("audit.col.when")} column="when" sort={sort} dir={dir} onSort={onSort} />
                   <SortHeader label={t("audit.col.actor")} column="actor" sort={sort} dir={dir} onSort={onSort} />
                   <SortHeader label={t("audit.col.action")} column="action" sort={sort} dir={dir} onSort={onSort} />
                   <SortHeader label={t("audit.col.target")} column="target" sort={sort} dir={dir} onSort={onSort} />
-                  <th className="py-2 pr-3 text-left text-[13px] font-semibold tracking-wide text-slate-400 uppercase">{t("audit.col.details")}</th>
+                  <th className="px-3 py-2 text-left text-[13px] font-semibold tracking-wide text-slate-400 uppercase">{t("audit.col.details")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -191,8 +191,8 @@ export function AuditLog() {
                   return (
                     <Fragment key={e.id}>
                       <tr className="border-b border-line/50 align-top hover:bg-raised/40">
-                        <td className="py-2 pr-3 whitespace-nowrap font-mono-tabular text-slate-400">{when(e.created_at)}</td>
-                        <td className="py-2 pr-3 text-slate-200">
+                        <td className="px-3 py-2 whitespace-nowrap text-slate-400 tabular-nums">{when(e.created_at)}</td>
+                        <td className="px-3 py-2 text-slate-200">
                           {e.actor_account_id ? (
                             <button type="button" className="hover:underline" onClick={() => navigate(`/admin/users/${e.actor_account_id}`)}>
                               {e.actor_name ?? (e.metadata?.via === "cli" ? "the server command line" : "an account")}
@@ -201,8 +201,8 @@ export function AuditLog() {
                             <span className="text-slate-400">Sovrel</span>
                           )}
                         </td>
-                        <td className="py-2 pr-3 font-semibold text-slate-100">{actionText(e.action)}</td>
-                        <td className="py-2 pr-3 text-slate-300">
+                        <td className="px-3 py-2 font-semibold text-slate-100">{actionText(e.action)}</td>
+                        <td className="px-3 py-2 break-words text-slate-300">
                           {e.target_type === "account" ? (
                             <button type="button" className="hover:underline" onClick={() => navigate(`/admin/users/${e.target_id}`)}>
                               {target}
@@ -211,7 +211,7 @@ export function AuditLog() {
                             target
                           )}
                         </td>
-                        <td className="py-2">
+                        <td className="px-3 py-2">
                           <button
                             type="button"
                             className="inline-flex items-center gap-1 text-slate-400 hover:text-slate-100"

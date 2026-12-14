@@ -384,7 +384,7 @@ export function Members() {
           )}
 
           <div className={open ? "xl:grid xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start xl:gap-4" : ""}>
-          <section className="rounded-xl border border-line bg-surface p-4">
+          <section className="min-w-0 rounded-xl border border-line bg-surface p-4">
             <div className="mb-3 flex items-center gap-2">
               <ListSearch value={query} onChange={setQuery} placeholder="Find a pilot or alt" />
               <button
@@ -478,8 +478,8 @@ export function Members() {
             )}
             {page.truncated && <p className="mb-2 text-xs text-warn">Showing the first 5,000 pilots. Pick a page lower down to see the rest.</p>}
 
-            <div className="overflow-x-auto">
-              <table className="rail w-full text-sm">
+            <div className="min-w-0 overflow-x-auto">
+              <table className="rail w-full min-w-[48rem] text-left text-sm">
                 <thead className="text-left text-[13px] tracking-wide text-slate-400 uppercase">
                   <tr>
                     <th className="py-2 pr-3">Pilot</th>

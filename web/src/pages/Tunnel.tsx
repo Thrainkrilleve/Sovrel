@@ -203,65 +203,68 @@ export function Tunnel() {
       )}
 
       {s.mode !== "none" && (
-        <section className="rounded-xl border border-line bg-surface p-5">
-          <div className="flex flex-wrap items-start gap-4">
-            <div className="flex-1">
-              <p className={`flex items-center gap-1.5 text-sm font-semibold ${stateColor}`}>
-                {c.state === "connected" ? <CheckCircle2 className="h-4 w-4" /> : c.state === "starting" || c.state === "reconnecting" ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                {stateText}
-                {(c.state === "connected" || c.state === "down") && (
-                  <span className="font-normal text-slate-400">· {c.connections} edge connection{c.connections === 1 ? "" : "s"}</span>
-                )}
-              </p>
-              {s.setup && (
-                <p className="mt-1 text-sm text-slate-200">
-                  <a href={`https://${s.setup.hostname}`} target="_blank" rel="noreferrer" className="hover:text-accent">
-                    https://{s.setup.hostname} <ExternalLink className="inline h-3 w-3" />
-                  </a>
-                </p>
+        <section className="space-y-3 rounded-xl border border-line bg-surface p-5">
+          <div className="min-w-0 space-y-1">
+            <p className={`flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold ${stateColor}`}>
+              {c.state === "connected" ? <CheckCircle2 className="h-4 w-4" /> : c.state === "starting" || c.state === "reconnecting" ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+              <span>{stateText}</span>
+              {(c.state === "connected" || c.state === "down") && (
+                <span className="font-normal whitespace-nowrap text-slate-400 tabular-nums">
+                  {c.connections} edge connection{c.connections === 1 ? "" : "s"}
+                </span>
               )}
-              <p className="mt-1 text-[13px] text-slate-400">
-                {s.setup && `Tunnel ${s.setup.tunnel_name} · zone ${s.setup.zone_name} · `}
-                sends traffic to {s.origin}
-                {c.version && ` · cloudflared ${c.version}`}
-                {c.restarts > 0 && ` · restarted ${c.restarts}×`}
-                {c.requests != null && ` · ${c.requests} request${c.requests === 1 ? "" : "s"} proxied`}
-                {c.request_errors != null && c.request_errors > 0 && ` · ${c.request_errors} failed`}
+            </p>
+            {s.setup && (
+              <p className="text-sm text-slate-200">
+                <a href={`https://${s.setup.hostname}`} target="_blank" rel="noreferrer" className="hover:text-accent">
+                  https://{s.setup.hostname} <ExternalLink className="inline h-3 w-3" />
+                </a>
               </p>
-              {c.last_error && c.state !== "connected" && <p className="mt-2 text-xs text-crit">{c.last_error}</p>}
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <p className="text-[13px] text-slate-400">
-                Stop the connector with <code>docker compose stop cloudflared</code>. Restart it with <code>docker compose restart cloudflared</code>.
-              </p>
-              {s.mode === "api" && s.setup && (
-                <>
-                  <button className={btn} onClick={() => setEditing((e) => !e)}>
-                    Change
-                  </button>
-                  <button
-                    className={`${btn} hover:border-crit/40 hover:text-crit`}
-                    disabled={busy !== null}
-                    onClick={() => {
-                      let api_token = "";
-                      if (!s.api_token_stored) {
-                        const pasted = window.prompt("No Cloudflare API token is stored. Paste one to delete the tunnel at Cloudflare.");
-                        if (!pasted) return;
-                        api_token = pasted;
-                      }
-                      if (window.confirm(`Remove the tunnel? Sovrel deletes the tunnel and the DNS record for ${s.setup!.hostname} at Cloudflare, and stops being reachable there.`))
-                        void act("remove", async () => {
-                          const r = await apiSend<{ problems: string[] }>("DELETE", "/api/v1/admin/tunnel", { api_token });
-                          if (r?.problems.length) setError(`Removed here, but at Cloudflare: ${r.problems.join("; ")}`);
-                        });
-                    }}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" /> Remove
-                  </button>
-                </>
+            )}
+            <ul className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-slate-400">
+              {s.setup && <li>Tunnel {s.setup.tunnel_name}</li>}
+              {s.setup && <li>Zone {s.setup.zone_name}</li>}
+              <li>Sends traffic to {s.origin}</li>
+              {c.version && <li>cloudflared {c.version}</li>}
+              {c.restarts > 0 && <li className="tabular-nums">Restarted {c.restarts}×</li>}
+              {c.requests != null && (
+                <li className="tabular-nums">
+                  {c.requests} request{c.requests === 1 ? "" : "s"} proxied
+                </li>
               )}
-            </div>
+              {c.request_errors != null && c.request_errors > 0 && <li className="tabular-nums">{c.request_errors} failed</li>}
+            </ul>
+            {c.last_error && c.state !== "connected" && <p className="text-xs text-crit">{c.last_error}</p>}
           </div>
+          <p className="max-w-3xl text-[13px] text-slate-400">
+            Stop the connector with <code>docker compose stop cloudflared</code>. Restart it with <code>docker compose restart cloudflared</code>.
+          </p>
+          {s.mode === "api" && s.setup && (
+            <div className="flex flex-wrap gap-2">
+              <button className={btn} onClick={() => setEditing((e) => !e)}>
+                Change
+              </button>
+              <button
+                className={`${btn} hover:border-crit/40 hover:text-crit`}
+                disabled={busy !== null}
+                onClick={() => {
+                  let api_token = "";
+                  if (!s.api_token_stored) {
+                    const pasted = window.prompt("No Cloudflare API token is stored. Paste one to delete the tunnel at Cloudflare.");
+                    if (!pasted) return;
+                    api_token = pasted;
+                  }
+                  if (window.confirm(`Remove the tunnel? Sovrel deletes the tunnel and the DNS record for ${s.setup!.hostname} at Cloudflare, and stops being reachable there.`))
+                    void act("remove", async () => {
+                      const r = await apiSend<{ problems: string[] }>("DELETE", "/api/v1/admin/tunnel", { api_token });
+                      if (r?.problems.length) setError(`Removed here, but at Cloudflare: ${r.problems.join("; ")}`);
+                    });
+                }}
+              >
+                <Trash2 className="h-3.5 w-3.5" /> Remove
+              </button>
+            </div>
+          )}
           {c.log.length > 0 && (
             <details className="mt-3">
               <summary className="cursor-pointer text-xs text-slate-400 hover:text-slate-200">cloudflared log</summary>
