@@ -1,18 +1,34 @@
 # SPDX-FileCopyrightText: 2026 Thrainkrilleve
 # SPDX-License-Identifier: AGPL-3.0-only
 
-# Tag pushes only. A push to main does not publish an image or a release.
+# One step: Actions -> Release -> Run workflow on main, with the version (v0.7.0). It checks the
+# version, builds and signs every image, then creates the tag on that commit and publishes the
+# release with its files, and moves the installer's :latest. Nothing is published, and Discord
+# hears nothing, until all of that exists.
+#
+# Pushing a v* tag still works: it builds the same way and leaves a draft release to publish.
+# A push to main does not publish an image or a release.
 name: Release
 
 on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, for example v0.7.0. It must match Cargo.toml and web/package.json."
+        required: true
+        type: string
   push:
     tags: ["v*"]
 
 permissions:
   contents: read
 
+# The release's tag: the version typed into the button, or the pushed tag.
+env:
+  TAG: ${{ inputs.version || github.ref_name }}
+
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ inputs.version || github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -41,28 +57,41 @@ jobs:
         with:
           toolchain: "1.100.1"
 
+      - name: From the button, release only main, and only a version not released yet
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_REF}" != refs/heads/main ]; then
+            echo "::error::Run the Release workflow on main, not ${GITHUB_REF}."
+            exit 1
+          fi
+          if [ -n "$(git ls-remote --tags origin "refs/tags/${TAG}")" ]; then
+            echo "::error::${TAG} is already tagged. Bump the version for a new release."
+            exit 1
+          fi
+
       - name: Require the tag to match core-api and web/package.json
         run: |
           set -euo pipefail
-          tag="${GITHUB_REF_NAME#v}"
+          tag="${TAG#v}"
           server=$(cargo metadata --format-version 1 --no-deps --locked \
             | python3 -c 'import json,sys; pkgs=json.load(sys.stdin)["packages"]; print(next(p["version"] for p in pkgs if p["name"]=="core-api"))')
           web=$(python3 -c 'import json; print(json.load(open("web/package.json"))["version"])')
           echo "tag=${tag}"
           echo "core-api=${server}"
           echo "web/package.json=${web}"
-          if [ -z "${tag}" ] || [ "${tag}" = "${GITHUB_REF_NAME}" ]; then
-            echo "::error::Release tag '${GITHUB_REF_NAME}' must start with v and name the version, for example v0.6.1."
+          if [ -z "${tag}" ] || [ "${tag}" = "${TAG}" ]; then
+            echo "::error::Release tag '${TAG}' must start with v and name the version, for example v0.7.0."
             exit 1
           fi
           if [ "${tag}" != "${server}" ] || [ "${tag}" != "${web}" ]; then
-            echo "::error::Refusing to build ${GITHUB_REF_NAME}. The tag without the leading v is '${tag}', the core-api crate is '${server}', and web/package.json is '${web}'. They must match before an image is published."
+            echo "::error::Refusing to build ${TAG}. The tag without the leading v is '${tag}', the core-api crate is '${server}', and web/package.json is '${web}'. They must match before an image is published."
             exit 1
           fi
-          echo "Tag ${GITHUB_REF_NAME} matches core-api and web/package.json."
+          echo "Tag ${TAG} matches core-api and web/package.json."
           # The release's compose file and installer are made from docker-compose.yml, so its
           # three ghcr.io image tags must name this release too.
-          python3 scripts/release_compose.py check "${GITHUB_REF_NAME}"
+          python3 scripts/release_compose.py check "${TAG}"
 
   # Each platform builds on a native runner: no QEMU, so arm64 isn't emulated.
   # Stays on GitHub-hosted runners, so a tag still publishes when the dev PC is off.
@@ -177,7 +206,7 @@ jobs:
       file: docker/installer/tool.Dockerfile
 
   publish:
-    name: Publish images, installer and draft release
+    name: Publish images, installer and release
     needs: [build-amd64, build-arm64, backup-amd64, backup-arm64, cloudflared-amd64, cloudflared-arm64, installer-tool-amd64, installer-tool-arm64]
     runs-on: ubuntu-latest
     permissions:
@@ -226,7 +255,6 @@ jobs:
         id: join
         env:
           REGISTRY: ${{ steps.registry.outputs.name }}
-          TAG: ${{ github.ref_name }}
           SOVREL_AMD64: ${{ needs.build-amd64.outputs.digest }}
           SOVREL_ARM64: ${{ needs.build-arm64.outputs.digest }}
           BACKUP_AMD64: ${{ needs.backup-amd64.outputs.digest }}
@@ -251,7 +279,6 @@ jobs:
 
       - name: Write the release's compose file
         env:
-          TAG: ${{ github.ref_name }}
           SOVREL: ${{ steps.join.outputs.sovrel }}
           BACKUP: ${{ steps.join.outputs.backup }}
           CLOUDFLARED: ${{ steps.join.outputs.cloudflared }}
@@ -275,7 +302,7 @@ jobs:
           build-contexts: |
             backup=docker-image://${{ steps.registry.outputs.name }}/sovrel-backup@${{ steps.join.outputs.backup }}
             tool=docker-image://${{ steps.registry.outputs.name }}/sovrel-installer-tool@${{ steps.join.outputs.tool }}
-          tags: ${{ steps.registry.outputs.name }}/sovrel-installer:${{ github.ref_name }}
+          tags: ${{ steps.registry.outputs.name }}/sovrel-installer:${{ env.TAG }}
           push: true
           sbom: true
           provenance: mode=max
@@ -290,9 +317,10 @@ jobs:
           cosign sign-blob --yes --bundle release-assets/docker-compose.yml.sigstore.json \
             release-assets/docker-compose.yml
 
-      - name: Draft GitHub release
+      - name: GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
           REGISTRY: ${{ steps.registry.outputs.name }}
           SOVREL: ${{ steps.join.outputs.sovrel }}
           BACKUP: ${{ steps.join.outputs.backup }}
@@ -309,23 +337,51 @@ jobs:
             "Installer: ${REGISTRY}/sovrel-installer@${INSTALLER}" \
             "" \
             "Keyless cosign signatures. Buildx attached an SBOM and a provenance attestation to each image. docker-compose.yml pins the first three by digest; docker-compose.yml.sigstore.json is its cosign bundle.")
-          # A release made by hand for this tag (before or during the build) gets the image
-          # digests added to its notes, instead of a second, draft release beside it.
-          if body=$(gh release view "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --json body --jq .body 2>/dev/null); then
+          assets=(release-assets/docker-compose.yml release-assets/docker-compose.yml.sigstore.json release-assets/env.example)
+          if [ "$EVENT" = workflow_dispatch ]; then
+            # The button: tag this commit and publish the release whole. gh uploads the files
+            # to a draft first and publishes after, so an immutable release still gets them.
+            pre=()
+            case "$TAG" in *-*) pre=(--prerelease) ;; esac
+            gh release create "$TAG" "${assets[@]}" \
+              --repo "${GITHUB_REPOSITORY}" \
+              --target "${GITHUB_SHA}" \
+              --title "$TAG" \
+              --generate-notes \
+              --notes "$notes" \
+              "${pre[@]}"
+            exit 0
+          fi
+          # A pushed tag. A release made by hand for it (before or during the build) gets the
+          # image digests added to its notes, instead of a second, draft release beside it.
+          if body=$(gh release view "$TAG" --repo "${GITHUB_REPOSITORY}" --json body --jq .body 2>/dev/null); then
             case "$body" in
               *"${IMAGE}@${DIGEST}"*) ;;
-              *) gh release edit "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" \
+              *) gh release edit "$TAG" --repo "${GITHUB_REPOSITORY}" \
                    --notes "$(printf '%s\n\n%s\n' "$notes" "$body")" ;;
             esac
           else
-            gh release create "${GITHUB_REF_NAME}" \
+            gh release create "$TAG" \
               --repo "${GITHUB_REPOSITORY}" \
               --draft \
-              --title "${GITHUB_REF_NAME}" \
+              --title "$TAG" \
               --generate-notes \
               --notes "$notes"
           fi
-          gh release upload "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --clobber \
-            release-assets/docker-compose.yml \
-            release-assets/docker-compose.yml.sigstore.json \
-            release-assets/env.example
+          # A release already published is immutable: GitHub refuses new files on it.
+          if ! gh release upload "$TAG" --repo "${GITHUB_REPOSITORY}" --clobber "${assets[@]}"; then
+            echo "::warning::${TAG} was published before the build finished, so its files could not be attached. Use the Release button next time; it publishes the release with them."
+          fi
+
+      # The button's release is made with this workflow's token, which starts no other workflow,
+      # so the installer's :latest moves here. A pushed tag leaves that to release-latest.yml.
+      - name: Point the installer's latest at this release
+        if: ${{ github.event_name == 'workflow_dispatch' && !contains(env.TAG, '-') }}
+        env:
+          REGISTRY: ${{ steps.registry.outputs.name }}
+          INSTALLER: ${{ steps.installer.outputs.digest }}
+        run: |
+          set -euo pipefail
+          docker buildx imagetools create --tag "${REGISTRY}/sovrel-installer:latest" \
+            "${REGISTRY}/sovrel-installer@${INSTALLER}"
+          echo "sovrel-installer:latest is now ${TAG} (${INSTALLER})"

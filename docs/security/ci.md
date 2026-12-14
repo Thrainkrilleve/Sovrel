@@ -24,7 +24,7 @@ version that commit was. Dependabot's `github-actions` updates keep those pins c
 | Sovrel CI / Backup round trip | pull request and push to `main`. A diff that does not touch `docker/backup`, `docker-compose.yml`, the round-trip script, or this workflow exits 0. GitHub-hosted only | `scripts/test-backup-roundtrip.sh`: Postgres 18, age encryption, an S3 stand-in, prune, fetch, and restore including a missing `sovrel_app` role | a plaintext dump is written, the round trip does not match, or a secret appears in the log |
 | Coverage | push to `main`, weekly, and by hand, public repository only (GitHub-hosted) | `cargo llvm-cov` over the unit and PostgreSQL tests; the summary goes in the run summary and the LCOV file is kept as an artifact for 30 days. Nothing is sent to an outside service | the tests fail (a low number never fails it) |
 | OpenSSF Scorecard | pull request, push to `main`, and weekly, only while the repository is public | Scorecard. Results are published only when the repository is public. `SCORECARD_TOKEN`, when set, is the `repo_token` | the Scorecard action itself fails |
-| Release | tag `v*` only | multi-arch image (`linux/amd64`, `linux/arm64`) to `ghcr.io/<owner>/sovrel`, keyless cosign signature, Buildx SBOM and provenance, GitHub release draft | the build, push, sign, or draft fails |
+| Release | the Release button (Actions → Release → Run workflow on `main`, with the version), or a pushed `v*` tag | multi-arch images (`linux/amd64`, `linux/arm64`) of Sovrel, backup, connector and installer to `ghcr.io/<owner>/`, keyless cosign signatures, Buildx SBOM and provenance. The button then tags the commit, publishes the release with its files and moves the installer's `latest`; a pushed tag leaves a draft release | the version doesn't match the code, the tag already exists (button), or the build, push, sign or release fails |
 
 A push to `main` does not run the release workflow.
 
@@ -102,7 +102,20 @@ open-source CLI. The checkout is one commit deep, and the scan reads that tree.
 
 The tag is the image tag (`ghcr.io/<owner>/sovrel:v1.2.3`). The owner is lowercased.
 cosign signs the digest with GitHub's OIDC token (no stored key). Buildx attaches the SBOM
-and the provenance attestation. The GitHub release is a draft.
+and the provenance attestation.
+
+To release, merge the release PR (versions bumped, changelog dated), then run **Release** from
+the Actions tab on `main` with the version, for example `v1.2.3`. It refuses a version that
+doesn't match `Cargo.toml` and `web/package.json`, or one already tagged. Only after every image
+is built and signed does it create the tag on that commit and publish the release, with
+`docker-compose.yml`, its cosign bundle and `env.example` attached, and point
+`sovrel-installer:latest` at it. A version with a `-` (`v1.2.3-rc1`) is a prerelease and leaves
+`latest` alone. Run it straight after merging the release PR: it releases whatever `main` is at
+that moment.
+
+Releases are immutable once published, so publishing one by hand from the release page before
+the build finishes leaves it without its files. A pushed `v*` tag still builds and leaves a
+draft release to publish; `release-latest.yml` then moves `latest` when it's published.
 
 ### Rust
 
