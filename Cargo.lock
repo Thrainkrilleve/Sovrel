@@ -646,7 +646,7 @@ dependencies = [
 
 [[package]]
 name = "core-api"
-version = "0.6.1"
+version = "0.6.5"
 dependencies = [
  "aes-gcm 0.11.1",
  "argon2",
@@ -1456,7 +1456,7 @@ dependencies = [
 
 [[package]]
 name = "esi-engine"
-version = "0.6.1"
+version = "0.6.5"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -3806,7 +3806,7 @@ dependencies = [
 
 [[package]]
 name = "shared-models"
-version = "0.6.1"
+version = "0.6.5"
 dependencies = [
  "chrono",
  "serde",
@@ -3898,7 +3898,7 @@ dependencies = [
 
 [[package]]
 name = "sovrel-addon"
-version = "0.6.1"
+version = "0.6.5"
 dependencies = [
  "base64 0.23.1",
  "ed25519-dalek",
@@ -3916,7 +3916,7 @@ dependencies = [
 
 [[package]]
 name = "sovrel-installer"
-version = "0.6.1"
+version = "0.6.5"
 dependencies = [
  "axum",
  "dialoguer",

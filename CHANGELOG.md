@@ -5,6 +5,8 @@
 
 ## Unreleased
 
+## [0.6.5] - 2026-12-13
+
 ### New
 
 - **Installer.** Each release publishes a signed `sovrel-installer` image. In an empty folder,

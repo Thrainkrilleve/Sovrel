@@ -52,7 +52,7 @@ section lists the common ones, ready to copy.
 > tunnel connector's connection count, **Recent IT actions**, free space on the backup disk, and
 > whether the last backup is encrypted and copied off-site ship in v0.6.0. The default
 > `SOVREL_IMAGE` in `docker-compose.yml` is
-> `ghcr.io/thrainkrilleve/sovrel:v0.6.1`. An install still on v0.5.1 does not show them. The
+> `ghcr.io/thrainkrilleve/sovrel:v0.6.5`. An install still on v0.5.1 does not show them. The
 > job queue, static-data check, Discord re-check and maintenance switch are already in v0.5.1.
 
 - **Background jobs:** for each queue, how many jobs are waiting, retrying after a failure,

@@ -111,9 +111,9 @@ Eine `docker-compose.override.yml`, die Sovrel baut, braucht eine eigene `image:
 > das aus einem veränderten Checkout gebaut wurde. Siehe
 > [Fehlerbehebung → migration was modified](Troubleshooting.md#migration--was-previously-applied-but-has-been-modified).
 
-### Upgrade auf 0.6.0 und 0.6.1
+### Upgrade auf 0.6.0, 0.6.1 und 0.6.5
 
-Von 0.5.x (0.5.1 oder 0.5.0). Es gibt keinen PostgreSQL-Upgrade-Schritt. Diese Schritte gelten für 0.6.0 und 0.6.1. Mach die Schritte oben, und zusätzlich diese.
+Von 0.5.x (0.5.1 oder 0.5.0). Es gibt keinen PostgreSQL-Upgrade-Schritt. Diese Schritte gelten für 0.6.0, 0.6.1 und 0.6.5. Mach die Schritte oben, und zusätzlich diese.
 
 1. **Backup-Schlüssel, vor `docker compose up`.** Setze `BACKUP_AGE_RECIPIENT` wie unter
    [Backups](Backups.md#a-new-backup-key). Solange er fehlt, schlägt jeder
@@ -136,8 +136,8 @@ Von 0.5.x (0.5.1 oder 0.5.0). Es gibt keinen PostgreSQL-Upgrade-Schritt. Diese S
     - Admin → IT zeigt zusätzlich die Build-Zeile (Version, Commit und ob es das signierte
       Release-Image ist), die Verbindungszahl des Tunnel-Connectors, **Recent IT actions**, freien
       Platz auf der Backup-Platte, und ob das letzte Backup verschlüsselt und extern kopiert wurde.
-    - `docker-compose.yml` nennt `ghcr.io/thrainkrilleve/sovrel:v0.6.1`, und das lokal gebaute
-      Connector-Image ist `sovrel-cloudflared:0.6.1`.
+    - `docker-compose.yml` nennt `ghcr.io/thrainkrilleve/sovrel:v0.6.5`, und das lokal gebaute
+      Connector-Image ist `ghcr.io/thrainkrilleve/sovrel-cloudflared:v0.6.5`.
     - Der öffentliche Build hat keine Background-Checks-Regeln eingeschaltet, Berichte bleiben
       also leer, bis ein Admin welche hinzufügt. Baue Regeln, oder füge das optionale Startpaket
       hinzu, unter Admin → Hintergrundprüfungen → Regeln. Das Startpaket bleibt aus, bis du es
