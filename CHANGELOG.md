@@ -12,6 +12,14 @@
   instead of once a day. Before, a release that came out after the server's last check showed
   up only up to a day later.
 
+### Fixed
+
+- **Red logos no longer turn the site magenta.** The accent colour comes from the
+  corporation or alliance logo. A red or amber colour is kept away from the error and warning
+  colours, but it was shifted round the colour wheel, so red became magenta and amber became
+  green. Sovrel now uses the logo's next most common colour instead, or the default sky blue when
+  the logo has none. Colours worked out before are worked out again.
+
 ## [0.6.6] - 2026-12-13
 
 ### Fixed

@@ -19,12 +19,12 @@ export interface Accent {
 
 export const DEFAULT_ACCENT: Accent = { hex: "#38bdf8", rgb: "56 189 248" };
 const CANVAS_BG = [11, 15, 20]; // #0B0F14
-const CACHE_PREFIX = "sovrel.accent.v2.";
+// v3: red logos no longer turn magenta, so accents cached by v2 are worked out again.
+const CACHE_PREFIX = "sovrel.accent.v3.";
 
 /** Warning amber and critical red, in degrees. A selected accent must not sit on either. */
 const WARN_HUE = 38;
 const CRIT_HUE = 0;
-const SKY_HUE = 198;
 const HUE_GAP = 36;
 
 function hueDistance(a: number, b: number): number {
@@ -34,23 +34,6 @@ function hueDistance(a: number, b: number): number {
 
 export function clashesWithStatus(hueDegrees: number): boolean {
   return hueDistance(hueDegrees, WARN_HUE) < HUE_GAP || hueDistance(hueDegrees, CRIT_HUE) < HUE_GAP;
-}
-
-/**
- * Keeps a logo hue from reading as warn or crit. Returns degrees in 0–360, nudging toward the
- * default sky accent when the hue is too close, or null when a nudge cannot clear both
- * (the caller falls back to that sky accent).
- */
-export function separateAccentHue(hueDegrees: number): number | null {
-  let deg = ((hueDegrees % 360) + 360) % 360;
-  if (!clashesWithStatus(deg)) return deg;
-  for (let step = 0; step < 8; step++) {
-    const delta = ((SKY_HUE - deg + 540) % 360) - 180;
-    if (Math.abs(delta) < 1) return null;
-    deg = (deg + Math.sign(delta) * Math.min(Math.abs(delta), 24) + 360) % 360;
-    if (!clashesWithStatus(deg)) return deg;
-  }
-  return null;
 }
 
 type Rgb = [number, number, number];
@@ -92,7 +75,10 @@ export function contrast(a: Rgb | number[], b: Rgb | number[]): number {
 /**
  * Picks the dominant *colourful* hue from RGBA pixels (greys, near-black and near-white are
  * ignored), then adjusts saturation and lightness until it reads well on the dark canvas.
- * Returns null for monochrome logos.
+ * A hue that would read as warning amber or critical red is skipped for the logo's next most
+ * common colour; it is never shifted, because shifting red ends up magenta and amber ends up
+ * green. Returns null (the default sky accent) for monochrome logos, and for logos whose only
+ * strong colours are red or amber.
  */
 export function accentFromPixels(data: Uint8ClampedArray): Accent | null {
   const BUCKETS = 36;
@@ -109,19 +95,25 @@ export function accentFromPixels(data: Uint8ClampedArray): Accent | null {
     sum[b][0] += px[0] * w; sum[b][1] += px[1] * w; sum[b][2] += px[2] * w;
   }
   // Smooth across neighbouring buckets so a gradient counts as one colour.
-  let best = -1, bestW = 0;
-  for (let b = 0; b < BUCKETS; b++) {
-    const w = weight[b] + 0.5 * (weight[(b + 1) % BUCKETS] + weight[(b + BUCKETS - 1) % BUCKETS]);
-    if (w > bestW) { bestW = w; best = b; }
-  }
+  const smoothed = weight.map((w, b) => w + 0.5 * (weight[(b + 1) % BUCKETS] + weight[(b + BUCKETS - 1) % BUCKETS]));
+  const order = smoothed.map((_, b) => b).sort((a, b) => smoothed[b] - smoothed[a]);
   const total = weight.reduce((a, b) => a + b, 0);
-  if (best < 0 || total === 0 || weight[best] < 0.02 * (data.length / 4) * 0.1) return null;
-
-  const avg: Rgb = [sum[best][0] / weight[best], sum[best][1] / weight[best], sum[best][2] / weight[best]];
-  const [h, s] = rgbToHsl(avg);
-  const safe = separateAccentHue(h * 360);
-  if (safe == null) return null;
-  const hue = safe / 360;
+  const minWeight = 0.02 * (data.length / 4) * 0.1;
+  if (total === 0 || weight[order[0]] < minWeight) return null;
+  // Another colour counts only when it is a real part of the logo, not a few stray pixels.
+  const floor = Math.max(minWeight, 0.25 * smoothed[order[0]]);
+  let hue = -1, s = 0;
+  for (const b of order) {
+    if (smoothed[b] < floor) break;
+    if (weight[b] === 0) continue;
+    const avg: Rgb = [sum[b][0] / weight[b], sum[b][1] / weight[b], sum[b][2] / weight[b]];
+    const [h, sat] = rgbToHsl(avg);
+    if (clashesWithStatus(h * 360)) continue;
+    hue = h;
+    s = sat;
+    break;
+  }
+  if (hue < 0) return null;
   const sat = Math.min(0.9, Math.max(0.55, s));
   let rgb = hslToRgb(hue, sat, 0.55);
   for (let l = 0.55; l <= 0.85 && contrast(rgb, CANVAS_BG) < 4.5; l += 0.02) rgb = hslToRgb(hue, sat, l);
