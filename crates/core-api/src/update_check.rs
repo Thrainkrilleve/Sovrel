@@ -3,22 +3,25 @@
 
 //! Update notice for System Health.
 //!
-//! Once a day Sovrel asks GitHub for the latest Sovrel release, so System Health can say when a
-//! newer one exists. The request sends nothing about this install: no ID, version, domain or
+//! Every six hours, and when an admin presses Refresh on the IT page (at most once a minute),
+//! Sovrel asks GitHub for the latest Sovrel release, so System Health can say when a newer one
+//! exists. The request sends nothing about this install: no ID, version, domain or
 //! members. GitHub sees the server's IP address, as with any download. `UPDATE_CHECK=off`
 //! turns it off. Nothing is stored; a restart checks again.
 
 use crate::AppState;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use std::sync::RwLock;
-use std::time::Duration;
+use std::sync::{Mutex, OnceLock, RwLock};
+use std::time::{Duration, Instant};
 
 const LATEST_RELEASE_URL: &str =
     "https://api.github.com/repos/Thrainkrilleve/Sovrel/releases/latest";
 /// Only links to the project's own releases are shown.
 const RELEASE_PAGE_PREFIX: &str = "https://github.com/Thrainkrilleve/Sovrel/releases/";
-const CHECK_INTERVAL: Duration = Duration::from_secs(24 * 3600);
+const CHECK_INTERVAL: Duration = Duration::from_secs(6 * 3600);
+/// Refresh on the IT page asks GitHub again at most this often.
+const REFRESH_GAP: Duration = Duration::from_secs(60);
 /// Wait after startup, so the first check never slows the boot.
 const FIRST_CHECK_DELAY: Duration = Duration::from_secs(60);
 const TIMEOUT: Duration = Duration::from_secs(10);
@@ -28,6 +31,10 @@ const USER_AGENT: &str = "Sovrel-update-check";
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 static LATEST: RwLock<Option<LatestRelease>> = RwLock::new(None);
+/// Set by `spawn` when the check is on; Refresh uses the same client.
+static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+/// When GitHub was last asked, by the timer or by Refresh.
+static LAST_ATTEMPT: Mutex<Option<Instant>> = Mutex::new(None);
 
 #[derive(Clone, Serialize)]
 pub struct LatestRelease {
@@ -74,7 +81,7 @@ struct GithubRelease {
     prerelease: bool,
 }
 
-/// Starts the daily check. Does nothing when UPDATE_CHECK=off.
+/// Starts the regular check. Does nothing when UPDATE_CHECK=off.
 pub fn spawn(state: &AppState) {
     if !state.config.update_check {
         return;
@@ -92,29 +99,65 @@ pub fn spawn(state: &AppState) {
             return;
         }
     };
+    let _ = CLIENT.set(client.clone());
     tokio::spawn(async move {
         tokio::time::sleep(FIRST_CHECK_DELAY).await;
         let mut tick = tokio::time::interval(CHECK_INTERVAL);
         loop {
             tick.tick().await;
-            match fetch_latest(&client).await {
-                Ok(Some(latest)) => {
-                    if is_newer(&latest.version, CURRENT_VERSION) {
-                        tracing::info!(
-                            latest = %latest.version,
-                            current = CURRENT_VERSION,
-                            "A newer Sovrel release is available"
-                        );
-                    }
-                    if let Ok(mut slot) = LATEST.write() {
-                        *slot = Some(latest);
-                    }
-                }
-                Ok(None) => {}
-                Err(e) => tracing::debug!(error = %e, "Update check failed"),
-            }
+            note_attempt(Instant::now());
+            check(&client).await;
         }
     });
+}
+
+/// Asks GitHub now, for Refresh on the IT page. Does nothing when UPDATE_CHECK=off, or when
+/// GitHub was asked less than a minute ago.
+pub async fn refresh() {
+    let Some(client) = CLIENT.get() else {
+        return;
+    };
+    let now = Instant::now();
+    let go = match LAST_ATTEMPT.lock() {
+        Ok(mut last) if due(*last, now) => {
+            *last = Some(now);
+            true
+        }
+        _ => false,
+    };
+    if go {
+        check(client).await;
+    }
+}
+
+fn note_attempt(now: Instant) {
+    if let Ok(mut last) = LAST_ATTEMPT.lock() {
+        *last = Some(now);
+    }
+}
+
+/// True when the last attempt is at least REFRESH_GAP old.
+fn due(last: Option<Instant>, now: Instant) -> bool {
+    last.is_none_or(|t| now.saturating_duration_since(t) >= REFRESH_GAP)
+}
+
+async fn check(client: &reqwest::Client) {
+    match fetch_latest(client).await {
+        Ok(Some(latest)) => {
+            if is_newer(&latest.version, CURRENT_VERSION) {
+                tracing::info!(
+                    latest = %latest.version,
+                    current = CURRENT_VERSION,
+                    "A newer Sovrel release is available"
+                );
+            }
+            if let Ok(mut slot) = LATEST.write() {
+                *slot = Some(latest);
+            }
+        }
+        Ok(None) => {}
+        Err(e) => tracing::debug!(error = %e, "Update check failed"),
+    }
 }
 
 async fn fetch_latest(client: &reqwest::Client) -> Result<Option<LatestRelease>, reqwest::Error> {
@@ -237,6 +280,17 @@ mod tests {
         );
         pre.prerelease = true;
         assert!(to_latest(pre, now).is_none());
+    }
+
+    #[test]
+    fn refresh_waits_a_minute() {
+        let now = Instant::now();
+        assert!(due(None, now));
+        assert!(!due(Some(now), now));
+        assert!(!due(Some(now), now + Duration::from_secs(59)));
+        assert!(due(Some(now), now + REFRESH_GAP));
+        // A clock that seems to run backwards never panics and never refreshes.
+        assert!(!due(Some(now + Duration::from_secs(5)), now));
     }
 
     #[test]

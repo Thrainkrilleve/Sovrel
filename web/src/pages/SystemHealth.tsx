@@ -56,9 +56,10 @@ export function SystemHealth() {
   // Bumped by Refresh so the IT overview loads again too.
   const [round, setRound] = useState(0);
 
-  const load = useCallback(() => {
+  // Refresh also asks GitHub for the latest release (the server does that at most once a minute).
+  const load = useCallback((checkUpdate = false) => {
     setState({ status: "loading" });
-    fetch("/api/v1/admin/health", { credentials: "same-origin" })
+    fetch(checkUpdate ? "/api/v1/admin/health?check_update=1" : "/api/v1/admin/health", { credentials: "same-origin" })
       .then(async (res) => {
         if (!res.ok) return setState({ status: "error", message: `Server returned ${res.status}` });
         setState({ status: "ready", data: (await res.json()) as AdminHealth });
@@ -66,7 +67,7 @@ export function SystemHealth() {
       .catch((e: unknown) => setState({ status: "error", message: e instanceof Error ? e.message : "Network error" }));
   }, []);
 
-  useEffect(load, [load]);
+  useEffect(() => load(), [load]);
 
   return (
     <div className="page-wide space-y-5">
@@ -77,7 +78,7 @@ export function SystemHealth() {
         </div>
         <button
           onClick={() => {
-            load();
+            load(true);
             setRound((r) => r + 1);
           }}
           className="flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-xs text-slate-200 hover:border-slate-600"
@@ -89,7 +90,7 @@ export function SystemHealth() {
       {state.status === "loading" && <p className="text-xs text-slate-400">Checking…</p>}
       {state.status === "error" && <p className="text-xs text-crit">Could not load health: {state.message}</p>}
       {state.status === "ready" && <HealthView data={state.data} />}
-      <ItOperations key={round} onChanged={load} />
+      <ItOperations key={round} onChanged={() => load()} />
       <CommandSheet />
       <TelemetryCard />
     </div>

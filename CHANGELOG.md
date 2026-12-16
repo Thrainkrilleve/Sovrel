@@ -5,6 +5,13 @@
 
 ## Unreleased
 
+### Changed
+
+- **Refresh checks for a new release.** Refresh on the IT page now also asks GitHub for the
+  latest Sovrel release (at most once a minute), and the regular check runs every six hours
+  instead of once a day. Before, a release that came out after the server's last check showed
+  up only up to a day later.
+
 ### Fixed
 
 - **Red logos no longer turn the site magenta.** The accent colour comes from the
