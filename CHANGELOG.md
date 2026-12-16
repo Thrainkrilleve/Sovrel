@@ -7,10 +7,7 @@
 
 ### Changed
 
-- **Ascended: find a pilot by name.** The mark dialog searches names instead of asking for an
-  EVE character ID. Registered pilots match any part of the name; a pilot who never registered
-  is found by their full name at EVE. Pilots already on the page are shown but can't be picked.
-  A character ID still works.
+
 
 ## [0.6.6] - 2026-12-13
 

@@ -112,14 +112,26 @@ fn human_bytes(b: i64) -> String {
     }
 }
 
+/// `?check_update=1`: Refresh on the IT page also asks GitHub for the latest release.
+#[derive(Deserialize)]
+pub struct AdminHealthQuery {
+    #[serde(default)]
+    check_update: Option<u8>,
+}
+
 pub async fn admin_health(
     State(state): State<AppState>,
+    Query(query): Query<AdminHealthQuery>,
     account: CurrentAccount,
     PeerIp(peer): PeerIp,
     ClientIp(client_ip): ClientIp,
     headers: HeaderMap,
 ) -> Result<Json<AdminHealthResponse>, (StatusCode, &'static str)> {
     account.require("admin.system.view")?;
+
+    if query.check_update == Some(1) && state.config.update_check {
+        crate::update_check::refresh().await;
+    }
 
     let db_ok = sqlx::query_scalar::<_, i32>("SELECT 1")
         .fetch_one(&state.db)

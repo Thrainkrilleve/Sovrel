@@ -53,7 +53,8 @@ als ein Jahr sind, werden gelöscht.
 
 ## Update-Prüfung
 
-Getrennt vom Bericht und standardmäßig an: Einmal am Tag fragt Sovrel GitHub, welches
+Getrennt vom Bericht und standardmäßig an: Alle sechs Stunden, und wenn du auf der IT-Seite Refresh drückst
+(höchstens einmal pro Minute), fragt Sovrel GitHub, welches
 Sovrel-Release das neueste ist (`api.github.com/repos/Thrainkrilleve/Sovrel/releases/latest`).
 Die **IT-Seite** zeigt die Version dieses Servers und, falls es eines gibt, ein neueres Release mit
 einem Link zu seinen Release Notes.
