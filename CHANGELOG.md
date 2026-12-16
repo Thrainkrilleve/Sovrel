@@ -7,7 +7,14 @@
 
 ### Changed
 
-
+- **Refresh checks for a new release.** Refresh on the IT page now also asks GitHub for the
+  latest Sovrel release (at most once a minute), and the regular check runs every six hours
+  instead of once a day. Before, a release that came out after the server's last check showed
+  up only up to a day later.
+- **Ascended: find a pilot by name.** The mark dialog searches names instead of asking for an
+  EVE character ID. Registered pilots match any part of the name; a pilot who never registered
+  is found by their full name at EVE. Pilots already on the page are shown but can't be picked.
+  A character ID still works.
 
 ## [0.6.6] - 2026-12-13
 
