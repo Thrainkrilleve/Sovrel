@@ -51,8 +51,8 @@ Reports older than a year are deleted.
 
 ## Update check
 
-Separate from the report, and on by default: once a day Sovrel asks GitHub which Sovrel release
-is the latest (`api.github.com/repos/Thrainkrilleve/Sovrel/releases/latest`). The IT page
+Separate from the report, and on by default: every six hours, and when you press Refresh on the IT page (at
+most once a minute), Sovrel asks GitHub which Sovrel release is the latest (`api.github.com/repos/Thrainkrilleve/Sovrel/releases/latest`). The IT page
 shows this server's version and, when there is one, a newer release with a link to its notes.
 
 The request sends nothing about your install: no ID, version, domain or member data. Its

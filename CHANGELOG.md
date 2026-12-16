@@ -5,6 +5,13 @@
 
 ## Unreleased
 
+### Changed
+
+- **Refresh checks for a new release.** Refresh on the IT page now also asks GitHub for the
+  latest Sovrel release (at most once a minute), and the regular check runs every six hours
+  instead of once a day. Before, a release that came out after the server's last check showed
+  up only up to a day later.
+
 ## [0.6.6] - 2026-12-13
 
 ### Fixed

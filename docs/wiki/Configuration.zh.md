@@ -50,7 +50,7 @@ Sovrel 从环境变量读取设置。使用 Docker Compose 时，把它们写在
 | `OIDC_TOKEN_IP_PER_MINUTE` | 否 | `60` | 无论发送哪个 client id，一个 IP 每分钟可以发起多少次这类请求。防止调用者轮换 id，迫使每次尝试都做一次密码哈希。1 到 10000。 |
 | `OIDC_JWKS_PER_MINUTE` | 否 | `60` | 每个客户端 IP 每分钟可以发起多少次 `/oauth/jwks` 请求。1 到 10000。 |
 | `TELEMETRY_URL` | 否 | 项目的接收端 | 需主动开启的每日使用报告发往哪里。`off` 会为这个安装禁用它，无论 IT 运维上的开关如何。其他任何值都必须是不含用户名和密码的 `https://` URL，否则 Sovrel 不会启动。在超级管理员开启报告之前不会发送任何内容。见[遥测](Telemetry.md)。 |
-| `UPDATE_CHECK` | 否 | `on` | Sovrel 每天向 GitHub 查询一次最新的 Sovrel 版本，有更新版本时 IT 运维会提示。不会发送关于这个安装的任何信息。`off` 关闭此功能。见[遥测 → 更新检查](Telemetry.md#update-check)。 |
+| `UPDATE_CHECK` | 否 | `on` | Sovrel 每六小时向 GitHub 查询一次最新的 Sovrel 版本（在 IT 页面按 Refresh 时也会查询），有更新版本时 IT 运维会提示。不会发送关于这个安装的任何信息。`off` 关闭此功能。见[遥测 → 更新检查](Telemetry.md#update-check)。 |
 | `REPORTER_THRESHOLDS_FILE` | 否 | 未设置 | 可选。背景审查阈值的 JSON 文件路径。请在系统管理 → 背景审查里设置。见[背景审查阈值](#background-check-thresholds)。 |
 | `REPORTER_THRESHOLD_*` | 否 | 未设置 | 可选。一项阈值。名称是 `REPORTER_THRESHOLD_` 加上大写的键名，例如 `REPORTER_THRESHOLD_CORP_HOP_DAYS`。变量优先于文件。在页面上保存的值优先于两者。空值表示未设置。 |
 | `BACKUP_DIR` | 否 | `./backups` | Docker Compose：`backup` 服务写入每日数据库备份的文件夹。文件用 age 加密。把它复制到服务器之外。见[备份](Backups.md)。 |
