@@ -137,7 +137,9 @@ Medium items; it opens the report.
 
 **Ascended** (under Members) is visible to every signed-in member. A holder of
 `members.memorial` marks a pilot who has died: the main and every alt, or one character who
-never registered, by EVE character ID. The record stores the public character id, name,
+never registered. The mark dialog searches by name: a registered pilot matches any part of the
+name, and a pilot who never registered is found by their full name at EVE (a character ID
+works too). The record stores the public character id, name,
 corporation and portrait, the date of passing, and an optional short note. It does not store
 mail, wallet, location or any other private EVE data.
 

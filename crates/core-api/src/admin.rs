@@ -412,6 +412,8 @@ pub struct LookupHit {
 #[derive(Deserialize, Default)]
 struct IdsResponse {
     #[serde(default)]
+    characters: Vec<LookupHit>,
+    #[serde(default)]
     corporations: Vec<LookupHit>,
     #[serde(default)]
     alliances: Vec<LookupHit>,
@@ -486,7 +488,7 @@ pub async fn find_entities(
 }
 
 /// Escapes `%`, `_` and `\` for an ILIKE pattern.
-fn escape_like(s: &str) -> String {
+pub(crate) fn escape_like(s: &str) -> String {
     s.replace('\\', "\\\\")
         .replace('%', "\\%")
         .replace('_', "\\_")
@@ -507,6 +509,38 @@ fn name_variants(name: &str) -> Vec<String> {
 /// ESI `/universe/ids`: corporations, alliances and factions with exactly one of the names
 /// (case-insensitive).
 async fn esi_exact_names(state: &AppState, name: &str) -> Result<Vec<LookupHit>, AdminError> {
+    let body = esi_ids(state, &name_variants(name)).await?;
+    let mut hits = Vec::new();
+    for (list, category) in [
+        (body.alliances, "alliance"),
+        (body.corporations, "corporation"),
+        (body.factions, "faction"),
+    ] {
+        hits.extend(list.into_iter().map(|h| LookupHit {
+            category: category.to_string(),
+            ..h
+        }));
+    }
+    Ok(hits)
+}
+
+/// ESI `/universe/ids`: the character named exactly `name` (case-insensitive), if any.
+pub async fn esi_exact_characters(
+    state: &AppState,
+    name: &str,
+) -> Result<Vec<LookupHit>, AdminError> {
+    let body = esi_ids(state, &[name.to_string()]).await?;
+    Ok(body
+        .characters
+        .into_iter()
+        .map(|h| LookupHit {
+            category: "character".to_string(),
+            ..h
+        })
+        .collect())
+}
+
+async fn esi_ids(state: &AppState, names: &[String]) -> Result<IdsResponse, AdminError> {
     if state.esi_limiter.error_budget_low().await {
         return Err((
             StatusCode::SERVICE_UNAVAILABLE,
@@ -517,7 +551,7 @@ async fn esi_exact_names(state: &AppState, name: &str) -> Result<Vec<LookupHit>,
         .http
         .post(format!("{ESI_BASE_URL}/universe/ids"))
         .header("X-Compatibility-Date", DEFAULT_COMPATIBILITY_DATE)
-        .json(&name_variants(name))
+        .json(names)
         .send()
         .await
         .map_err(|e| {
@@ -537,19 +571,7 @@ async fn esi_exact_names(state: &AppState, name: &str) -> Result<Vec<LookupHit>,
             format!("EVE's API returned {}", res.status()),
         ));
     }
-    let body: IdsResponse = res.json().await.unwrap_or_default();
-    let mut hits = Vec::new();
-    for (list, category) in [
-        (body.alliances, "alliance"),
-        (body.corporations, "corporation"),
-        (body.factions, "faction"),
-    ] {
-        hits.extend(list.into_iter().map(|h| LookupHit {
-            category: category.to_string(),
-            ..h
-        }));
-    }
-    Ok(hits)
+    Ok(res.json().await.unwrap_or_default())
 }
 
 // ---------------------------------------------------------------------------

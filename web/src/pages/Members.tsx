@@ -780,7 +780,7 @@ function MemberDrawer({
         </p>
         {canMark && (
           <Link
-            to={`/leadership/ascended?mark=${m.main.character_id}`}
+            to={`/leadership/ascended?mark=${m.main.character_id}&name=${encodeURIComponent(m.main.character_name)}`}
             className="mt-3 inline-flex rounded-lg border border-line px-3 py-1.5 text-xs text-slate-300 hover:text-slate-100"
           >
             {t("ascended.markFromMembers")}

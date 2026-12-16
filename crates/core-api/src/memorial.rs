@@ -4,7 +4,8 @@
 //! Ascended: a memorial for a pilot who has died and will not register or sign in again.
 //!
 //! An admin holding [`PERMISSION`] marks either a registered pilot (the main and every alt) or
-//! one character who never registered, by EVE character ID. The row keeps public identity only:
+//! one character who never registered. The page finds them by name ([`search`]); the mark itself
+//! carries the EVE character ID. The row keeps public identity only:
 //! character id, name, corporation, and the public portrait URL. The date and the note are what
 //! the admin typed. Mail, wallet, location and every other private ESI payload stay out.
 //!
@@ -24,7 +25,7 @@ use crate::{
 };
 use axum::{
     Json, Router,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::{HeaderMap, StatusCode},
     routing::{get, put},
 };
@@ -96,6 +97,7 @@ const NOTE_MAX: usize = 500;
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/memorials", get(list).post(mark))
+        .route("/memorials/search", get(search))
         .route("/memorials/{id}", put(edit).delete(undo))
 }
 
@@ -456,6 +458,107 @@ async fn list(
 }
 
 #[derive(Deserialize)]
+struct SearchQuery {
+    q: String,
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+struct SearchHit {
+    character_id: i64,
+    character_name: String,
+    /// Empty for a character who never registered: the mark reads it from EVE.
+    corporation_name: String,
+    /// Signed in to Sovrel: marking covers the main and every alt.
+    registered: bool,
+    /// Already on the Ascended page.
+    ascended: bool,
+}
+
+/// Characters for the mark dialog: registered characters whose name contains `q`, and a
+/// character who never registered whose name is exactly `q` (EVE's API matches whole names
+/// only). Throttled per account, like the other name lookups.
+async fn search(
+    State(state): State<AppState>,
+    account: CurrentAccount,
+    Query(query): Query<SearchQuery>,
+) -> Result<Json<Vec<SearchHit>>, AdminError> {
+    account.require(PERMISSION).map_err(|_| {
+        (
+            StatusCode::FORBIDDEN,
+            format!("Missing required permission: {PERMISSION}"),
+        )
+    })?;
+    let q = query.q.trim();
+    let len = q.chars().count();
+    if !(3..=100).contains(&len) {
+        return Err(bad("Type at least 3 characters of the name"));
+    }
+    if !state.lookup_throttle.allow(account.account_id) {
+        return Err((
+            StatusCode::TOO_MANY_REQUESTS,
+            "Too many lookups; try again in a minute".into(),
+        ));
+    }
+
+    let mut hits: Vec<SearchHit> = sqlx::query_as::<_, (i64, String, String, bool)>(
+        "SELECT c.character_id, c.character_name, COALESCE(n.name, ''),
+                EXISTS (SELECT 1 FROM memorial_characters mc WHERE mc.character_id = c.character_id)
+         FROM characters c
+         LEFT JOIN eve_entity_names n ON n.id = c.corporation_id AND n.category = 'corporation'
+         WHERE c.character_name ILIKE '%' || $1 || '%'
+         ORDER BY (lower(c.character_name) = lower($1)) DESC, length(c.character_name), c.character_name
+         LIMIT 10",
+    )
+    .bind(crate::admin::escape_like(q))
+    .fetch_all(&state.db)
+    .await
+    .map_err(db_error)?
+    .into_iter()
+    .map(
+        |(character_id, character_name, corporation_name, ascended)| SearchHit {
+            character_id,
+            character_name,
+            corporation_name,
+            registered: true,
+            ascended,
+        },
+    )
+    .collect();
+
+    if !hits
+        .iter()
+        .any(|h| h.character_name.eq_ignore_ascii_case(q))
+    {
+        match crate::admin::esi_exact_characters(&state, q).await {
+            Ok(found) => {
+                for hit in found {
+                    let ascended: bool = sqlx::query_scalar(
+                        "SELECT EXISTS (SELECT 1 FROM memorial_characters WHERE character_id = $1)",
+                    )
+                    .bind(hit.id)
+                    .fetch_one(&state.db)
+                    .await
+                    .map_err(db_error)?;
+                    hits.push(SearchHit {
+                        character_id: hit.id,
+                        character_name: bound(&hit.name, 128),
+                        corporation_name: String::new(),
+                        registered: false,
+                        ascended,
+                    });
+                }
+            }
+            // Registered pilots are still useful when EVE's API is unavailable.
+            Err(e) if hits.is_empty() => return Err(e),
+            Err((_, msg)) => {
+                tracing::warn!(error = %msg, "Character lookup fell back to registered pilots")
+            }
+        }
+    }
+    Ok(Json(hits))
+}
+
+#[derive(Deserialize)]
 struct MarkBody {
     character_id: i64,
     /// `YYYY-MM-DD`.
@@ -714,6 +817,15 @@ mod tests {
         assert!(viewer(&[PERMISSION], false).require(PERMISSION).is_ok());
         // Superadmin bypass is CurrentAccount::has_permission, the same as every other code.
         assert!(viewer(&[], true).require(PERMISSION).is_ok());
+    }
+
+    #[test]
+    fn search_checks_the_permission() {
+        let src = include_str!("memorial.rs");
+        assert!(src.contains(".route(\"/memorials/search\", get(search))"));
+        let start = src.find("async fn search(").expect("search handler");
+        let body = &src[start..start + 400];
+        assert!(body.contains("account.require(PERMISSION)"));
     }
 
     #[test]
