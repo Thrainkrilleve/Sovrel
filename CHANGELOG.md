@@ -5,6 +5,19 @@
 
 ## Unreleased
 
+### Added
+
+- **Add-ons can read fleets and pages (add-on interface 0.1.3).** An add-on can now ask to
+  read fleets and who was in them (PAPs), and the corporation, alliance and coalition pages
+  with who belongs to and leads each. It asks with `fleets = true` and `pages = true` under
+  `[sovrel]`, and the admin approves it at install. On the add-on's card an admin can limit
+  fleet reads to chosen pages, and see how much it read in the last 7 days.
+- **Safer add-on storage.** `kv.batch-if` writes only when its checks still hold, so two
+  requests can't spend the same balance. Keys under `[storage] append_only` prefixes can be
+  added but never changed or deleted.
+- **Add-ons can write to the audit log.** `host.audit` adds entries named after the add-on
+  (`addon.<slug>.<action>`). Add-ons built for interface 0.1.2 run unchanged.
+
 ### Changed
 
 - **Refresh checks for a new release.** Refresh on the IT page now also asks GitHub for the

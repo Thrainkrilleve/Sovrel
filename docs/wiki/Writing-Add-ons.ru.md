@@ -193,9 +193,9 @@ export!(Addon);
 То же на TypeScript:
 
 ```ts
-import { getCaller, log } from "sovrel:addon/host@0.1.2";
-import * as kv from "sovrel:addon/kv@0.1.2";
-import type { Request, Response } from "sovrel:addon/types@0.1.2";
+import { getCaller, log } from "sovrel:addon/host@0.1.3";
+import * as kv from "sovrel:addon/kv@0.1.3";
+import type { Request, Response } from "sovrel:addon/types@0.1.3";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -222,7 +222,7 @@ export function handleRequest(req: Request): Response {
 export function runJob(_name: string): void {}
 ```
 
-Версия в именах импорта (`@0.1.2`) — это версия WIT в твоей папке `wit/`;
+Версия в именах импорта (`@0.1.3`) — это версия WIT в твоей папке `wit/`;
 `sovrel-addon new` пишет правильную.
 
 ## Вызовы хоста
@@ -231,7 +231,7 @@ export function runJob(_name: string): void {}
 модули, сгенерированные из WIT (`sovrel::addon::kv::get`). В TypeScript это импорты:
 
 ```ts
-import * as kv from "sovrel:addon/kv@0.1.2";
+import * as kv from "sovrel:addon/kv@0.1.3";
 ```
 
 Неудачный вызов возвращает `Err` в Rust и выбрасывает сообщение в TypeScript.

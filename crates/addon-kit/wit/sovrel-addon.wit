@@ -3,11 +3,12 @@
 
 // The interface between Sovrel and an add-on (docs/design/addons.md). An add-on is a
 // WebAssembly component that targets the `addon` world, or `addon-with-jobs` when it declares
-// `[[jobs]]`. Version 0.1.2: requests, the caller, logs, a private key-value store, background
-// jobs, the network, and reading Sovrel (members, ESI tokens, Discord). Each version only adds
-// to the one before, so add-ons built for 0.1.0 or 0.1.1 still run.
+// `[[jobs]]`. Version 0.1.3: requests, the caller, logs, a private key-value store, background
+// jobs, the network, reading Sovrel (members, ESI tokens, Discord, pages, fleets and PAPs),
+// conditional batches, append-only keys and audit-log entries. Each version only adds to the
+// one before, so add-ons built for 0.1.0, 0.1.1 or 0.1.2 still run.
 
-package sovrel:addon@0.1.2;
+package sovrel:addon@0.1.3;
 
 interface types {
   /// The signed-in pilot making a request.
@@ -49,6 +50,12 @@ interface host {
 
   /// Writes a line to the add-on's log, shown on its admin page.
   log: func(level: level, line: string);
+
+  /// Writes an entry to Sovrel's audit log as `addon.<slug>.<action>`, with the pilot making
+  /// the request when there is one. `action` is 1 to 64 lowercase letters, digits, `_` and
+  /// `.`; `target` says what it is about (at most 200 characters); `detail` is a JSON object
+  /// (at most 4 KB) or empty. 120 entries a minute. (0.1.3)
+  audit: func(action: string, target: string, detail: string) -> result<_, string>;
 }
 
 /// The add-on's private storage. Keys up to 512 bytes, values up to 1 MB, within the
@@ -66,6 +73,20 @@ interface kv {
   list-keys: func(prefix: string, after: option<string>, limit: u32) -> result<list<string>, string>;
   /// Applies every operation, or none.
   batch: func(ops: list<op>) -> result<_, string>;
+
+  /// A condition for `batch-if`. (0.1.3)
+  variant check {
+    /// The key holds exactly this value.
+    equals(tuple<string, list<u8>>),
+    /// The key holds nothing.
+    absent(string),
+  }
+
+  /// Applies every operation only if every check holds when the batch runs, all in one step.
+  /// Returns false, and writes nothing, when a check failed: read again and retry. Two calls
+  /// can't both pass the same check, so this is how a balance is spent safely. At most 100
+  /// checks and 1000 operations. (0.1.3)
+  batch-if: func(checks: list<check>, ops: list<op>) -> result<bool, string>;
 }
 
 /// The network: only `https` to the hosts in the package's `network.hosts`, which the admin
@@ -148,6 +169,73 @@ interface org {
   /// Posts `text` (at most 2000 characters, mentions off) to the Discord channel an admin set
   /// for this add-on. Needs `discord = true`. 30 posts a minute.
   discord-send: func(text: string) -> result<_, string>;
+
+  /// A page: a corporation, alliance or coalition in Sovrel. (0.1.3)
+  record page {
+    /// Sovrel's id for the page (a UUID).
+    id: string,
+    /// `corporation`, `alliance` or `coalition`.
+    kind: string,
+    name: string,
+    /// The EVE id of the corporation or alliance; none for the coalition.
+    eve-id: option<s64>,
+    /// The page above it; none for the top page.
+    parent-id: option<string>,
+  }
+
+  /// Where an account belongs. (0.1.3)
+  record roles {
+    /// The pages the account is a member of, from the top page down to its corporation.
+    member-of: list<string>,
+    /// The pages the account leads, including every page under one it leads.
+    leads: list<string>,
+  }
+
+  /// Every page. Needs `pages = true`. (0.1.3)
+  pages: func() -> result<list<page>, string>;
+  /// The pages an account is a member of and leads. The caller's own always; anyone else's
+  /// needs `pages = true`. (0.1.3)
+  page-roles: func(account-id: string) -> result<roles, string>;
+}
+
+/// Fleets and PAPs (a PAP records that a character was in a fleet), under `[sovrel]
+/// fleets = true`. Only fleets of the pages the admin allowed, which is every page unless they
+/// chose some. Fleets and PAPs are kept a year by Sovrel. (0.1.3)
+interface fleets {
+  record fleet {
+    /// Sovrel's id for the fleet (a UUID).
+    id: string,
+    /// The page it was posted for.
+    page-id: string,
+    name: string,
+    /// `cta`, `stratop`, `roam`, `home_defense`, `mining`, `training` or `other`.
+    kind: string,
+    /// Unix seconds.
+    started-at: s64,
+    /// Unix seconds; none while the fleet is running.
+    ended-at: option<s64>,
+  }
+
+  record pap {
+    character-id: s64,
+    /// The account the character is on now; none when it isn't registered in Sovrel.
+    account-id: option<string>,
+    /// `esi` (read from EVE), `link` (claimed through a PAP link) or `manual`.
+    source: string,
+    /// Unix seconds.
+    recorded-at: s64,
+  }
+
+  record fleet-list {
+    fleets: list<fleet>,
+    /// Pass back as `cursor` for the next fleets; none when there are no more.
+    next: option<string>,
+  }
+
+  /// Fleets started at or after `since` (unix seconds), oldest first, at most 500 a call.
+  list-fleets: func(since: s64, cursor: option<string>) -> result<fleet-list, string>;
+  /// Every PAP of one fleet. An error for a fleet that is gone or outside the allowed pages.
+  paps: func(fleet-id: string) -> result<list<pap>, string>;
 }
 
 /// An add-on that answers requests.
@@ -158,6 +246,7 @@ world addon {
   import kv;
   import net;
   import org;
+  import fleets;
 
   export handle-request: func(req: request) -> response;
 }

@@ -11,7 +11,12 @@
 //!   at the same moment); at most [`CONCURRENCY`] calls of one add-on at once, requests and
 //!   jobs together.
 //! - **Network.** `fetch` reaches only the hosts the admin approved ([`super::net`]).
-//! - **Sovrel.** Members, ESI tokens and Discord only as approved ([`super::org`]).
+//! - **Sovrel.** Members, ESI tokens, Discord and pages only as approved ([`super::org`]);
+//!   fleets and PAPs likewise ([`super::fleets`]); audit entries only under the add-on's own
+//!   name ([`super::usage`]).
+//! - **Storage.** `batch-if` writes only when its checks hold, inside the same transaction and
+//!   lock as every write. Keys under the manifest's `storage.append_only` prefixes can be added
+//!   (or written again with the same value) but never changed or deleted.
 //! - **Compiled once.** A component is compiled the first time it runs in this process (or at
 //!   install) and kept by the sha256 of its `addon.wasm`, until an update or uninstall replaces
 //!   it. A package under review is compiled but not kept.
@@ -35,16 +40,17 @@ wasmtime::component::bindgen!({
     world: "addon",
 });
 
+pub use sovrel::addon::fleets::{Fleet, FleetList, Pap};
 pub use sovrel::addon::host::Level;
-use sovrel::addon::kv::Op;
+pub use sovrel::addon::kv::{Check, Op};
 pub use sovrel::addon::net::{HttpRequest, HttpResponse};
 pub use sovrel::addon::org::{
     Character as OrgCharacter, LentToken as OrgEsiToken, Member as OrgMember, Named as OrgNamed,
-    Slugged as OrgSlugged,
+    Page as OrgPage, Roles as OrgPageRoles, Slugged as OrgSlugged,
 };
 
 use super::org::{self, Who};
-use super::package::Reads;
+use super::package::{Reads, is_append_only};
 use crate::AppState;
 pub use sovrel::addon::types::Caller;
 
@@ -60,6 +66,8 @@ const QUEUE_WAIT: Duration = Duration::from_secs(10);
 pub const MAX_KEY: usize = 512;
 pub const MAX_VALUE: usize = 1024 * 1024;
 const MAX_LIST: u32 = 1000;
+const MAX_OPS: usize = 1000;
+const MAX_CHECKS: usize = 100;
 const MAX_LOG_LINES: usize = 100;
 const MAX_LOG_LINE: usize = 2000;
 /// Log lines kept per add-on.
@@ -155,6 +163,8 @@ pub struct Ctx {
     slug: String,
     hosts: Vec<String>,
     quota_bytes: i64,
+    /// `storage.append_only` from its manifest.
+    append_only: Vec<String>,
     db: PgPool,
     state: AppState,
     who: Who,
@@ -207,6 +217,28 @@ impl sovrel::addon::org::Host for Ctx {
         let (state, who) = (&self.state, &self.who);
         self.block(async { org::discord_send(state, who, &text).await })
     }
+
+    fn pages(&mut self) -> Result<Vec<OrgPage>, String> {
+        let (state, who) = (&self.state, &self.who);
+        self.block(async { org::pages(state, who).await })
+    }
+
+    fn page_roles(&mut self, account_id: String) -> Result<OrgPageRoles, String> {
+        let (state, who) = (&self.state, &self.who);
+        self.block(async { org::page_roles(state, who, &account_id).await })
+    }
+}
+
+impl sovrel::addon::fleets::Host for Ctx {
+    fn list_fleets(&mut self, since: i64, cursor: Option<String>) -> Result<FleetList, String> {
+        let (state, who) = (&self.state, &self.who);
+        self.block(async { super::fleets::list(&state.db, who, since, cursor).await })
+    }
+
+    fn paps(&mut self, fleet_id: String) -> Result<Vec<Pap>, String> {
+        let (state, who) = (&self.state, &self.who);
+        self.block(async { super::fleets::paps(&state.db, who, &fleet_id).await })
+    }
 }
 
 impl sovrel::addon::net::Host for Ctx {
@@ -233,6 +265,11 @@ impl sovrel::addon::host::Host for Ctx {
             ));
         }
     }
+
+    fn audit(&mut self, action: String, target: String, detail: String) -> Result<(), String> {
+        let (state, who) = (&self.state, &self.who);
+        self.block(async { super::usage::audit(state, who, &action, &target, &detail).await })
+    }
 }
 
 fn check_key(key: &str) -> Result<(), String> {
@@ -254,64 +291,144 @@ impl Ctx {
         })
     }
 
-    /// Applies writes in one transaction, inside the quota. The add-on's row is locked so two
-    /// calls can't both slip under it.
-    fn write(&self, ops: Vec<Op>) -> Result<(), String> {
-        for op in &ops {
-            match op {
-                Op::Set((k, v)) => {
-                    check_key(k)?;
-                    if v.len() > MAX_VALUE {
-                        return Err(format!("Values are at most {MAX_VALUE} bytes"));
-                    }
-                }
-                Op::Delete(k) => check_key(k)?,
-            }
-        }
-        let db = self.db.clone();
-        let (id, quota) = (self.addon_id, self.quota_bytes);
-        self.block(async move {
-            let err = |_: sqlx::Error| "Storage isn't available right now".to_string();
-            let mut tx = db.begin().await.map_err(err)?;
-            sqlx::query("SELECT 1 FROM addons WHERE id = $1 FOR UPDATE")
+    /// Applies writes in one transaction, inside the quota, when every check holds; false
+    /// when one didn't (nothing is written). The add-on's row is locked first, so two calls
+    /// can't both slip under the quota or both pass the same check.
+    fn write(&self, checks: Vec<Check>, ops: Vec<Op>) -> Result<bool, String> {
+        check_ops(&self.append_only, &checks, &ops)?;
+        let (db, id, quota) = (self.db.clone(), self.addon_id, self.quota_bytes);
+        let append_only = self.append_only.clone();
+        self.block(async move { apply(&db, id, quota, &append_only, checks, ops).await })
+    }
+}
+
+/// The transaction behind every write: checks, then operations, then the quota.
+pub(crate) async fn apply(
+    db: &PgPool,
+    id: Uuid,
+    quota: i64,
+    append_only: &[String],
+    checks: Vec<Check>,
+    ops: Vec<Op>,
+) -> Result<bool, String> {
+    let err = |_: sqlx::Error| "Storage isn't available right now".to_string();
+    let mut tx = db.begin().await.map_err(err)?;
+    sqlx::query("SELECT 1 FROM addons WHERE id = $1 FOR UPDATE")
+        .bind(id)
+        .execute(&mut *tx)
+        .await
+        .map_err(err)?;
+    for check in checks {
+        let (key, want) = match check {
+            Check::Equals((k, v)) => (k, Some(v)),
+            Check::Absent(k) => (k, None),
+        };
+        let have: Option<Vec<u8>> =
+            sqlx::query_scalar("SELECT value FROM addon_kv WHERE addon_id = $1 AND key = $2")
                 .bind(id)
+                .bind(&key)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(err)?;
+        if have != want {
+            return Ok(false);
+        }
+    }
+    for op in ops {
+        match op {
+            Op::Set((k, v)) if is_append_only(append_only, &k) => {
+                let kept: Option<Vec<u8>> = sqlx::query_scalar(
+                    "WITH added AS (
+                             INSERT INTO addon_kv (addon_id, key, value) VALUES ($1, $2, $3)
+                             ON CONFLICT (addon_id, key) DO NOTHING RETURNING 1
+                         )
+                         SELECT value FROM addon_kv
+                         WHERE addon_id = $1 AND key = $2 AND NOT EXISTS (SELECT 1 FROM added)",
+                )
+                .bind(id)
+                .bind(&k)
+                .bind(&v)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(err)?;
+                if kept.is_some_and(|old| old != v) {
+                    return Err(append_only_error(&k));
+                }
+            }
+            Op::Set((k, v)) => {
+                sqlx::query(
+                    "INSERT INTO addon_kv (addon_id, key, value) VALUES ($1, $2, $3)
+                         ON CONFLICT (addon_id, key)
+                         DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()",
+                )
+                .bind(id)
+                .bind(k)
+                .bind(v)
                 .execute(&mut *tx)
                 .await
                 .map_err(err)?;
-            for op in ops {
-                match op {
-                    Op::Set((k, v)) => {
-                        sqlx::query(
-                            "INSERT INTO addon_kv (addon_id, key, value) VALUES ($1, $2, $3)
-                             ON CONFLICT (addon_id, key)
-                             DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()",
-                        )
-                        .bind(id)
-                        .bind(k)
-                        .bind(v)
-                        .execute(&mut *tx)
-                        .await
-                        .map_err(err)?;
-                    }
-                    Op::Delete(k) => {
-                        sqlx::query("DELETE FROM addon_kv WHERE addon_id = $1 AND key = $2")
-                            .bind(id)
-                            .bind(k)
-                            .execute(&mut *tx)
-                            .await
-                            .map_err(err)?;
-                    }
+            }
+            Op::Delete(k) => {
+                sqlx::query("DELETE FROM addon_kv WHERE addon_id = $1 AND key = $2")
+                    .bind(id)
+                    .bind(k)
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(err)?;
+            }
+        }
+    }
+    let used = usage(&mut *tx, id).await.map_err(err)?;
+    if used > quota {
+        return Err(format!(
+            "Storage is full: this would use {used} of {quota} bytes"
+        ));
+    }
+    tx.commit().await.map_err(err)?;
+    Ok(true)
+}
+
+fn append_only_error(key: &str) -> String {
+    format!(
+        "'{key}' is append-only (storage.append_only): it can be added once, never changed or \
+         deleted"
+    )
+}
+
+/// Checks keys, values, sizes and append-only deletes before anything runs. Pure.
+pub(crate) fn check_ops(
+    append_only: &[String],
+    checks: &[Check],
+    ops: &[Op],
+) -> Result<(), String> {
+    if ops.len() > MAX_OPS {
+        return Err(format!("At most {MAX_OPS} operations in one batch"));
+    }
+    if checks.len() > MAX_CHECKS {
+        return Err(format!("At most {MAX_CHECKS} checks in one batch"));
+    }
+    for c in checks {
+        match c {
+            Check::Equals((k, _)) | Check::Absent(k) => check_key(k)?,
+        }
+    }
+    for op in ops {
+        match op {
+            Op::Set((k, v)) => {
+                check_key(k)?;
+                if v.len() > MAX_VALUE {
+                    return Err(format!("Values are at most {MAX_VALUE} bytes"));
                 }
             }
-            let used = usage(&mut *tx, id).await.map_err(err)?;
-            if used > quota {
-                return Err(format!(
-                    "Storage is full: this would use {used} of {quota} bytes"
-                ));
+            Op::Delete(k) => {
+                check_key(k)?;
+                if is_append_only(append_only, k) {
+                    return Err(append_only_error(k));
+                }
             }
-            tx.commit().await.map_err(err)
-        })
+        }
     }
+    Ok(())
 }
 
 /// Bytes an add-on stores: keys and values.
@@ -341,11 +458,12 @@ impl sovrel::addon::kv::Host for Ctx {
     }
 
     fn set(&mut self, key: String, value: Vec<u8>) -> Result<(), String> {
-        self.write(vec![Op::Set((key, value))])
+        self.write(Vec::new(), vec![Op::Set((key, value))])
+            .map(drop)
     }
 
     fn delete(&mut self, key: String) -> Result<(), String> {
-        self.write(vec![Op::Delete(key)])
+        self.write(Vec::new(), vec![Op::Delete(key)]).map(drop)
     }
 
     fn list_keys(
@@ -374,10 +492,11 @@ impl sovrel::addon::kv::Host for Ctx {
     }
 
     fn batch(&mut self, ops: Vec<Op>) -> Result<(), String> {
-        if ops.len() > 1000 {
-            return Err("At most 1000 operations in one batch".into());
-        }
-        self.write(ops)
+        self.write(Vec::new(), ops).map(drop)
+    }
+
+    fn batch_if(&mut self, checks: Vec<Check>, ops: Vec<Op>) -> Result<bool, String> {
+        self.write(checks, ops)
     }
 }
 
@@ -392,6 +511,8 @@ pub struct Target {
     pub quota_mb: u32,
     /// `network.hosts` from its manifest.
     pub hosts: Vec<String>,
+    /// `storage.append_only` from its manifest.
+    pub append_only: Vec<String>,
 }
 
 #[derive(Debug)]
@@ -499,6 +620,7 @@ async fn invoke(state: &AppState, target: &Target, work: Work) -> Result<Done, C
         slug: target.slug.clone(),
         hosts: target.hosts.clone(),
         quota_bytes: i64::from(target.quota_mb) * 1024 * 1024,
+        append_only: target.append_only.clone(),
         db: db.clone(),
         state: state.clone(),
         who: Who {
@@ -627,4 +749,25 @@ pub async fn write_logs(db: &PgPool, addon: Uuid, lines: &[(Level, String)]) {
 /// Forgets compiled code that no add-on uses (after an update or uninstall).
 pub fn forget(sha: &[u8; 32]) {
     runtime().compiled.lock().expect("cache lock").remove(sha);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn append_only_keys_cant_be_deleted_and_batches_have_limits() {
+        let ao = vec!["ledger/".to_string()];
+        let del = |k: &str| Op::Delete(k.to_string());
+        assert!(check_ops(&ao, &[], &[del("ledger/1")]).is_err());
+        assert!(check_ops(&ao, &[], &[del("bal/1")]).is_ok());
+        assert!(check_ops(&[], &[], &[del("ledger/1")]).is_ok());
+        let many: Vec<Op> = (0..=MAX_OPS).map(|i| del(&format!("k{i}"))).collect();
+        assert!(check_ops(&ao, &[], &many).is_err());
+        let checks: Vec<Check> = (0..=MAX_CHECKS)
+            .map(|i| Check::Absent(format!("k{i}")))
+            .collect();
+        assert!(check_ops(&ao, &checks, &[]).is_err());
+        assert!(check_ops(&ao, &[Check::Absent(String::new())], &[]).is_err());
+    }
 }

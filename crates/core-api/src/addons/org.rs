@@ -15,6 +15,8 @@
 //!   CCP is written to `esi_token_loans` and the audit log.
 //! - **`discord`** lets it post to the one webhook an admin set for it, mentions off, as the
 //!   add-on's name, 30 posts a minute. Each post is audited.
+//! - **`pages`** (WIT 0.1.3) opens the list of pages (corporations, alliances, the coalition)
+//!   and anyone's page roles. Without it an add-on sees only the roles of the pilot calling it.
 
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
@@ -30,7 +32,10 @@ use serde_json::json;
 use uuid::Uuid;
 
 use super::package::Reads;
-use super::runtime::{OrgCharacter, OrgEsiToken, OrgMember, OrgNamed, OrgSlugged};
+use super::runtime::{
+    OrgCharacter, OrgEsiToken, OrgMember, OrgNamed, OrgPage, OrgPageRoles, OrgSlugged,
+};
+use super::usage;
 use crate::{
     AppState,
     admin::{AdminError, audit, bad, db_error, not_found},
@@ -173,6 +178,72 @@ pub async fn members(state: &AppState, who: &Who) -> Result<Vec<OrgMember>, Stri
             groups: r.groups,
         })
         .collect())
+}
+
+fn need_pages(who: &Who) -> Result<(), String> {
+    if who.reads.pages {
+        Ok(())
+    } else {
+        Err("This add-on didn't ask to read pages ([sovrel] pages = true)".into())
+    }
+}
+
+pub async fn pages(state: &AppState, who: &Who) -> Result<Vec<OrgPage>, String> {
+    need_pages(who)?;
+    type PageRow = (Uuid, String, String, Option<i64>, Option<Uuid>);
+    let rows: Vec<PageRow> = sqlx::query_as(
+        "SELECT id, kind, name, eve_id, parent_id FROM org_units
+         ORDER BY CASE kind WHEN 'coalition' THEN 0 WHEN 'alliance' THEN 1 ELSE 2 END, name, id",
+    )
+    .fetch_all(&state.db)
+    .await
+    .map_err(unavailable)?;
+    usage::count(&state.db, who.addon_id, usage::PAGE_READS, 1).await;
+    Ok(rows
+        .into_iter()
+        .map(|r| OrgPage {
+            id: r.0.to_string(),
+            kind: r.1,
+            name: r.2,
+            eve_id: r.3,
+            parent_id: r.4.map(|p| p.to_string()),
+        })
+        .collect())
+}
+
+pub async fn page_roles(
+    state: &AppState,
+    who: &Who,
+    account: &str,
+) -> Result<OrgPageRoles, String> {
+    let account: Uuid = account
+        .parse()
+        .map_err(|_| format!("'{account}' isn't an account id"))?;
+    if who.caller != Some(account) {
+        need_pages(who)?;
+        if !is_member(state, account).await? {
+            return Err("No such member".into());
+        }
+        usage::count(&state.db, who.addon_id, usage::PAGE_READS, 1).await;
+    }
+    let superadmin: bool =
+        sqlx::query_scalar("SELECT is_superadmin AND is_active FROM accounts WHERE id = $1")
+            .bind(account)
+            .fetch_optional(&state.db)
+            .await
+            .map_err(unavailable)?
+            .unwrap_or(false);
+    let member_of = crate::org::member_chain(&state.db, account)
+        .await
+        .map_err(unavailable)?;
+    let mut leads = crate::org::led_units(&state.db, account, superadmin)
+        .await
+        .map_err(unavailable)?;
+    leads.sort();
+    Ok(OrgPageRoles {
+        member_of: member_of.iter().map(Uuid::to_string).collect(),
+        leads: leads.iter().map(Uuid::to_string).collect(),
+    })
 }
 
 pub async fn groups(state: &AppState, who: &Who) -> Result<Vec<OrgSlugged>, String> {

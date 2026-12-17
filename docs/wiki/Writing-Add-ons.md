@@ -107,6 +107,7 @@ every = "10m"                  # 1m to 30d, in m, h or d
 
 [storage]
 quota_mb = 20                  # 10 when left out
+append_only = ["ledger/"]      # optional: keys that can be added, never changed or deleted
 
 [network]
 hosts = ["zkillboard.com"]     # exact host names, https only
@@ -115,6 +116,8 @@ hosts = ["zkillboard.com"]     # exact host names, https only
 members = true                 # read the member list
 esi_categories = ["killmails"] # borrow ESI tokens, for pilots who agree
 discord = true                 # post to a Discord channel an admin picks
+pages = true                   # read pages and who belongs to and leads each (WIT 0.1.3)
+fleets = true                  # read fleets and PAPs (WIT 0.1.3)
 ```
 
 Unknown keys are refused, so a typo can't slip through. The ESI categories are the ones on
@@ -192,9 +195,9 @@ export!(Addon);
 The same in TypeScript:
 
 ```ts
-import { getCaller, log } from "sovrel:addon/host@0.1.2";
-import * as kv from "sovrel:addon/kv@0.1.2";
-import type { Request, Response } from "sovrel:addon/types@0.1.2";
+import { getCaller, log } from "sovrel:addon/host@0.1.3";
+import * as kv from "sovrel:addon/kv@0.1.3";
+import type { Request, Response } from "sovrel:addon/types@0.1.3";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -221,7 +224,7 @@ export function handleRequest(req: Request): Response {
 export function runJob(_name: string): void {}
 ```
 
-The version in the import names (`@0.1.2`) is the WIT version in your `wit/` folder;
+The version in the import names (`@0.1.3`) is the WIT version in your `wit/` folder;
 `sovrel-addon new` writes the right one.
 
 ## Host calls
@@ -230,7 +233,7 @@ Everything an add-on can do outside its own code goes through these calls. In Ru
 modules generated from the WIT (`sovrel::addon::kv::get`). In TypeScript they're imports:
 
 ```ts
-import * as kv from "sovrel:addon/kv@0.1.2";
+import * as kv from "sovrel:addon/kv@0.1.3";
 ```
 
 A call that fails returns an `Err` in Rust and throws the message in TypeScript.
@@ -248,6 +251,15 @@ A call that fails returns an `Err` in Rust and throws the message in TypeScript.
 | `org.groups()`, `org.states()` | Slugs and names. Need `members`. |
 | `org.esi-token(character)` | An access token for one character. Needs `esi_categories`; more below. |
 | `org.discord-send(text)` | Up to 2,000 characters to the add-on's Discord channel, mentions off. Needs `discord`. |
+| `org.pages()` | Every page: id, kind (`corporation`, `alliance`, `coalition`), name, EVE id, parent. Needs `pages`. |
+| `org.page-roles(account)` | The pages an account is a member of and leads. The caller's own always; anyone else's needs `pages`. |
+| `fleets.list-fleets(since, cursor)` | Fleets started since a time, oldest first, 500 a call. Needs `fleets`. |
+| `fleets.paps(fleet)` | Who was in a fleet: character, account (none if unregistered), how it was recorded, when. Needs `fleets`. |
+| `kv.batch-if(checks, ops)` | Sets and deletes only if every check holds; false when one didn't. |
+| `host.audit(action, target, detail)` | An entry in Sovrel's audit log as `addon.<slug>.<action>`. |
+
+The last six came with WIT 0.1.3, in the first Sovrel release after 0.6.6. An add-on built
+for 0.1.2 runs unchanged.
 
 **Calling a listed host.** `fetch` takes the method, the full https URL, headers and a body,
 and returns the status, headers and body. A non-2xx answer is not an error; check the status:
@@ -303,6 +315,69 @@ Connected Services. What you get:
 - **Refusals:** all give the same error, so an add-on can't tell who exists or who agreed.
 
 It works in jobs too.
+
+**Reading fleets.** Page through with the cursor, then read each fleet's PAPs:
+
+```rust
+use sovrel::addon::fleets;
+
+let mut cursor = None;
+let since = now_unix() - 30 * 86_400;
+loop {
+    let page = fleets::list_fleets(since, cursor.as_deref())?;
+    for f in page.fleets.iter().filter(|f| f.ended_at.is_some()) {
+        for pap in fleets::paps(&f.id)? {
+            // pap.account_id is None for a character not registered in Sovrel.
+        }
+    }
+    match page.next {
+        Some(next) => cursor = Some(next),
+        None => break,
+    }
+}
+```
+
+What the admin sees and can change:
+
+- **At install:** "Reads fleets and who was in them (PAPs), for the last year".
+- **After install:** they can limit it to chosen pages on the add-on's card. Fleets of other
+  pages are then left out, and `paps` on one of them fails.
+- **On the card:** how many fleet lists and PAPs it read in the last 7 days.
+
+A fleet carries its id, page, name, type, start and end. It doesn't include the FC, ships,
+systems or PAP links. While Fleets is switched off on Admin → Organisation, every call fails.
+
+**Spending safely.** Up to four calls of an add-on run at once. Two of them could both read a
+balance of 10 and both spend it. `batch-if` writes only when its checks still hold. When it
+returns false, read the value again and retry:
+
+```rust
+use sovrel::addon::kv::{self, Check, Op};
+
+let old = kv::get("bal/acct")?.unwrap_or_default();
+let new = (parse(&old) - price).to_string().into_bytes();
+let done = kv::batch_if(
+    &[Check::Equals(("bal/acct".into(), old.clone()))],
+    &[
+        Op::Set(("bal/acct".into(), new)),
+        Op::Set((format!("ledger/acct/{seq}"), entry)),
+    ],
+)?;
+if !done {
+    // Someone else changed the balance first: read it again.
+}
+```
+
+`Check::Absent(key)` holds while the key is empty, which makes a one-time write: pay a fleet once.
+
+**Append-only keys.** Keys under a `storage.append_only` prefix can be set once. Setting the
+same value again does nothing; a different value or a delete fails the whole batch. Use it for
+a ledger nobody should be able to rewrite. Removing the add-on with "delete its data now" still
+deletes them.
+
+**Audit entries.** `host.audit("coins.granted", "account 1234", r#"{"amount":5}"#)` writes
+`addon.<slug>.coins.granted`, with the pilot making the request as the actor. Action is
+lowercase letters, digits, `_` and `.`; detail is a JSON object or empty; 120 a minute.
 
 ## Jobs
 

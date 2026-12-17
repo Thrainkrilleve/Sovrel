@@ -142,6 +142,7 @@ async fn run(state: &AppState, (id, name, slug, manifest, sha): Claimed) {
                 wasm_sha256: sha,
                 quota_mb: m.storage.quota_mb,
                 hosts: m.network.hosts,
+                append_only: m.storage.append_only,
             };
             match runtime::run_job(state, &target, name.clone()).await {
                 Ok(Ok(())) => Outcome::Ok,

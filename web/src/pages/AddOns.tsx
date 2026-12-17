@@ -33,9 +33,26 @@ interface Addon {
   jobs: Job[];
   discord: boolean;
   discord_set: boolean;
+  fleets: boolean;
+  fleet_pages: { limited: boolean; pages: string[] } | null;
+  usage: Usage;
   installed_at: string;
   updated_at: string;
   uninstalled_at: string | null;
+}
+/* Mirrors crates/core-api/src/addons/usage.rs: the last 7 days */
+interface Usage {
+  fleet_reads: number;
+  pap_rows: number;
+  page_reads: number;
+  audit_entries: number;
+}
+/* Mirrors crates/core-api/src/addons/fleets.rs */
+interface PageChoice {
+  id: string;
+  kind: "coalition" | "alliance" | "corporation";
+  name: string;
+  parent_id: string | null;
 }
 /* Mirrors crates/core-api/src/addons/schedule.rs */
 interface Job {
@@ -294,6 +311,8 @@ function AddonCard({ addon: a, onChanged }: { addon: Addon; onChanged: () => voi
       <Capabilities items={a.capabilities} />
       {a.jobs.length > 0 && <Jobs slug={a.slug} jobs={a.jobs} on={on} act={act} />}
       {a.discord && <DiscordChannel slug={a.slug} set={a.discord_set} act={act} />}
+      {a.fleets && a.fleet_pages && <FleetPages slug={a.slug} chosen={a.fleet_pages} act={act} />}
+      <UsageLine usage={a.usage} />
       <p className="text-xs text-slate-400">
         Storage: {size(a.used_bytes)} of {size(a.quota_bytes)} · installed {when(a.installed_at)} · updated {when(a.updated_at)}
       </p>
@@ -424,6 +443,115 @@ function DiscordChannel({ slug, set, act }: { slug: string; set: boolean; act: (
       </div>
     </div>
   );
+}
+
+function FleetPages({
+  slug,
+  chosen,
+  act,
+}: {
+  slug: string;
+  chosen: { limited: boolean; pages: string[] };
+  act: (f: () => Promise<unknown>) => Promise<void>;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [pages, setPages] = useState<PageChoice[] | null>(null);
+  const [limited, setLimited] = useState(chosen.limited);
+  const [picked, setPicked] = useState<Set<string>>(new Set(chosen.pages));
+  const [error, setError] = useState<string | null>(null);
+  const names = new Map((pages ?? []).map((p) => [p.id, p.name]));
+  const open = () => {
+    setEditing(true);
+    setLimited(chosen.limited);
+    setPicked(new Set(chosen.pages));
+    apiGet<PageChoice[]>("/api/v1/admin/addons/pages")
+      .then(setPages)
+      .catch((e: unknown) => setError(errorMessage(e)));
+  };
+  const toggle = (id: string) =>
+    setPicked((old) => {
+      const next = new Set(old);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const save = () =>
+    void act(async () => {
+      await apiSend("PUT", `/api/v1/admin/addons/${encodeURIComponent(slug)}/fleet-pages`, {
+        pages: limited ? [...picked] : null,
+      });
+      setEditing(false);
+    });
+  return (
+    <div>
+      <span className={label}>Fleets it reads</span>
+      {!editing ? (
+        <div className="flex flex-wrap items-center gap-2 text-sm text-slate-300">
+          <span>
+            {!chosen.limited
+              ? "Every page's fleets."
+              : chosen.pages.length === 0
+                ? "None: the pages chosen for it are gone. Choose again."
+                : `Only ${chosen.pages.length === 1 ? "1 page" : `${chosen.pages.length} pages`} and the pages under them.`}
+          </span>
+          <button className={`${ghostBtn} py-0.5`} onClick={open}>
+            Change
+          </button>
+        </div>
+      ) : (
+        <div className="space-y-2 text-sm text-slate-200">
+          <label className="flex items-center gap-2">
+            <input type="radio" checked={!limited} onChange={() => setLimited(false)} />
+            Every page's fleets (needs your passkey)
+          </label>
+          <label className="flex items-center gap-2">
+            <input type="radio" checked={limited} onChange={() => setLimited(true)} />
+            Only the pages I tick, and the pages under them
+          </label>
+          {limited && (
+            <div className="max-h-56 space-y-1 overflow-auto rounded-lg border border-line bg-canvas p-2">
+              {pages === null ? (
+                <p className="text-xs text-slate-400">Loading pages…</p>
+              ) : pages.length === 0 ? (
+                <p className="text-xs text-slate-400">No pages yet.</p>
+              ) : (
+                pages.map((p) => (
+                  <label key={p.id} className="flex items-center gap-2 text-xs">
+                    <input type="checkbox" checked={picked.has(p.id)} onChange={() => toggle(p.id)} />
+                    <span>{p.name}</span>
+                    <span className="text-slate-400">
+                      {p.kind}
+                      {p.parent_id && names.get(p.parent_id) ? ` in ${names.get(p.parent_id)}` : ""}
+                    </span>
+                  </label>
+                ))
+              )}
+            </div>
+          )}
+          {error && <p className="text-xs text-crit">{error}</p>}
+          <div className="flex gap-2">
+            <button className={ghostBtn} disabled={limited && picked.size === 0} onClick={save}>
+              Save
+            </button>
+            <button className={ghostBtn} onClick={() => setEditing(false)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function UsageLine({ usage: u }: { usage: Usage }) {
+  const parts = [
+    u.fleet_reads > 0 && `${u.fleet_reads.toLocaleString()} fleet list reads`,
+    u.pap_rows > 0 && `${u.pap_rows.toLocaleString()} PAPs read`,
+    u.page_reads > 0 && `${u.page_reads.toLocaleString()} page reads`,
+    u.audit_entries > 0 && `${u.audit_entries.toLocaleString()} audit entries written`,
+  ].filter(Boolean);
+  if (parts.length === 0) return null;
+  return <p className="text-xs text-slate-400">Last 7 days: {parts.join(" · ")}</p>;
 }
 
 function RemovedRow({ addon: a, onChanged }: { addon: Addon; onChanged: () => void }) {

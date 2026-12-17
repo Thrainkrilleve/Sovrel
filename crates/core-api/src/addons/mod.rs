@@ -11,12 +11,14 @@
 //! Requests to `/api/v1/addons/<slug>/...` are checked by Sovrel first (session, Guest
 //! lockdown, the add-on on) and then handed to its `handle-request` with the caller.
 
+pub mod fleets;
 pub mod net;
 pub mod org;
 pub mod package;
 pub mod pages;
 pub mod runtime;
 pub mod schedule;
+pub mod usage;
 
 use axum::{
     Json, Router,
@@ -65,6 +67,8 @@ pub fn router() -> Router<AppState> {
             post(schedule::run_now),
         )
         .route("/admin/addons/{slug}/discord", put(org::set_webhook))
+        .route("/admin/addons/pages", get(fleets::page_choices))
+        .route("/admin/addons/{slug}/fleet-pages", put(fleets::set_pages))
         .route("/me/addon-consents", get(org::my_consents))
         .route(
             "/me/addon-consents/{slug}",
@@ -109,6 +113,11 @@ struct AddonView {
     /// It posts to Discord, and whether an admin set its channel.
     discord: bool,
     discord_set: bool,
+    /// It reads fleets, and which pages' fleets (WIT 0.1.3).
+    fleets: bool,
+    fleet_pages: Option<fleets::FleetPages>,
+    /// What it read and wrote through the 0.1.3 calls in the last 7 days.
+    usage: usage::Week,
     installed_at: chrono::DateTime<chrono::Utc>,
     updated_at: chrono::DateTime<chrono::Utc>,
     uninstalled_at: Option<chrono::DateTime<chrono::Utc>>,
@@ -148,33 +157,42 @@ async fn list(
     .await
     .map_err(db_error)?;
     let mut jobs = schedule::views(&state.db).await.map_err(db_error)?;
-    Ok(Json(
-        rows.into_iter()
-            .filter_map(|r| {
-                let m: Manifest = serde_json::from_value(r.8).ok()?;
-                Some(AddonView {
-                    id: r.0,
-                    slug: r.1,
-                    name: r.2,
-                    version: r.3,
-                    description: m.description.clone(),
-                    author: r.4,
-                    homepage: r.5,
-                    fingerprint: r.6.as_deref().map(package::fingerprint),
-                    status: r.7,
-                    capabilities: package::capabilities(&m),
-                    used_bytes: r.12,
-                    discord: m.sovrel.discord,
-                    discord_set: r.13,
-                    jobs: jobs.extract_if(.., |j| j.addon_id == r.0).collect(),
-                    quota_bytes: i64::from(m.storage.quota_mb) * 1024 * 1024,
-                    installed_at: r.9,
-                    updated_at: r.10,
-                    uninstalled_at: r.11,
-                })
-            })
-            .collect(),
-    ))
+    let mut weeks = usage::weeks(&state.db).await.map_err(db_error)?;
+    let mut out = Vec::with_capacity(rows.len());
+    for r in rows {
+        let Ok(m) = serde_json::from_value::<Manifest>(r.8) else {
+            continue;
+        };
+        let fleet_pages = if m.sovrel.fleets {
+            Some(fleets::chosen(&state.db, r.0).await.map_err(db_error)?)
+        } else {
+            None
+        };
+        out.push(AddonView {
+            id: r.0,
+            slug: r.1,
+            name: r.2,
+            version: r.3,
+            description: m.description.clone(),
+            author: r.4,
+            homepage: r.5,
+            fingerprint: r.6.as_deref().map(package::fingerprint),
+            status: r.7,
+            capabilities: package::capabilities(&m),
+            used_bytes: r.12,
+            discord: m.sovrel.discord,
+            discord_set: r.13,
+            fleets: m.sovrel.fleets,
+            fleet_pages,
+            usage: weeks.remove(&r.0).unwrap_or_default(),
+            jobs: jobs.extract_if(.., |j| j.addon_id == r.0).collect(),
+            quota_bytes: i64::from(m.storage.quota_mb) * 1024 * 1024,
+            installed_at: r.9,
+            updated_at: r.10,
+            uninstalled_at: r.11,
+        });
+    }
+    Ok(Json(out))
 }
 
 #[derive(Serialize)]
@@ -865,7 +883,7 @@ pub async fn purge(db: &PgPool) -> Result<(), sqlx::Error> {
     sqlx::query("DELETE FROM addon_uploads WHERE expires_at < NOW()")
         .execute(db)
         .await?;
-    Ok(())
+    usage::purge(db).await
 }
 
 fn json_error(status: StatusCode, msg: &str) -> Response {
@@ -937,6 +955,7 @@ async fn call(
         wasm_sha256: sha,
         quota_mb: m.storage.quota_mb,
         hosts: m.network.hosts.clone(),
+        append_only: m.storage.append_only.clone(),
     };
     let req = runtime::Request {
         method: method.as_str().to_string(),

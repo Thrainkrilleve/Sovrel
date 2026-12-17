@@ -74,6 +74,31 @@ pub fn capabilities(m: &Manifest) -> Vec<Capability> {
             active: true,
         });
     }
+    if m.sovrel.pages {
+        out.push(Capability {
+            text: "Reads every corporation, alliance and coalition page, and which pages each \
+                   member belongs to and leads"
+                .into(),
+            active: true,
+        });
+    }
+    if m.sovrel.fleets {
+        out.push(Capability {
+            text: "Reads fleets and who was in them (PAPs), for the last year. You can limit it \
+                   to chosen pages after installing"
+                .into(),
+            active: true,
+        });
+    }
+    if !m.storage.append_only.is_empty() {
+        out.push(Capability {
+            text: format!(
+                "Keeps data under {} that can be added to but never changed or deleted",
+                m.storage.append_only.join(", ")
+            ),
+            active: true,
+        });
+    }
     out
 }
 
@@ -139,6 +164,26 @@ esi_categories = ["killmails"]
             c.text
                 .starts_with("Adds the permission addon.zkill-feed.view")
         }));
+    }
+
+    #[test]
+    fn fleet_and_page_reads_are_spelled_out() {
+        let m: Manifest = toml::from_str(&format!("{TOML}fleets = true\npages = true\n")).unwrap();
+        let caps: Vec<String> = capabilities(&m).into_iter().map(|c| c.text).collect();
+        assert!(
+            caps.iter()
+                .any(|c| c.starts_with("Reads fleets and who was in them"))
+        );
+        assert!(
+            caps.iter()
+                .any(|c| c.starts_with("Reads every corporation, alliance"))
+        );
+        let plain: Manifest = toml::from_str(TOML).unwrap();
+        assert!(
+            !capabilities(&plain)
+                .iter()
+                .any(|c| c.text.contains("fleets"))
+        );
     }
 
     #[test]
