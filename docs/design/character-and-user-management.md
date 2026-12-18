@@ -100,6 +100,8 @@ Rules:
   - re-sync Discord
   - sign out all sessions
   - superadmin on or off (superadmins only)
+  - remove or move a character, merge two accounts, suspend or delete an account, each with a
+    fresh MFA confirmation (crates/core-api/src/account_tools.rs); reset MFA (superadmins, with a passkey)
 - Permission: `admin.users.manage` (new); `admin.users.view` for read-only.
 
 **Blacklisting** is not part of user management; it goes in with Reporter and HR (section C).

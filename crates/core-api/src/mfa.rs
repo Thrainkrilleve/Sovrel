@@ -1309,20 +1309,36 @@ async fn set_required(
 /// only key or phone. Run on the server (`core-api mfa-reset <name>`): shell access to the
 /// install is the proof. Writes `mfa.reset` to the audit log with no actor.
 pub async fn reset(db: &PgPool, main_name: &str) -> Result<String, String> {
-    let fail = |e: sqlx::Error| format!("database error: {e}");
-    let mut tx = db.begin().await.map_err(fail)?;
     let account: Option<Uuid> = sqlx::query_scalar(
         "SELECT account_id FROM characters WHERE character_name = $1 AND is_main",
     )
     .bind(main_name)
-    .fetch_optional(&mut *tx)
+    .fetch_optional(db)
     .await
-    .map_err(fail)?;
+    .map_err(|e| format!("database error: {e}"))?;
     let Some(account) = account else {
         return Err(format!(
             "No account has the main character {main_name:?} (the exact name, as in EVE)"
         ));
     };
+    let (keys, totp) = reset_account(db, account, None, None, "cli").await?;
+    Ok(format!(
+        "Removed {keys} passkey(s) and {totp} authenticator app(s) from {main_name:?}. \
+         They can add a new factor after a fresh EVE sign-in."
+    ))
+}
+
+/// Removes every factor of `account` and audits `mfa.reset` (`actor` `None` from the server
+/// command). Returns the passkeys and authenticator apps removed. Also used by Admin → Users.
+pub async fn reset_account(
+    db: &PgPool,
+    account: Uuid,
+    actor: Option<Uuid>,
+    ip: Option<std::net::IpAddr>,
+    via: &str,
+) -> Result<(u64, u64), String> {
+    let fail = |e: sqlx::Error| format!("database error: {e}");
+    let mut tx = db.begin().await.map_err(fail)?;
     lock_account(&mut tx, account).await.map_err(|(_, m)| m)?;
     let keys = sqlx::query("DELETE FROM mfa_webauthn_credentials WHERE account_id = $1")
         .bind(account)
@@ -1348,20 +1364,18 @@ pub async fn reset(db: &PgPool, main_name: &str) -> Result<String, String> {
     }
     forget_proofs(&mut tx, account).await.map_err(|(_, m)| m)?;
     sqlx::query(
-        "INSERT INTO audit_logs (actor_account_id, action, target_type, target_id, metadata)
-         VALUES (NULL, 'mfa.reset', 'account', $1, $2)",
+        "INSERT INTO audit_logs (actor_account_id, action, target_type, target_id, metadata, client_ip)
+         VALUES ($1, 'mfa.reset', 'account', $2, $3, $4::inet)",
     )
+    .bind(actor)
     .bind(account.to_string())
-    .bind(json!({ "via": "cli", "keys": keys, "totp": totp > 0 }))
+    .bind(json!({ "via": via, "keys": keys, "totp": totp > 0 }))
+    .bind(ip.map(|i| i.to_string()))
     .execute(&mut *tx)
     .await
     .map_err(fail)?;
     tx.commit().await.map_err(fail)?;
-    Ok(format!(
-        "Removed {keys} passkey(s) and {} authenticator app(s) from {main_name:?}. \
-         They can add a new factor after a fresh EVE sign-in.",
-        totp
-    ))
+    Ok((keys, totp))
 }
 
 #[cfg(test)]

@@ -42,6 +42,8 @@ EXCLUDED = [
     (r"^/api/v1/admin/tunnel", "calls the Cloudflare API"),
     (r"^/api/v1/admin/emergency", "maintenance gate and mass revoke would stop the scan"),
     (r"^/api/v1/me/erase$", "deletes the scan account"),
+    (r"^/api/v1/characters/\{id\}$", "removing a character calls EVE SSO to revoke it"),
+    (r"^/api/v1/admin/users/\{id\}/(delete|characters/)", "deleting an account or removing a character calls EVE SSO"),
     (r"^/api/v1/reporter/webhook$", "posts to an outside URL"),
     (r"^/api/v1/reporter/settings$", "can fetch an outside URL (alliance sheet)"),
     (r"^/api/v1/reporter/actions/", "runs lookups against ESI"),

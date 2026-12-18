@@ -9,6 +9,14 @@
 
 ### Added
 
+- **Account tools for admins (Admin → Users).** On an account's panel an admin can now
+  remove a character, move a character to another account, merge two accounts of the same
+  person, suspend an account for a while (it can't sign in and has no Discord roles, but
+  nothing is deleted), and delete an account as the pilot's own Erase would. Each asks for a
+  fresh MFA confirmation, and only a superadmin uses them on a superadmin. A superadmin can
+  also reset someone's two-step sign-in from the panel instead of the server command.
+- **Pilots can remove their own alts** on Characters. CCP is told to end the alt's access, and
+  what Sovrel stored for it is deleted.
 - **Add-ons can read fleets and pages (add-on interface 0.1.3).** An add-on can now ask to
   read fleets and who was in them (PAPs), and the corporation, alliance and coalition pages
   with who belongs to and leads each. It asks with `fleets = true` and `pages = true` under
@@ -61,6 +69,10 @@
 
 - **Security: wasmtime 51.0.2.** The add-on runtime is updated for RUSTSEC-2026-0691, -0692
   and -0693. Add-ons need no changes.
+- **Erase my account works again.** Erasing takes the pilot's names out of their audit-log
+  entries, but the audit log refused that change, so Erase failed for any account with an
+  audit entry, after its ESI grants were already revoked. The audit log now allows exactly
+  that change (migration 0059) and is otherwise still append-only.
 - **"Link an alt" opens full size again.** On the Overview, the sign-in dialog opened inside
   the small "Link an alt" tile, as a box with scrollbars. The tile's entrance animation kept the
   dialog inside it. The dialog is now drawn over the whole page wherever it is opened from.

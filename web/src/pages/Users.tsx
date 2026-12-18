@@ -3,12 +3,13 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { AlertTriangle, ArrowLeft, Crown, Loader2, LogOut, RefreshCw, Shield, UserPlus, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Ban, Crown, KeyRound, Loader2, LogOut, Merge, RefreshCw, Shield, Trash2, UserPlus, X } from "lucide-react";
 import { apiGet, apiSend, errorMessage } from "../lib/api";
 import { ListSkeleton } from "../components/Skeleton";
 import { evePortrait } from "../lib/eveImages";
 import { ListSearch, PAGE_SIZE, Pager } from "../components/Pager";
 import { AuditList, type AuditEntry } from "../components/AuditList";
+import { AccountPicker, fieldClass, typed } from "../components/AccountTools";
 
 /** Mirrors crates/core-api/src/users.rs. */
 interface Choice {
@@ -250,6 +251,10 @@ interface Detail {
     state_override_at: string | null;
     state_override_until: string | null;
     state_override_active: boolean;
+    suspended_at: string | null;
+    suspended_until: string | null;
+    suspended_reason: string | null;
+    suspended_by_name: string | null;
   };
   characters: CharacterInfo[];
   matched_rules: { entity_type: string; entity_id: number | null; min_standing: number | null }[];
@@ -264,6 +269,9 @@ interface Detail {
   can_override_state: boolean;
   can_set_superadmin: boolean;
   is_self: boolean;
+  mfa: { keys: number; totp: boolean };
+  can_use_tools: boolean;
+  can_reset_mfa: boolean;
   states: { id: string; name: string }[];
 }
 
@@ -299,6 +307,10 @@ export function UserDetail() {
   const [overrideState, setOverrideState] = useState("");
   const [overrideReason, setOverrideReason] = useState("");
   const [overrideUntil, setOverrideUntil] = useState("");
+  const [moving, setMoving] = useState<number | null>(null);
+  const [merging, setMerging] = useState(false);
+  const [suspendReason, setSuspendReason] = useState("");
+  const [suspendUntil, setSuspendUntil] = useState("");
 
   const load = useCallback(() => {
     apiGet<Detail>(`/api/v1/admin/users/${id}`)
@@ -351,6 +363,9 @@ export function UserDetail() {
             {main?.character_name ?? "No characters"}
             {d.account.is_superadmin && <Crown className="h-4 w-4 text-accent" aria-label="Superadmin" />}
             {d.account.blacklisted && <span className="rounded-full bg-crit/20 px-2 py-0.5 text-[13px] font-semibold text-crit">Blacklisted</span>}
+            {!d.account.is_active && (
+              <span className="rounded-full bg-warn/20 px-2 py-0.5 text-[13px] font-semibold text-warn">{d.account.suspended_at ? "Suspended" : "Disabled"}</span>
+            )}
           </h1>
           <p className="text-xs text-slate-400">
             {main && `${name(main.corporation_id)}${main.alliance_id ? ` · ${name(main.alliance_id)}` : ""} · `}
@@ -404,10 +419,10 @@ export function UserDetail() {
                           )}
                           {c.restricted.length > 0 && <div className="text-[13px] text-slate-400">Off: {c.restricted.join(", ")}</div>}
                         </td>
-                        <td className="py-2 text-right">
+                        <td className="space-y-1 py-2 text-right">
                           {d.can_manage && !c.is_main && (
                             <button
-                              className="text-xs text-slate-400 hover:text-slate-100 disabled:opacity-50"
+                              className="block w-full text-right text-xs text-slate-400 hover:text-slate-100 disabled:opacity-50"
                               disabled={busy !== null}
                               onClick={() => {
                                 if (window.confirm(`Make ${c.character_name} this pilot's main? Their State, groups and home pages follow the main.`))
@@ -416,6 +431,47 @@ export function UserDetail() {
                             >
                               Make main
                             </button>
+                          )}
+                          {d.can_use_tools && d.characters.length > 1 && (
+                            <button
+                              className="block w-full text-right text-xs text-slate-400 hover:text-slate-100 disabled:opacity-50"
+                              disabled={busy !== null}
+                              onClick={() => setMoving(moving === c.character_id ? null : c.character_id)}
+                            >
+                              Move…
+                            </button>
+                          )}
+                          {d.can_use_tools && !c.is_main && (
+                            <button
+                              className="block w-full text-right text-xs text-crit/80 hover:text-crit disabled:opacity-50"
+                              disabled={busy !== null}
+                              onClick={() => {
+                                if (
+                                  window.confirm(
+                                    `Remove ${c.character_name} from this account? CCP is told to end its ESI access, and what Sovrel stored for it is deleted. Background-check findings are kept for their retention period. The pilot can add it again by signing in with it.`,
+                                  )
+                                )
+                                  void act(`rm-char-${c.character_id}`, () => apiSend("DELETE", `${base}/characters/${c.character_id}`), `${c.character_name} removed.`);
+                              }}
+                            >
+                              Remove
+                            </button>
+                          )}
+                          {moving === c.character_id && (
+                            <div className="w-64 pt-1 text-left">
+                              <AccountPicker
+                                exclude={d.account.id}
+                                label="Move to the account of…"
+                                onPick={(a) => {
+                                  if (window.confirm(`Move ${c.character_name} to ${a.main_name ?? "that account"}'s account? It keeps its token and data.`))
+                                    void act(
+                                      `move-${c.character_id}`,
+                                      () => apiSend("POST", `${base}/characters/${c.character_id}/move`, { to: a.account_id }).then(() => setMoving(null)),
+                                      `${c.character_name} moved.`,
+                                    );
+                                }}
+                              />
+                            </div>
                           )}
                         </td>
                       </tr>
@@ -638,6 +694,123 @@ export function UserDetail() {
                 }}
               >
                 <Crown className="h-3.5 w-3.5" /> {d.account.is_superadmin ? "Remove superadmin" : "Make superadmin"}
+              </button>
+            </Card>
+          )}
+          {d.can_reset_mfa && (
+            <Card title="Two-step sign-in">
+              <p className="mb-2 text-xs text-slate-300">
+                {d.mfa.keys} passkey{d.mfa.keys === 1 ? "" : "s"} · {d.mfa.totp ? "authenticator app" : "no authenticator app"}
+              </p>
+              {(d.mfa.keys > 0 || d.mfa.totp) && (
+                <button
+                  className={btn}
+                  disabled={busy !== null}
+                  onClick={() => {
+                    if (window.confirm("Remove every passkey and authenticator app of this pilot? Use this when they lost theirs. They add a new one after their next EVE sign-in."))
+                      void act("mfa", async () => {
+                        const r = await apiSend<{ keys: number; totp: number }>("POST", `${base}/mfa-reset`);
+                        setNotice(`Removed ${r?.keys ?? 0} passkey(s) and ${r?.totp ?? 0} authenticator app(s).`);
+                      });
+                  }}
+                >
+                  <KeyRound className="h-3.5 w-3.5" /> Reset two-step sign-in
+                </button>
+              )}
+            </Card>
+          )}
+
+          {d.can_use_tools && !d.is_self && (
+            <Card title="Suspension">
+              {d.account.suspended_at ? (
+                <>
+                  <p className="text-xs text-slate-300">
+                    Suspended {new Date(d.account.suspended_at).toLocaleString()}
+                    {d.account.suspended_by_name ? ` by ${d.account.suspended_by_name}` : ""}
+                    {d.account.suspended_until ? `, until ${new Date(d.account.suspended_until).toLocaleString()}` : ", until lifted"}.
+                  </p>
+                  {d.account.suspended_reason && <p className="mt-1 text-xs text-slate-400">{d.account.suspended_reason}</p>}
+                  <button
+                    className={`${btn} mt-2`}
+                    disabled={busy !== null}
+                    onClick={() => act("lift", () => apiSend("DELETE", `${base}/suspension`), "Suspension lifted. They can sign in again.")}
+                  >
+                    Lift suspension
+                  </button>
+                </>
+              ) : (
+                <form
+                  className="space-y-2"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!suspendReason.trim()) return;
+                    if (!window.confirm("Suspend this pilot? They are signed out, can't sign in, and lose their Discord roles. Their characters, groups and data stay.")) return;
+                    void act(
+                      "suspend",
+                      () =>
+                        apiSend("PUT", `${base}/suspension`, {
+                          reason: suspendReason.trim(),
+                          until: suspendUntil ? new Date(suspendUntil).toISOString() : null,
+                        }).then(() => {
+                          setSuspendReason("");
+                          setSuspendUntil("");
+                        }),
+                      "Suspended.",
+                    );
+                  }}
+                >
+                  <p className="text-xs text-slate-400">Blocks sign-in and Discord roles for a while. Nothing is deleted, and lifting it restores everything.</p>
+                  <input className={fieldClass} value={suspendReason} onChange={(e) => setSuspendReason(e.target.value)} maxLength={2000} placeholder="Reason" />
+                  <input className={fieldClass} type="datetime-local" value={suspendUntil} onChange={(e) => setSuspendUntil(e.target.value)} aria-label="Suspended until (empty: until lifted)" />
+                  <button className={btn} type="submit" disabled={!suspendReason.trim() || busy !== null}>
+                    <Ban className="h-3.5 w-3.5" /> Suspend
+                  </button>
+                </form>
+              )}
+            </Card>
+          )}
+
+          {d.can_use_tools && !d.is_self && (
+            <Card title="Merge or delete">
+              <p className="mb-2 text-xs text-slate-400">
+                Merge when one person ended up with two accounts: this account's characters, groups, applications and the rest move to the other one, and this one is deleted. The audit log keeps its entries under this account's ID.
+              </p>
+              {!d.account.is_superadmin &&
+                (merging ? (
+                  <AccountPicker
+                    exclude={d.account.id}
+                    label="Merge into the account of…"
+                    onPick={(a) => {
+                      if (!typed("MERGE", `Merge this account into ${a.main_name ?? "that account"}'s? This account is deleted afterwards.`)) return;
+                      void act("merge", async () => {
+                        await apiSend("POST", `${base}/merge`, { into: a.account_id, confirm: "MERGE" });
+                        navigate(`/admin/users/${a.account_id}`);
+                      });
+                    }}
+                  />
+                ) : (
+                  <button className={btn} disabled={busy !== null} onClick={() => setMerging(true)}>
+                    <Merge className="h-3.5 w-3.5" /> Merge into another account…
+                  </button>
+                ))}
+              <button
+                className={`${btn} mt-3 border-crit/40 text-crit hover:bg-crit/10`}
+                disabled={busy !== null}
+                onClick={() => {
+                  if (
+                    !typed(
+                      "DELETE",
+                      "Delete this account? CCP is told to end every character's ESI access, Discord roles are taken away, and everything Sovrel stored for it is deleted. The audit log keeps its entries without names. This can't be undone.",
+                    )
+                  )
+                    return;
+                  void act("delete", async () => {
+                    await apiSend("POST", `${base}/delete`, { confirm: "DELETE" });
+                    navigate("/admin/users");
+                  });
+                }}
+              >
+                <Trash2 className="h-3.5 w-3.5" /> Delete account
               </button>
             </Card>
           )}
