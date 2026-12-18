@@ -801,6 +801,17 @@ async fn handle_callback(
     .await?;
     let account_id = upsert.account_id;
 
+    // A suspended or disabled account can't sign in. A suspension that ran out is lifted here.
+    if let Some(why) = crate::account_tools::sign_in_refusal(&state.db, account_id)
+        .await
+        .map_err(fail(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Could not check the account",
+        ))?
+    {
+        return Err((StatusCode::FORBIDDEN, why));
+    }
+
     // 5. Pull public corp/alliance/faction so the state engine has real affiliation data.
     if let Err(e) = crate::affiliation::refresh_one(&state, character_id).await {
         tracing::warn!(character_id, error = %e, "Affiliation lookup failed; queued for retry");

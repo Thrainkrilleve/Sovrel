@@ -5,6 +5,7 @@ mod aa_import;
 mod aa_import_apps;
 mod account;
 mod account_activity;
+mod account_tools;
 mod addons;
 mod admin;
 mod affiliation;
@@ -346,6 +347,7 @@ async fn async_main(
         .merge(leadership::router())
         .merge(memorial::router())
         .merge(users::router())
+        .merge(account_tools::router())
         .merge(account::router())
         .merge(account_activity::router())
         .merge(hr_snapshot::router())
@@ -462,6 +464,9 @@ fn spawn_session_cleanup(db: PgPool) {
             }
             if let Err(e) = oidc::purge_expired(&db).await {
                 tracing::warn!(error = %e, "OIDC cleanup failed");
+            }
+            if let Err(e) = account_tools::lift_expired(&db, None).await {
+                tracing::warn!(error = %e, "Lifting ended suspensions failed");
             }
         }
     });

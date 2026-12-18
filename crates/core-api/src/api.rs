@@ -648,23 +648,29 @@ pub async fn erase_mine(
             "Sign in with EVE again, then erase the account within 15 minutes".into(),
         ));
     }
-    crate::emergency::execute(
-        &state,
-        account.account_id,
-        ip,
-        Some(account.account_id),
-        false,
-        false,
-        true,
-    )
-    .await
-    .map_err(|(_, msg)| (StatusCode::BAD_GATEWAY, msg))?;
+    erase_account(&state, account.account_id, account.account_id, ip).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Deletes an account the way Erase does: ESI grants revoked at CCP (waits for CCP), Discord
+/// roles taken away, names stripped from its audit entries, then the account and everything it
+/// owns deleted. Audit rows stay. Used by the pilot's own Erase and by Admin → Users.
+pub(crate) async fn erase_account(
+    state: &AppState,
+    actor: Uuid,
+    account: Uuid,
+    ip: Option<std::net::IpAddr>,
+) -> Result<(), (StatusCode, String)> {
+    crate::emergency::execute(state, actor, ip, Some(account), false, false, true)
+        .await
+        .map_err(|(_, msg)| (StatusCode::BAD_GATEWAY, msg))?;
+    crate::discord::strip_roles(state, account).await;
     sqlx::query(
         "UPDATE audit_logs
          SET metadata = metadata - 'character_name' - 'name' - 'main_name' - 'pilot'
          WHERE actor_account_id = $1 OR target_id = $1::text",
     )
-    .bind(account.account_id)
+    .bind(account)
     .execute(&state.db)
     .await
     .map_err(|_| {
@@ -674,7 +680,7 @@ pub async fn erase_mine(
         )
     })?;
     sqlx::query("DELETE FROM accounts WHERE id = $1")
-        .bind(account.account_id)
+        .bind(account)
         .execute(&state.db)
         .await
         .map_err(|_| {
@@ -683,7 +689,7 @@ pub async fn erase_mine(
                 "Could not delete the account".into(),
             )
         })?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(())
 }
 
 #[cfg(test)]

@@ -44,5 +44,7 @@ docker compose exec sovrel core-api mfa-reset "Main Character Name"
 
 它会在审计日志中写入 `mfa.reset`。之后当事人用 EVE 重新登录，并添加新的因素。运行之前请核实是谁在请求：这是绕过该账户 MFA 的途径。
 
+超级管理员也可以在**系统管理 → 用户**的账户面板上完成同样的操作：**Reset two-step sign-in**，并用通行密钥确认。此时审计条目会记录该超级管理员。
+
 审计日志条目：`mfa.enrolled`、`mfa.removed`、`mfa.step_up`（附带所针对的操作）、`mfa.locked`、`mfa.counter_regressed`
 （安全密钥的计数器倒退了：可能是被克隆的密钥；请删除该密钥）、`mfa.required_changed` 和 `mfa.reset`。

@@ -185,8 +185,24 @@ An account panel shows:
 - re-check the State now
 - re-sync Discord
 - sign out everywhere
+- remove a character (not the main): CCP is told to end its ESI access and what Sovrel stored
+  for it is deleted. Background-check findings stay for their retention period. The pilot can
+  add it again by signing in with it; to keep it out, blacklist it.
+- move a character to another account (it keeps its token and data)
+- merge the account into another one, when one person ended up with two: its characters,
+  groups, history and the rest move over, and this account is deleted
+- suspend the account, with a reason and an optional end date: it is signed out, can't sign
+  in and loses its Discord roles. Nothing is deleted; lifting it, or the end date, restores
+  everything.
+- delete the account, as the pilot's own Erase would
 
-Pilots can also change their own main on **Characters → Make main**.
+The last five ask for a fresh MFA confirmation. Only a superadmin uses them on a superadmin's
+account. Nobody merges, suspends or deletes their own account here, or moves a character
+into it. A superadmin can also **reset someone's two-step sign-in** (every passkey and
+authenticator app) from the panel, confirming with a passkey.
+
+Pilots can also change their own main on **Characters → Make main**, and remove an alt there
+with **Remove**.
 
 Blacklisting is on **Admin → Blacklist**: blacklisted characters can't sign in.
 

@@ -7,6 +7,15 @@
 
 ### Added
 
+- **Account tools for admins (Admin → Users).** On an account's panel an admin can now
+  remove a character, move a character to another account, merge two accounts of the same
+  person, suspend an account for a while (it can't sign in and has no Discord roles, but
+  nothing is deleted), and delete an account as the pilot's own Erase would. Each asks for a
+  fresh MFA confirmation, and only a superadmin uses them on a superadmin. A superadmin can
+  also reset someone's two-step sign-in from the panel instead of the server command.
+- **Pilots can remove their own alts** on Characters. CCP is told to end the alt's access, and
+  what Sovrel stored for it is deleted.
+
 - **Add-ons can read fleets and pages (add-on interface 0.1.3).** An add-on can now ask to
   read fleets and who was in them (PAPs), and the corporation, alliance and coalition pages
   with who belongs to and leads each. It asks with `fleets = true` and `pages = true` under

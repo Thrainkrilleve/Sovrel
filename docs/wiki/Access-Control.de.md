@@ -183,8 +183,25 @@ Ein Kontobereich zeigt:
 - den State jetzt neu prüfen
 - Discord neu abgleichen
 - überall abmelden
+- einen Charakter entfernen (nicht den Main): CCP wird gebeten, seinen ESI-Zugriff zu beenden,
+  und was Sovrel für ihn gespeichert hat, wird gelöscht. Befunde aus Hintergrundprüfungen
+  bleiben für ihre Aufbewahrungsfrist. Der Pilot kann ihn wieder hinzufügen, indem er sich mit
+  ihm anmeldet; um ihn fernzuhalten, setze ihn auf die Blacklist.
+- einen Charakter in ein anderes Konto verschieben (Token und Daten bleiben erhalten)
+- das Konto mit einem anderen zusammenführen, wenn eine Person zwei Konten hat: Charaktere,
+  Gruppen, Verlauf und der Rest wandern hinüber, und dieses Konto wird gelöscht
+- das Konto sperren, mit Grund und optionalem Enddatum: Es wird abgemeldet, kann sich nicht
+  anmelden und verliert seine Discord-Rollen. Nichts wird gelöscht; das Aufheben der Sperre
+  oder das Enddatum stellt alles wieder her.
+- das Konto löschen, so wie das eigene Löschen des Piloten
 
-Piloten können ihren Main auch selbst unter **Charaktere → Make main** ändern.
+Die letzten fünf verlangen eine frische MFA-Bestätigung. Nur ein Superadmin wendet sie auf das
+Konto eines Superadmins an, und niemand führt hier sein eigenes Konto zusammen, sperrt oder
+löscht es oder verschiebt einen Charakter hinein. Ein Superadmin kann im Panel außerdem **die Zwei-Schritt-Anmeldung zurücksetzen**
+(alle Passkeys und Authenticator-Apps), bestätigt mit einem Passkey.
+
+Piloten können ihren Main auch selbst unter **Charaktere → Make main** ändern und dort einen
+Twink mit **Remove** entfernen.
 
 Die Blacklist liegt unter **Admin → Sperrliste**: Charaktere auf der Blacklist können sich nicht anmelden.
 
