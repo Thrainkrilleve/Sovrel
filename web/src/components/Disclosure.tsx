@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { Lock, LogIn, ShieldCheck, X } from "lucide-react";
 import { apiGet, errorMessage } from "../lib/api";
 
@@ -80,7 +81,9 @@ export function Disclosure({
       : (info?.categories[0]?.label ?? "this")
     : null;
 
-  return (
+  // Drawn on <body>: opened from inside an animated card (the rise animation's transform), a
+  // fixed overlay would otherwise be laid out inside that card instead of the window.
+  return createPortal(
     <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-slate-950/80 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="disclosure-title">
       <form method="post" action="/sso/start" className="nx-rise my-8 w-full max-w-xl rounded-xl border border-line bg-surface text-left">
         <header className="flex items-start gap-3 border-b border-line px-6 py-5">
@@ -181,6 +184,7 @@ export function Disclosure({
           </div>
         </footer>
       </form>
-    </div>
+    </div>,
+    document.body,
   );
 }
