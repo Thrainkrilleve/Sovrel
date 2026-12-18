@@ -8,8 +8,9 @@
 //
 //   await Sovrel.call("GET", "/visits")         -> { status, body }  (the add-on's own API)
 //   await Sovrel.call("POST", "/visits", {...}) -> the body is sent as JSON
-//   await Sovrel.me()       -> { character_id, character_name, permissions }
+//   await Sovrel.me()       -> { character_id, character_name, permissions, locale }
 //   await Sovrel.theme()    -> { mode: "dark", accent: "#..." }
+//   await Sovrel.download("ledger.csv", text) -> saves a .csv, .txt or .json file (up to 20 MB)
 //   Sovrel.navigate("/ops/timers")  -> opens a Sovrel page
 //   Sovrel.resize()         -> fits the frame to the page (also done automatically)
 (function () {
@@ -65,6 +66,9 @@
     },
     theme: function () {
       return ask("theme", {});
+    },
+    download: function (name, text) {
+      return ask("download", { name: String(name), text: String(text) });
     },
     navigate: function (path) {
       window.parent.postMessage({ sovrel: 1, id: 0, type: "navigate", path: String(path) }, parentOrigin);

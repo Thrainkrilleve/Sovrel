@@ -336,6 +336,10 @@ fn run_job(name: String) -> Result<(), String> {
 - `await Sovrel.call(method, path, body)` 以飞行员身份调用插件的 API，返回 `{ status, body }`；
 - `await Sovrel.me()` 返回飞行员的主号，以及他拥有插件的哪些权限；
 - `await Sovrel.theme()` 返回 `{ mode, accent }`，用于匹配 Sovrel 的配色；
+- `Sovrel.me()` 还会返回 `locale`，即飞行员在 Sovrel 中选择的语言（`en`、`de`、`ru` 或
+  `zh-Hans`）；飞行员切换语言时框架会重新加载，页面可以用他的语言显示；
+- `await Sovrel.download("ledger.csv", text)` 把文本保存为飞行员电脑上的文件。文件名必须以
+  `.csv`、`.txt` 或 `.json` 结尾，文本最大 20 MB，每个页面每秒最多保存一个文件；
 - `Sovrel.navigate("/ops/timers")` 打开 Sovrel 的某个页面。
 
 框架会自动根据页面调整高度。页面文件在没有会话的情况下提供，所以请把数据放在 API 后面，而不是放在文件里。

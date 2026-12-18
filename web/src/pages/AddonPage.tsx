@@ -14,6 +14,7 @@ import { type AddonConsent, laterKey, needsConsent } from "../lib/addonConsents"
 type BridgeMessage =
   | { sovrel: 1; id: number; type: "call"; method: string; path: string; body: unknown }
   | { sovrel: 1; id: number; type: "me" | "theme" }
+  | { sovrel: 1; id: number; type: "download"; name: string; text: string }
   | { sovrel: 1; id: 0; type: "navigate"; path: string }
   | { sovrel: 1; id: 0; type: "resize"; height: number };
 
@@ -34,6 +35,40 @@ export function addonApiUrl(slug: string, path: string): string | null {
   return url.pathname === base || url.pathname.startsWith(`${base}/`) ? url.pathname + url.search : null;
 }
 
+/** What a page may save with `Sovrel.download`: text files only, each served as its own type. */
+const DOWNLOAD_TYPES: Record<string, string> = {
+  csv: "text/csv;charset=utf-8",
+  txt: "text/plain;charset=utf-8",
+  json: "application/json;charset=utf-8",
+};
+const DOWNLOAD_MAX = 20 * 1024 * 1024;
+
+/**
+ * A safe file name for a page's download, or null when the page asked for something else: a
+ * name of letters, digits, dots, dashes, underscores and spaces, ending .csv, .txt or .json.
+ */
+export function downloadName(name: unknown): string | null {
+  if (typeof name !== "string") return null;
+  const clean = name.trim().replace(/[^A-Za-z0-9._ -]/g, "_").replace(/^\.+/, "").slice(-100);
+  const ext = clean.split(".").pop()?.toLowerCase() ?? "";
+  return clean.includes(".") && ext in DOWNLOAD_TYPES ? clean : null;
+}
+
+function save(name: string, text: string) {
+  const ext = name.split(".").pop()!.toLowerCase();
+  // A byte order mark so spreadsheet apps read CSV as UTF-8 (Cyrillic and Chinese names).
+  const blob = new Blob([ext === "csv" ? "\ufeff" : "", text], { type: DOWNLOAD_TYPES[ext] });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.rel = "noopener";
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
 function accent(): string {
   const rgb = getComputedStyle(document.documentElement).getPropertyValue("--nx-accent-rgb").trim();
   const parts = rgb.split(/\s+/).map(Number);
@@ -47,13 +82,14 @@ function accent(): string {
  * add-on's own API as the signed-in pilot.
  */
 export function AddonPage() {
-  const { t } = useT();
+  const { t, locale } = useT();
   const { slug = "", "*": rest = "" } = useParams();
   const navigate = useNavigate();
   const { state } = useMe();
   const me = state.status === "ready" ? state.me : null;
   const pages = useAddonPages(!!me && !me.guest && !me.local);
   const frame = useRef<HTMLIFrameElement>(null);
+  const lastDownload = useRef(0);
   const [height, setHeight] = useState(600);
   // undefined while loading; null when nothing needs agreeing.
   const [consent, setConsent] = useState<AddonConsent | null | undefined>(undefined);
@@ -97,9 +133,22 @@ export function AddonPage() {
             character_id: main?.character_id ?? null,
             character_name: main?.character_name ?? null,
             permissions,
+            locale,
           });
         case "theme":
           return reply(true, { mode: "dark", accent: accent() });
+        case "download": {
+          const name = downloadName(m.name);
+          if (!name || typeof m.text !== "string" || m.text.length > DOWNLOAD_MAX) {
+            return reply(false, undefined, "Not a file Sovrel saves");
+          }
+          // One file a second at most, so a page can't flood the browser with downloads.
+          const now = Date.now();
+          if (now - lastDownload.current < 1000) return reply(false, undefined, "Wait a moment before saving another file");
+          lastDownload.current = now;
+          save(name, m.text);
+          return reply(true, { name });
+        }
         case "call": {
           const method = String(m.method).toUpperCase();
           const url = addonApiUrl(slug, m.path);
@@ -128,7 +177,7 @@ export function AddonPage() {
     const listener = (e: MessageEvent) => void onMessage(e);
     window.addEventListener("message", listener);
     return () => window.removeEventListener("message", listener);
-  }, [page, slug, navigate, main?.character_id, main?.character_name, permissions]);
+  }, [page, slug, navigate, main?.character_id, main?.character_name, permissions, locale]);
 
   if (!pages || consent === undefined) return <p className="text-xs text-slate-400">{t("addonPage.loading")}</p>;
   if (!page) {
@@ -191,7 +240,8 @@ export function AddonPage() {
       <div className="overflow-hidden rounded-xl border border-line bg-surface">
       <iframe
         ref={frame}
-        key={`${slug}/${path}`}
+        // A new language reloads the page, so it can show itself in that language.
+        key={`${slug}/${path}/${locale}`}
         title={page.title}
         src={`/addon-ui/${encodeURIComponent(slug)}/${path.split("/").map(encodeURIComponent).join("/")}`}
         sandbox="allow-scripts allow-forms"

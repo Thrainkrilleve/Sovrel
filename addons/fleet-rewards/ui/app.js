@@ -38,7 +38,107 @@
     return el;
   }
 
-  const coins = (n) => `${Number(n || 0).toLocaleString()} R3V`;
+  // ---------- languages ----------
+
+  // The page shows itself in the pilot's Sovrel language. Catalogues are in lang/*.js, keyed by
+  // the English text; a missing entry shows in English. "{name}" in a text is filled from vars.
+  // A value may be an object of plural forms ({ one, few, many, other }), picked by vars.n.
+  const LANG = window.R3V_LANG || {};
+  let lang = "en";
+
+  function fill(text, vars) {
+    return text.replace(/\{(\w+)\}/g, (whole, k) => (vars && k in vars ? String(vars[k]) : whole));
+  }
+
+  // Texts the add-on's API writes with a number or a name in them (src/*.rs): errors, and the
+  // notes on ledger entries. Each is matched as a pattern so it can be translated too. Keep in
+  // step with the API; a test there checks every catalogue has them.
+  const SERVER_TEMPLATES = [
+    "'{name}' isn't one of the program's categories",
+    "'{name}' isn't a fleet type",
+    "You can order at most {n} of these",
+    "This program lets one transfer carry at most {n} coins",
+    "This order is already {state}",
+    "This transfer is already {state}",
+    "Not enough R3V-Coin: you need {n} more",
+    "A fleet type pays at most {n} coins",
+    "The transfer cap must be 1 to {n} coins",
+    "A grant is 1 to {n} coins; an adjustment can also take coins away",
+    "EVE answered {status}",
+    "EVE didn't answer: {error}",
+    "Couldn't read the request: {error}",
+    "{item} rejected: {reason}",
+    "{item} cancelled",
+    "To {name}: waiting for approval",
+    "From {name}: {note}",
+    "From {name}",
+    "Transfer rejected: {reason}",
+  ];
+  let patterns = null;
+  function templates() {
+    if (patterns) return patterns;
+    const esc = (x) => x.replace(/[.*+?^$()|[\]\\{}]/g, "\\$&");
+    patterns = SERVER_TEMPLATES.map((k) => {
+      const names = [];
+      let re = "^";
+      k.split(/\{(\w+)\}/).forEach((part, n) => {
+        if (n % 2) {
+          names.push(part);
+          re += "(.+?)";
+        } else re += esc(part);
+      });
+      return { key: k, names, re: new RegExp(re + "$", "s") };
+    });
+    return patterns;
+  }
+
+  function tr(text, vars) {
+    if (typeof text !== "string" || !text) return text;
+    const cat = LANG[lang];
+    if (!cat) return fill(text, vars);
+    let value = cat[text];
+    if (value === undefined && !vars) {
+      // A text from the API with a number or a name in it.
+      for (const t of templates()) {
+        const m = t.re.exec(text);
+        if (m) {
+          const found = {};
+          t.names.forEach((n, i) => (found[n] = m[i + 1]));
+          return tr(t.key, found);
+        }
+      }
+      return text;
+    }
+    if (value === undefined) value = text;
+    if (typeof value === "object") {
+      const n = Number(vars && vars.n);
+      value = value[new Intl.PluralRules(lang).select(n)] ?? value.other;
+    }
+    return fill(value, vars);
+  }
+
+  // A text with page elements in it: tr("See {link}.", { link: el }) as a list of nodes.
+  function trn(text, nodes) {
+    return tr(text).split(/(\{\w+\})/).map((part) => {
+      const name = /^\{(\w+)\}$/.exec(part);
+      return name && name[1] in nodes ? nodes[name[1]] : part;
+    });
+  }
+
+  // Order and transfer states, as the API names them.
+  const STATE = {
+    placed: "Placed",
+    claimed: "Claimed",
+    delivered: "Delivered",
+    rejected: "Rejected",
+    cancelled: "Cancelled",
+    pending: "Waiting for approval",
+    approved: "Approved",
+    expired: "Not answered in time",
+  };
+
+  const num = (n) => Number(n || 0).toLocaleString(lang);
+  const coins = (n) => `${num(n)} R3V`;
   const isk = (v) => {
     for (const [n, u] of [[1e12, "T"], [1e9, "B"], [1e6, "M"], [1e3, "K"]]) {
       if (v >= n) return (v / n).toFixed(v / n >= 100 ? 0 : 1) + u;
@@ -70,7 +170,7 @@
   }
 
   function errorOf(r) {
-    return (r.body && r.body.error) || `Something went wrong (${r.status})`;
+    return r.body && r.body.error ? tr(r.body.error) : tr("Something went wrong ({status})", { status: r.status });
   }
 
   // Copies text; in the sandbox the clipboard may be refused, so the text is also selected.
@@ -94,9 +194,9 @@
       type: "button",
       class: "small",
       onclick: async () => {
-        note.textContent = (await copy(text, input)) ? " Copied." : " Selected: press Ctrl+C or ⌘C.";
+        note.textContent = (await copy(text, input)) ? " " + tr("Copied.") : " " + tr("Selected: press Ctrl+C or ⌘C.");
       },
-    }, "Copy");
+    }, tr("Copy"));
     return h("span", {}, input, " ", btn, note);
   }
 
@@ -117,6 +217,17 @@
   }
 
   // ---------- state ----------
+
+  const who = await Sovrel.me().catch(() => ({}));
+  {
+    const want = String(who.locale || navigator.language || "en");
+    lang = LANG[want] ? want : LANG[want.split("-")[0]] ? want.split("-")[0] : want.toLowerCase().startsWith("zh") ? "zh-Hans" : "en";
+    if (lang !== "en" && !LANG[lang]) lang = "en";
+    document.documentElement.lang = lang;
+    document.title = "R3V-Coin";
+    // The page's own fixed text.
+    for (const el of document.querySelectorAll("[data-tr]")) el.textContent = tr(el.textContent.trim().replace(/\s+/g, " "));
+  }
 
   const theme = await Sovrel.theme().catch(() => ({ mode: "dark" }));
   if (theme.accent) document.documentElement.style.setProperty("--accent", theme.accent);
@@ -143,25 +254,25 @@
     if (!current) return;
     const select = $("program");
     select.replaceChildren(
-      ...me.programs.map((p) => h("option", { value: p.page, selected: p.page === current.page }, `${p.name} (${p.kind})`)),
+      ...me.programs.map((p) => h("option", { value: p.page, selected: p.page === current.page }, `${p.name} (${tr(p.kind)})`)),
     );
     select.disabled = me.programs.length < 2;
     $("badge").replaceChildren(
       h("span", {}, coins(current.balance)),
-      current.held ? h("small", {}, `${coins(current.held)} held`) : null,
+      current.held ? h("small", {}, tr("{coins} held", { coins: coins(current.held) })) : null,
     );
     $("frozen").hidden = !current.frozen;
     const r = current.rights;
     const tabs = [
-      ["store", "Store"],
-      ["orders", "My orders"],
-      ["wallet", "Wallet"],
+      ["store", tr("Store")],
+      ["orders", tr("My orders")],
+      ["wallet", tr("Wallet")],
     ];
     const officer = [];
-    if (r.manage) officer.push(["items", "Items"]);
-    if (r.fulfil) officer.push(["queue", "Order queue"]);
-    if (r.transfers) officer.push(["transfers", "Transfers"]);
-    if (r.manage) officer.push(["settings", "Settings"]);
+    if (r.manage) officer.push(["items", tr("Items")]);
+    if (r.fulfil) officer.push(["queue", tr("Order queue")]);
+    if (r.transfers) officer.push(["transfers", tr("Transfers")]);
+    if (r.manage) officer.push(["settings", tr("Settings")]);
     const at = (location.hash.slice(1) || "store").split("/")[0];
     $("tabs").replaceChildren(
       ...tabs.map(([k, label]) => h("a", { href: `#${k}`, class: at === k ? "on" : "" }, label)),
@@ -187,13 +298,13 @@
   function none() {
     const kids = [
       h("h2", {}, "R3V-Coin"),
-      h("p", {}, "Pilots earn R3V-Coin for the fleets they fly, and spend it on ships and items in the store."),
+      h("p", {}, tr("Pilots earn R3V-Coin for the fleets they fly, and spend it on ships and items in the store.")),
     ];
     if (!me.can_start.length) {
-      kids.push(h("p", { class: "note" }, "None of your corporation, alliance or coalition runs a program yet. Ask your leadership."));
+      kids.push(h("p", { class: "note" }, tr("None of your corporation, alliance or coalition runs a program yet. Ask your leadership.")));
     } else {
-      kids.push(h("h3", {}, "Start a program"));
-      kids.push(h("p", { class: "note" }, "A program pays its page's members for fleets posted there or on a page under it. It pays back 90 days of fleets when you start it."));
+      kids.push(h("h3", {}, tr("Start a program")));
+      kids.push(h("p", { class: "note" }, tr("A program pays its page's members for fleets posted there or on a page under it. It pays back 90 days of fleets when you start it.")));
       for (const page of me.can_start) {
         const msg = h("span", { class: "note" });
         kids.push(
@@ -209,8 +320,8 @@
                 location.hash = "#settings";
                 render();
               },
-            }, `Start one for ${page.name}`),
-            ` (${page.kind}) `,
+            }, tr("Start one for {page}", { page: page.name })),
+            ` (${tr(page.kind)}) `,
             msg,
           ),
         );
@@ -226,7 +337,7 @@
     if (r.status !== 200) return view.replaceChildren(h("p", { class: "error" }, errorOf(r)));
     const { items, program, balance, frozen } = r.body;
     if (!items.length) {
-      return view.replaceChildren(h("p", { class: "note" }, "The store is empty for now. Officers add items under Items."));
+      return view.replaceChildren(h("p", { class: "note" }, tr("The store is empty for now. Officers add items under Items.")));
     }
     const cats = program.categories.filter((c) => items.some((i) => i.category === c));
     const grid = h("div", { class: "grid" });
@@ -246,10 +357,10 @@
           h("span", { class: "name" }, i.name),
           h("span", { class: "price" }, coins(i.price)),
           h("span", { class: "meta" },
-            out ? "Out of stock" : i.left !== null ? `${i.left} left` : "In stock",
-            i.limit ? ` · ${i.limit} per pilot` : "",
+            out ? tr("Out of stock") : i.left !== null ? tr("{n} left", { n: i.left }) : tr("In stock"),
+            i.limit ? " · " + tr("{n} per pilot", { n: i.limit }) : "",
           ),
-          short > 0 && !out ? h("span", { class: "meta" }, `${coins(short)} short`) : null,
+          short > 0 && !out ? h("span", { class: "meta" }, tr("{coins} short", { coins: coins(short) })) : null,
         ),
       );
     };
@@ -271,10 +382,10 @@
       };
       list = list.slice().sort(Object.hasOwn(sorts, filters.sort) ? sorts[filters.sort] : sorts.featured);
       grid.replaceChildren(...list.map(card));
-      if (!list.length) grid.replaceChildren(h("p", { class: "note" }, "Nothing matches."));
+      if (!list.length) grid.replaceChildren(h("p", { class: "note" }, tr("Nothing matches.")));
       const top = items.filter((i) => i.featured);
       featured.hidden = !top.length || !!(filters.q || filters.category || filters.afford || filters.stock);
-      featured.replaceChildren(h("h3", {}, "Featured"), h("div", { class: "grid" }, ...top.map(card)));
+      featured.replaceChildren(h("h3", {}, tr("Featured")), h("div", { class: "grid" }, ...top.map(card)));
     };
 
     const chips = h("span", {},
@@ -287,18 +398,18 @@
             chips.querySelectorAll(".chip").forEach((x) => x.classList.toggle("on", x === e.target));
             draw();
           },
-        }, c || "All"),
+        }, c || tr("All")),
       ),
     );
     const bar = h("div", { class: "filters" },
-      h("input", { type: "search", placeholder: "Search the store", value: filters.q, "aria-label": "Search", oninput: (e) => ((filters.q = e.target.value), draw()) }),
-      h("select", { "aria-label": "Sort", onchange: (e) => ((filters.sort = e.target.value), draw()) },
-        ...[["featured", "Featured first"], ["price", "Price, low to high"], ["price-desc", "Price, high to low"], ["name", "Name"], ["new", "Newest"]].map(
+      h("input", { type: "search", placeholder: tr("Search the store"), value: filters.q, "aria-label": tr("Search"), oninput: (e) => ((filters.q = e.target.value), draw()) }),
+      h("select", { "aria-label": tr("Sort"), onchange: (e) => ((filters.sort = e.target.value), draw()) },
+        ...[["featured", tr("Featured first")], ["price", tr("Price, low to high")], ["price-desc", tr("Price, high to low")], ["name", tr("Name")], ["new", tr("Newest")]].map(
           ([v, l]) => h("option", { value: v, selected: filters.sort === v }, l),
         ),
       ),
-      h("label", { class: "check" }, h("input", { type: "checkbox", checked: filters.afford, onchange: (e) => ((filters.afford = e.target.checked), draw()) }), h("span", {}, "I can afford it")),
-      h("label", { class: "check" }, h("input", { type: "checkbox", checked: filters.stock, onchange: (e) => ((filters.stock = e.target.checked), draw()) }), h("span", {}, "In stock")),
+      h("label", { class: "check" }, h("input", { type: "checkbox", checked: filters.afford, onchange: (e) => ((filters.afford = e.target.checked), draw()) }), h("span", {}, tr("I can afford it"))),
+      h("label", { class: "check" }, h("input", { type: "checkbox", checked: filters.stock, onchange: (e) => ((filters.stock = e.target.checked), draw()) }), h("span", {}, tr("In stock"))),
     );
     view.replaceChildren(bar, cats.length ? h("div", { class: "filters" }, chips) : "", featured, grid);
     draw();
@@ -310,7 +421,7 @@
     const r = await api("GET", `${base()}/store`);
     if (r.status !== 200) return view.replaceChildren(h("p", { class: "error" }, errorOf(r)));
     const i = r.body.items.find((x) => x.id === id);
-    if (!i) return view.replaceChildren(h("p", {}, "That item isn't in the store any more. ", h("a", { href: "#store" }, "Back to the store")));
+    if (!i) return view.replaceChildren(h("p", {}, tr("That item isn't in the store any more."), " ", h("a", { href: "#store" }, tr("Back to the store"))));
     const { balance, frozen } = r.body;
     const out = i.left !== null && i.left < 1;
     const msg = h("p", {});
@@ -320,12 +431,12 @@
       disabled: frozen || out || i.price > balance,
       onclick: async () => {
         const body = h("div", {},
-          h("p", {}, `Order one ${i.name} for ${coins(i.price)}?`),
-          h("p", { class: "note" }, `Your balance after the order: ${coins(balance - i.price)}. An officer hands it over in game; you can cancel until they claim it.`),
+          h("p", {}, tr("Order one {item} for {coins}?", { item: i.name, coins: coins(i.price) })),
+          h("p", { class: "note" }, tr("Your balance after the order: {coins}. An officer hands it over in game; you can cancel until they claim it.", { coins: coins(balance - i.price) })),
         );
-        const go = await dialog("Place the order", body, [
-          { label: "Cancel", value: false },
-          { label: "Order", value: true, class: "primary" },
+        const go = await dialog(tr("Place the order"), body, [
+          { label: tr("Cancel"), value: false },
+          { label: tr("Order"), value: true, class: "primary" },
         ]);
         if (!go) return;
         buy.disabled = true;
@@ -336,29 +447,28 @@
           return;
         }
         msg.replaceChildren(
-          h("span", { class: "good" }, "Ordered. "),
-          "Your order code is ", copyField(o.body.order.code),
+          h("span", { class: "good" }, tr("Ordered.")),
+          " ",
+          ...trn(tr("Your order code is {code}"), { code: copyField(o.body.order.code) }),
           h("br"),
-          h("span", { class: "note" }, "The officer puts this code in the contract's description. See it under "),
-          h("a", { href: "#orders" }, "My orders"),
-          ".",
+          h("span", { class: "note" }, ...trn("The officer puts this code in the contract's description. See it under {link}.", { link: h("a", { href: "#orders" }, tr("My orders")) })),
         );
         refreshBalance();
       },
-    }, frozen ? "Frozen" : out ? "Out of stock" : i.price > balance ? `${coins(i.price - balance)} short` : "Order");
+    }, frozen ? tr("Frozen") : out ? tr("Out of stock") : i.price > balance ? tr("{coins} short", { coins: coins(i.price - balance) }) : tr("Order"));
 
     view.replaceChildren(
-      h("p", {}, h("a", { href: "#store" }, "← Store")),
+      h("p", {}, h("a", { href: "#store" }, tr("← Store"))),
       h("div", { class: "item" },
         h("div", {}, i.type_id ? pic(i.type_id, 512, i.name) : h("div", { class: "card" }, h("div", { class: "pic" }, pic(null)))),
         h("div", {},
           h("h2", {}, i.name),
           i.category ? h("p", { class: "note" }, i.category) : null,
           h("p", { class: "price" }, coins(i.price)),
-          h("p", {}, out ? "Out of stock" : i.left !== null ? `${i.left} left` : "In stock", i.limit ? ` · at most ${i.limit} per pilot` : ""),
-          i.collect_at ? h("p", {}, h("b", {}, "Collect at: "), i.collect_at) : null,
+          h("p", {}, out ? tr("Out of stock") : i.left !== null ? tr("{n} left", { n: i.left }) : tr("In stock"), i.limit ? " · " + tr("at most {n} per pilot", { n: i.limit }) : ""),
+          i.collect_at ? h("p", {}, h("b", {}, tr("Collect at:")), " ", i.collect_at) : null,
           i.description ? h("p", {}, i.description) : null,
-          i.fit ? h("div", {}, h("h3", {}, "Fit"), h("pre", { class: "fit" }, i.fit), copyButton(i.fit, "Copy fit")) : null,
+          i.fit ? h("div", {}, h("h3", {}, tr("Fit")), h("pre", { class: "fit" }, i.fit), copyButton(i.fit, tr("Copy fit"))) : null,
           h("p", {}, buy),
           msg,
         ),
@@ -370,7 +480,7 @@
     const note = h("span", { class: "note" });
     const hidden = h("textarea", { readonly: true, class: "sr", "aria-hidden": "true" }, text);
     return h("p", {},
-      h("button", { type: "button", class: "small", onclick: async () => (note.textContent = (await copy(text, hidden)) ? " Copied." : " Couldn't copy here: select the text above.") }, label),
+      h("button", { type: "button", class: "small", onclick: async () => (note.textContent = (await copy(text, hidden)) ? " " + tr("Copied.") : " " + tr("Couldn't copy here: select the text above.")) }, label),
       note, hidden,
     );
   }
@@ -380,10 +490,10 @@
   function stepsOf(o) {
     const done = { placed: 1, claimed: 2, delivered: 3 }[o.state] || 1;
     if (o.state === "rejected" || o.state === "cancelled") {
-      return h("span", { class: "steps" }, h("span", { class: "done" }, "Placed"), h("span", { class: "stop" }, o.state === "rejected" ? "Rejected" : "Cancelled"));
+      return h("span", { class: "steps" }, h("span", { class: "done" }, tr("Placed")), h("span", { class: "stop" }, o.state === "rejected" ? tr("Rejected") : tr("Cancelled")));
     }
     return h("span", { class: "steps" },
-      ...["Placed", "Claimed", "Delivered"].map((s, n) => h("span", { class: n < done ? "done" : "" }, s)),
+      ...["Placed", "Claimed", "Delivered"].map((s, n) => h("span", { class: n < done ? "done" : "" }, tr(s))),
     );
   }
 
@@ -391,16 +501,16 @@
     const r = await api("GET", `${base()}/orders/mine`);
     if (r.status !== 200) return view.replaceChildren(h("p", { class: "error" }, errorOf(r)));
     const list = r.body.orders;
-    if (!list.length) return view.replaceChildren(h("p", { class: "note" }, "No orders yet. ", h("a", { href: "#store" }, "Visit the store.")));
+    if (!list.length) return view.replaceChildren(h("p", { class: "note" }, tr("No orders yet."), " ", h("a", { href: "#store" }, tr("Visit the store."))));
     const rows = list.map((o) =>
       h("tr", {},
         h("td", {}, o.item_name, h("span", { class: "sub" }, when(o.at))),
         h("td", {}, copyField(o.code)),
         h("td", { class: "num" }, coins(o.price)),
         h("td", {}, stepsOf(o),
-          o.claimed_by_name && o.state === "claimed" ? h("span", { class: "sub" }, `Claimed by ${o.claimed_by_name}`) : null,
-          o.reason ? h("span", { class: "sub" }, `Reason: ${o.reason}`) : null,
-          o.collect_at && o.state !== "rejected" && o.state !== "cancelled" ? h("span", { class: "sub" }, `Collect at ${o.collect_at}`) : null,
+          o.claimed_by_name && o.state === "claimed" ? h("span", { class: "sub" }, tr("Claimed by {name}", { name: o.claimed_by_name })) : null,
+          o.reason ? h("span", { class: "sub" }, tr("Reason: {reason}", { reason: o.reason })) : null,
+          o.collect_at && o.state !== "rejected" && o.state !== "cancelled" ? h("span", { class: "sub" }, tr("Collect at {place}", { place: o.collect_at })) : null,
         ),
         h("td", {},
           o.state === "placed"
@@ -418,14 +528,14 @@
                   await refreshBalance();
                   orders();
                 },
-              }, "Cancel")
+              }, tr("Cancel"))
             : null,
         ),
       ),
     );
     view.replaceChildren(
       h("table", { class: "wide" },
-        h("thead", {}, h("tr", {}, h("th", {}, "Item"), h("th", {}, "Code"), h("th", { class: "num" }, "Price"), h("th", {}, "Status"), h("th", {}))),
+        h("thead", {}, h("tr", {}, h("th", {}, tr("Item")), h("th", {}, tr("Code")), h("th", { class: "num" }, tr("Price")), h("th", {}, tr("Status")), h("th", {}))),
         h("tbody", {}, ...rows),
       ),
     );
@@ -438,26 +548,30 @@
     reverse: "Taken back",
     grant: "Grant",
     adjust: "Adjustment",
-    redeem: "Order",
+    redeem: "Purchase",
     refund: "Refund",
     transfer_out: "Sent",
     transfer_in: "Received",
     transfer_refund: "Returned",
   };
 
+  // Notes Sovrel's side wrote (translated); other notes are an officer's or an item's own words.
+  const NOTE_KINDS = new Set(["reverse", "refund", "transfer_out", "transfer_in", "transfer_refund"]);
+  const noteOf = (e) => (NOTE_KINDS.has(e.kind) ? tr(e.note) : e.note);
+
   function entryRow(e) {
-    const what = e.fleet_name || e.note || "";
+    const what = e.fleet_name || noteOf(e) || "";
     return h("tr", {},
       h("td", {}, when(e.at)),
-      h("td", {}, KIND[e.kind] || e.kind),
-      h("td", {}, what, e.fleet_name && e.note ? h("span", { class: "sub" }, e.note) : null, e.order ? h("span", { class: "sub" }, e.order) : null, e.by_name ? h("span", { class: "sub" }, `By ${e.by_name}`) : null),
-      h("td", { class: "num " + (e.amount >= 0 ? "plus" : "minus") }, (e.amount > 0 ? "+" : "") + e.amount.toLocaleString()),
+      h("td", {}, tr(KIND[e.kind] || e.kind)),
+      h("td", {}, what, e.fleet_name && e.note ? h("span", { class: "sub" }, noteOf(e)) : null, e.order ? h("span", { class: "sub" }, e.order) : null, e.by_name ? h("span", { class: "sub" }, tr("By {name}", { name: e.by_name })) : null),
+      h("td", { class: "num " + (e.amount >= 0 ? "plus" : "minus") }, (e.amount > 0 ? "+" : "") + num(e.amount)),
     );
   }
 
   // A member picker: type a name, pick from the program's members.
   function memberPicker(onPick) {
-    const input = h("input", { type: "search", placeholder: "Pilot name", autocomplete: "off" });
+    const input = h("input", { type: "search", placeholder: tr("Pilot name"), autocomplete: "off" });
     const list = h("ul", { class: "picks" });
     let timer = 0;
     let picked = null;
@@ -470,7 +584,7 @@
       timer = setTimeout(async () => {
         const r = await api("GET", `${base()}/members?q=${encodeURIComponent(q)}`);
         if (r.status !== 200) return list.replaceChildren(h("li", { class: "error" }, errorOf(r)));
-        if (!r.body.members.length) return list.replaceChildren(h("li", { class: "note" }, "No member of this program by that name."));
+        if (!r.body.members.length) return list.replaceChildren(h("li", { class: "note" }, tr("No member of this program by that name.")));
         list.replaceChildren(
           ...r.body.members.map((m) =>
             h("li", {
@@ -495,23 +609,23 @@
     const w = r.body;
     const kids = [
       h("div", { class: "stats panel" },
-        h("div", {}, h("b", {}, coins(w.balance)), h("span", { class: "note" }, "to spend")),
-        h("div", {}, h("b", {}, coins(w.held)), h("span", { class: "note" }, "held by pending orders and transfers")),
+        h("div", {}, h("b", {}, coins(w.balance)), h("span", { class: "note" }, tr("to spend"))),
+        h("div", {}, h("b", {}, coins(w.held)), h("span", { class: "note" }, tr("held by pending orders and transfers"))),
       ),
     ];
 
     if (!w.frozen && w.program.enabled) {
       let to = null;
-      const amount = h("input", { type: "number", min: 1, max: w.program.transfer_cap, value: 1, "aria-label": "Amount" });
-      const note = h("input", { type: "text", maxlength: 200, placeholder: "Optional note, such as Welcome gift" });
+      const amount = h("input", { type: "number", min: 1, max: w.program.transfer_cap, value: 1, "aria-label": tr("Amount") });
+      const note = h("input", { type: "text", maxlength: 200, placeholder: tr("Optional note, such as Welcome gift") });
       const msg = h("p", {});
-      const send = h("button", { type: "submit", class: "primary", disabled: true }, "Send for approval");
+      const send = h("button", { type: "submit", class: "primary", disabled: true }, tr("Send for approval"));
       const form = h("form", { class: "panel" },
-        h("h3", {}, "Send coins"),
-        h("p", { class: "note" }, `An officer approves each transfer before it arrives. Your coins are held until then. At most ${coins(w.program.transfer_cap)} per transfer.`),
-        h("label", {}, h("span", {}, "To"), memberPicker((m) => ((to = m), (send.disabled = !m)))),
-        h("label", {}, h("span", {}, "Amount"), amount),
-        h("label", {}, h("span", {}, "Note"), note),
+        h("h3", {}, tr("Send coins")),
+        h("p", { class: "note" }, tr("An officer approves each transfer before it arrives. Your coins are held until then. At most {coins} per transfer.", { coins: coins(w.program.transfer_cap) })),
+        h("label", {}, h("span", {}, tr("To")), memberPicker((m) => ((to = m), (send.disabled = !m)))),
+        h("label", {}, h("span", {}, tr("Amount")), amount),
+        h("label", {}, h("span", {}, tr("Note")), note),
         h("p", {}, send),
         msg,
       );
@@ -531,18 +645,18 @@
     }
 
     if (w.transfers.length) {
-      kids.push(h("h3", {}, "Transfers"));
+      kids.push(h("h3", {}, tr("Transfers")));
       kids.push(
         h("table", { class: "wide" },
-          h("thead", {}, h("tr", {}, h("th", {}, "When"), h("th", {}, "From → to"), h("th", { class: "num" }, "Coins"), h("th", {}, "Status"), h("th", {}))),
+          h("thead", {}, h("tr", {}, h("th", {}, tr("When")), h("th", {}, tr("From → to")), h("th", { class: "num" }, tr("Coins")), h("th", {}, tr("Status")), h("th", {}))),
           h("tbody", {},
             ...w.transfers.map((t) => {
               const sent = t.from === me.me.account;
               return h("tr", {},
                 h("td", {}, when(t.at)),
                 h("td", {}, `${t.from_name || "?"} → ${t.to_name || "?"}`, t.note ? h("span", { class: "sub" }, t.note) : null),
-                h("td", { class: "num" }, t.amount.toLocaleString()),
-                h("td", {}, t.state, t.reason ? h("span", { class: "sub" }, t.reason) : null, t.decided_by_name ? h("span", { class: "sub" }, `By ${t.decided_by_name}`) : null),
+                h("td", { class: "num" }, num(t.amount)),
+                h("td", {}, tr(STATE[t.state] || t.state), t.reason ? h("span", { class: "sub" }, t.reason) : null, t.decided_by_name ? h("span", { class: "sub" }, tr("By {name}", { name: t.decided_by_name })) : null),
                 h("td", {},
                   sent && t.state === "pending"
                     ? h("button", {
@@ -555,7 +669,7 @@
                           await refreshBalance();
                           wallet();
                         },
-                      }, "Cancel")
+                      }, tr("Cancel"))
                     : null,
                 ),
               );
@@ -565,17 +679,17 @@
       );
     }
 
-    kids.push(h("h3", {}, "History"));
+    kids.push(h("h3", {}, tr("History")));
     if (!w.entries.length) {
-      kids.push(h("p", { class: "note" }, "Nothing yet. Fly in your fleets: coins arrive a day after each fleet ends."));
+      kids.push(h("p", { class: "note" }, tr("Nothing yet. Fly in your fleets: coins arrive a day after each fleet ends.")));
     } else {
       kids.push(
         h("table", { class: "wide" },
-          h("thead", {}, h("tr", {}, h("th", {}, "When"), h("th", {}, "What"), h("th", {}, "Details"), h("th", { class: "num" }, "Coins"))),
+          h("thead", {}, h("tr", {}, h("th", {}, tr("When")), h("th", {}, tr("What")), h("th", {}, tr("Details")), h("th", { class: "num" }, tr("Coins")))),
           h("tbody", {}, ...w.entries.map(entryRow)),
         ),
       );
-      if (w.more) kids.push(h("p", {}, h("button", { type: "button", onclick: () => wallet(w.more) }, "Older")));
+      if (w.more) kids.push(h("p", {}, h("button", { type: "button", onclick: () => wallet(w.more) }, tr("Older"))));
     }
     view.replaceChildren(...kids);
   }
@@ -589,24 +703,24 @@
     const editing = editId === "new" ? {} : list.find((i) => i.id === editId);
     if (editing) return view.replaceChildren(itemForm(editing, categories));
     view.replaceChildren(
-      h("p", {}, h("a", { class: "btn", href: "#items/new" }, "Add an item")),
+      h("p", {}, h("a", { class: "btn", href: "#items/new" }, tr("Add an item"))),
       list.length
         ? h("table", { class: "wide" },
-            h("thead", {}, h("tr", {}, h("th", {}, ""), h("th", {}, "Item"), h("th", { class: "num" }, "Price"), h("th", { class: "num" }, "Left"), h("th", {}, "Shown"), h("th", {}))),
+            h("thead", {}, h("tr", {}, h("th", {}, ""), h("th", {}, tr("Item")), h("th", { class: "num" }, tr("Price")), h("th", { class: "num" }, tr("Left")), h("th", {}, tr("Shown")), h("th", {}))),
             h("tbody", {},
               ...list.map((i) =>
                 h("tr", {},
                   h("td", {}, i.type_id ? h("img", { src: `https://images.evetech.net/types/${i.type_id}/icon?size=32`, alt: "", width: 32, height: 32 }) : null),
-                  h("td", {}, i.name, h("span", { class: "sub" }, [i.category, i.featured ? "featured" : ""].filter(Boolean).join(" · "))),
+                  h("td", {}, i.name, h("span", { class: "sub" }, [i.category, i.featured ? tr("Featured") : ""].filter(Boolean).join(" · "))),
                   h("td", { class: "num" }, coins(i.price)),
-                  h("td", { class: "num" }, i.left === null ? "∞" : i.left),
-                  h("td", {}, i.visible ? "Yes" : "Hidden"),
-                  h("td", {}, h("a", { href: `#items/${i.id}` }, "Edit")),
+                  h("td", { class: "num" }, i.left === null ? "∞" : num(i.left)),
+                  h("td", {}, i.visible ? tr("Yes") : tr("Hidden")),
+                  h("td", {}, h("a", { href: `#items/${i.id}` }, tr("Edit"))),
                 ),
               ),
             ),
           )
-        : h("p", { class: "note" }, "No items yet."),
+        : h("p", { class: "note" }, tr("No items yet.")),
     );
   }
 
@@ -620,53 +734,53 @@
     const guide = h("span", { class: "note" });
     const showType = async () => {
       typePic.replaceChildren(typeId ? h("img", { src: `https://images.evetech.net/types/${typeId}/icon?size=32`, alt: "", width: 32, height: 32 }) : "");
-      typeNote.textContent = typeId ? ` EVE type ${typeId}` : " No EVE type: free text, no picture.";
+      typeNote.textContent = " " + (typeId ? tr("EVE type {id}", { id: typeId }) : tr("No EVE type: free text, no picture."));
       guide.textContent = "";
       if (!typeId) return;
       const p = await api("GET", `/price/${typeId}`);
-      guide.textContent = p.status === 200 && p.body.jita_buy ? ` · Jita buy: ${isk(p.body.jita_buy)} ISK` : p.status === 200 ? " No Jita buy orders." : ` Price guide unavailable: ${errorOf(p)}`;
+      guide.textContent = p.status === 200 && p.body.jita_buy ? " · " + tr("Jita buy: {isk} ISK", { isk: isk(p.body.jita_buy) }) : " " + (p.status === 200 ? tr("No Jita buy orders.") : tr("Price guide unavailable: {error}", { error: errorOf(p) }));
     };
     const lookup = h("button", {
       type: "button",
       class: "small",
       onclick: async () => {
-        typeNote.textContent = " Looking up…";
+        typeNote.textContent = " " + tr("Looking up…");
         const r = await api("GET", `/types?q=${encodeURIComponent(name.value.trim())}`);
         if (r.status !== 200) return (typeNote.textContent = " " + errorOf(r));
         const t = r.body.types[0];
-        if (!t) return (typeNote.textContent = " No EVE item has exactly that name.");
+        if (!t) return (typeNote.textContent = " " + tr("No EVE item has exactly that name."));
         typeId = t.id;
         name.value = t.name;
         showType();
       },
-    }, "Find in EVE");
-    const clear = h("button", { type: "button", class: "small", onclick: () => ((typeId = null), showType()) }, "No type");
-    const category = h("select", {}, h("option", { value: "" }, "No category"), ...categories.map((c) => h("option", { value: c, selected: c === i.category }, c)));
+    }, tr("Find in EVE"));
+    const clear = h("button", { type: "button", class: "small", onclick: () => ((typeId = null), showType()) }, tr("No type"));
+    const category = h("select", {}, h("option", { value: "" }, tr("No category")), ...categories.map((c) => h("option", { value: c, selected: c === i.category }, c)));
     const price = h("input", { type: "number", min: 1, max: 1000000, required: true, value: i.price || 1 });
-    const stock = h("input", { type: "number", min: 0, max: 100000, placeholder: "Unlimited", value: i.left ?? "" });
-    const limit = h("input", { type: "number", min: 1, max: 1000, placeholder: "No limit", value: i.limit ?? "" });
-    const collect = h("input", { type: "text", maxlength: 200, size: 40, value: i.collect_at || "", placeholder: "Station or structure" });
+    const stock = h("input", { type: "number", min: 0, max: 100000, placeholder: tr("Unlimited"), value: i.left ?? "" });
+    const limit = h("input", { type: "number", min: 1, max: 1000, placeholder: tr("No limit"), value: i.limit ?? "" });
+    const collect = h("input", { type: "text", maxlength: 200, size: 40, value: i.collect_at || "", placeholder: tr("Station or structure") });
     const description = h("textarea", { maxlength: 2000 }, i.description || "");
     const fit = h("textarea", { maxlength: 10000, placeholder: "[Caracal, Doctrine]\n…" }, i.fit || "");
     const visible = h("input", { type: "checkbox", checked: i.visible !== false });
     const featured = h("input", { type: "checkbox", checked: !!i.featured });
     const msg = h("p", {});
     f.append(
-      h("h3", {}, i.id ? `Edit ${i.name}` : "Add an item"),
-      field("Name", h("span", {}, name, " ", lookup, " ", clear)),
+      h("h3", {}, i.id ? tr("Edit {item}", { item: i.name }) : tr("Add an item")),
+      field(tr("Name"), h("span", {}, name, " ", lookup, " ", clear)),
       h("p", {}, typePic, typeNote, guide),
       h("div", { class: "cols" },
-        field("Price in R3V-Coin", price),
-        field("Units left (blank for unlimited)", stock),
-        field("Most per pilot (blank for no limit)", limit),
-        field("Category", category),
+        field(tr("Price in R3V-Coin"), price),
+        field(tr("Units left (blank for unlimited)"), stock),
+        field(tr("Most per pilot (blank for no limit)"), limit),
+        field(tr("Category"), category),
       ),
-      field("Where to collect it", collect),
-      field("Description", description),
-      field("Fit (EVE text format, for doctrine ships)", fit),
-      h("label", { class: "check" }, visible, h("span", {}, "Shown in the store")),
-      h("label", { class: "check" }, featured, h("span", {}, "Featured")),
-      h("p", {}, h("button", { type: "submit", class: "primary" }, "Save"), " ", h("a", { href: "#items" }, "Back")),
+      field(tr("Where to collect it"), collect),
+      field(tr("Description"), description),
+      field(tr("Fit (EVE text format, for doctrine ships)"), fit),
+      h("label", { class: "check" }, visible, h("span", {}, tr("Shown in the store"))),
+      h("label", { class: "check" }, featured, h("span", {}, tr("Featured"))),
+      h("p", {}, h("button", { type: "submit", class: "primary" }, tr("Save")), " ", h("a", { href: "#items" }, tr("Back"))),
       msg,
     );
     showType();
@@ -699,33 +813,33 @@
     const r = await api("GET", `${base()}/queue`);
     if (r.status !== 200) return view.replaceChildren(h("p", { class: "error" }, errorOf(r)));
     const list = r.body.orders;
-    if (!list.length) return view.replaceChildren(h("p", { class: "note" }, "No open orders."));
+    if (!list.length) return view.replaceChildren(h("p", { class: "note" }, tr("No open orders.")));
     const act = async (o, action, body, cell) => {
       const x = await api("POST", `${base()}/orders/${o.code}/${action}`, body || {});
       if (x.status !== 200) return cell.append(h("span", { class: "error" }, " " + errorOf(x)));
       queue();
     };
     view.replaceChildren(
-      h("p", { class: "note" }, "Claim an order, hand the item over in game with the order code in the contract's description, then mark it delivered. Nobody fulfils their own order."),
+      h("p", { class: "note" }, tr("Claim an order, hand the item over in game with the order code in the contract's description, then mark it delivered. Nobody fulfils their own order.")),
       h("table", { class: "wide" },
-        h("thead", {}, h("tr", {}, h("th", {}, "Placed"), h("th", {}, "Item"), h("th", {}, "Pilot"), h("th", {}, "Code"), h("th", {}, "Status"), h("th", {}))),
+        h("thead", {}, h("tr", {}, h("th", {}, tr("Placed")), h("th", {}, tr("Item")), h("th", {}, tr("Pilot")), h("th", {}, tr("Code")), h("th", {}, tr("Status")), h("th", {}))),
         h("tbody", {},
           ...list.map((o) => {
             const cell = h("td", {});
-            const reason = h("input", { type: "text", placeholder: "Reason", maxlength: 200, size: 14 });
+            const reason = h("input", { type: "text", placeholder: tr("Reason"), maxlength: 200, size: 14 });
             const mine = o.account === me.me.account;
             cell.append(
-              o.state === "placed" ? h("button", { type: "button", class: "small primary", disabled: mine, onclick: () => act(o, "claim", null, cell) }, "Claim") : null,
-              o.state === "claimed" ? h("button", { type: "button", class: "small primary", disabled: mine, onclick: () => act(o, "deliver", null, cell) }, "Delivered") : null,
-              o.state === "claimed" ? h("button", { type: "button", class: "small", disabled: mine, onclick: () => act(o, "unclaim", null, cell) }, "Contract failed") : null,
-              h("span", {}, " ", reason, " ", h("button", { type: "button", class: "small danger", disabled: mine, onclick: () => act(o, "reject", { reason: reason.value }, cell) }, "Reject")),
+              o.state === "placed" ? h("button", { type: "button", class: "small primary", disabled: mine, onclick: () => act(o, "claim", null, cell) }, tr("Claim")) : null,
+              o.state === "claimed" ? h("button", { type: "button", class: "small primary", disabled: mine, onclick: () => act(o, "deliver", null, cell) }, tr("Delivered")) : null,
+              o.state === "claimed" ? h("button", { type: "button", class: "small", disabled: mine, onclick: () => act(o, "unclaim", null, cell) }, tr("Contract failed")) : null,
+              h("span", {}, " ", reason, " ", h("button", { type: "button", class: "small danger", disabled: mine, onclick: () => act(o, "reject", { reason: reason.value }, cell) }, tr("Reject"))),
             );
             return h("tr", {},
               h("td", {}, when(o.at)),
               h("td", {}, o.item_name, h("span", { class: "sub" }, coins(o.price)), o.collect_at ? h("span", { class: "sub" }, o.collect_at) : null),
               h("td", {}, o.name || "?"),
               h("td", {}, copyField(o.code)),
-              h("td", {}, o.state, o.claimed_by_name ? h("span", { class: "sub" }, `by ${o.claimed_by_name}`) : null),
+              h("td", {}, tr(STATE[o.state] || o.state), o.claimed_by_name ? h("span", { class: "sub" }, tr("By {name}", { name: o.claimed_by_name })) : null),
               cell,
             );
           }),
@@ -740,15 +854,15 @@
     const r = await api("GET", `${base()}/transfer-queue`);
     if (r.status !== 200) return view.replaceChildren(h("p", { class: "error" }, errorOf(r)));
     const list = r.body.transfers;
-    if (!list.length) return view.replaceChildren(h("p", { class: "note" }, "No transfers waiting."));
+    if (!list.length) return view.replaceChildren(h("p", { class: "note" }, tr("No transfers waiting.")));
     view.replaceChildren(
-      h("p", { class: "note" }, "Coins are held from the sender until you decide. A transfer nobody answers in 14 days goes back by itself."),
+      h("p", { class: "note" }, tr("Coins are held from the sender until you decide. A transfer nobody answers in 14 days goes back by itself.")),
       h("table", { class: "wide" },
-        h("thead", {}, h("tr", {}, h("th", {}, "Asked"), h("th", {}, "From → to"), h("th", { class: "num" }, "Coins"), h("th", {}, "Note"), h("th", {}))),
+        h("thead", {}, h("tr", {}, h("th", {}, tr("Asked")), h("th", {}, tr("From → to")), h("th", { class: "num" }, tr("Coins")), h("th", {}, tr("Note")), h("th", {}))),
         h("tbody", {},
           ...list.map((t) => {
             const cell = h("td", {});
-            const reason = h("input", { type: "text", placeholder: "Reason", maxlength: 200, size: 14 });
+            const reason = h("input", { type: "text", placeholder: tr("Reason"), maxlength: 200, size: 14 });
             const party = t.from === me.me.account || t.to === me.me.account;
             const act = async (action, body) => {
               const x = await api("POST", `${base()}/transfers/${t.id}/${action}`, body || {});
@@ -756,14 +870,14 @@
               transfers();
             };
             cell.append(
-              h("button", { type: "button", class: "small primary", disabled: party, onclick: () => act("approve") }, "Approve"),
+              h("button", { type: "button", class: "small primary", disabled: party, onclick: () => act("approve") }, tr("Approve")),
               " ", reason, " ",
-              h("button", { type: "button", class: "small danger", disabled: party, onclick: () => act("reject", { reason: reason.value }) }, "Reject"),
+              h("button", { type: "button", class: "small danger", disabled: party, onclick: () => act("reject", { reason: reason.value }) }, tr("Reject")),
             );
             return h("tr", {},
               h("td", {}, when(t.at)),
               h("td", {}, `${t.from_name || "?"} → ${t.to_name || "?"}`),
-              h("td", { class: "num" }, t.amount.toLocaleString()),
+              h("td", { class: "num" }, num(t.amount)),
               h("td", {}, t.note),
               cell,
             );
@@ -775,7 +889,7 @@
 
   // ---------- officers: settings, grants, stats, export ----------
 
-  const KINDS = { cta: "CTA", stratop: "Strat op", roam: "Roam", home_defense: "Home defense", mining: "Mining", training: "Training", other: "Other" };
+  const KINDS = { cta: tr("CTA"), stratop: tr("Strat op"), roam: tr("Roam"), home_defense: tr("Home defense"), mining: tr("Mining"), training: tr("Training"), other: tr("Other") };
 
   async function settings() {
     const [s, st] = await Promise.all([api("GET", `${base()}/settings`), api("GET", `${base()}/stats`)]);
@@ -786,8 +900,8 @@
       const x = st.body;
       kids.push(
         h("div", { class: "panel stats" },
-          ...[[x.pilots, "pilots with coins"], [coins(x.coins), "to spend"], [coins(x.held), "held"], [x.open_orders, "open orders"], [x.pending_transfers, "pending transfers"], [`${x.visible_items}/${x.items}`, "items shown"]].map(
-            ([v, l]) => h("div", {}, h("b", {}, v), h("span", { class: "note" }, l)),
+          ...[[x.pilots, tr("pilots with coins")], [coins(x.coins), tr("to spend")], [coins(x.held), tr("held")], [x.open_orders, tr("open orders")], [x.pending_transfers, tr("pending transfers")], [`${x.visible_items}/${x.items}`, tr("items shown")]].map(
+            ([v, l]) => h("div", {}, h("b", {}, typeof v === "number" ? num(v) : v), h("span", { class: "note" }, l)),
           ),
         ),
       );
@@ -802,22 +916,23 @@
     const cats = h("input", { type: "text", size: 50, value: cfg.program.categories.join(", ") });
     const msg = h("p", {});
     const form = h("form", { class: "panel" },
-      h("h3", {}, `${cfg.program.name}'s program`),
-      h("label", { class: "check" }, enabled, h("span", {}, "On: pays for fleets and keeps the store open")),
+      h("h3", {}, tr("{page}'s program", { page: cfg.program.name })),
+      h("label", { class: "check" }, enabled, h("span", {}, tr("On: pays for fleets and keeps the store open"))),
       h("p", { class: "note" },
-        cfg.backfill_done ? `Paid back fleets from ${when(cfg.backfill_from)}. ` : `Paying back fleets from ${when(cfg.backfill_from)}; this can take a few runs. `,
-        cfg.last_run ? `Last checked ${when(cfg.last_run)}.` : "The first check runs within 5 minutes.",
+        cfg.backfill_done ? tr("Paid back fleets from {date}.", { date: when(cfg.backfill_from) }) : tr("Paying back fleets from {date}; this can take a few runs.", { date: when(cfg.backfill_from) }),
+        " ",
+        cfg.last_run ? tr("Last checked {date}.", { date: when(cfg.last_run) }) : tr("The first check runs within 5 minutes."),
       ),
-      h("h3", {}, "Coins per fleet type"),
-      h("p", { class: "note" }, "One payout per account per fleet. 0 turns a type off. Changes apply to fleets that end from now on."),
+      h("h3", {}, tr("Coins per fleet type")),
+      h("p", { class: "note" }, tr("One payout per account per fleet. 0 turns a type off. Changes apply to fleets that end from now on.")),
       h("div", { class: "rates" }, ...Object.entries(KINDS).map(([k, l]) => h("label", {}, h("span", {}, l), rates[k]))),
       h("div", { class: "cols" },
-        h("label", {}, h("span", {}, "Hold before paying (hours)"), hold),
-        h("label", {}, h("span", {}, "Minimum pilots in a fleet"), min),
-        h("label", {}, h("span", {}, "Most coins per transfer"), cap),
+        h("label", {}, h("span", {}, tr("Hold before paying (hours)")), hold),
+        h("label", {}, h("span", {}, tr("Minimum pilots in a fleet")), min),
+        h("label", {}, h("span", {}, tr("Most coins per transfer")), cap),
       ),
-      h("label", {}, h("span", {}, "Store categories, separated by commas"), cats),
-      h("p", {}, h("button", { type: "submit", class: "primary" }, "Save")),
+      h("label", {}, h("span", {}, tr("Store categories, separated by commas")), cats),
+      h("p", {}, h("button", { type: "submit", class: "primary" }, tr("Save"))),
       msg,
     );
     form.addEventListener("submit", async (e) => {
@@ -830,7 +945,7 @@
         transfer_cap: Number(cap.value),
         categories: cats.value.split(","),
       });
-      msg.replaceChildren(r.status === 200 ? h("span", { class: "good" }, "Saved.") : h("span", { class: "error" }, errorOf(r)));
+      msg.replaceChildren(r.status === 200 ? h("span", { class: "good" }, tr("Saved.")) : h("span", { class: "error" }, errorOf(r)));
       if (r.status === 200) refreshBalance();
     });
     kids.push(form);
@@ -838,55 +953,92 @@
     // Grants and adjustments.
     let who = null;
     const amount = h("input", { type: "number", min: -10000, max: 10000, value: 10 });
-    const kind = h("select", {}, h("option", { value: "grant" }, "Grant (adds coins)"), h("option", { value: "adjust" }, "Adjustment (can take coins away)"));
-    const reason = h("input", { type: "text", maxlength: 200, size: 40, placeholder: "The pilot sees this" });
+    const kind = h("select", {}, h("option", { value: "grant" }, tr("Grant (adds coins)")), h("option", { value: "adjust" }, tr("Adjustment (can take coins away)")));
+    const reason = h("input", { type: "text", maxlength: 200, size: 40, placeholder: tr("The pilot sees this") });
     const gmsg = h("p", {});
     const grant = h("form", { class: "panel" },
-      h("h3", {}, "Grant or adjust"),
-      h("p", { class: "note" }, "For prizes, corrections and gifts from leadership. Up to 10,000 coins an entry; nobody changes their own balance. Each one goes in the audit log."),
-      h("label", {}, h("span", {}, "Pilot"), memberPicker((m) => (who = m))),
-      h("div", { class: "cols" }, h("label", {}, h("span", {}, "Coins"), amount), h("label", {}, h("span", {}, "Kind"), kind)),
-      h("label", {}, h("span", {}, "Reason"), reason),
-      h("p", {}, h("button", { type: "submit" }, "Apply")),
+      h("h3", {}, tr("Grant or adjust")),
+      h("p", { class: "note" }, tr("For prizes, corrections and gifts from leadership. Up to 10,000 coins an entry; nobody changes their own balance. Each one goes in the audit log.")),
+      h("label", {}, h("span", {}, tr("Pilot")), memberPicker((m) => (who = m))),
+      h("div", { class: "cols" }, h("label", {}, h("span", {}, tr("Coins")), amount), h("label", {}, h("span", {}, tr("Kind")), kind)),
+      h("label", {}, h("span", {}, tr("Reason")), reason),
+      h("p", {}, h("button", { type: "submit" }, tr("Apply"))),
       gmsg,
     );
     grant.addEventListener("submit", async (e) => {
       e.preventDefault();
-      if (!who) return gmsg.replaceChildren(h("span", { class: "error" }, "Pick a pilot first."));
+      if (!who) return gmsg.replaceChildren(h("span", { class: "error" }, tr("Pick a pilot first.")));
       const r = await api("POST", `${base()}/grants`, { account: who.account, amount: Number(amount.value), kind: kind.value, reason: reason.value });
-      gmsg.replaceChildren(r.status === 200 ? h("span", { class: "good" }, `Done. ${who.name} now has ${coins(r.body.balance)}.`) : h("span", { class: "error" }, errorOf(r)));
+      gmsg.replaceChildren(r.status === 200 ? h("span", { class: "good" }, tr("Done. {name} now has {coins}.", { name: who.name, coins: coins(r.body.balance) })) : h("span", { class: "error" }, errorOf(r)));
     });
     kids.push(grant);
 
-    // Export.
+    // Export: the whole ledger as a CSV file. Column names stay in English, so a spreadsheet or
+    // script reading the file works whatever language the officer uses.
     const out = h("textarea", { readonly: true, hidden: true, rows: 8 });
     const emsg = h("span", { class: "note" });
+    const fetchCsv = async () => {
+      const lines = ["account,seq,time_utc,kind,amount,fleet,order,transfer,by,note"];
+      const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+      let after = null;
+      emsg.textContent = " " + tr("Reading…");
+      do {
+        const r = await api("GET", `${base()}/export${after ? `?after=${encodeURIComponent(after)}` : ""}`);
+        if (r.status !== 200) {
+          emsg.textContent = " " + errorOf(r);
+          return null;
+        }
+        for (const row of r.body.rows) {
+          const e = row.entry;
+          lines.push([row.account, row.seq, when(e.at), e.kind, e.amount, e.fleet_name || e.fleet, e.order, e.transfer, e.by_name || e.by, e.note].map(q).join(","));
+        }
+        after = r.body.next;
+      } while (after);
+      return { text: lines.join("\r\n") + "\r\n", rows: lines.length - 1 };
+    };
+    const fileName = () => {
+      const page = String(cfg.program.name || "program").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "") || "program";
+      return `r3v-coin-${page}-${new Date().toISOString().slice(0, 10)}.csv`;
+    };
     kids.push(
       h("div", { class: "panel" },
-        h("h3", {}, "Export the ledger"),
-        h("p", { class: "note" }, "Every coin movement as CSV, to keep a copy outside Sovrel. The export is written to the audit log."),
-        h("button", {
-          type: "button",
-          onclick: async () => {
-            const lines = ["account,seq,time_utc,kind,amount,fleet,order,transfer,by,note"];
-            const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-            let after = null;
-            emsg.textContent = " Reading…";
-            do {
-              const r = await api("GET", `${base()}/export${after ? `?after=${encodeURIComponent(after)}` : ""}`);
-              if (r.status !== 200) return (emsg.textContent = " " + errorOf(r));
-              for (const row of r.body.rows) {
-                const e = row.entry;
-                lines.push([row.account, row.seq, when(e.at), e.kind, e.amount, e.fleet_name || e.fleet, e.order, e.transfer, e.by_name || e.by, e.note].map(q).join(","));
+        h("h3", {}, tr("Export the ledger")),
+        h("p", { class: "note" }, tr("Every coin movement as a CSV file, to keep a copy outside Sovrel or open in a spreadsheet. Each export is written to the audit log.")),
+        h("p", {},
+          h("button", {
+            type: "button",
+            class: "primary",
+            onclick: async (ev) => {
+              ev.target.disabled = true;
+              const csv = await fetchCsv();
+              ev.target.disabled = false;
+              if (!csv) return;
+              try {
+                await Sovrel.download(fileName(), csv.text);
+                emsg.textContent = " " + tr("{n} rows saved.", { n: csv.rows });
+              } catch (e) {
+                // A Sovrel too old to save files, or a browser that refused: show the text instead.
+                out.value = csv.text;
+                out.hidden = false;
+                emsg.textContent = " " + tr("Couldn't save the file ({error}). The {n} rows are below to copy.", { error: tr(e.message || ""), n: csv.rows });
               }
-              after = r.body.next;
-            } while (after);
-            out.value = lines.join("\n");
-            out.hidden = false;
-            emsg.textContent = (await copy(out.value, out)) ? ` ${lines.length - 1} rows copied.` : ` ${lines.length - 1} rows: select the text and copy it.`;
-          },
-        }, "Build CSV"),
-        emsg,
+            },
+          }, tr("Download CSV")),
+          " ",
+          h("button", {
+            type: "button",
+            onclick: async () => {
+              const csv = await fetchCsv();
+              if (!csv) return;
+              out.value = csv.text;
+              out.hidden = false;
+              emsg.textContent = (await copy(out.value, out))
+                ? " " + tr("{n} rows copied.", { n: csv.rows })
+                : " " + tr("{n} rows: select the text and copy it.", { n: csv.rows });
+            },
+          }, tr("Copy instead")),
+          emsg,
+        ),
         out,
       ),
     );
@@ -911,7 +1063,7 @@
       transfers: () => (r.transfers ? transfers() : store()),
       settings: () => (r.manage ? settings() : store()),
     };
-    view.replaceChildren(h("p", { class: "note" }, "Loading…"));
+    view.replaceChildren(h("p", { class: "note" }, tr("Loading…")));
     // Only the routes' own names: "#constructor" and the like fall back to the store.
     await (Object.hasOwn(routes, at) ? routes[at] : routes.store)();
   }

@@ -184,6 +184,28 @@ fn removed_paps_are_taken_back_within_30_days() {
 }
 
 #[test]
+fn deleted_or_vanished_fleets_keep_their_coins() {
+    let mut f = world();
+    start(&mut f);
+    f.fleet("gone", "corp", "roam", 30 * H, &["a"]);
+    f.fleet("moved", "corp", "cta", 30 * H, &["b"]);
+    earn::run(&mut f).unwrap();
+    assert_eq!(bal(&f, "a").coins, 1);
+    assert_eq!(bal(&f, "b").coins, 1);
+    // One fleet is deleted with its PAPs; the other is moved to a page outside the program.
+    f.fleets.retain(|x| x.id != "gone");
+    f.paps.remove("gone");
+    f.fleets.iter_mut().find(|x| x.id == "moved").unwrap().page = "corp2".into();
+    earn::run(&mut f).unwrap();
+    earn::run(&mut f).unwrap();
+    // No clawback: both keep the coin, and nothing was written to their ledgers.
+    assert_eq!(bal(&f, "a").coins, 1);
+    assert_eq!(bal(&f, "a").seq, 1);
+    assert_eq!(bal(&f, "b").coins, 1);
+    assert_eq!(bal(&f, "b").seq, 1);
+}
+
+#[test]
 fn a_long_pass_carries_on_next_run() {
     let mut f = world();
     start(&mut f);

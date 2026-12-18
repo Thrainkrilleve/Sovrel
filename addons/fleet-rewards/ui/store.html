@@ -8,24 +8,28 @@
     <title>R3V-Coin</title>
     <link rel="stylesheet" href="style.css" />
     <script src="/addon-ui/sovrel-addon.js"></script>
+    <script src="lang/de.js"></script>
+    <script src="lang/ru.js"></script>
+    <script src="lang/zh-Hans.js"></script>
+    <script src="lang/en.js"></script>
     <script src="app.js" defer></script>
   </head>
   <body>
     <header id="top" hidden>
       <div class="bar">
         <label class="switch">
-          <span class="sr">Program</span>
+          <span class="sr" data-tr>Program</span>
           <select id="program"></select>
         </label>
         <div class="wallet-badge" id="badge"></div>
       </div>
       <nav id="tabs"></nav>
-      <p id="frozen" class="warn" hidden>
+      <p id="frozen" class="warn" data-tr hidden>
         You're no longer a member of this program, so your coins are frozen. You can see them, and they'll be
         there if you come back.
       </p>
     </header>
-    <main id="view"><p class="note">Loading…</p></main>
+    <main id="view"><p class="note" data-tr>Loading…</p></main>
     <div id="modal" class="modal" hidden>
       <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="modal-title">
         <h3 id="modal-title"></h3>
