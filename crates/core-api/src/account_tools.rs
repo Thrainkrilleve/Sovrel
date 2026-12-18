@@ -618,13 +618,15 @@ pub(crate) async fn merge_into(tx: &mut Tx<'_>, from: Uuid, into: Uuid) -> Resul
         .execute(&mut **tx)
         .await
         .map_err(db_error)?;
-    // Who did what ("created by", "decided by", audit actors) now points at the account that
-    // stays, rather than at nobody once the other is deleted.
+    // Who did what ("created by", "decided by") now points at the account that stays, rather
+    // than at nobody once the other is deleted. The audit log is append-only and is left as it
+    // is: its entries keep the old account's ID, and `account.merged` links the two.
     let set_null: Vec<(String, String)> = sqlx::query_as(
         "SELECT c.conrelid::regclass::text, quote_ident(a.attname)
          FROM pg_constraint c
          JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY (c.conkey)
          WHERE c.contype = 'f' AND c.confrelid = 'accounts'::regclass AND c.confdeltype = 'n'
+           AND c.conrelid <> 'audit_logs'::regclass
          ORDER BY 1, 2",
     )
     .fetch_all(&mut **tx)
@@ -639,15 +641,6 @@ pub(crate) async fn merge_into(tx: &mut Tx<'_>, from: Uuid, into: Uuid) -> Resul
             .await
             .map_err(db_error)?;
     }
-    sqlx::query(
-        "UPDATE audit_logs SET target_id = $2::text
-         WHERE target_type = 'account' AND target_id = $1::text",
-    )
-    .bind(from)
-    .bind(into)
-    .execute(&mut **tx)
-    .await
-    .map_err(db_error)?;
     // The Discord link carries over when the account that stays has none. Cleared on the
     // account that goes first: `discord_id` is unique.
     let carried: Option<DiscordLink> = sqlx::query_as(
@@ -1080,14 +1073,6 @@ mod tests {
                 .await
                 .unwrap();
         }
-        sqlx::query(
-            "INSERT INTO audit_logs (actor_account_id, action, target_type, target_id, metadata)
-             VALUES ($1, 'test.merge', 'account', $1::text, '{}'::jsonb)",
-        )
-        .bind(goes)
-        .execute(&db)
-        .await
-        .unwrap();
 
         let mut tx = db.begin().await.unwrap();
         let moved = merge_into(&mut tx, goes, stays).await.unwrap();
@@ -1123,18 +1108,6 @@ mod tests {
                 .await
                 .unwrap();
         assert_eq!(members, 1, "one membership, not a duplicate");
-        let history: (Option<Uuid>, String) = sqlx::query_as(
-            "SELECT actor_account_id, target_id FROM audit_logs WHERE action = 'test.merge'",
-        )
-        .fetch_one(&db)
-        .await
-        .unwrap();
-        assert_eq!(history, (Some(stays), stays.to_string()));
-
-        sqlx::query("DELETE FROM audit_logs WHERE action = 'test.merge'")
-            .execute(&db)
-            .await
-            .unwrap();
         sqlx::query("DELETE FROM groups WHERE id = $1")
             .bind(group)
             .execute(&db)
@@ -1194,11 +1167,6 @@ mod tests {
                 .unwrap()
                 .is_some_and(|m| m.contains("disabled"))
         );
-        sqlx::query("DELETE FROM audit_logs WHERE target_id = $1::text")
-            .bind(a)
-            .execute(&db)
-            .await
-            .unwrap();
         sqlx::query("DELETE FROM accounts WHERE id = $1")
             .bind(a)
             .execute(&db)
@@ -1268,14 +1236,59 @@ mod tests {
             "only the owner's own characters"
         );
 
-        sqlx::query("DELETE FROM audit_logs WHERE target_id IN ('9100000511', '9100000512')")
-            .execute(&db)
-            .await
-            .unwrap();
         sqlx::query("DELETE FROM accounts WHERE id = ANY($1)")
             .bind([a, other])
             .execute(&db)
             .await
             .unwrap();
+    }
+
+    /// Erase strips pilot names from the audit log; any other change is still refused.
+    #[tokio::test]
+    async fn audit_names_can_be_stripped_and_nothing_else() {
+        let Some((db, _lock)) = db().await else {
+            return;
+        };
+        let a = account(&db).await;
+        let id: i64 = sqlx::query_scalar(
+            "INSERT INTO audit_logs (actor_account_id, action, target_type, target_id, metadata)
+             VALUES ($1, 'test.names', 'account', $1::text,
+                     '{\"character_name\": \"Example Pilot\", \"pilot\": \"Example\", \"groups\": 2}'::jsonb)
+             RETURNING id",
+        )
+        .bind(a)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+        assert_eq!(crate::api::strip_audit_names(&db, a).await.unwrap(), 1);
+        let metadata: serde_json::Value =
+            sqlx::query_scalar("SELECT metadata FROM audit_logs WHERE id = $1")
+                .bind(id)
+                .fetch_one(&db)
+                .await
+                .unwrap();
+        assert_eq!(metadata, json!({ "groups": 2 }));
+        let other = sqlx::query("UPDATE audit_logs SET metadata = '{}'::jsonb WHERE id = $1")
+            .bind(id)
+            .execute(&db)
+            .await;
+        assert!(other.is_err(), "other metadata changes are refused");
+        let action = sqlx::query("UPDATE audit_logs SET action = 'changed' WHERE id = $1")
+            .bind(id)
+            .execute(&db)
+            .await;
+        assert!(action.is_err(), "the action can't change");
+        sqlx::query("DELETE FROM accounts WHERE id = $1")
+            .bind(a)
+            .execute(&db)
+            .await
+            .unwrap();
+        let actor: Option<Uuid> =
+            sqlx::query_scalar("SELECT actor_account_id FROM audit_logs WHERE id = $1")
+                .bind(id)
+                .fetch_one(&db)
+                .await
+                .unwrap();
+        assert_eq!(actor, None, "deleting the account still clears the actor");
     }
 }

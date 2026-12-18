@@ -189,7 +189,8 @@ Ein Kontobereich zeigt:
   ihm anmeldet; um ihn fernzuhalten, setze ihn auf die Blacklist.
 - einen Charakter in ein anderes Konto verschieben (Token und Daten bleiben erhalten)
 - das Konto mit einem anderen zusammenführen, wenn eine Person zwei Konten hat: Charaktere,
-  Gruppen, Verlauf und der Rest wandern hinüber, und dieses Konto wird gelöscht
+  Gruppen, Bewerbungen und der Rest wandern hinüber, und dieses Konto wird gelöscht. Das
+  Audit-Log behält seine Einträge unter der alten Konto-ID; der Merge-Eintrag verbindet beide.
 - das Konto sperren, mit Grund und optionalem Enddatum: Es wird abgemeldet, kann sich nicht
   anmelden und verliert seine Discord-Rollen. Nichts wird gelöscht; das Aufheben der Sperre
   oder das Enddatum stellt alles wieder her.

@@ -773,7 +773,7 @@ export function UserDetail() {
           {d.can_use_tools && !d.is_self && (
             <Card title="Merge or delete">
               <p className="mb-2 text-xs text-slate-400">
-                Merge when one person ended up with two accounts: this account's characters, groups and history move to the other one, and this one is deleted.
+                Merge when one person ended up with two accounts: this account's characters, groups, applications and the rest move to the other one, and this one is deleted. The audit log keeps its entries under this account's ID.
               </p>
               {!d.account.is_superadmin &&
                 (merging ? (

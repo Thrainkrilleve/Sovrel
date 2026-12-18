@@ -652,6 +652,24 @@ pub async fn erase_mine(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Takes the pilot names out of an account's audit entries (the only metadata change the
+/// audit log accepts, migration 0059). Rows without those names are left alone.
+pub(crate) async fn strip_audit_names(
+    db: &sqlx::PgPool,
+    account: Uuid,
+) -> Result<u64, sqlx::Error> {
+    Ok(sqlx::query(
+        "UPDATE audit_logs
+         SET metadata = metadata - ARRAY['character_name', 'name', 'main_name', 'pilot']
+         WHERE (actor_account_id = $1 OR target_id = $1::text)
+           AND metadata ?| ARRAY['character_name', 'name', 'main_name', 'pilot']",
+    )
+    .bind(account)
+    .execute(db)
+    .await?
+    .rows_affected())
+}
+
 /// Deletes an account the way Erase does: ESI grants revoked at CCP (waits for CCP), Discord
 /// roles taken away, names stripped from its audit entries, then the account and everything it
 /// owns deleted. Audit rows stay. Used by the pilot's own Erase and by Admin → Users.
@@ -665,15 +683,7 @@ pub(crate) async fn erase_account(
         .await
         .map_err(|(_, msg)| (StatusCode::BAD_GATEWAY, msg))?;
     crate::discord::strip_roles(state, account).await;
-    sqlx::query(
-        "UPDATE audit_logs
-         SET metadata = metadata - 'character_name' - 'name' - 'main_name' - 'pilot'
-         WHERE actor_account_id = $1 OR target_id = $1::text",
-    )
-    .bind(account)
-    .execute(&state.db)
-    .await
-    .map_err(|_| {
+    strip_audit_names(&state.db, account).await.map_err(|_| {
         (
             StatusCode::INTERNAL_SERVER_ERROR,
             "Could not clear names from the audit log".into(),

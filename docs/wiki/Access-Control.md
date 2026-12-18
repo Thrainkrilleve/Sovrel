@@ -190,7 +190,8 @@ An account panel shows:
   add it again by signing in with it; to keep it out, blacklist it.
 - move a character to another account (it keeps its token and data)
 - merge the account into another one, when one person ended up with two: its characters,
-  groups, history and the rest move over, and this account is deleted
+  groups, applications and the rest move over, and this account is deleted. The audit log
+  keeps its entries under the old account's ID; the merge entry links the two.
 - suspend the account, with a reason and an optional end date: it is signed out, can't sign
   in and loses its Discord roles. Nothing is deleted; lifting it, or the end date, restores
   everything.

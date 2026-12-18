@@ -60,6 +60,10 @@
 
 ### Fixed
 
+- **Erase my account works again.** Erasing takes the pilot's names out of their audit-log
+  entries, but the audit log refused that change, so Erase failed for any account with an
+  audit entry, after its ESI grants were already revoked. The audit log now allows exactly
+  that change (migration 0059) and is otherwise still append-only.
 - **Red logos no longer turn the site magenta.** The accent colour comes from the
   corporation or alliance logo. A red or amber colour is kept away from the error and warning
   colours, but it was shifted round the colour wheel, so red became magenta and amber became
