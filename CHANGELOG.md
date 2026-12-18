@@ -5,6 +5,8 @@
 
 ## Unreleased
 
+## [0.6.7] - 2026-12-18
+
 ### Added
 
 - **Add-ons can read fleets and pages (add-on interface 0.1.3).** An add-on can now ask to
@@ -57,6 +59,8 @@
 
 ### Fixed
 
+- **Security: wasmtime 51.0.2.** The add-on runtime is updated for RUSTSEC-2026-0691, -0692
+  and -0693. Add-ons need no changes.
 - **"Link an alt" opens full size again.** On the Overview, the sign-in dialog opened inside
   the small "Link an alt" tile, as a box with scrollbars. The tile's entrance animation kept the
   dialog inside it. The dialog is now drawn over the whole page wherever it is opened from.
