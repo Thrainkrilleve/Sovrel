@@ -181,6 +181,40 @@ pub fn backup_now(ctx: &Ctx, r: &dyn Report) -> Res<()> {
     Ok(())
 }
 
+/// Sends `message` to the operations Discord webhook (`OPS_DISCORD_WEBHOOK`) when one is set,
+/// through the backup container's `curl`. The webhook URL never leaves that container.
+pub fn notify(ctx: &Ctx, message: &str, r: &dyn Report) {
+    let body = serde_json::json!({ "content": message }).to_string();
+    let sent = ctx.compose().and_then(|mut c| {
+        docker::capture(c.args([
+            "exec",
+            "-T",
+            "-e",
+            &format!("MSG={body}"),
+            "backup",
+            "sh",
+            "-c",
+            "[ -z \"$OPS_DISCORD_WEBHOOK\" ] || curl -fsS -m 10 -H 'Content-Type: application/json' -d \"$MSG\" \"$OPS_DISCORD_WEBHOOK\" >/dev/null",
+        ]))
+    });
+    if sent.is_err() {
+        r.warn("couldn't send the Discord notice");
+    }
+}
+
+/// Adds one line to a log file in the install folder, such as `updates.log`.
+pub fn append_log(ctx: &Ctx, file: &str, line: &str, r: &dyn Report) {
+    let when = docker::capture(Command::new("date").args(["-u", "+%Y-%m-%dT%H:%M:%SZ"]))
+        .map(|s| s.trim().to_string())
+        .unwrap_or_default();
+    let path = ctx.work.join(file);
+    let mut text = std::fs::read_to_string(&path).unwrap_or_default();
+    text.push_str(&format!("{when} {line}\n"));
+    if docker::write_file(ctx, &path, &text, false).is_err() {
+        r.warn(&format!("couldn't write {file}"));
+    }
+}
+
 pub fn logs(ctx: &Ctx, tail: u32) -> Res<String> {
     let mut c = ctx.compose()?;
     c.args(["logs", "--no-color", "--tail", &tail.to_string(), "sovrel"]);

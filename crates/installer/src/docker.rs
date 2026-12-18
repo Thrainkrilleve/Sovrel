@@ -272,14 +272,33 @@ fn describe(cmd: &Command) -> String {
 
 /// Runs a command and passes each line it prints to the report.
 pub fn run(cmd: &mut Command, r: &dyn Report) -> Res<()> {
+    run_input(cmd, None, r)
+}
+
+/// Like [`run`], with `input` written to the command's standard input. Used to hand a secret to
+/// a container without putting it in an argument, an environment variable or a file on the
+/// host.
+pub fn run_input(cmd: &mut Command, input: Option<&[u8]>, r: &dyn Report) -> Res<()> {
     let label = describe(cmd);
-    cmd.stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+    cmd.stdin(if input.is_some() {
+        Stdio::piped()
+    } else {
+        Stdio::null()
+    })
+    .stdout(Stdio::piped())
+    .stderr(Stdio::piped());
     let mut child = cmd.spawn().map_err(|e| format!("{label}: {e}"))?;
+    let stdin = child.stdin.take();
     let out = child.stdout.take();
     let err = child.stderr.take();
     std::thread::scope(|s| {
+        if let (Some(mut stdin), Some(input)) = (stdin, input) {
+            s.spawn(move || {
+                use std::io::Write;
+                // Dropping stdin when this ends closes it, so the command sees the end.
+                let _ = stdin.write_all(input);
+            });
+        }
         if let Some(err) = err {
             s.spawn(move || {
                 for line in BufReader::new(err).lines().map_while(Result::ok) {

@@ -12,6 +12,7 @@ mod envfile;
 mod menu;
 mod ops;
 mod report;
+mod restore;
 mod update;
 mod web;
 
@@ -37,6 +38,10 @@ With no command: menus in a terminal (docker run -it), or the browser page witho
   status               What's running, and the newest backup
   backup               A backup now, with its offsite copy
   backup-key           Make a backup key pair for an install that has none
+  restore [<name>] [--yes]
+                       With no name, list the backups. With one, back up the database as it
+                       is now, then replace it with that backup. Asks for the backup secret
+                       key, or reads it from -e BACKUP_KEY
   start                Download the images and start Sovrel
   logs [--tail N]      Sovrel's log
 ";
@@ -83,6 +88,7 @@ fn main() -> ExitCode {
             println!("  {secret}");
             println!();
         }),
+        "restore" => cli_restore(&ctx, rest, tty),
         "start" => ops::start(&ctx, &r),
         "logs" => {
             let tail = rest
@@ -107,6 +113,61 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+fn cli_restore(ctx: &Ctx, rest: &[String], tty: bool) -> Res<()> {
+    let r = Terminal;
+    let Some(name) = rest.iter().find(|a| !a.starts_with("--")) else {
+        let backups = restore::list(ctx)?;
+        if backups.is_empty() {
+            r.info("There are no backups in the backup folder.");
+        }
+        for b in &backups {
+            println!(
+                "{}  {}{}",
+                b.name,
+                restore::size(b.bytes),
+                if b.encrypted { "" } else { "  (not encrypted)" }
+            );
+        }
+        return Ok(());
+    };
+    let backup = restore::list(ctx)?
+        .into_iter()
+        .find(|b| &b.name == name)
+        .ok_or_else(|| {
+            format!("there's no backup named {name}. Run restore with no name for the list.")
+        })?;
+    let mut key = std::env::var("BACKUP_KEY")
+        .ok()
+        .filter(|k| !k.trim().is_empty());
+    if backup.encrypted && key.is_none() {
+        if !tty {
+            return Err("add -e BACKUP_KEY to the docker run line, with the backup secret key in that variable".into());
+        }
+        key = Some(
+            dialoguer::Password::new()
+                .with_prompt("Backup secret key (AGE-SECRET-KEY-…, not shown)")
+                .interact()
+                .map_err(|e| e.to_string())?,
+        );
+    }
+    r.warn(&format!(
+        "This replaces everything in the database with {name}. Changes since that backup are lost. A backup of the database as it is now is taken first."
+    ));
+    if !rest.iter().any(|a| a == "--yes") {
+        if !tty {
+            return Err("add --yes to restore without a terminal".into());
+        }
+        print!("Restore {name} now? Sovrel stops while it runs. [y/N] ");
+        let _ = std::io::stdout().flush();
+        let mut line = String::new();
+        let _ = std::io::stdin().read_line(&mut line);
+        if !matches!(line.trim(), "y" | "yes") {
+            return Ok(());
+        }
+    }
+    restore::run(ctx, name, key.as_deref(), &r).map(|_| ())
 }
 
 fn cli_update(ctx: &Ctx, rest: &[String], tty: bool) -> Res<()> {
