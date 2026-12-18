@@ -626,6 +626,27 @@ pub async fn unlink(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Takes the roles Sovrel gave away from an account's linked Discord user, before the account
+/// is deleted or merged into another. Best effort: they may have left the server already.
+pub async fn strip_roles(state: &AppState, account: Uuid) {
+    let Some(cfg) = &state.config.discord else {
+        return;
+    };
+    let discord_id: Option<i64> =
+        sqlx::query_scalar("SELECT discord_id FROM accounts WHERE id = $1")
+            .bind(account)
+            .fetch_optional(&state.db)
+            .await
+            .ok()
+            .flatten()
+            .flatten();
+    if let Some(discord_id) = discord_id
+        && let Err(e) = apply(state, cfg, discord_id, &BTreeSet::new(), None).await
+    {
+        tracing::warn!(error = %e, "Could not remove Discord roles from a removed account");
+    }
+}
+
 /// POST /api/v1/discord/sync — "Sync now" on the Services page.
 pub async fn request_sync(
     State(state): State<AppState>,
@@ -933,22 +954,27 @@ struct Plan {
 }
 
 async fn plan_for(db: &sqlx::PgPool, account: Uuid) -> Result<Plan, sqlx::Error> {
-    let discord_id: Option<i64> =
-        sqlx::query_scalar("SELECT discord_id FROM accounts WHERE id = $1")
+    let row: Option<(Option<i64>, bool)> =
+        sqlx::query_as("SELECT discord_id, is_active FROM accounts WHERE id = $1")
             .bind(account)
             .fetch_optional(db)
-            .await?
-            .flatten();
-    let wanted: Vec<i64> = sqlx::query_scalar(
-        "SELECT s.discord_role_id FROM accounts a JOIN states s ON s.id = a.state_id
+            .await?;
+    let (discord_id, active) = row.unwrap_or((None, false));
+    // A suspended (inactive) account keeps its groups for when it is lifted, but no roles.
+    let wanted: Vec<i64> = if !active {
+        Vec::new()
+    } else {
+        sqlx::query_scalar(
+            "SELECT s.discord_role_id FROM accounts a JOIN states s ON s.id = a.state_id
          WHERE a.id = $1 AND s.discord_role_id IS NOT NULL
          UNION
          SELECT g.discord_role_id FROM group_memberships m JOIN groups g ON g.id = m.group_id
          WHERE m.account_id = $1 AND g.discord_role_id IS NOT NULL",
-    )
-    .bind(account)
-    .fetch_all(db)
-    .await?;
+        )
+        .bind(account)
+        .fetch_all(db)
+        .await?
+    };
     let nick: Option<String> = sqlx::query_scalar(
         "SELECT character_name FROM characters WHERE account_id = $1 AND is_main",
     )

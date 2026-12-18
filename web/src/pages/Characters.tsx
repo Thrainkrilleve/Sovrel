@@ -178,6 +178,31 @@ export function Characters() {
                         {busyMain === c.character_id ? <Loader2 className="inline h-3.5 w-3.5 animate-spin" /> : "Make main"}
                       </button>
                     )}
+                    {!c.is_main && (
+                      <button
+                        onClick={async () => {
+                          if (
+                            !window.confirm(
+                              `Remove ${c.character_name} from your account? Sovrel asks CCP to end its access and deletes what it stored for it. You can add it again later by signing in with it.`,
+                            )
+                          )
+                            return;
+                          setBusyMain(c.character_id);
+                          try {
+                            await apiSend("DELETE", `/api/v1/characters/${c.character_id}`);
+                            reload();
+                          } catch (e) {
+                            setError(errorMessage(e));
+                          } finally {
+                            setBusyMain(null);
+                          }
+                        }}
+                        disabled={busyMain !== null}
+                        className="text-xs text-slate-400 hover:text-crit disabled:opacity-50"
+                      >
+                        Remove
+                      </button>
+                    )}
                     {status !== "valid" && (
                       <button onClick={() => setDisclose(c.character_name)} className="text-xs font-semibold text-accent hover:brightness-125">
                         Re-auth

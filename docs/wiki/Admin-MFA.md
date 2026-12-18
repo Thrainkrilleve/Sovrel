@@ -54,6 +54,9 @@ docker compose exec sovrel core-api mfa-reset "Main Character Name"
 It writes `mfa.reset` to the audit log. The person then signs in with EVE again and adds a new
 factor. Check who is asking before you run it: it is the way around MFA for that account.
 
+A superadmin can do the same from **Admin → Users**, on the account's panel: **Reset two-step
+sign-in**, confirmed with a passkey. The audit entry then names the superadmin.
+
 Audit log entries: `mfa.enrolled`, `mfa.removed`, `mfa.step_up` (with the action it was for),
 `mfa.locked`, `mfa.counter_regressed` (a security key's counter went backwards: possibly a
 cloned key; remove that key), `mfa.required_changed` and `mfa.reset`.

@@ -529,6 +529,64 @@ impl Drop for MaintenanceGate<'_> {
 }
 
 async fn decrypt_all(state: &AppState, scope: Option<Uuid>) -> Result<Vec<Held>, sqlx::Error> {
+    decrypt_where(state, scope, None).await
+}
+
+/// One character's token, decrypted before the character is removed. The caller commits the
+/// removal, then [`spawn_revoke_character`]. `None` when it holds no token.
+pub(crate) async fn decrypt_character(
+    state: &AppState,
+    character_id: i64,
+) -> Result<Option<Held>, sqlx::Error> {
+    Ok(decrypt_where(state, None, Some(character_id))
+        .await?
+        .into_iter()
+        .next())
+}
+
+/// Tells CCP to end one removed character's grant, in the background. The outcome is
+/// audit-logged as `character.ccp_revoked` (with `ccp` = `revoked` or `failed`).
+pub(crate) fn spawn_revoke_character(state: &AppState, actor: Uuid, held: Held) {
+    let state = state.clone();
+    tokio::spawn(async move {
+        let error = match (&held.token, state.config.eve_client_id.trim().is_empty()) {
+            (_, true) => Some("EVE_CLIENT_ID is not set; CCP was not called".to_string()),
+            (None, _) => Some("stored token can't be opened; CCP was not called".to_string()),
+            (Some(token), false) => revoke_one(
+                &state.http,
+                &state.config.eve_revoke_url,
+                &state.config.eve_client_id,
+                state.config.eve_client_secret.as_deref(),
+                token,
+                &pace_for(&state.config.eve_revoke_url),
+            )
+            .await
+            .err(),
+        };
+        if let Some(e) = &error {
+            tracing::warn!(character_id = held.character_id, error = %e, "CCP revoke of a removed character failed");
+        }
+        let _ = sqlx::query(
+            "INSERT INTO audit_logs (actor_account_id, action, target_type, target_id, metadata)
+             VALUES ($1, 'character.ccp_revoked', 'character', $2, $3)",
+        )
+        .bind(actor)
+        .bind(held.character_id.to_string())
+        .bind(serde_json::json!({
+            "account_id": held.account_id,
+            "ccp": if error.is_none() { "revoked" } else { "failed" },
+            "error": error,
+        }))
+        .execute(&state.db)
+        .await;
+    });
+}
+
+async fn decrypt_where(
+    state: &AppState,
+    scope: Option<Uuid>,
+    character: Option<i64>,
+) -> Result<Vec<Held>, sqlx::Error> {
     let sealed: Vec<Sealed> = sqlx::query_as(
         "SELECT t.character_id, c.account_id, t.key_version,
                 t.encrypted_refresh_token AS ciphertext, t.nonce
@@ -536,9 +594,11 @@ async fn decrypt_all(state: &AppState, scope: Option<Uuid>) -> Result<Vec<Held>,
          JOIN characters c USING (character_id)
          WHERE octet_length(t.encrypted_refresh_token) > 1
            AND ($1::uuid IS NULL OR c.account_id = $1)
+           AND ($2::bigint IS NULL OR t.character_id = $2)
          ORDER BY t.character_id",
     )
     .bind(scope)
+    .bind(character)
     .fetch_all(&state.db)
     .await?;
     let mut out = Vec::with_capacity(sealed.len());

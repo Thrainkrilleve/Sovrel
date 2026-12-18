@@ -291,6 +291,10 @@ struct AccountInfo {
     state_override_at: Option<DateTime<Utc>>,
     state_override_until: Option<DateTime<Utc>>,
     state_override_active: bool,
+    suspended_at: Option<DateTime<Utc>>,
+    suspended_until: Option<DateTime<Utc>>,
+    suspended_reason: Option<String>,
+    suspended_by_name: Option<String>,
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -344,6 +348,12 @@ struct Sessions {
 }
 
 #[derive(Serialize)]
+struct Mfa {
+    keys: i64,
+    totp: bool,
+}
+
+#[derive(Serialize)]
 struct Detail {
     account: AccountInfo,
     characters: Vec<CharacterInfo>,
@@ -360,6 +370,12 @@ struct Detail {
     can_override_state: bool,
     can_set_superadmin: bool,
     is_self: bool,
+    /// The account's passkeys and whether it has an authenticator app.
+    mfa: Mfa,
+    /// Admin → Users account tools (account_tools.rs): remove, move, merge, delete, suspend.
+    can_use_tools: bool,
+    /// Superadmins reset someone else's MFA.
+    can_reset_mfa: bool,
     /// States the viewer may force, empty when they cannot.
     states: Vec<Choice>,
 }
@@ -381,11 +397,14 @@ async fn detail(
                 a.state_override_until,
                 (a.state_override_id IS NOT NULL
                     AND (a.state_override_until IS NULL OR a.state_override_until > NOW()))
-                    AS state_override_active
+                    AS state_override_active,
+                a.suspended_at, a.suspended_until, a.suspended_reason,
+                sb.character_name AS suspended_by_name
          FROM accounts a
          LEFT JOIN states s ON s.id = a.state_id
          LEFT JOIN states os ON os.id = a.state_override_id
          LEFT JOIN characters ob ON ob.account_id = a.state_override_by AND ob.is_main
+         LEFT JOIN characters sb ON sb.account_id = a.suspended_by AND sb.is_main
          WHERE a.id = $1 AND a.kind = 'eve'",
     )
     .bind(id)
@@ -395,6 +414,8 @@ async fn detail(
     let Some(info) = info else {
         return Err(not_found("Account"));
     };
+    let info_superadmin = info.is_superadmin;
+    let factors = crate::mfa::factors(db, id).await.map_err(db_error)?;
 
     // Only the identity category is expected of every token; other categories are granted
     // per section (docs/design/scope-model.md), so their absence isn't "missing".
@@ -532,6 +553,13 @@ async fn detail(
         can_override_state: can_override_state(&account),
         can_set_superadmin: account.is_superadmin,
         is_self: account.account_id == id,
+        mfa: Mfa {
+            keys: factors.webauthn,
+            totp: factors.totp,
+        },
+        can_use_tools: account.has_permission(MANAGE)
+            && (!info_superadmin || account.is_superadmin),
+        can_reset_mfa: account.is_superadmin && account.account_id != id,
         states: if can_override_state(&account) {
             sqlx::query_as("SELECT id, name FROM states ORDER BY priority DESC, LOWER(name)")
                 .fetch_all(db)
