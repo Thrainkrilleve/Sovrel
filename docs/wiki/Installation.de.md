@@ -123,7 +123,7 @@ Fragen:
 | `status` | Was läuft, und das neueste Backup |
 | `update [--check] [--yes]` | Auf die Version dieses Installers aktualisieren ([Upgrading](Upgrading.md)) |
 | `backup` | Jetzt ein Backup, mit Offsite-Kopie |
-| `backup-key` | Ein Backup-Schlüsselpaar für eine Installation ohne |
+| `backup-key` | Ein Backup-Schlüsselpaar für eine Installation ohne. Braucht `-it`: Der geheime Schlüssel wird einmal angezeigt, nur im Terminal |
 | `restore [<name>] [--yes]` | Ohne Namen die Backups im Backup-Ordner. Mit Namen: sichert erst die Datenbank, wie sie jetzt ist, und ersetzt sie dann durch dieses Backup ([Backups](Backups.md#restore)) |
 | `logs [--tail N]` | Das Log von Sovrel |
 | `ui` | Die Browserseite |

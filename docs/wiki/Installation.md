@@ -115,7 +115,7 @@ without questions:
 | `status` | What's running, and the newest backup |
 | `update [--check] [--yes]` | Update to this installer's release ([Upgrading](Upgrading.md)) |
 | `backup` | A backup now, with its offsite copy |
-| `backup-key` | A backup key pair for an install that has none |
+| `backup-key` | A backup key pair for an install that has none. Needs `-it`: the secret key is shown once, on the terminal only |
 | `restore [<name>] [--yes]` | With no name, the backups in the backup folder. With one, backs up the database as it is now, then replaces it with that backup ([Backups](Backups.md#restore)) |
 | `logs [--tail N]` | Sovrel's log |
 | `ui` | The browser page |
