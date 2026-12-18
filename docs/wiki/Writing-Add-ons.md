@@ -263,7 +263,7 @@ A call that fails returns an `Err` in Rust and throws the message in TypeScript.
 | `kv.batch-if(checks, ops)` | Sets and deletes only if every check holds; false when one didn't. |
 | `host.audit(action, target, detail)` | An entry in Sovrel's audit log as `addon.<slug>.<action>`. |
 
-The last six came with WIT 0.1.3, in the first Sovrel release after 0.6.6. An add-on built
+The last six came with WIT 0.1.3, in Sovrel 0.6.7. An add-on built
 for 0.1.2 runs unchanged.
 
 **Calling a listed host.** `fetch` takes the method, the full https URL, headers and a body,

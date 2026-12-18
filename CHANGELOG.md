@@ -5,6 +5,8 @@
 
 ## Unreleased
 
+## [0.6.7] - 2026-12-18
+
 ### Added
 
 - **Account tools for admins (Admin → Users).** On an account's panel an admin can now
@@ -15,7 +17,6 @@
   also reset someone's two-step sign-in from the panel instead of the server command.
 - **Pilots can remove their own alts** on Characters. CCP is told to end the alt's access, and
   what Sovrel stored for it is deleted.
-
 - **Add-ons can read fleets and pages (add-on interface 0.1.3).** An add-on can now ask to
   read fleets and who was in them (PAPs), and the corporation, alliance and coalition pages
   with who belongs to and leads each. It asks with `fleets = true` and `pages = true` under
@@ -66,6 +67,8 @@
 
 ### Fixed
 
+- **Security: wasmtime 51.0.2.** The add-on runtime is updated for RUSTSEC-2026-0691, -0692
+  and -0693. Add-ons need no changes.
 - **Erase my account works again.** Erasing takes the pilot's names out of their audit-log
   entries, but the audit log refused that change, so Erase failed for any account with an
   audit entry, after its ESI grants were already revoked. The audit log now allows exactly

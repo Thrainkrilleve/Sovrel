@@ -50,7 +50,7 @@ eine Webseite. Ihr Abschnitt **Host commands** listet die gängigen, zum Kopiere
 > **v0.6.0.** Die Build-Zeile, der Verbindungsstatus des Tunnels, **Recent IT actions**, der freie
 > Platz auf der Backup-Platte und ob das letzte Backup verschlüsselt und extern kopiert wurde,
 > kommen mit v0.6.0. `docker-compose.yml` gibt als `SOVREL_IMAGE`
-> `ghcr.io/thrainkrilleve/sovrel:v0.6.6` vor. Eine Installation auf v0.5.1 zeigt sie nicht.
+> `ghcr.io/thrainkrilleve/sovrel:v0.6.7` vor. Eine Installation auf v0.5.1 zeigt sie nicht.
 
 - **Background jobs:** für jede Warteschlange, wie viele Jobs warten, nach einem Fehler erneut
   versuchen, laufen und fehlgeschlagen sind. Ein Job, der fehlschlägt, versucht es erneut und
