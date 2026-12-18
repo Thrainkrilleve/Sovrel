@@ -269,7 +269,7 @@
         name: (a, b) => a.name.localeCompare(b.name),
         new: (a, b) => b.created_at - a.created_at,
       };
-      list = list.slice().sort(sorts[filters.sort]);
+      list = list.slice().sort(Object.hasOwn(sorts, filters.sort) ? sorts[filters.sort] : sorts.featured);
       grid.replaceChildren(...list.map(card));
       if (!list.length) grid.replaceChildren(h("p", { class: "note" }, "Nothing matches."));
       const top = items.filter((i) => i.featured);
@@ -912,7 +912,8 @@
       settings: () => (r.manage ? settings() : store()),
     };
     view.replaceChildren(h("p", { class: "note" }, "Loading…"));
-    await (routes[at] || routes.store)();
+    // Only the routes' own names: "#constructor" and the like fall back to the store.
+    await (Object.hasOwn(routes, at) ? routes[at] : routes.store)();
   }
 
   window.addEventListener("hashchange", render);
