@@ -116,6 +116,25 @@ docker compose exec backup sh /usr/local/bin/backup.sh fetch sovrel-2026-12-13T0
 
 ## Restore
 
+### 使用安装程序
+
+在安装程序的菜单或页面中选择 **从备份恢复**，或运行命令：
+
+```bash
+docker run --rm -it -v "${PWD}:/work" -v /var/run/docker.sock:/var/run/docker.sock \
+  ghcr.io/thrainkrilleve/sovrel-installer:latest restore
+```
+
+不带名称时，它按从新到旧列出备份文件夹中的备份。带名称时（`restore sovrel-2026-12-13T030000Z.dump.age`），它会：
+
+1. 询问备份密钥，输入时不显示（或从 `-e BACKUP_KEY` 读取）；
+2. 先备份当前数据库，如果恢复错了文件，恢复这份备份即可撤销；
+3. 停止 Sovrel，执行恢复，然后再次启动 Sovrel。
+
+密钥通过备份容器的输入传入，只存在于该容器的内存中，不会写入安装文件夹或服务器磁盘。恢复失败时数据库保持原样：恢复在一个事务中进行。每次恢复都会记录在安装文件夹的 `restores.log` 中，设置了 `OPS_DISCORD_WEBHOOK` 时也会发到 Discord。
+
+### 不使用安装程序
+
 先停止 Sovrel。如果还有其他客户端连着数据库，脚本会拒绝，除非设置 `RESTORE_FORCE=1`。
 
 age 私钥只为这一条命令挂载。正在运行的服务没有它。

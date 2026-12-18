@@ -72,7 +72,7 @@ the same subcommands that need the database run in-process. The host tool calls 
 | `sovrel backup now` | A backup now, and its offsite copy | Built in the installer image, as `backup` |
 | `sovrel backup list` | Local and offsite backups, with size and whether each was verified | Planned |
 | `sovrel backup export <name> <path>` | Copies one backup out, still encrypted | Planned |
-| `sovrel restore <name>` | Restore, as below | Planned (today: `pg_restore` by hand, in Operations) |
+| `sovrel restore <name>` | Restore, as below | Built in the installer image, as `restore [<name>]`: backs up the database as it is now first ([Backups](../wiki/Backups.md#restore)) |
 | `sovrel upgrade postgres` | A future Postgres major by dump and restore, with the old data kept for rollback. See [Keeping every component current](upgrades.md) | Planned |
 | `sovrel logs [--since 1h]` | Sovrel's log, from `docker compose logs` | Built in the installer image, as `logs [--tail N]` |
 | `sovrel jobs [failed]`, `sovrel jobs retry <id>` | The job queue | Planned |
@@ -90,7 +90,7 @@ Each release publishes a signed `sovrel-installer` image, built last from the re
 `docker-compose.yml`, which pins the Sovrel, backup and connector images by digest and is
 signed with `cosign sign-blob`. With the Docker socket mounted, it is also the first host tool:
 menus in a terminal, a page in the browser, or plain commands, for install, start, status,
-backup, the backup key, logs and a one-off update with signature checks and rollback. How it
+backup, the backup key, restore, logs and a one-off update with signature checks and rollback. How it
 works, and what it leaves to the host tool, is in [Installer](installer.md).
 
 ## Updates

@@ -131,6 +131,30 @@ The service pings when a backup fails, when one is written, when the off-site co
 
 ## Restore
 
+### With the installer
+
+Choose **Restore a backup** in the installer's menus or on its page, or run the command:
+
+```bash
+docker run --rm -it -v "${PWD}:/work" -v /var/run/docker.sock:/var/run/docker.sock \
+  ghcr.io/thrainkrilleve/sovrel-installer:latest restore
+```
+
+With no name it lists the backups in the backup folder, newest first. With a name
+(`restore sovrel-2026-12-13T030000Z.dump.age`) it:
+
+1. asks for the backup secret key, without showing it (or reads it from `-e BACKUP_KEY`);
+2. backs up the database as it is now, so a restore of the wrong file can be undone by
+   restoring that backup;
+3. stops Sovrel, restores, and starts Sovrel again.
+
+The key reaches the backup container on its input and lives in that container's memory only.
+It is not written to the install folder or to the server's disk. A restore that fails leaves
+the database as it was: it runs in one transaction. Each restore is written to `restores.log`
+in the install folder and, when `OPS_DISCORD_WEBHOOK` is set, sent to Discord.
+
+### Without the installer
+
 Stop Sovrel first. The script refuses while another client is connected to the database, unless you set `RESTORE_FORCE=1`.
 
 The age secret is mounted for this command only. It is not part of the running service.

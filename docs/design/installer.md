@@ -36,7 +36,7 @@ page explains nothing else needs it.
 | `docker run -it …` with no command | Menus (`dialoguer`), with "Use the browser page instead" |
 | no terminal, or `ui` | The page |
 | `init`, `upgrade` | The shell installer, unchanged |
-| `start`, `status`, `update`, `backup`, `backup-key`, `logs` | One task, then exit. `status` prints JSON |
+| `start`, `status`, `update`, `backup`, `backup-key`, `restore`, `logs` | One task, then exit. `status` prints JSON |
 
 ### Paths on the host
 
@@ -127,6 +127,8 @@ take over its containers and database. A new install without a name is refused u
   doesn't share `/tmp`.
 - `scripts/test-installer-update.sh`: a local registry with a throwaway signing key and four
   fake releases. A good update; a broken one that must restore the compose file and the
-  database and leave no key behind; an unsigned one that must be refused.
+  database and leave no key behind; an unsigned one that must be refused. Then restores: one
+  without a key is refused, one with the wrong key fails and changes nothing, and one with the
+  right key brings the backup's data back, with a backup taken before each.
   The program's `test-signing` feature accepts the test key and registry; release builds don't
   have it.

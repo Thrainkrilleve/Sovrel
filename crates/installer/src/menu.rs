@@ -6,11 +6,11 @@
 use std::process::Command;
 
 use dialoguer::theme::ColorfulTheme;
-use dialoguer::{Confirm, Input, Select};
+use dialoguer::{Confirm, Input, Password, Select};
 
 use crate::docker::{Ctx, Res};
 use crate::report::{Report, Terminal};
-use crate::{ops, update};
+use crate::{ops, restore, update};
 
 enum Item {
     Install,
@@ -18,6 +18,7 @@ enum Item {
     Update,
     Backup,
     BackupKey,
+    Restore,
     Start,
     Logs,
     Browser,
@@ -57,6 +58,7 @@ pub fn run(ctx: &Ctx) -> Res<()> {
             if !st.backup_key {
                 items.push((Item::BackupKey, "Set up the backup key".into()));
             }
+            items.push((Item::Restore, "Restore a backup".into()));
             items.push((Item::Start, "Start Sovrel (or restart what changed)".into()));
             items.push((Item::Logs, "Show Sovrel's log".into()));
         }
@@ -79,6 +81,7 @@ pub fn run(ctx: &Ctx) -> Res<()> {
             Item::Update => do_update(ctx, &theme),
             Item::Backup => ops::backup_now(ctx, &r),
             Item::BackupKey => backup_key(ctx, &theme),
+            Item::Restore => do_restore(ctx, &theme),
             Item::Start => ops::start(ctx, &r),
             Item::Logs => ops::logs(ctx, 100).map(|t| println!("{t}")),
             Item::Browser => return crate::web::serve(ctx),
@@ -228,6 +231,59 @@ fn do_update(ctx: &Ctx, theme: &ColorfulTheme) -> Res<()> {
         return Ok(());
     }
     update::run(ctx, &plan, &answers, &r).map(|_| ())
+}
+
+fn do_restore(ctx: &Ctx, theme: &ColorfulTheme) -> Res<()> {
+    let r = Terminal;
+    let backups = restore::list(ctx)?;
+    if backups.is_empty() {
+        r.warn("There are no backups in the backup folder. A backup downloaded from the off-site copy goes there first.");
+        return Ok(());
+    }
+    let labels: Vec<String> = backups
+        .iter()
+        .map(|b| {
+            format!(
+                "{}  {}{}",
+                b.name,
+                restore::size(b.bytes),
+                if b.encrypted { "" } else { "  (not encrypted)" }
+            )
+        })
+        .collect();
+    let Some(pick) = Select::with_theme(theme)
+        .with_prompt("Which backup? (newest first, Esc to go back)")
+        .items(&labels)
+        .default(0)
+        .interact_opt()
+        .map_err(|e| e.to_string())?
+    else {
+        return Ok(());
+    };
+    let backup = &backups[pick];
+    let key = if backup.encrypted {
+        Some(
+            Password::with_theme(theme)
+                .with_prompt("Backup secret key (AGE-SECRET-KEY-…, not shown)")
+                .interact()
+                .map_err(|e| e.to_string())?,
+        )
+    } else {
+        None
+    };
+    r.warn(&format!(
+        "This replaces everything in the database with {}. Changes since that backup are lost. A backup of the database as it is now is taken first, and Sovrel stops while the restore runs.",
+        backup.name
+    ));
+    if !Confirm::with_theme(theme)
+        .with_prompt(format!("Restore {} now?", backup.name))
+        .default(false)
+        .interact()
+        .map_err(|e| e.to_string())?
+    {
+        return Ok(());
+    }
+    restore::run(ctx, &backup.name, key.as_deref(), &r).map(|_| ())
 }
 
 fn backup_key(ctx: &Ctx, theme: &ColorfulTheme) -> Res<()> {

@@ -67,6 +67,7 @@ installer() {
     docker run --rm --network host \
         -v "$INSTALL:/work" -v /var/run/docker.sock:/var/run/docker.sock -v "$WORK/keys:/keys:ro" \
         -e SOVREL_DIR="$INSTALL" -e SOVREL_TEST_COSIGN_KEY=/keys/cosign.pub -e SOVREL_TEST_REGISTRY="$REG/" \
+        -e BACKUP_KEY \
         "sovrel-installer:$tag" "$@"
 }
 
@@ -184,6 +185,39 @@ step "an unsigned image is refused before anything changes"
 if installer v0.0.4 update --yes >"$WORK/unsigned.log" 2>&1; then fail "an unsigned image was accepted"; fi
 grep -q "signature check failed" "$WORK/unsigned.log" || { cat "$WORK/unsigned.log"; fail "no signature error"; }
 grep -q "sovrel:v0.0.2@" "$INSTALL/docker-compose.yml" || fail "the refused update changed the compose file"
+
+step "restore"
+key=$(grep -oE 'AGE-SECRET-KEY-[0-9A-Z-]+' "$WORK/init.log" | head -n 1)
+[ -n "$key" ] || fail "init did not print the backup secret key"
+installer v0.0.2 restore >"$WORK/backups.txt"
+name=$(head -n 1 "$WORK/backups.txt" | cut -d' ' -f1)
+case "$name" in sovrel-*.dump.age) ;; *) cat "$WORK/backups.txt"; fail "restore lists no encrypted backup" ;; esac
+before=$(wc -l <"$WORK/backups.txt")
+sql "UPDATE keep_me SET x = 7"
+
+# No key and no terminal: refused before anything runs.
+if installer v0.0.2 restore "$name" --yes >"$WORK/nokey.log" 2>&1; then fail "a restore without a key ran"; fi
+grep -q "BACKUP_KEY" "$WORK/nokey.log" || { cat "$WORK/nokey.log"; fail "no hint about BACKUP_KEY"; }
+
+# The wrong key: the restore fails, the database is as it was, and Sovrel runs again.
+wrong=$(docker run --rm --entrypoint age-keygen sovrel-installer:v0.0.2 2>/dev/null | grep -oE 'AGE-SECRET-KEY-[0-9A-Z-]+')
+if BACKUP_KEY=$wrong installer v0.0.2 restore "$name" --yes; then fail "a restore with the wrong key reported success"; fi
+[ "$(sql 'SELECT x FROM keep_me')" = 7 ] || fail "a failed restore changed the database"
+grep -q "restore of $name failed" "$INSTALL/restores.log" || fail "restores.log has no failed restore"
+compose ps --format '{{.Service}} {{.State}} {{.Health}}' | tee "$WORK/ps.txt"
+grep -q '^sovrel running healthy' "$WORK/ps.txt" || fail "Sovrel is not running after a failed restore"
+
+# The right key: the data from the backup is back, and a backup of the replaced database exists.
+BACKUP_KEY=$key installer v0.0.2 restore "$name" --yes
+[ "$(sql 'SELECT x FROM keep_me')" = 42 ] || fail "the restore did not bring the backup's data back"
+grep -q "restored $name" "$INSTALL/restores.log" || fail "restores.log has no entry"
+compose ps --format '{{.Service}} {{.State}} {{.Health}}' | tee "$WORK/ps.txt"
+grep -q '^sovrel running healthy' "$WORK/ps.txt" || fail "Sovrel is not healthy after the restore"
+installer v0.0.2 restore >"$WORK/backups-after.txt"
+[ "$(wc -l <"$WORK/backups-after.txt")" -ge $((before + 2)) ] || fail "no backup was taken before each restore"
+if grep -rqF "$key" "$INSTALL"; then fail "the backup secret key was written to the install folder"; fi
+[ -z "$(docker ps -aq --filter "label=com.docker.compose.project=$PROJECT" --filter label=com.docker.compose.oneoff=True)" ] \
+    || fail "a restore container was left behind"
 
 echo
 echo "installer update: all checks passed"

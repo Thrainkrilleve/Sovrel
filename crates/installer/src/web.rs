@@ -27,7 +27,7 @@ use serde_json::{Value, json};
 
 use crate::docker::{Ctx, Res};
 use crate::report::{Job, JobHandle};
-use crate::{ops, update};
+use crate::{ops, restore, update};
 
 const INDEX: &str = include_str!("page/index.html");
 const APP_JS: &str = include_str!("page/app.js");
@@ -121,6 +121,8 @@ pub fn serve(ctx: &Ctx) -> Res<()> {
             .route("/backup", post(backup))
             .route("/backup-key", post(backup_key))
             .route("/update", post(run_update))
+            .route("/backups", get(backups))
+            .route("/restore", post(run_restore))
             .route("/quit", post(quit))
             .layer(middleware::from_fn_with_state(app.clone(), guard));
         let router = Router::new()
@@ -400,6 +402,35 @@ async fn run_update(State(app): State<Arc<App>>, Json(a): Json<update::Answers>)
     spawn(&app, move |ctx, r| {
         let plan = update::plan(ctx)?;
         let outcome = update::run(ctx, &plan, &a, r)?;
+        Ok(Some(json!(outcome)))
+    })
+}
+
+async fn backups(State(app): State<Arc<App>>) -> Response {
+    let ctx = app.ctx.clone();
+    match blocking(move || restore::list(&ctx)).await {
+        Ok(v) => Json(v).into_response(),
+        Err(e) => err(StatusCode::CONFLICT, e),
+    }
+}
+
+#[derive(Deserialize)]
+struct RestoreRequest {
+    name: String,
+    #[serde(default)]
+    key: String,
+    /// The page asks the operator to confirm; a request without it does nothing.
+    #[serde(default)]
+    confirm: bool,
+}
+
+async fn run_restore(State(app): State<Arc<App>>, Json(a): Json<RestoreRequest>) -> Response {
+    if !a.confirm {
+        return err(StatusCode::BAD_REQUEST, "confirm the restore first");
+    }
+    spawn(&app, move |ctx, r| {
+        let key = Some(a.key.as_str()).filter(|k| !k.trim().is_empty());
+        let outcome = restore::run(ctx, &a.name, key, r)?;
         Ok(Some(json!(outcome)))
     })
 }

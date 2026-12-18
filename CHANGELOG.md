@@ -47,6 +47,12 @@
 - **Add-ons can write to the audit log.** `host.audit` adds entries named after the add-on
   (`addon.<slug>.<action>`). Add-ons built for interface 0.1.2 run unchanged.
 
+- **Restore a backup from the installer.** `restore` (also **Restore a backup** in the
+  installer's menus and page) lists the backups, asks for the backup secret key without showing
+  it, backs up the database as it is now, then stops Sovrel, restores and starts it again. The
+  key stays in the backup container's memory. A failed restore leaves the database unchanged,
+  and each restore goes to `restores.log` and the operations Discord webhook.
+
 ### Changed
 
 - **Refresh checks for a new release.** Refresh on the IT page now also asks GitHub for the
@@ -64,6 +70,9 @@
   entries, but the audit log refused that change, so Erase failed for any account with an
   audit entry, after its ESI grants were already revoked. The audit log now allows exactly
   that change (migration 0059) and is otherwise still append-only.
+- **"Link an alt" opens full size again.** On the Overview, the sign-in dialog opened inside
+  the small "Link an alt" tile, as a box with scrollbars. The tile's entrance animation kept the
+  dialog inside it. The dialog is now drawn over the whole page wherever it is opened from.
 - **Red logos no longer turn the site magenta.** The accent colour comes from the
   corporation or alliance logo. A red or amber colour is kept away from the error and warning
   colours, but it was shifted round the colour wheel, so red became magenta and amber became
