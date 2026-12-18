@@ -76,8 +76,9 @@ pub fn capabilities(m: &Manifest) -> Vec<Capability> {
     }
     if m.sovrel.pages {
         out.push(Capability {
-            text: "Reads every corporation, alliance and coalition page, and which pages each \
-                   member belongs to and leads"
+            text: "Reads every corporation, alliance and coalition page, which pages each \
+                   member belongs to and leads, and why they lead (CEO, Director or leadership \
+                   group)"
                 .into(),
             active: true,
         });
@@ -87,6 +88,12 @@ pub fn capabilities(m: &Manifest) -> Vec<Capability> {
             text: "Reads fleets and who was in them (PAPs), for the last year. You can limit it \
                    to chosen pages after installing"
                 .into(),
+            active: true,
+        });
+    }
+    if !m.ui.images.is_empty() {
+        out.push(Capability {
+            text: format!("Its pages show pictures from {}", m.ui.images.join(", ")),
             active: true,
         });
     }

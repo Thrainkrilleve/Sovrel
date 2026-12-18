@@ -33,7 +33,7 @@ use uuid::Uuid;
 
 use super::package::Reads;
 use super::runtime::{
-    OrgCharacter, OrgEsiToken, OrgMember, OrgNamed, OrgPage, OrgPageRoles, OrgSlugged,
+    OrgCharacter, OrgEsiToken, OrgLead, OrgMember, OrgNamed, OrgPage, OrgPageRoles, OrgSlugged,
 };
 use super::usage;
 use crate::{
@@ -240,10 +240,41 @@ pub async fn page_roles(
         .await
         .map_err(unavailable)?;
     leads.sort();
+    let direct = direct_leads(&state.db, account, superadmin)
+        .await
+        .map_err(unavailable)?;
     Ok(OrgPageRoles {
         member_of: member_of.iter().map(Uuid::to_string).collect(),
         leads: leads.iter().map(Uuid::to_string).collect(),
+        direct: direct
+            .into_iter()
+            .map(|(page, reason)| OrgLead {
+                page_id: page.to_string(),
+                reason,
+            })
+            .collect(),
     })
+}
+
+/// The pages an account leads directly, with the reason as WIT spells it: `ceo`, `director`,
+/// `executor-ceo`, `executor-director` (from EVE roles), `group` (the page's leadership group in
+/// Sovrel) or `superadmin` (the top page).
+pub(crate) async fn direct_leads(
+    db: &sqlx::PgPool,
+    account: Uuid,
+    superadmin: bool,
+) -> Result<Vec<(Uuid, String)>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT org_unit_id, replace(source, '_', '-') FROM org_unit_leaders
+         WHERE account_id = $1
+         UNION
+         SELECT id, 'superadmin' FROM org_units WHERE parent_id IS NULL AND $2
+         ORDER BY 1, 2",
+    )
+    .bind(account)
+    .bind(superadmin)
+    .fetch_all(db)
+    .await
 }
 
 pub async fn groups(state: &AppState, who: &Who) -> Result<Vec<OrgSlugged>, String> {

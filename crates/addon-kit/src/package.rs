@@ -76,6 +76,9 @@ pub struct Manifest {
     pub network: Network,
     #[serde(default)]
     pub sovrel: Reads,
+    /// What its pages may load from outside the package (WIT 0.1.3).
+    #[serde(default, skip_serializing_if = "Ui::is_empty")]
+    pub ui: Ui,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -142,6 +145,24 @@ pub struct Reads {
     /// Pages, and who is a member or leader of each (WIT 0.1.3).
     #[serde(default, skip_serializing_if = "is_false")]
     pub pages: bool,
+}
+
+/// Image hosts an add-on page may load pictures from. Only EVE's image server, so a page can
+/// show ships, characters and logos without being able to send anything anywhere else.
+pub const IMAGE_HOSTS: &[&str] = &["images.evetech.net"];
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Ui {
+    /// Hosts its pages may load images from over https; each must be in [`IMAGE_HOSTS`].
+    #[serde(default)]
+    pub images: Vec<String>,
+}
+
+impl Ui {
+    pub fn is_empty(&self) -> bool {
+        self.images.is_empty()
+    }
 }
 
 fn is_false(b: &bool) -> bool {
@@ -472,6 +493,16 @@ pub fn validate(m: &Manifest) -> Result<(), String> {
              spaces, like \"ledger/\""
         ));
     }
+    if let Some(h) =
+        m.ui.images
+            .iter()
+            .find(|h| !IMAGE_HOSTS.contains(&h.as_str()))
+    {
+        return Err(format!(
+            "addon.toml: ui.images host '{h}' isn't allowed; pages may load images only from {}",
+            IMAGE_HOSTS.join(", ")
+        ));
+    }
     if m.network.hosts.len() > 20 {
         return Err("addon.toml: at most 20 network hosts".into());
     }
@@ -681,6 +712,10 @@ esi_categories = ["killmails"]
         assert!(bad(&|m| m.storage.append_only = vec![String::new()]));
         assert!(bad(&|m| m.storage.append_only = vec!["a b/".into()]));
         assert!(bad(&|m| m.storage.append_only = vec!["x".repeat(101)]));
+        assert!(bad(&|m| m.ui.images = vec!["evil.example".into()]));
+        assert!(bad(
+            &|m| m.ui.images = vec!["https://images.evetech.net".into()]
+        ));
         assert!(
             toml::from_str::<Manifest>(&format!("{TOML}\n[extra]\nx = 1\n")).is_err(),
             "unknown sections are refused"
@@ -708,6 +743,19 @@ esi_categories = ["killmails"]
             !json.contains("fleets") && !json.contains("append_only"),
             "{json}"
         );
+    }
+
+    #[test]
+    fn pages_may_load_images_from_eve_only() {
+        let m: Manifest = toml::from_str(&format!(
+            "{TOML}\n[ui]\nimages = [\"images.evetech.net\"]\n"
+        ))
+        .unwrap();
+        validate(&m).unwrap();
+        assert_eq!(m.ui.images, ["images.evetech.net"]);
+        let plain: Manifest = toml::from_str(TOML).unwrap();
+        assert!(plain.ui.is_empty());
+        assert!(!serde_json::to_string(&plain).unwrap().contains("\"ui\""));
     }
 
     #[test]

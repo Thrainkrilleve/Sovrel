@@ -45,8 +45,8 @@ pub use sovrel::addon::host::Level;
 pub use sovrel::addon::kv::{Check, Op};
 pub use sovrel::addon::net::{HttpRequest, HttpResponse};
 pub use sovrel::addon::org::{
-    Character as OrgCharacter, LentToken as OrgEsiToken, Member as OrgMember, Named as OrgNamed,
-    Page as OrgPage, Roles as OrgPageRoles, Slugged as OrgSlugged,
+    Character as OrgCharacter, Lead as OrgLead, LentToken as OrgEsiToken, Member as OrgMember,
+    Named as OrgNamed, Page as OrgPage, Roles as OrgPageRoles, Slugged as OrgSlugged,
 };
 
 use super::org::{self, Who};

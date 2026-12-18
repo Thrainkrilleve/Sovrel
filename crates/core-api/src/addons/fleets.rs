@@ -605,6 +605,131 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn page_roles_say_why_someone_leads() {
+        let Some(db) = db().await else {
+            return;
+        };
+        let root = root(&db).await;
+        let ally = unit(&db, "alliance", root).await;
+        let corp = unit(&db, "corporation", ally).await;
+        let corp_eve: i64 = sqlx::query_scalar("SELECT eve_id FROM org_units WHERE id = $1")
+            .bind(corp)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+        let ally_eve: i64 = sqlx::query_scalar("SELECT eve_id FROM org_units WHERE id = $1")
+            .bind(ally)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+        let account = || async {
+            sqlx::query_scalar::<_, Uuid>("INSERT INTO accounts DEFAULT VALUES RETURNING id")
+                .fetch_one(&db)
+                .await
+                .unwrap()
+        };
+        let character = |account: Uuid| {
+            let db = db.clone();
+            async move {
+                let id = 2_100_000_000 + i64::from(rand::random::<u32>() % 10_000_000);
+                sqlx::query(
+                    "INSERT INTO characters
+                         (character_id, account_id, character_name, owner_hash, is_main,
+                          corporation_id)
+                     VALUES ($1, $2, 'Pilot', 'addon-roles-test-' || $1, TRUE, $3)",
+                )
+                .bind(id)
+                .bind(account)
+                .bind(corp_eve)
+                .execute(&db)
+                .await
+                .unwrap();
+                id
+            }
+        };
+        // The corp's CEO, a Director, and a member of the alliance's leadership group.
+        let (ceo_acc, dir_acc, group_acc) = (account().await, account().await, account().await);
+        let ceo = character(ceo_acc).await;
+        let director = character(dir_acc).await;
+        sqlx::query(
+            "INSERT INTO eve_corporation_info (corporation_id, name, ceo_id) VALUES ($1, 'C', $2)
+             ON CONFLICT (corporation_id) DO UPDATE SET ceo_id = EXCLUDED.ceo_id",
+        )
+        .bind(corp_eve)
+        .bind(ceo)
+        .execute(&db)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO eve_alliance_info (alliance_id, name, executor_corporation_id)
+             VALUES ($1, 'A', $2)
+             ON CONFLICT (alliance_id) DO UPDATE
+             SET executor_corporation_id = EXCLUDED.executor_corporation_id",
+        )
+        .bind(ally_eve)
+        .bind(corp_eve)
+        .execute(&db)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO character_corp_roles (character_id, corporation_id, roles)
+             VALUES ($1, $2, '{Director}')",
+        )
+        .bind(director)
+        .bind(corp_eve)
+        .execute(&db)
+        .await
+        .unwrap();
+        let group: Uuid = sqlx::query_scalar(
+            "INSERT INTO groups (slug, name) VALUES ('lead-' || gen_random_uuid(), 'Leads')
+             RETURNING id",
+        )
+        .fetch_one(&db)
+        .await
+        .unwrap();
+        sqlx::query("INSERT INTO group_memberships (group_id, account_id) VALUES ($1, $2)")
+            .bind(group)
+            .bind(group_acc)
+            .execute(&db)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE org_units SET leader_group_id = $1 WHERE id = $2")
+            .bind(group)
+            .bind(ally)
+            .execute(&db)
+            .await
+            .unwrap();
+
+        let leads = |a: Uuid, superadmin: bool| {
+            let db = db.clone();
+            async move {
+                crate::addons::org::direct_leads(&db, a, superadmin)
+                    .await
+                    .unwrap()
+                    .into_iter()
+                    .filter(|(u, _)| [root, ally, corp].contains(u))
+                    .collect::<Vec<_>>()
+            }
+        };
+        let mut want = vec![
+            (corp, "ceo".to_string()),
+            (ally, "executor-ceo".to_string()),
+        ];
+        want.sort();
+        assert_eq!(leads(ceo_acc, false).await, want);
+        let mut want = vec![
+            (corp, "director".to_string()),
+            (ally, "executor-director".to_string()),
+        ];
+        want.sort();
+        assert_eq!(leads(dir_acc, false).await, want);
+        assert_eq!(leads(group_acc, false).await, [(ally, "group".to_string())]);
+        let plain = account().await;
+        assert!(leads(plain, false).await.is_empty());
+        assert_eq!(leads(plain, true).await, [(root, "superadmin".to_string())]);
+    }
+
+    #[tokio::test]
     async fn conditional_batches_and_append_only_keys() {
         use super::super::runtime::{Check, Op, apply};
         let Some(db) = db().await else {

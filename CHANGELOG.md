@@ -11,7 +11,12 @@
   read fleets and who was in them (PAPs), and the corporation, alliance and coalition pages
   with who belongs to and leads each. It asks with `fleets = true` and `pages = true` under
   `[sovrel]`, and the admin approves it at install. On the add-on's card an admin can limit
-  fleet reads to chosen pages, and see how much it read in the last 7 days.
+  fleet reads to chosen pages, and see how much it read in the last 7 days. `page-roles`
+  also says why someone leads a page (CEO, Director or leadership group), so an add-on can
+  give rights to in-game CEOs and Directors.
+- **Add-on pages can show EVE pictures.** With `[ui] images = ["images.evetech.net"]` an
+  add-on's pages may load ship renders, portraits and logos from EVE's image server, and from
+  no other site.
 - **Safer add-on storage.** `kv.batch-if` writes only when its checks still hold, so two
   requests can't spend the same balance. Keys under `[storage] append_only` prefixes can be
   added but never changed or deleted.

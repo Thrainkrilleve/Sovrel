@@ -45,6 +45,20 @@ pub const UI_CSP: &str = "sandbox allow-scripts allow-forms; default-src 'none';
      script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; \
      connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'";
 
+/// [`UI_CSP`] with the image hosts the manifest's `[ui] images` names (validated against
+/// `IMAGE_HOSTS` at install), over https only.
+pub fn ui_csp(images: &[String]) -> String {
+    let hosts: Vec<String> = images
+        .iter()
+        .filter(|h| package::IMAGE_HOSTS.contains(&h.as_str()))
+        .map(|h| format!(" https://{h}"))
+        .collect();
+    UI_CSP.replace(
+        "img-src 'self' data:;",
+        &format!("img-src 'self' data:{};", hosts.concat()),
+    )
+}
+
 pub fn ui_router() -> Router<AppState> {
     Router::new()
         .route("/addon-ui/sovrel-addon.js", get(bridge))
@@ -57,7 +71,11 @@ pub fn api_router() -> Router<AppState> {
     Router::new().route("/addon-pages", get(addon_pages))
 }
 
-fn with_ui_headers(mut resp: Response, content_type: &str) -> Response {
+fn with_ui_headers(resp: Response, content_type: &str) -> Response {
+    with_csp(resp, content_type, UI_CSP)
+}
+
+fn with_csp(mut resp: Response, content_type: &str, csp: &str) -> Response {
     let h = resp.headers_mut();
     let set = |h: &mut axum::http::HeaderMap, k, v: &str| {
         if let Ok(v) = HeaderValue::from_str(v) {
@@ -65,7 +83,7 @@ fn with_ui_headers(mut resp: Response, content_type: &str) -> Response {
         }
     };
     set(h, header::CONTENT_TYPE, content_type);
-    set(h, header::CONTENT_SECURITY_POLICY, UI_CSP);
+    set(h, header::CONTENT_SECURITY_POLICY, csp);
     set(h, header::X_FRAME_OPTIONS, "SAMEORIGIN");
     set(h, header::CACHE_CONTROL, "no-cache");
     set(h, header::REFERRER_POLICY, "no-referrer");
@@ -84,7 +102,13 @@ async fn bridge() -> Response {
     with_ui_headers(BRIDGE.into_response(), "text/javascript; charset=utf-8")
 }
 
-type Files = Arc<BTreeMap<String, Vec<u8>>>;
+/// An add-on's unpacked `ui/` files and the policy they're served with.
+struct Ui {
+    files: BTreeMap<String, Vec<u8>>,
+    csp: String,
+}
+
+type Files = Arc<Ui>;
 type Cache = Mutex<HashMap<Uuid, (DateTime<Utc>, Files)>>;
 
 /// Unpacked `ui/` files by add-on, until the add-on changes.
@@ -116,7 +140,10 @@ async fn files(state: &AppState, slug: &str) -> Result<Option<Files>, sqlx::Erro
         return Ok(None);
     };
     let ui = match tokio::task::spawn_blocking(move || package::read(&bytes)).await {
-        Ok(Ok(p)) => Arc::new(p.ui),
+        Ok(Ok(p)) => Arc::new(Ui {
+            csp: ui_csp(&p.manifest.ui.images),
+            files: p.ui,
+        }),
         _ => return Ok(None),
     };
     cache().lock().unwrap().insert(id, (updated, ui.clone()));
@@ -154,7 +181,7 @@ async fn serve(state: AppState, slug: String, path: String) -> Response {
         Ok(None) => return not_found(),
         Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     };
-    let Some((name, body)) = pick(&files, &path) else {
+    let Some((name, body)) = pick(&files.files, &path) else {
         return not_found();
     };
     let mime = mime_guess::from_path(name).first_or_octet_stream();
@@ -163,7 +190,7 @@ async fn serve(state: AppState, slug: String, path: String) -> Response {
     } else {
         mime.to_string()
     };
-    with_ui_headers(body.to_vec().into_response(), &content_type)
+    with_csp(body.to_vec().into_response(), &content_type, &files.csp)
 }
 
 async fn ui_index(State(state): State<AppState>, Path(slug): Path<String>) -> Response {
@@ -279,5 +306,14 @@ mod tests {
         assert!(UI_CSP.starts_with("sandbox allow-scripts allow-forms;"));
         assert!(UI_CSP.contains("connect-src 'none'"));
         assert!(!UI_CSP.contains("allow-same-origin"));
+        assert_eq!(ui_csp(&[]), UI_CSP);
+        let eve = ui_csp(&["images.evetech.net".into()]);
+        assert!(
+            eve.contains("img-src 'self' data: https://images.evetech.net;"),
+            "{eve}"
+        );
+        assert!(eve.contains("connect-src 'none'"));
+        // A host that slipped past validation is still left out.
+        assert_eq!(ui_csp(&["evil.example".into()]), UI_CSP);
     }
 }

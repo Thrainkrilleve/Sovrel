@@ -185,7 +185,7 @@ screen. An add-on built for 0.1.2 links and runs unchanged.
 | `fleets.list-fleets(since, cursor)` | `fleets` | fleets started since a time, oldest first, 500 a call: id, page, name, type, start, end |
 | `fleets.paps(fleet)` | `fleets` | character, account (none if unregistered), source, time |
 | `org.pages()` | `pages` | every page: id, kind, name, EVE id, parent |
-| `org.page-roles(account)` | the caller's own always; `pages` for anyone | pages the account is a member of, and leads |
+| `org.page-roles(account)` | the caller's own always; `pages` for anyone | pages the account is a member of and leads, plus the pages it leads directly with the reason (`ceo`, `director`, `executor-ceo`, `executor-director`, `group`, `superadmin`) from `org_unit_leaders` |
 | `kv.batch-if(checks, ops)` | always (own data) | writes only if every check (`equals`, `absent`) holds; false otherwise |
 | `host.audit(action, target, detail)` | always | an audit entry `addon.<slug>.<action>` |
 
@@ -200,6 +200,12 @@ screen. An add-on built for 0.1.2 links and runs unchanged.
 - **Append-only keys.** `[storage] append_only = ["ledger/"]`: under those prefixes a key can
   be set once. The same value again is a no-op; another value or a delete fails the batch. It
   is checked inside Sovrel, in the same transaction and lock as every write.
+- **Pictures.** `[ui] images = ["images.evetech.net"]` adds that host, https only, to the
+  `img-src` of the add-on's pages. It is the only host allowed, so a page can show ships and
+  portraits but can't use images to send data anywhere else. Shown on the install screen.
+- **Why someone leads.** `page-roles` returns `direct`, so an add-on can give rights to the
+  in-game CEO and Directors (`ceo`, `director`, `executor-*`, which end within a day of the
+  role being lost) and treat a leadership group (`group`) differently.
 - **Audit entries** are namespaced under the add-on's slug. The actor is the calling pilot
   (none in a job), the target is the add-on, and the metadata is `{slug, target, detail}`.
   Limits: detail is a JSON object of at most 4 KB, 120 entries a minute.

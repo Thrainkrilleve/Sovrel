@@ -118,9 +118,14 @@ esi_categories = ["killmails"] # borrow ESI tokens, for pilots who agree
 discord = true                 # post to a Discord channel an admin picks
 pages = true                   # read pages and who belongs to and leads each (WIT 0.1.3)
 fleets = true                  # read fleets and PAPs (WIT 0.1.3)
+
+[ui]
+images = ["images.evetech.net"] # pages may show pictures from EVE's image server (WIT 0.1.3)
 ```
 
-Unknown keys are refused, so a typo can't slip through. The ESI categories are the ones on
+Unknown keys are refused, so a typo can't slip through. Add-on pages load only their own
+files, so `[ui] images` is the one way to show ship renders, portraits or logos; the only host
+it accepts is `images.evetech.net`. The ESI categories are the ones on
 Admin → Organisation: `core`, `skills`, `location`, `contacts`, `killmails`, `corp_contacts`,
 `wallet`, `assets`, `contracts`, `market`, `notifications`, `mail`, `fleets`, `fittings`, `places`.
 
@@ -252,7 +257,7 @@ A call that fails returns an `Err` in Rust and throws the message in TypeScript.
 | `org.esi-token(character)` | An access token for one character. Needs `esi_categories`; more below. |
 | `org.discord-send(text)` | Up to 2,000 characters to the add-on's Discord channel, mentions off. Needs `discord`. |
 | `org.pages()` | Every page: id, kind (`corporation`, `alliance`, `coalition`), name, EVE id, parent. Needs `pages`. |
-| `org.page-roles(account)` | The pages an account is a member of and leads. The caller's own always; anyone else's needs `pages`. |
+| `org.page-roles(account)` | The pages an account is a member of and leads, and the pages it leads directly with the reason: `ceo`, `director`, `executor-ceo`, `executor-director` (read from EVE), `group` (the page's leadership group) or `superadmin`. The caller's own always; anyone else's needs `pages`. |
 | `fleets.list-fleets(since, cursor)` | Fleets started since a time, oldest first, 500 a call. Needs `fleets`. |
 | `fleets.paps(fleet)` | Who was in a fleet: character, account (none if unregistered), how it was recorded, when. Needs `fleets`. |
 | `kv.batch-if(checks, ops)` | Sets and deletes only if every check holds; false when one didn't. |
