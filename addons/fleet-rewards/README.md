@@ -20,9 +20,10 @@ items in a store their officers run.
 - **Backfill.** Starting a program pays for fleets that ended in the last 90 days.
 - **Corrections.** If a PAP is removed, or a fleet drops below the program's minimum number of
   pilots, the coins are taken back while the fleet is under 30 days old. After that they're
-  final, so Sovrel deleting fleets after a year never takes coins away. A fleet that
-  disappears is not taken back automatically: a fleet the admin moved out of the add-on's
-  chosen pages looks the same as a deleted one. Officers can adjust by hand.
+  final, so Sovrel deleting fleets after a year never takes coins away.
+- **Deleted fleets keep their coins.** A fleet that is deleted or vanishes (moved to another
+  page, or out of the add-on's chosen pages) is never clawed back, at any age. Officers can
+  adjust by hand.
 - **Leaving.** A member who leaves the program's page keeps a frozen balance: they can see it
   but can't spend, send or earn. It unfreezes if they come back. Coins never expire.
 - **Store.** Officers list items: an EVE type (with its picture and a Jita buy price guide) or
@@ -66,15 +67,26 @@ items, grants and adjustments, orders and their steps, transfers and their outco
 A page (R3V-Coin, under Operations), three permissions, the `earn` job every 5 minutes, 500 MB
 of storage with the ledger and payout markers append-only, `esi.evetech.net` for item names
 and Jita prices, reading members, pages and fleets (`[sovrel]`), and pictures from
-`images.evetech.net`. It needs Sovrel with add-on interface 0.1.3.
+`images.evetech.net`. It needs Sovrel with add-on interface 0.1.3 and the page bridge's `download` and `locale`
+(Sovrel 0.6.7 or later).
 
 ## Where things are kept
 
 All data is in the add-on's own storage; `src/model.rs` lists every key. The ledger
 (`ledger/<page>/<account>/<seq>`) can only be added to, and every coin movement is one
 conditional batch that checks the balance is still what was read, so two requests can't spend
-the same coins. The balance always equals the sum of the pilot's ledger. Managers can export
-the full ledger as CSV from Settings.
+the same coins. The balance always equals the sum of the pilot's ledger. Managers can download
+the full ledger as a CSV file from Settings (or copy it, if the browser refuses the file). Its
+column names stay in English so scripts and spreadsheets read it the same in every language.
+
+## Languages
+
+The pages follow the language the pilot chose in Sovrel: English, German (`de`), Russian (`ru`)
+and Simplified Chinese (`zh-Hans`). The catalogues are `ui/lang/*.js`, keyed by the English
+text; a text missing from one shows in English. Errors and ledger notes from the add-on's API
+are translated on the page too: fixed ones by their text, ones with a number or a name by the
+patterns in `SERVER_TEMPLATES` in `ui/app.js`. `cargo test` fails if a language is missing a
+text the page or the API uses. Names, reasons and notes people typed are shown as typed.
 
 ## Build
 

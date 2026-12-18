@@ -99,7 +99,11 @@ page can't read Sovrel's cookies, storage or DOM. It talks to Sovrel only with `
 through a small bridge (`sovrel-addon.js`, shipped with Sovrel):
 
 - `call(method, path, body)`: calls the add-on's own API (below), as the signed-in pilot;
-- `me()`: the pilot's main character, State and the add-on permissions they hold;
+- `me()`: the pilot's main character, State, the add-on permissions they hold and `locale`
+  (the language they chose in Sovrel; the frame reloads when it changes);
+- `download(name, text)`: saves text as a `.csv`, `.txt` or `.json` file, up to 20 MB, one a
+  second. The sandbox has no `allow-downloads`, so Sovrel's side checks the name and saves a
+  `Blob` itself (CSV gets a UTF-8 byte order mark for spreadsheet apps);
 - `navigate(path)`, `theme()`, `resize(height)`.
 
 The page's Content-Security-Policy allows scripts and styles from the package only, and no

@@ -432,8 +432,13 @@ It loads the bridge with `<script src="/addon-ui/sovrel-addon.js"></script>`, wh
 
 - `await Sovrel.call(method, path, body)` calls the add-on's API as the pilot and returns
   `{ status, body }`;
-- `await Sovrel.me()` gives the pilot's main and which of the add-on's permissions they hold;
+- `await Sovrel.me()` gives the pilot's main, which of the add-on's permissions they hold, and
+  `locale`, the language they chose in Sovrel (`en`, `de`, `ru` or `zh-Hans`). The frame reloads
+  when they change it, so a page can show itself in their language;
 - `await Sovrel.theme()` gives `{ mode, accent }`, to match Sovrel's colours;
+- `await Sovrel.download("ledger.csv", text)` saves text as a file on the pilot's computer. The
+  name must end `.csv`, `.txt` or `.json`, the text can be up to 20 MB, and a page can save one
+  file a second. The frame itself can't download, so Sovrel saves it for the page;
 - `Sovrel.navigate("/ops/timers")` opens a Sovrel page.
 
 The frame fits its height to the page by itself. Page files are served without a session, so

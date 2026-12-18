@@ -17,9 +17,10 @@
 //! where it was and carries on next time; payouts are idempotent, so reading a fleet twice
 //! pays nothing twice.
 //!
-//! A fleet that disappears is not taken back: a fleet the admin moved out of the add-on's
-//! chosen pages looks the same as a deleted one, and taking everyone's coins for that would be
-//! worse. Officers can adjust by hand.
+//! A fleet that is deleted or vanishes keeps its coins: there is no clawback. That covers a
+//! fleet deleted in Sovrel, one moved to a page outside the program, and one the admin moved
+//! out of the add-on's chosen pages (which looks the same as a deleted one). Only removed PAPs,
+//! on a fleet that is still there, take coins back. Officers can adjust by hand.
 //!
 //! The job also returns transfers nobody answered within 14 days.
 

@@ -22,6 +22,13 @@
   with codes for the in-game contract, a wallet, and transfers and gifts between members that
   an approver signs off (100 coins per transfer by default). In-game CEOs and Directors run
   their own program; anyone else needs the add-on's permissions. Every change is audited.
+- **Add-on pages can save files and know the pilot's language.** `Sovrel.download(name, text)`
+  saves a `.csv`, `.txt` or `.json` file (up to 20 MB) for a page, and `Sovrel.me()` now gives
+  `locale`, the language the pilot chose; the page reloads when it changes.
+- **R3V-Coin in German, Russian and Simplified Chinese, with a real CSV export.** The store
+  front and the officers' pages follow the pilot's Sovrel language, including the add-on's
+  error messages, and Settings downloads the ledger as a CSV file. A fleet that is deleted or
+  vanishes keeps its coins: there is no clawback.
 - **Add-on pages can show EVE pictures.** With `[ui] images = ["images.evetech.net"]` an
   add-on's pages may load ship renders, portraits and logos from EVE's image server, and from
   no other site.
