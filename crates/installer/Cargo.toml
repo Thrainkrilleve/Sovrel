@@ -23,7 +23,7 @@ test-signing = []
 
 [dependencies]
 axum.workspace = true
-dialoguer = { version = "0.12", default-features = false }
+dialoguer = { version = "0.12", default-features = false, features = ["password"] }
 rand.workspace = true
 regex.workspace = true
 semver.workspace = true

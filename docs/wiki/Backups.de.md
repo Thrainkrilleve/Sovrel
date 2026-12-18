@@ -125,6 +125,31 @@ Der Dienst meldet einen fehlgeschlagenen Backup-Lauf, einen geschriebenen, eine 
 
 ## Restore
 
+### Mit dem Installer
+
+Wähle **Backup wiederherstellen** in den Menüs oder auf der Seite des Installers, oder führe den Befehl aus:
+
+```bash
+docker run --rm -it -v "${PWD}:/work" -v /var/run/docker.sock:/var/run/docker.sock \
+  ghcr.io/thrainkrilleve/sovrel-installer:latest restore
+```
+
+Ohne Namen listet er die Backups im Backup-Ordner, die neuesten zuerst. Mit einem Namen
+(`restore sovrel-2026-12-13T030000Z.dump.age`) macht er Folgendes:
+
+1. Er fragt nach dem geheimen Backup-Schlüssel, ohne ihn anzuzeigen (oder liest ihn aus `-e BACKUP_KEY`).
+2. Er sichert die Datenbank, wie sie jetzt ist. War es die falsche Datei, stellst du dieses
+   Backup wieder her.
+3. Er stoppt Sovrel, stellt wieder her und startet Sovrel wieder.
+
+Der Schlüssel erreicht den Backup-Container über dessen Eingabe und liegt nur in dessen
+Arbeitsspeicher. Er landet weder im Installationsordner noch auf der Platte des Servers. Eine
+fehlgeschlagene Wiederherstellung lässt die Datenbank, wie sie war: Sie läuft in einer
+Transaktion. Jede Wiederherstellung steht in `restores.log` im Installationsordner und geht,
+wenn `OPS_DISCORD_WEBHOOK` gesetzt ist, an Discord.
+
+### Ohne den Installer
+
 Stoppe zuerst Sovrel. Das Skript bricht ab, solange ein anderer Client an der Datenbank hängt, außer du setzt `RESTORE_FORCE=1`.
 
 Das age-Geheimnis wird nur für diesen Befehl eingehängt. Der laufende Dienst hat es nicht.

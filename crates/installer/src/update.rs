@@ -483,9 +483,6 @@ fn apply(ctx: &Ctx, plan: &Plan, answers: &Answers, r: &dyn Report) -> Res<()> {
 /// Appends the outcome to updates.log in the install folder, and tells the operations Discord
 /// webhook when one is set.
 fn record(ctx: &Ctx, o: &Outcome, r: &dyn Report) {
-    let when = docker::capture(Command::new("date").args(["-u", "+%Y-%m-%dT%H:%M:%SZ"]))
-        .map(|s| s.trim().to_string())
-        .unwrap_or_default();
     let result = if o.updated {
         "updated"
     } else if o.rolled_back {
@@ -494,7 +491,7 @@ fn record(ctx: &Ctx, o: &Outcome, r: &dyn Report) {
         "unchanged"
     };
     let line = format!(
-        "{when} {} -> {}: {result} (services: {})\n",
+        "{} -> {}: {result} (services: {})",
         o.from,
         o.to,
         if o.recreated.is_empty() {
@@ -503,12 +500,7 @@ fn record(ctx: &Ctx, o: &Outcome, r: &dyn Report) {
             o.recreated.join(", ")
         }
     );
-    let log = ctx.work.join("updates.log");
-    let mut text = std::fs::read_to_string(&log).unwrap_or_default();
-    text.push_str(&line);
-    if docker::write_file(ctx, &log, &text, false).is_err() {
-        r.warn("couldn't write updates.log");
-    }
+    ops::append_log(ctx, "updates.log", &line, r);
     let message = if o.updated {
         format!(
             "Sovrel updated from {} to {}. Recreated: {}.",
@@ -522,22 +514,7 @@ fn record(ctx: &Ctx, o: &Outcome, r: &dyn Report) {
             o.to, o.from, o.message
         )
     };
-    let body = serde_json::json!({ "content": message }).to_string();
-    let sent = ctx.compose().and_then(|mut c| {
-        docker::capture(c.args([
-            "exec",
-            "-T",
-            "-e",
-            &format!("MSG={body}"),
-            "backup",
-            "sh",
-            "-c",
-            "[ -z \"$OPS_DISCORD_WEBHOOK\" ] || curl -fsS -m 10 -H 'Content-Type: application/json' -d \"$MSG\" \"$OPS_DISCORD_WEBHOOK\" >/dev/null",
-        ]))
-    });
-    if sent.is_err() {
-        r.warn("couldn't send the Discord notice");
-    }
+    ops::notify(ctx, &message, r);
 }
 
 #[cfg(test)]

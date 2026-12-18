@@ -43,6 +43,13 @@ const STRINGS = {
     working: "Working…", done_ok: "Done.", done_bad: "Stopped. The last red line says why.", back: "Back",
     key_title: "Backup secret key", key_intro: "Save this in a password manager now. It is shown once and not stored on the server.",
     saved: "I have saved it",
+    restore: "Restore a backup",
+    restore_intro: "Replaces everything in the database with the backup you pick. Changes since that backup are lost. A backup of the database as it is now is taken first, so this can be undone. Sovrel stops while it runs.",
+    no_backups: "There are no backups in the backup folder. A backup downloaded from the off-site copy goes there first.",
+    backup_file: "Backup", not_encrypted: "not encrypted",
+    restore_key: "Backup secret key (AGE-SECRET-KEY-…)", restore_key_hint: "Only used for this restore. It is not stored.",
+    restore_check: "I understand this replaces the database", restore_now: "Restore",
+    restore_done: "Restored. If it was the wrong backup, restore this one to undo it:",
   },
   de: {
     start_failed: "Sovrel ist nicht gestartet. Das Log unten sagt, warum. Behebe es und nutze dann „Starten oder neu starten“ auf der Statusseite. Der Setup-Link steht im Log von Sovrel, bis er benutzt wird.",
@@ -81,6 +88,13 @@ const STRINGS = {
     working: "Läuft…", done_ok: "Fertig.", done_bad: "Angehalten. Die letzte rote Zeile sagt, warum.", back: "Zurück",
     key_title: "Geheimer Backup-Schlüssel", key_intro: "Sichere ihn jetzt in einem Passwortmanager. Er wird nur einmal angezeigt und nicht auf dem Server gespeichert.",
     saved: "Ich habe ihn gesichert",
+    restore: "Backup wiederherstellen",
+    restore_intro: "Ersetzt alles in der Datenbank durch das gewählte Backup. Änderungen seit diesem Backup gehen verloren. Vorher wird ein Backup des aktuellen Stands gemacht, sodass sich das rückgängig machen lässt. Sovrel hält währenddessen an.",
+    no_backups: "Im Backup-Ordner liegen keine Backups. Ein Backup aus der Off-site-Kopie muss zuerst dorthin.",
+    backup_file: "Backup", not_encrypted: "nicht verschlüsselt",
+    restore_key: "Geheimer Backup-Schlüssel (AGE-SECRET-KEY-…)", restore_key_hint: "Wird nur für diese Wiederherstellung benutzt und nicht gespeichert.",
+    restore_check: "Mir ist klar, dass dies die Datenbank ersetzt", restore_now: "Wiederherstellen",
+    restore_done: "Wiederhergestellt. War es das falsche Backup, stelle dieses wieder her, um es rückgängig zu machen:",
   },
   ru: {
     start_failed: "Sovrel не запустился. Журнал ниже объясняет почему. Исправьте это и нажмите «Запустить или перезапустить» на странице состояния. Ссылка настройки есть в журнале Sovrel, пока ею не воспользуются.",
@@ -119,6 +133,13 @@ const STRINGS = {
     working: "Выполняется…", done_ok: "Готово.", done_bad: "Остановлено. Последняя красная строка объясняет почему.", back: "Назад",
     key_title: "Секретный ключ резервных копий", key_intro: "Сохраните его сейчас в менеджере паролей. Он показывается один раз и не хранится на сервере.",
     saved: "Я сохранил(а) его",
+    restore: "Восстановить из резервной копии",
+    restore_intro: "Заменяет всё в базе данных выбранной резервной копией. Изменения после этой копии будут потеряны. Сначала делается резервная копия текущего состояния, так что это можно отменить. Пока идёт восстановление, Sovrel остановлен.",
+    no_backups: "В папке резервных копий нет копий. Копию из внешнего хранилища сначала нужно положить туда.",
+    backup_file: "Резервная копия", not_encrypted: "не зашифрована",
+    restore_key: "Секретный ключ резервных копий (AGE-SECRET-KEY-…)", restore_key_hint: "Используется только для этого восстановления и не сохраняется.",
+    restore_check: "Я понимаю, что это заменит базу данных", restore_now: "Восстановить",
+    restore_done: "Восстановлено. Если копия была не та, восстановите эту, чтобы всё вернуть:",
   },
   zh: {
     start_failed: "Sovrel 未能启动。下方日志说明了原因。修复后，在状态页使用“启动或重启”。设置链接在使用前一直保存在 Sovrel 的日志中。",
@@ -157,6 +178,13 @@ const STRINGS = {
     working: "进行中…", done_ok: "完成。", done_bad: "已停止。最后一行红字说明了原因。", back: "返回",
     key_title: "备份私钥", key_intro: "现在把它存入密码管理器。它只显示一次，服务器上不保存。",
     saved: "我已保存",
+    restore: "从备份恢复",
+    restore_intro: "用所选备份替换数据库中的全部内容。该备份之后的更改将丢失。恢复前会先备份当前数据库，因此可以撤销。恢复期间 Sovrel 会停止。",
+    no_backups: "备份文件夹中没有备份。从异地副本下载的备份需先放到那里。",
+    backup_file: "备份", not_encrypted: "未加密",
+    restore_key: "备份密钥（AGE-SECRET-KEY-…）", restore_key_hint: "仅用于本次恢复，不会保存。",
+    restore_check: "我知道这会替换数据库", restore_now: "恢复",
+    restore_done: "已恢复。如果选错了备份，恢复下面这个即可撤销：",
   },
 };
 
@@ -361,6 +389,7 @@ async function dashboard(st) {
     act(st.update_available ? t("update_to") + " " + st.installer_version : t("check_update"), updateView, st.update_available),
     act(t("backup_now"), job(t("backup_now"), "/backup")),
     st.backup_key ? null : act(t("backup_key_setup"), keyView, true),
+    act(t("restore"), restoreView),
     act(t("start"), job(t("start"), "/start")),
     act(t("logs"), logsView),
     act(t("refresh"), () => render())));
@@ -383,6 +412,63 @@ async function keyView() {
     el("div", { class: "secret" }, result.backup_key), copyButton(result.backup_key),
     el("p", {}, el("label", { for: "saved", class: "inline" }, check, " ", t("saved"))),
     el("div", { class: "actions" }, done)));
+}
+
+function sizeText(bytes) {
+  if (bytes >= 1e9) return (bytes / 1e9).toFixed(1) + " GB";
+  if (bytes >= 1e6) return (bytes / 1e6).toFixed(1) + " MB";
+  return Math.ceil(bytes / 1000) + " kB";
+}
+
+async function restoreView() {
+  const back = el("button", { class: "quiet", type: "button", onclick: () => render() }, t("back"));
+  let list;
+  try {
+    list = await api("GET", "/backups");
+  } catch (e) {
+    show(banner("bad", e.message), back);
+    return;
+  }
+  const card = el("div", { class: "card" }, el("h2", {}, t("restore")));
+  if (!list.length) {
+    card.append(banner("warn", t("no_backups")), el("div", { class: "actions" }, back));
+    return show(card);
+  }
+  const pick = el("select", { id: "restore-file" },
+    list.map((b) => el("option", { value: b.name },
+      b.name + "  " + sizeText(b.bytes) + (b.encrypted ? "" : "  (" + t("not_encrypted") + ")"))));
+  const key = field("restore_key", "restore_key", "password", "", "restore_key_hint");
+  const keyBox = el("div", {}, key);
+  const check = el("input", { type: "checkbox", id: "restore-check" });
+  const go = el("button", { type: "button", disabled: true }, t("restore_now"));
+  const sync = () => {
+    const b = list.find((x) => x.name === pick.value);
+    keyBox.hidden = !(b && b.encrypted);
+  };
+  pick.addEventListener("change", sync);
+  check.addEventListener("change", () => (go.disabled = !check.checked));
+  sync();
+  go.addEventListener("click", async () => {
+    const input = keyBox.querySelector("input");
+    const body = { name: pick.value, key: keyBox.hidden ? "" : input.value.trim(), confirm: true };
+    // The key leaves the page before the restore runs.
+    input.value = "";
+    go.disabled = true;
+    const r = await runJob(t("restore"), "POST", "/restore", body).catch((e) => ({ ok: false, error: e }));
+    if (r.error) jobLog.append(el("li", { class: "error" }, r.error.message));
+    if (r.ok && r.result && r.result.before) {
+      show(el("div", { class: "card" }, el("h2", {}, t("restore")), banner("ok", t("restore_done")),
+        el("div", { class: "secret" }, r.result.before),
+        el("div", { class: "actions" }, el("button", { class: "quiet", onclick: () => render() }, t("status")))));
+    } else {
+      render();
+    }
+  });
+  card.append(banner("warn", t("restore_intro")),
+    el("label", { for: "restore-file" }, t("backup_file")), pick, keyBox,
+    el("p", {}, el("label", { for: "restore-check", class: "inline" }, check, " ", t("restore_check"))),
+    el("div", { class: "actions" }, go, back));
+  show(card);
 }
 
 async function updateView() {

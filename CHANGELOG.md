@@ -38,6 +38,12 @@
 - **Add-ons can write to the audit log.** `host.audit` adds entries named after the add-on
   (`addon.<slug>.<action>`). Add-ons built for interface 0.1.2 run unchanged.
 
+- **Restore a backup from the installer.** `restore` (also **Restore a backup** in the
+  installer's menus and page) lists the backups, asks for the backup secret key without showing
+  it, backs up the database as it is now, then stops Sovrel, restores and starts it again. The
+  key stays in the backup container's memory. A failed restore leaves the database unchanged,
+  and each restore goes to `restores.log` and the operations Discord webhook.
+
 ### Changed
 
 - **Refresh checks for a new release.** Refresh on the IT page now also asks GitHub for the

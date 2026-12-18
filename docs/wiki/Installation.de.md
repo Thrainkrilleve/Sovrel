@@ -124,6 +124,7 @@ Fragen:
 | `update [--check] [--yes]` | Auf die Version dieses Installers aktualisieren ([Upgrading](Upgrading.md)) |
 | `backup` | Jetzt ein Backup, mit Offsite-Kopie |
 | `backup-key` | Ein Backup-Schlüsselpaar für eine Installation ohne |
+| `restore [<name>] [--yes]` | Ohne Namen die Backups im Backup-Ordner. Mit Namen: sichert erst die Datenbank, wie sie jetzt ist, und ersetzt sie dann durch dieses Backup ([Backups](Backups.md#restore)) |
 | `logs [--tail N]` | Das Log von Sovrel |
 | `ui` | Die Browserseite |
 | `menu` | Die Menüs |
