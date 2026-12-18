@@ -468,6 +468,18 @@ jobs:
         if: steps.scope.outputs.run == 'true'
         run: cargo test --workspace
 
+      # The R3V-Coin add-on (addons/fleet-rewards) is a workspace of its own, built for
+      # WebAssembly to ship. Its logic also builds natively, and its tests run it against an
+      # in-memory Sovrel.
+      - name: Add-on tests (R3V-Coin)
+        if: steps.scope.outputs.run == 'true'
+        working-directory: addons/fleet-rewards
+        run: |
+          set -euo pipefail
+          cargo fmt -- --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test
+
   # Encrypt, upload, prune, and restore a dump against Postgres 18. GitHub-hosted:
   # the self-hosted runner has no Docker socket. A docs-only diff stays green.
   backup:
