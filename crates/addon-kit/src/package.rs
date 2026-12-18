@@ -76,6 +76,9 @@ pub struct Manifest {
     pub network: Network,
     #[serde(default)]
     pub sovrel: Reads,
+    /// What its pages may load from outside the package (WIT 0.1.3).
+    #[serde(default, skip_serializing_if = "Ui::is_empty")]
+    pub ui: Ui,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -100,12 +103,24 @@ pub struct Job {
 #[serde(deny_unknown_fields)]
 pub struct Storage {
     pub quota_mb: u32,
+    /// Key prefixes whose keys can be added but never changed or deleted (WIT 0.1.3), such as
+    /// a ledger. Sovrel refuses the write, so not even a bug in the add-on rewrites them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub append_only: Vec<String>,
 }
 
 impl Default for Storage {
     fn default() -> Self {
-        Storage { quota_mb: 10 }
+        Storage {
+            quota_mb: 10,
+            append_only: Vec::new(),
+        }
     }
+}
+
+/// Whether `key` falls under one of the manifest's append-only prefixes.
+pub fn is_append_only(prefixes: &[String], key: &str) -> bool {
+    prefixes.iter().any(|p| key.starts_with(p.as_str()))
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -124,6 +139,34 @@ pub struct Reads {
     pub esi_categories: Vec<String>,
     #[serde(default)]
     pub discord: bool,
+    /// Fleets and PAPs (WIT 0.1.3).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub fleets: bool,
+    /// Pages, and who is a member or leader of each (WIT 0.1.3).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub pages: bool,
+}
+
+/// Image hosts an add-on page may load pictures from. Only EVE's image server, so a page can
+/// show ships, characters and logos without being able to send anything anywhere else.
+pub const IMAGE_HOSTS: &[&str] = &["images.evetech.net"];
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Ui {
+    /// Hosts its pages may load images from over https; each must be in [`IMAGE_HOSTS`].
+    #[serde(default)]
+    pub images: Vec<String>,
+}
+
+impl Ui {
+    pub fn is_empty(&self) -> bool {
+        self.images.is_empty()
+    }
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -439,6 +482,27 @@ pub fn validate(m: &Manifest) -> Result<(), String> {
     if !(1..=1024).contains(&m.storage.quota_mb) {
         return Err("addon.toml: storage.quota_mb must be 1 to 1024".into());
     }
+    if m.storage.append_only.len() > 10 {
+        return Err("addon.toml: at most 10 storage.append_only prefixes".into());
+    }
+    if let Some(p) = m.storage.append_only.iter().find(|p| {
+        p.is_empty() || p.len() > 100 || p.chars().any(|c| c.is_control() || c.is_whitespace())
+    }) {
+        return Err(format!(
+            "addon.toml: storage.append_only prefix '{p}' must be 1 to 100 characters with no \
+             spaces, like \"ledger/\""
+        ));
+    }
+    if let Some(h) =
+        m.ui.images
+            .iter()
+            .find(|h| !IMAGE_HOSTS.contains(&h.as_str()))
+    {
+        return Err(format!(
+            "addon.toml: ui.images host '{h}' isn't allowed; pages may load images only from {}",
+            IMAGE_HOSTS.join(", ")
+        ));
+    }
     if m.network.hosts.len() > 20 {
         return Err("addon.toml: at most 20 network hosts".into());
     }
@@ -645,10 +709,53 @@ esi_categories = ["killmails"]
         assert!(bad(&|m| m.pages[0].permission = Some("nope".into())));
         assert!(bad(&|m| m.sovrel.esi_categories = vec!["everything".into()]));
         assert!(bad(&|m| m.storage.quota_mb = 0));
+        assert!(bad(&|m| m.storage.append_only = vec![String::new()]));
+        assert!(bad(&|m| m.storage.append_only = vec!["a b/".into()]));
+        assert!(bad(&|m| m.storage.append_only = vec!["x".repeat(101)]));
+        assert!(bad(&|m| m.ui.images = vec!["evil.example".into()]));
+        assert!(bad(
+            &|m| m.ui.images = vec!["https://images.evetech.net".into()]
+        ));
         assert!(
             toml::from_str::<Manifest>(&format!("{TOML}\n[extra]\nx = 1\n")).is_err(),
             "unknown sections are refused"
         );
+    }
+
+    #[test]
+    fn fleets_pages_and_append_only_read_back() {
+        let m: Manifest = toml::from_str(&format!(
+            "{}\nfleets = true\npages = true\n",
+            TOML.replace(
+                "[storage]\nquota_mb = 50",
+                "[storage]\nquota_mb = 50\nappend_only = [\"ledger/\"]"
+            )
+        ))
+        .unwrap();
+        validate(&m).unwrap();
+        assert!(m.sovrel.fleets && m.sovrel.pages);
+        assert!(is_append_only(&m.storage.append_only, "ledger/a/1"));
+        assert!(!is_append_only(&m.storage.append_only, "balance/a"));
+        // A manifest without them still says nothing about them when saved.
+        let plain: Manifest = toml::from_str(TOML).unwrap();
+        let json = serde_json::to_string(&plain).unwrap();
+        assert!(
+            !json.contains("fleets") && !json.contains("append_only"),
+            "{json}"
+        );
+    }
+
+    #[test]
+    fn pages_may_load_images_from_eve_only() {
+        let m: Manifest = toml::from_str(&format!(
+            "{TOML}\n[ui]\nimages = [\"images.evetech.net\"]\n"
+        ))
+        .unwrap();
+        validate(&m).unwrap();
+        assert_eq!(m.ui.images, ["images.evetech.net"]);
+        let plain: Manifest = toml::from_str(TOML).unwrap();
+        assert!(plain.ui.is_empty());
+        assert!(!serde_json::to_string(&plain).unwrap().contains("\"ui\""));
     }
 
     #[test]

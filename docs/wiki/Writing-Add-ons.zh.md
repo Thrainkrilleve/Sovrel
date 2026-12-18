@@ -183,9 +183,9 @@ export!(Addon);
 同样的逻辑用 TypeScript：
 
 ```ts
-import { getCaller, log } from "sovrel:addon/host@0.1.2";
-import * as kv from "sovrel:addon/kv@0.1.2";
-import type { Request, Response } from "sovrel:addon/types@0.1.2";
+import { getCaller, log } from "sovrel:addon/host@0.1.3";
+import * as kv from "sovrel:addon/kv@0.1.3";
+import type { Request, Response } from "sovrel:addon/types@0.1.3";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -212,14 +212,14 @@ export function handleRequest(req: Request): Response {
 export function runJob(_name: string): void {}
 ```
 
-导入名称中的版本号（`@0.1.2`）是你 `wit/` 文件夹中的 WIT 版本；`sovrel-addon new` 会写入正确的版本。
+导入名称中的版本号（`@0.1.3`）是你 `wit/` 文件夹中的 WIT 版本；`sovrel-addon new` 会写入正确的版本。
 
 ## 宿主调用
 
 插件在自身代码之外能做的一切都通过这些调用完成。在 Rust 中它们是由 WIT 生成的模块（`sovrel::addon::kv::get`）。在 TypeScript 中它们是导入：
 
 ```ts
-import * as kv from "sovrel:addon/kv@0.1.2";
+import * as kv from "sovrel:addon/kv@0.1.3";
 ```
 
 调用失败时，Rust 中返回 `Err`，TypeScript 中抛出错误信息。

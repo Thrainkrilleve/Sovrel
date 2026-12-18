@@ -174,6 +174,45 @@ Discord is **one webhook per add-on**, set on its card and sealed with the vault
 webhooks, so `discord-send` takes only the text, not a channel. `get-caller()` and
 `characters` are separate: the design's `characters(account)` for the caller needs nothing.
 
+### Fleets, pages, safe writes and audit entries (WIT 0.1.3)
+
+Added 2026-12-17 so an add-on can do a job like fleet rewards (coins for PAPs, spent in a
+store). Each part is opt-in, approved at install, and shown in plain words on the install
+screen. An add-on built for 0.1.2 links and runs unchanged.
+
+| Call | Needs | Returns |
+|---|---|---|
+| `fleets.list-fleets(since, cursor)` | `fleets` | fleets started since a time, oldest first, 500 a call: id, page, name, type, start, end |
+| `fleets.paps(fleet)` | `fleets` | character, account (none if unregistered), source, time |
+| `org.pages()` | `pages` | every page: id, kind, name, EVE id, parent |
+| `org.page-roles(account)` | the caller's own always; `pages` for anyone | pages the account is a member of and leads, plus the pages it leads directly with the reason (`ceo`, `director`, `executor-ceo`, `executor-director`, `group`, `superadmin`) from `org_unit_leaders` |
+| `kv.batch-if(checks, ops)` | always (own data) | writes only if every check (`equals`, `absent`) holds; false otherwise |
+| `host.audit(action, target, detail)` | always | an audit entry `addon.<slug>.<action>` |
+
+- **Least data.** Fleets carry no FC, ship, system, PAP link or tracking detail. Reads reach
+  back 400 days at most (Sovrel keeps a year). While the Fleets module is off, fleet calls fail.
+- **Narrowing.** On the add-on's card an admin can limit fleet reads to chosen pages, each
+  with every page under it (`addon_fleet_pages`, `addons.fleet_pages_limited`). Narrowing is
+  audited. Going back to every page takes a passkey, like installing. A narrowed add-on whose
+  pages were deleted reads nothing, never everything.
+- **Counted, not logged one by one.** Fleet lists, PAP rows, page reads and audit entries are
+  counted per add-on per day (`addon_usage`, kept 30 days). The card shows the last 7 days.
+- **Append-only keys.** `[storage] append_only = ["ledger/"]`: under those prefixes a key can
+  be set once. The same value again is a no-op; another value or a delete fails the batch. It
+  is checked inside Sovrel, in the same transaction and lock as every write.
+- **Pictures.** `[ui] images = ["images.evetech.net"]` adds that host, https only, to the
+  `img-src` of the add-on's pages. It is the only host allowed, so a page can show ships and
+  portraits but can't use images to send data anywhere else. Shown on the install screen.
+- **Why someone leads.** `page-roles` returns `direct`, so an add-on can give rights to the
+  in-game CEO and Directors (`ceo`, `director`, `executor-*`, which end within a day of the
+  role being lost) and treat a leadership group (`group`) differently.
+- **Audit entries** are namespaced under the add-on's slug. The actor is the calling pilot
+  (none in a job), the target is the add-on, and the metadata is `{slug, target, detail}`.
+  Limits: detail is a JSON object of at most 4 KB, 120 entries a minute.
+
+Not in this slice: the same data for outside apps through OIDC scopes and `/ext/v1`. That is
+planned separately, with app scopes through the client credentials grant.
+
 ### The network
 
 `fetch(request)` reaches only the hosts in `network.hosts`, approved at install: `https` only,
@@ -236,6 +275,9 @@ replaces the review screen, not the passkey step. Made files carry no Sovrel lic
 - `addon_jobs (addon_id, name, every, next_run_at, last_ok_at, failures, paused)`.
 - `addon_logs (addon_id, at, level, line)`, trimmed to 1,000 per add-on.
 - `addon_consents (addon_id, account_id, esi_categories, agreed_at)`.
+- `addon_fleet_pages (addon_id, unit_id)` and `addons.fleet_pages_limited`: the pages whose
+  fleets an add-on may read, when an admin narrowed it.
+- `addon_usage (addon_id, day, what, count)`: 0.1.3 reads and audit entries per day.
 - Permissions `addon.<slug>.<code>` in `permissions`, removed on uninstall.
 
 ## Build slices

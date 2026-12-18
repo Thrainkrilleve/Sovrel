@@ -1,0 +1,43 @@
+# SPDX-FileCopyrightText: 2026 Thrainkrilleve
+# SPDX-License-Identifier: AGPL-3.0-only
+
+slug = "fleet-rewards"
+name = "R3V-Coin"
+version = "0.1.0"
+description = "Pilots earn R3V-Coin for the fleets they fly and spend it on ships and items in a store. Each corporation, alliance and the coalition can run its own program."
+author = "Sovrel"
+homepage = "https://github.com/Thrainkrilleve/Sovrel/tree/main/addons/fleet-rewards"
+sovrel_version = ">=0.6.7"
+
+# One page: the store front for pilots, with officer tabs for those who may run a program.
+[[pages]]
+path = "store"
+title = "R3V-Coin"
+section = "operations"
+
+[permissions]
+manage = "Run R3V-Coin programs: settings, store items, grants and adjustments"
+fulfil = "Deliver R3V-Coin store orders"
+transfers = "Approve R3V-Coin transfers between pilots"
+
+# Pays coins for fleets that ended, reverses removed PAPs, and returns old transfers.
+[[jobs]]
+name = "earn"
+every = "5m"
+
+[storage]
+quota_mb = 500
+# The coin ledger and the payout markers can be added to, never changed or deleted.
+append_only = ["ledger/", "earn/", "rev/"]
+
+# Item names and the Jita price guide come from ESI's public data.
+[network]
+hosts = ["esi.evetech.net"]
+
+[sovrel]
+members = true
+pages = true
+fleets = true
+
+[ui]
+images = ["images.evetech.net"]

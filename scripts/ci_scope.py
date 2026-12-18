@@ -17,7 +17,7 @@ import argparse
 import sys
 
 WORKFLOW = ".github/workflows/"
-RUST_PREFIXES = ("crates/", "migrations/")
+RUST_PREFIXES = ("crates/", "migrations/", "addons/")
 RUST_FILES = {"Cargo.toml", "Cargo.lock", "deny.toml"}
 WEB_PREFIXES = ("web/",)
 DOCKER_PREFIXES = ("docker/",)
@@ -78,6 +78,7 @@ def self_test() -> None:
     assert not job_needed("deps", docs)
     assert not job_needed("docker", docs)
     assert job_needed("app", ["crates/core-api/src/main.rs"])
+    assert job_needed("app", ["addons/fleet-rewards/src/lib.rs"])
     assert job_needed("app", ["web/src/pages/Groups.tsx"])
     assert job_needed("deps", ["Cargo.lock"])
     assert not job_needed("deps", ["web/src/pages/Groups.tsx"])

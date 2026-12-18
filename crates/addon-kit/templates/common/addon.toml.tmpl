@@ -26,13 +26,22 @@ every = "15m"
 
 [storage]
 quota_mb = 10
+# Keys under these prefixes can be added but never changed or deleted.
+# append_only = ["ledger/"]
 
 # Hosts it may call with fetch, https only.
 # [network]
 # hosts = ["esi.evetech.net"]
 
-# Reading Sovrel: members, ESI tokens pilots agree to lend, a Discord channel.
+# Pictures its pages may load: only EVE's image server is allowed (ships, portraits, logos).
+# [ui]
+# images = ["images.evetech.net"]
+
+# Reading Sovrel: members, ESI tokens pilots agree to lend, a Discord channel, pages, and
+# fleets with who was in them (PAPs).
 # [sovrel]
 # members = true
 # esi_categories = ["location"]
 # discord = true
+# pages = true
+# fleets = true

@@ -200,9 +200,9 @@ export!(Addon);
 Dasselbe in TypeScript:
 
 ```ts
-import { getCaller, log } from "sovrel:addon/host@0.1.2";
-import * as kv from "sovrel:addon/kv@0.1.2";
-import type { Request, Response } from "sovrel:addon/types@0.1.2";
+import { getCaller, log } from "sovrel:addon/host@0.1.3";
+import * as kv from "sovrel:addon/kv@0.1.3";
+import type { Request, Response } from "sovrel:addon/types@0.1.3";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -229,7 +229,7 @@ export function handleRequest(req: Request): Response {
 export function runJob(_name: string): void {}
 ```
 
-Die Version in den Importnamen (`@0.1.2`) ist die WIT-Version in deinem Ordner `wit/`;
+Die Version in den Importnamen (`@0.1.3`) ist die WIT-Version in deinem Ordner `wit/`;
 `sovrel-addon new` schreibt die richtige.
 
 ## Host-Aufrufe
@@ -238,7 +238,7 @@ Alles, was ein Add-on außerhalb seines eigenen Codes tun kann, läuft über die
 sind es aus dem WIT erzeugte Module (`sovrel::addon::kv::get`). In TypeScript sind es Importe:
 
 ```ts
-import * as kv from "sovrel:addon/kv@0.1.2";
+import * as kv from "sovrel:addon/kv@0.1.3";
 ```
 
 Ein Aufruf, der scheitert, liefert in Rust ein `Err` und wirft in TypeScript die Meldung.

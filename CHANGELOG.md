@@ -5,6 +5,32 @@
 
 ## Unreleased
 
+### Added
+
+- **Add-ons can read fleets and pages (add-on interface 0.1.3).** An add-on can now ask to
+  read fleets and who was in them (PAPs), and the corporation, alliance and coalition pages
+  with who belongs to and leads each. It asks with `fleets = true` and `pages = true` under
+  `[sovrel]`, and the admin approves it at install. On the add-on's card an admin can limit
+  fleet reads to chosen pages, and see how much it read in the last 7 days. `page-roles`
+  also says why someone leads a page (CEO, Director or leadership group), so an add-on can
+  give rights to in-game CEOs and Directors.
+- **R3V-Coin add-on (`addons/fleet-rewards`).** Pilots earn coins for the fleets they fly and
+  spend them in a store. Each corporation, alliance and the coalition can run its own program
+  with its own coins. One payout per account per fleet, with coins per fleet type set by
+  managers, a 24 hour hold, 90 days paid back when a program starts, and removed PAPs taken
+  back for 30 days. The store front has a store with pictures and filters, item pages, orders
+  with codes for the in-game contract, a wallet, and transfers and gifts between members that
+  an approver signs off (100 coins per transfer by default). In-game CEOs and Directors run
+  their own program; anyone else needs the add-on's permissions. Every change is audited.
+- **Add-on pages can show EVE pictures.** With `[ui] images = ["images.evetech.net"]` an
+  add-on's pages may load ship renders, portraits and logos from EVE's image server, and from
+  no other site.
+- **Safer add-on storage.** `kv.batch-if` writes only when its checks still hold, so two
+  requests can't spend the same balance. Keys under `[storage] append_only` prefixes can be
+  added but never changed or deleted.
+- **Add-ons can write to the audit log.** `host.audit` adds entries named after the add-on
+  (`addon.<slug>.<action>`). Add-ons built for interface 0.1.2 run unchanged.
+
 ### Changed
 
 - **Refresh checks for a new release.** Refresh on the IT page now also asks GitHub for the
