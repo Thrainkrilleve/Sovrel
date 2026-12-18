@@ -57,6 +57,9 @@
 
 ### Fixed
 
+- **"Link an alt" opens full size again.** On the Overview, the sign-in dialog opened inside
+  the small "Link an alt" tile, as a box with scrollbars. The tile's entrance animation kept the
+  dialog inside it. The dialog is now drawn over the whole page wherever it is opened from.
 - **Red logos no longer turn the site magenta.** The accent colour comes from the
   corporation or alliance logo. A red or amber colour is kept away from the error and warning
   colours, but it was shifted round the colour wheel, so red became magenta and amber became
