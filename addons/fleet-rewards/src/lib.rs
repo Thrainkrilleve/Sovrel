@@ -30,6 +30,8 @@ pub mod store;
 #[cfg(test)]
 mod tests;
 pub mod transfers;
+#[cfg(test)]
+mod ui_check;
 
 #[cfg(target_arch = "wasm32")]
 mod host {
