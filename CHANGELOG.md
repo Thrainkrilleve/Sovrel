@@ -22,6 +22,11 @@
   when reading a package (or an app's manifest) from an address, and GitHub redirects every
   release download, so it failed with "answered 302". It now follows up to 5 redirects, and
   checks every one as it checks the first: https only, public addresses only.
+- **A merge that fails no longer removes Discord roles.** When both accounts were linked to
+  Discord, the account being merged away lost its roles before the merge ran, so a merge
+  refused partway left that account in place without its roles. The roles are now removed
+  only once the merge is done. Removing, moving and merging also no longer report an error
+  for a change that went through.
 
 ## [0.6.7] - 2026-12-18
 

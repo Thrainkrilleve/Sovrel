@@ -115,15 +115,16 @@ pub async fn run_account(
     _resolver: &NameResolver,
     config: &Config,
     lists: &EntityLists,
+    enabled: &[super::rules::StoredRule],
     account: Uuid,
 ) -> Result<(u64, u64), sqlx::Error> {
     let mut ctx = Ctx::new(db, config, lists, account).await?;
     let (mut created, mut updated) = (0, 0);
     let withheld = super::rules::withheld_categories(db, account).await?;
-    let rules: Vec<super::rules::StoredRule> = super::rules::enabled(db)
-        .await?
-        .into_iter()
+    let rules: Vec<super::rules::StoredRule> = enabled
+        .iter()
         .filter(|rule| !super::rules::blocked(rule, &withheld))
+        .cloned()
         .collect();
     let mut keep: Vec<String> = Vec::new();
     let mut matched: std::collections::HashMap<Uuid, i64> = std::collections::HashMap::new();
@@ -392,9 +393,11 @@ async fn run_locked(state: &AppState, force: bool) -> Result<Value, String> {
     .fetch_all(&state.db)
     .await
     .map_err(err)?;
+    // Rules are the same for every account: read once per run, not once per account.
+    let enabled = super::rules::enabled(&state.db).await.map_err(err)?;
     let (mut created, mut updated, mut failed) = (0, 0, 0);
     for account in &accounts {
-        match run_account(&state.db, &state.names, &config, &lists, *account).await {
+        match run_account(&state.db, &state.names, &config, &lists, &enabled, *account).await {
             Ok((c, u)) => {
                 created += c;
                 updated += u;

@@ -553,7 +553,7 @@ pub(crate) fn hr_apply_cookie_ok(vault: &crate::vault::TokenVault, headers: &Hea
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0);
-    mac == hr_apply_mac(vault, exp) && exp > now
+    crate::first_setup::same(mac, &hr_apply_mac(vault, exp)) && exp > now
 }
 
 fn pkce_s256(verifier: &str) -> String {
