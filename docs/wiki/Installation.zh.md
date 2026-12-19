@@ -103,7 +103,7 @@ Caddy 时，它还会设置 `SOVREL_DOMAIN` 和 `COMPOSE_PROFILES=caddy`。使�
 | `status` | 正在运行的服务和最新的备份 |
 | `update [--check] [--yes]` | 更新到此安装程序对应的版本（[Upgrading](Upgrading.md)） |
 | `backup` | 立即备份，并生成异地副本 |
-| `backup-key` | 为没有备份密钥的安装生成密钥对 |
+| `backup-key` | 为没有备份密钥的安装生成密钥对。需要 `-it`：私钥只显示一次，且只在终端中显示 |
 | `restore [<name>] [--yes]` | 不带名称：列出备份文件夹中的备份。带名称：先备份当前数据库，再用该备份替换它（见[备份](Backups.md#restore)） |
 | `logs [--tail N]` | Sovrel 的日志 |
 | `ui` | 浏览器页面 |
