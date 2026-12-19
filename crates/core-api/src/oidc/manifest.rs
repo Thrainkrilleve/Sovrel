@@ -235,45 +235,38 @@ pub struct Fetch {
     pub missing_hint: &'static str,
 }
 
+/// Redirects [`fetch_public`] follows. GitHub release downloads take one.
+const MAX_REDIRECTS: usize = 5;
+
 /// Reads one address for an admin: a public address only (checked after DNS and pinned, so a
-/// second lookup can't move it), no redirects, at most `max_bytes`. A development install
-/// (`PUBLIC_URL` on localhost) may read localhost too.
+/// second lookup can't move it), at most `max_bytes`. Redirects are followed by hand, at most
+/// [`MAX_REDIRECTS`], and every hop gets the same checks as the first: https (or localhost on a
+/// development install), no username, a public address. A development install (`PUBLIC_URL`
+/// on localhost) may read localhost too.
 pub async fn fetch_public(state: &AppState, url: &Url, f: Fetch) -> Result<Vec<u8>, AdminError> {
-    let host = url
-        .host_str()
-        .ok_or_else(|| bad("The address has no host"))?
-        .trim_start_matches('[')
-        .trim_end_matches(']')
-        .to_string();
-    let port = url.port_or_known_default().unwrap_or(443);
-    let addrs: Vec<SocketAddr> = tokio::net::lookup_host((host.as_str(), port))
-        .await
-        .map_err(|_| bad(format!("Couldn't find {host}")))?
-        .collect();
-    let local_ok = dev(state) && is_loopback_host(&host);
-    let Some(addr) = addrs.first().copied() else {
-        return Err(bad(format!("Couldn't find {host}")));
-    };
-    if !local_ok && addrs.iter().any(|a| !public_ip(a.ip())) {
-        return Err(bad(format!(
-            "That address is on a private network; Sovrel only reads a {} from public addresses",
-            f.what
-        )));
-    }
     let what = f.what;
-    let client = reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .timeout(f.timeout)
-        .resolve(&host, addr)
-        .user_agent(concat!("Sovrel/", env!("CARGO_PKG_VERSION")))
-        .build()
-        .map_err(|_| bad(format!("Couldn't read the {what}")))?;
-    let mut resp = client
-        .get(url.clone())
-        .header("Accept", f.accept)
-        .send()
-        .await
-        .map_err(|_| bad(format!("Couldn't reach {host}")))?;
+    let dev = dev(state);
+    let mut url = url.clone();
+    let mut hops = 0;
+    let mut resp = loop {
+        let resp = get_one(&url, &f, dev).await?;
+        if !resp.status().is_redirection() {
+            break resp;
+        }
+        if hops == MAX_REDIRECTS {
+            return Err(bad(format!(
+                "The {what}'s address redirects more than {MAX_REDIRECTS} times"
+            )));
+        }
+        hops += 1;
+        let host = url.host_str().unwrap_or_default().to_string();
+        let location = resp
+            .headers()
+            .get(reqwest::header::LOCATION)
+            .and_then(|v| v.to_str().ok())
+            .ok_or_else(|| bad(format!("{host} redirected without saying where")))?;
+        url = redirect_target(&url, location, dev)?;
+    };
     if !resp.status().is_success() {
         return Err(bad(format!(
             "{url} answered {}{}",
@@ -296,6 +289,61 @@ pub async fn fetch_public(state: &AppState, url: &Url, f: Fetch) -> Result<Vec<u
         }
     }
     Ok(body)
+}
+
+/// Where a redirect leads, if Sovrel may follow it: https, or http to localhost on a
+/// development install, and no username.
+fn redirect_target(from: &Url, location: &str, dev: bool) -> Result<Url, AdminError> {
+    let to = from
+        .join(location)
+        .map_err(|_| bad("The address redirected somewhere that isn't a web address"))?;
+    if !to.username().is_empty() || to.password().is_some() {
+        return Err(bad("The address redirected to one with a username"));
+    }
+    let local = to.host_str().is_some_and(is_loopback_host);
+    match to.scheme() {
+        "https" => Ok(to),
+        "http" if dev && local => Ok(to),
+        _ => Err(bad("The address redirected to one that isn't https://")),
+    }
+}
+
+/// One request, no redirects, to a public address only (pinned after the check).
+async fn get_one(url: &Url, f: &Fetch, dev: bool) -> Result<reqwest::Response, AdminError> {
+    let host = url
+        .host_str()
+        .ok_or_else(|| bad("The address has no host"))?
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .to_string();
+    let port = url.port_or_known_default().unwrap_or(443);
+    let addrs: Vec<SocketAddr> = tokio::net::lookup_host((host.as_str(), port))
+        .await
+        .map_err(|_| bad(format!("Couldn't find {host}")))?
+        .collect();
+    let local_ok = dev && is_loopback_host(&host);
+    let Some(addr) = addrs.first().copied() else {
+        return Err(bad(format!("Couldn't find {host}")));
+    };
+    if !local_ok && addrs.iter().any(|a| !public_ip(a.ip())) {
+        return Err(bad(format!(
+            "That address is on a private network; Sovrel only reads a {} from public addresses",
+            f.what
+        )));
+    }
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(f.timeout)
+        .resolve(&host, addr)
+        .user_agent(concat!("Sovrel/", env!("CARGO_PKG_VERSION")))
+        .build()
+        .map_err(|_| bad(format!("Couldn't read the {}", f.what)))?;
+    client
+        .get(url.clone())
+        .header("Accept", f.accept)
+        .send()
+        .await
+        .map_err(|_| bad(format!("Couldn't reach {host}")))
 }
 
 fn propose(url: &Url, m: Manifest) -> Result<Proposal, AdminError> {
@@ -569,6 +617,30 @@ async fn redeem_code(
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn redirects_only_to_https() {
+        let from =
+            Url::parse("https://github.com/o/r/releases/download/v1/a.sovrel-addon").unwrap();
+        let to = super::redirect_target(
+            &from,
+            "https://release-assets.githubusercontent.com/x?sig=1",
+            false,
+        )
+        .unwrap();
+        assert_eq!(to.host_str(), Some("release-assets.githubusercontent.com"));
+        assert_eq!(
+            super::redirect_target(&from, "/o/r/other", false)
+                .unwrap()
+                .path(),
+            "/o/r/other"
+        );
+        assert!(super::redirect_target(&from, "http://example.com/a", false).is_err());
+        assert!(super::redirect_target(&from, "https://u:p@example.com/a", false).is_err());
+        assert!(super::redirect_target(&from, "file:///etc/passwd", false).is_err());
+        assert!(super::redirect_target(&from, "http://localhost:8080/a", false).is_err());
+        assert!(super::redirect_target(&from, "http://localhost:8080/a", true).is_ok());
+    }
     use super::*;
 
     #[test]
