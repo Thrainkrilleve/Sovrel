@@ -12,6 +12,13 @@
   script's, so the command now refuses before it makes a key. Add `-it`, or use the menu or
   the page.
 
+### Fixed
+
+- **A pilot's page no longer fails after Refresh.** Refresh marked the pilot's data as due with
+  a date the server couldn't read, so the page failed with an error until the data was fetched
+  again, and for good for data no longer fetched. Pilots stuck like that are repaired by
+  migration 0060.
+
 ## [0.6.7] - 2026-12-18
 
 ### Added
