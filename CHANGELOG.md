@@ -18,6 +18,10 @@
   a date the server couldn't read, so the page failed with an error until the data was fetched
   again, and for good for data no longer fetched. Pilots stuck like that are repaired by
   migration 0060.
+- **Installing an add-on from a GitHub release address works.** Sovrel followed no redirects
+  when reading a package (or an app's manifest) from an address, and GitHub redirects every
+  release download, so it failed with "answered 302". It now follows up to 5 redirects, and
+  checks every one as it checks the first: https only, public addresses only.
 - **A merge that fails no longer removes Discord roles.** When both accounts were linked to
   Discord, the account being merged away lost its roles before the merge ran, so a merge
   refused partway left that account in place without its roles. The roles are now removed
