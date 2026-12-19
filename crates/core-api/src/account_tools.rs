@@ -204,10 +204,17 @@ pub(crate) async fn remove_character(
     if let Some(held) = held {
         crate::emergency::spawn_revoke_character(state, actor, held);
     }
-    crate::state_engine::evaluate_account_state(&state.db, owner, ip)
-        .await
-        .map_err(db_error)?;
+    settle(state, owner, ip).await;
     Ok(())
+}
+
+/// Re-evaluates an account's state after a change has committed. A failure here is logged,
+/// not returned: the change is done, and an error would invite a retry that then 404s. The
+/// hourly state run catches up.
+async fn settle(state: &AppState, account: Uuid, ip: Option<IpAddr>) {
+    if let Err(e) = crate::state_engine::evaluate_account_state(&state.db, account, ip).await {
+        tracing::warn!(error = %e, %account, "Could not re-evaluate the account after the change");
+    }
 }
 
 async fn admin_remove_character(
@@ -362,9 +369,7 @@ async fn move_character(
     .await?;
     tx.commit().await.map_err(db_error)?;
     for account in [from, to] {
-        crate::state_engine::evaluate_account_state(&state.db, account, ip)
-            .await
-            .map_err(db_error)?;
+        settle(&state, account, ip).await;
     }
     Ok(StatusCode::NO_CONTENT)
 }
@@ -376,6 +381,55 @@ async fn move_character(
 /// Every table deleted with an account (`ON DELETE CASCADE`), and what a merge does with the
 /// rows of the account that goes. "moved" tables are handled in `merge_into`; "dropped" ones
 /// go with the account. A database test fails when a table is missing here.
+/// Every `ON DELETE SET NULL` column pointing at `accounts`, as `table.column`. `merge_into`
+/// points each at the account that stays (except the append-only audit log). A database test
+/// fails when the schema gains or loses one, so a new column is a choice, not a surprise.
+#[cfg(test)]
+const MERGE_SET_NULL: &[&str] = &[
+    "accounts.state_override_by",
+    "accounts.suspended_by",
+    "addon_discord.set_by",
+    "addons.installed_by",
+    "audit_logs.actor_account_id",
+    "blacklist_entries.account_id",
+    "blacklist_entries.added_by_account",
+    "buyback_programs.updated_by",
+    "corp_wallet_sources.connected_by",
+    "doctrines.created_by",
+    "doctrines.updated_by",
+    "emergency_revoke_jobs.actor_account_id",
+    "fleet_paps.recorded_by",
+    "fleets.created_by",
+    "group_membership_blocks.blocked_by",
+    "group_memberships.added_by",
+    "group_requests.reviewed_by",
+    "home_posts.author_account_id",
+    "home_posts.edited_by",
+    "hr_applications.claimed_by",
+    "hr_applications.decided_by",
+    "hr_review_events.actor_id",
+    "hr_reviews.claimed_by",
+    "import_files.decided_by",
+    "import_files.uploaded_by",
+    "memorials.account_id",
+    "memorials.created_by",
+    "memorials.updated_by",
+    "oidc_clients.created_by",
+    "oidc_setup_codes.created_by",
+    "recruitment_pages.updated_by",
+    "reporter_findings.status_changed_by",
+    "reporter_list_entries.added_by",
+    "reporter_rules.created_by",
+    "reporter_rules.updated_by",
+    "srp_requests.decided_by",
+    "srp_requests.paid_by",
+    "structure_sources.connected_by",
+    "timer_webhooks.set_by",
+    "timers.created_by",
+    "timers.updated_by",
+    "tunnel_config.created_by",
+];
+
 #[cfg(test)]
 const MERGE_CASCADE: &[(&str, &str)] = &[
     ("characters", "moved"),
@@ -500,17 +554,19 @@ async fn merge(
     if source.blacklisted || dest.blacklisted {
         return Err(bad("A blacklisted account can't be merged"));
     }
-    // Both linked to Discord: the one that goes loses its roles; the other is synced after.
-    let both_linked: bool = sqlx::query_scalar(
-        "SELECT COUNT(*) = 2 FROM accounts WHERE id = ANY($1) AND discord_id IS NOT NULL",
+    // Both linked to Discord: the one that goes loses its roles once the merge has committed
+    // (not before: a merge that fails must leave both accounts as they were); the other is
+    // synced after.
+    let strip: Option<i64> = sqlx::query_scalar(
+        "SELECT g.discord_id FROM accounts g, accounts s
+         WHERE g.id = $1 AND s.id = $2
+           AND g.discord_id IS NOT NULL AND s.discord_id IS NOT NULL",
     )
-    .bind([id, input.into])
-    .fetch_one(&state.db)
+    .bind(id)
+    .bind(input.into)
+    .fetch_optional(&state.db)
     .await
     .map_err(db_error)?;
-    if both_linked {
-        crate::discord::strip_roles(&state, id).await;
-    }
     let mut tx = state.db.begin().await.map_err(db_error)?;
     let characters = merge_into(&mut tx, id, input.into).await?;
     crate::discord::queue_sync(&mut tx, input.into)
@@ -527,9 +583,10 @@ async fn merge(
     )
     .await?;
     tx.commit().await.map_err(db_error)?;
-    crate::state_engine::evaluate_account_state(&state.db, input.into, ip)
-        .await
-        .map_err(db_error)?;
+    if let Some(discord_id) = strip {
+        crate::discord::strip_user(&state, discord_id).await;
+    }
+    settle(&state, input.into, ip).await;
     Ok(Json(Merged { characters }))
 }
 
@@ -1042,6 +1099,28 @@ mod tests {
         assert!(
             missing.is_empty(),
             "add these tables to MERGE_CASCADE (and move their rows in merge_into if they should survive): {missing:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn every_set_null_column_is_known() {
+        let Some((db, _lock)) = db().await else {
+            return;
+        };
+        let found: Vec<String> = sqlx::query_scalar(
+            "SELECT c.conrelid::regclass::text || '.' || a.attname FROM pg_constraint c
+             JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY (c.conkey)
+             WHERE c.contype = 'f' AND c.confrelid = 'accounts'::regclass AND c.confdeltype = 'n'
+             ORDER BY 1",
+        )
+        .fetch_all(&db)
+        .await
+        .unwrap();
+        let known: Vec<String> = MERGE_SET_NULL.iter().map(|s| s.to_string()).collect();
+        assert_eq!(
+            found, known,
+            "a merge points these at the account that stays; update MERGE_SET_NULL (and handle \
+             the column in merge_into if it shouldn't follow)"
         );
     }
 

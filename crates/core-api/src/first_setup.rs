@@ -223,7 +223,7 @@ pub(crate) async fn spent(db: &PgPool) -> Result<bool, sqlx::Error> {
 }
 
 /// Compares two digests in constant time.
-fn same(a: &str, b: &str) -> bool {
+pub(crate) fn same(a: &str, b: &str) -> bool {
     a.len() == b.len()
         && a.bytes()
             .zip(b.bytes())

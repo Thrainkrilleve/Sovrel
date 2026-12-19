@@ -629,9 +629,9 @@ pub async fn unlink(
 /// Takes the roles Sovrel gave away from an account's linked Discord user, before the account
 /// is deleted or merged into another. Best effort: they may have left the server already.
 pub async fn strip_roles(state: &AppState, account: Uuid) {
-    let Some(cfg) = &state.config.discord else {
+    if state.config.discord.is_none() {
         return;
-    };
+    }
     let discord_id: Option<i64> =
         sqlx::query_scalar("SELECT discord_id FROM accounts WHERE id = $1")
             .bind(account)
@@ -640,9 +640,18 @@ pub async fn strip_roles(state: &AppState, account: Uuid) {
             .ok()
             .flatten()
             .flatten();
-    if let Some(discord_id) = discord_id
-        && let Err(e) = apply(state, cfg, discord_id, &BTreeSet::new(), None).await
-    {
+    if let Some(discord_id) = discord_id {
+        strip_user(state, discord_id).await;
+    }
+}
+
+/// Removes Sovrel's roles from one Discord user, for an account already gone (a merge reads
+/// the ID first, then strips once the merge has committed).
+pub async fn strip_user(state: &AppState, discord_id: i64) {
+    let Some(cfg) = &state.config.discord else {
+        return;
+    };
+    if let Err(e) = apply(state, cfg, discord_id, &BTreeSet::new(), None).await {
         tracing::warn!(error = %e, "Could not remove Discord roles from a removed account");
     }
 }
