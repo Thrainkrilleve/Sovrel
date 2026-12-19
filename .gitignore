@@ -9,6 +9,9 @@
 .env
 .env.*
 !.env.example
+# Add-on signing keys (`sovrel-addon keygen`). The add-on READMEs put them next to the add-on's
+# folder, inside this checkout; updates must be signed with the same key, so keep it, uncommitted.
+*.key
 
 # Database backups (docker-compose.yml backup service)
 /backups/
