@@ -18,6 +18,10 @@
   a date the server couldn't read, so the page failed with an error until the data was fetched
   again, and for good for data no longer fetched. Pilots stuck like that are repaired by
   migration 0060.
+- **Installing an add-on from a GitHub release address works.** Sovrel followed no redirects
+  when reading a package (or an app's manifest) from an address, and GitHub redirects every
+  release download, so it failed with "answered 302". It now follows up to 5 redirects, and
+  checks every one as it checks the first: https only, public addresses only.
 
 ## [0.6.7] - 2026-12-18
 
