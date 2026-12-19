@@ -79,6 +79,12 @@ fn main() -> ExitCode {
             Ok(())
         }),
         "backup" => ops::backup_now(&ctx, &r),
+        // The secret key is shown once and never stored. Only on a terminal: run without one
+        // (plain `docker run`, a script), it would end up in Docker's log or the script's.
+        // Refused before the key is made, so no install is left with a key nobody saw.
+        "backup-key" if !tty => Err(
+            "backup-key shows the secret key once, so it needs a terminal. Add -it to the docker run line, or use the menu or the page.".into(),
+        ),
         "backup-key" => ops::make_backup_key(&ctx, &r).map(|secret| {
             println!();
             println!(

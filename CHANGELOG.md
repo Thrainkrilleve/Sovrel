@@ -5,6 +5,13 @@
 
 ## Unreleased
 
+### Changed
+
+- **`backup-key` needs a terminal.** The installer shows the new backup secret key once and
+  doesn't store it. Run without a terminal, that line could end up in Docker's log or a
+  script's, so the command now refuses before it makes a key. Add `-it`, or use the menu or
+  the page.
+
 ### Fixed
 
 - **A pilot's page no longer fails after Refresh.** Refresh marked the pilot's data as due with
