@@ -1800,7 +1800,12 @@ async fn profile(
         let cat = s.category.and_then(scopes::category);
         let st = section_state(s.key, &character, &enabled);
         let (data, fetched_at, error) = match (st, stored.get(s.key)) {
-            ("on", Some(r)) => (r.data.clone(), Some(r.fetched_at), r.error.clone()),
+            // A section marked due (the epoch) shows as not fetched until the sweep runs.
+            ("on", Some(r)) => (
+                r.data.clone(),
+                Some(r.fetched_at).filter(|t| t.timestamp() > 0),
+                r.error.clone(),
+            ),
             _ => (None, None, None),
         };
         sections.push(SectionView {
@@ -1974,6 +1979,21 @@ fn collect_ids(section: &str, d: &Value, ids: &mut BTreeSet<i64>, types: &mut BT
 // POST /api/v1/characters/{id}/refresh — the pilot asks for fresh data now
 // ---------------------------------------------------------------------------
 
+/// Marks every section of a character due, at most once a minute. "Due" is the Unix epoch, a
+/// date the sweep treats as long ago. Not `-infinity`: that can't be read back as a date, so
+/// the profile failed until the sweep fetched the section again, and for good for a section
+/// that is no longer fetched.
+pub(crate) async fn mark_due(db: &sqlx::PgPool, character_id: i64) -> Result<u64, sqlx::Error> {
+    Ok(sqlx::query(
+        "UPDATE character_snapshots SET fetched_at = 'epoch'
+         WHERE character_id = $1 AND fetched_at < NOW() - INTERVAL '1 minute'",
+    )
+    .bind(character_id)
+    .execute(db)
+    .await?
+    .rows_affected())
+}
+
 async fn refresh_now(
     State(state): State<AppState>,
     account: CurrentAccount,
@@ -1992,15 +2012,7 @@ async fn refresh_now(
     if !owned {
         return Err(not_found("Character"));
     }
-    // Mark every section due, then make sure a sweep runs soon. At most once a minute.
-    sqlx::query(
-        "UPDATE character_snapshots SET fetched_at = '-infinity'
-         WHERE character_id = $1 AND fetched_at < NOW() - INTERVAL '1 minute'",
-    )
-    .bind(id)
-    .execute(&state.db)
-    .await
-    .map_err(db_error)?;
+    mark_due(&state.db, id).await.map_err(db_error)?;
     if let Err(e) =
         esi_engine::worker::enqueue_unless_waiting(&state.db, SWEEP_QUEUE, "standard", 3).await
     {
@@ -2218,6 +2230,70 @@ mod tests {
 
         sqlx::query("DELETE FROM accounts WHERE id = $1")
             .bind(acc)
+            .execute(&db)
+            .await
+            .unwrap();
+    }
+
+    /// Refresh marks sections due; the profile must still read them (it failed on -infinity).
+    #[tokio::test]
+    async fn a_section_marked_due_still_reads() {
+        let url = match std::env::var("DATABASE_URL") {
+            Ok(url) if !url.trim().is_empty() => url,
+            _ => {
+                if std::env::var("CI").is_ok_and(|v| v.eq_ignore_ascii_case("true")) {
+                    panic!("DATABASE_URL is unset and CI=true: this test must run");
+                }
+                eprintln!("DATABASE_URL not set; skipping");
+                return;
+            }
+        };
+        let _lock = crate::exclusive_db_test(&url).await;
+        let db = sqlx::PgPool::connect(&url).await.expect("connect");
+        sqlx::migrate!("../../migrations")
+            .run(&db)
+            .await
+            .expect("migrate");
+        let cid: i64 = 9_100_000_601;
+        let account: uuid::Uuid =
+            sqlx::query_scalar("INSERT INTO accounts DEFAULT VALUES RETURNING id")
+                .fetch_one(&db)
+                .await
+                .unwrap();
+        sqlx::query("DELETE FROM characters WHERE character_id = $1")
+            .bind(cid)
+            .execute(&db)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO characters (character_id, account_id, character_name, owner_hash, is_main, corporation_id)
+             VALUES ($1, $2, 'Example Pilot', 'h', TRUE, 9800000001)",
+        )
+        .bind(cid)
+        .bind(account)
+        .execute(&db)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO character_snapshots (character_id, section, data, fetched_at)
+             VALUES ($1, 'test', '{}'::jsonb, NOW() - INTERVAL '1 hour')",
+        )
+        .bind(cid)
+        .execute(&db)
+        .await
+        .unwrap();
+        assert_eq!(super::mark_due(&db, cid).await.unwrap(), 1);
+        let rows: Vec<super::Stored> = sqlx::query_as(
+            "SELECT section, data, fetched_at, error FROM character_snapshots WHERE character_id = $1",
+        )
+        .bind(cid)
+        .fetch_all(&db)
+        .await
+        .expect("a section marked due must decode");
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].fetched_at.timestamp(), 0);
+        sqlx::query("DELETE FROM accounts WHERE id = $1")
+            .bind(account)
             .execute(&db)
             .await
             .unwrap();

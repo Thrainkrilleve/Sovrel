@@ -14,6 +14,10 @@
 
 ### Fixed
 
+- **A pilot's page no longer fails after Refresh.** Refresh marked the pilot's data as due with
+  a date the server couldn't read, so the page failed with an error until the data was fetched
+  again, and for good for data no longer fetched. Pilots stuck like that are repaired by
+  migration 0060.
 - **Installing an add-on from a GitHub release address works.** Sovrel followed no redirects
   when reading a package (or an app's manifest) from an address, and GitHub redirects every
   release download, so it failed with "answered 302". It now follows up to 5 redirects, and
