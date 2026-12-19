@@ -23,7 +23,7 @@ To make sure an install never sends it, whatever the switch says, set `TELEMETRY
 {
   "schema": 1,
   "install_id": "5f0c6c1e-8a43-4f61-9d3c-2a7b9b4f2c11",
-  "version": "0.6.7",
+  "version": "0.6.8",
   "counts": {
     "server_errors": 0,
     "job_failures": 3,

@@ -5,6 +5,8 @@
 
 ## Unreleased
 
+## [0.6.8] - 2026-12-19
+
 ### Changed
 
 - **`backup-key` needs a terminal.** The installer shows the new backup secret key once and

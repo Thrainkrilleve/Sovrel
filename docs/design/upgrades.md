@@ -53,7 +53,7 @@ upgrade breaks a running service. Two kinds of change need different handling:
    versions.
 5. **The CI copies of the Postgres tag are invisible to Dependabot** (`docker run` in workflows),
    so they drift unless someone moves them by hand.
-6. **The locally built cloudflared image** (`ghcr.io/thrainkrilleve/sovrel-cloudflared:v0.6.7`)
+6. **The locally built cloudflared image** (`ghcr.io/thrainkrilleve/sovrel-cloudflared:v0.6.8`)
    is rebuilt only when its tag changes, so it also misses Debian fixes between releases.
 
 ## Minor and patch releases: automatic
