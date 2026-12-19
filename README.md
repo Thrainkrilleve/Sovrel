@@ -109,7 +109,7 @@ Delete `backup-identity/` after the secret is in the password manager. Then star
 docker compose up -d
 ```
 
-Open <http://localhost:8080> and sign in with EVE. The first start also writes `backups/sovrel-….dump.age`. Windows, the signed image, and HTTPS are in the [Installation guide](https://docs.thrainkrill.space/wiki/Installation/). `docker-compose.yml` runs `ghcr.io/thrainkrilleve/sovrel:v0.6.7` unless `SOVREL_IMAGE` is set.
+Open <http://localhost:8080> and sign in with EVE. The first start also writes `backups/sovrel-….dump.age`. Windows, the signed image, and HTTPS are in the [Installation guide](https://docs.thrainkrill.space/wiki/Installation/). `docker-compose.yml` runs `ghcr.io/thrainkrilleve/sovrel:v0.6.8` unless `SOVREL_IMAGE` is set.
 
 ## Contributing
 
