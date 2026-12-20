@@ -21,7 +21,7 @@ planned host tool ([IT operations](it-operations.md)). For operators, the guides
 
 The image holds a static Rust program (`crates/installer`, built as `sovrel-installer`), the
 release's compose file, `.env.example`, `manual-step.txt` and the older shell installer
-(`sovrel-install.sh`, which still writes `.env` for `init` and `upgrade`), plus the `docker`
+(`sovrel-install.sh`, which still does `upgrade`), plus the `docker`
 CLI with the compose plugin, `cosign` and `age`. The program is built natively per platform in
 its own image (`tool.Dockerfile`); the installer image only copies files, so both platforms
 build without emulation.
@@ -35,7 +35,8 @@ page explains nothing else needs it.
 |---|---|
 | `docker run -it …` with no command | Menus (`dialoguer`), with "Use the browser page instead" |
 | no terminal, or `ui` | The page |
-| `init`, `upgrade` | The shell installer, unchanged |
+| `init` | A new install: the questions, `.env`, the keys and the setup link, from `crates/setup` (shared with bare-metal `sovrel setup`) |
+| `upgrade` | The shell installer, unchanged |
 | `start`, `status`, `update`, `update policy`, `update auto`, `rollback`, `doctor`, `backup`, `backup list`, `backup export`, `backup-key`, `restore`, `logs` | One task, then exit. `status` and `doctor --json` print JSON |
 
 ### Paths on the host

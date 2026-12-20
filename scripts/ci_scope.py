@@ -40,7 +40,7 @@ def _hits(path: str) -> set[str]:
         ".github/workflows/ci.yml",
     }:
         hit.add("backup")
-    if path.startswith(("docker/backup/", "docker/installer/", "docker/postgres/", "crates/installer/")) or path in {
+    if path.startswith(("docker/backup/", "docker/installer/", "docker/postgres/", "crates/installer/", "crates/setup/")) or path in {
         "docker-compose.yml",
         ".env.example",
         ".dockerignore",
@@ -98,6 +98,7 @@ def self_test() -> None:
     assert not job_needed("installer", ["docs/wiki/Installation.md"])
     assert not job_needed("installer", ["crates/core-api/src/main.rs"])
     assert job_needed("installer", ["crates/installer/src/update.rs"])
+    assert job_needed("installer", ["crates/setup/src/lib.rs"])
     assert job_needed("installer", ["scripts/test-installer-update.sh"])
     assert job_needed("app", [])
     print("ci_scope self-test ok")

@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Thrainkrilleve
+# SPDX-License-Identifier: AGPL-3.0-only
+
+# What a new Sovrel install needs, shared by the installer image's `init` and the bare-metal
+# `sovrel setup` (bare-metal slice 5): the questions and their checks, the generated secrets,
+# the backup key pair, `.env` from `.env.example`, the setup link and the text shown once.
+# No Docker and no prompts here: each front end asks in its own way.
+[package]
+name = "sovrel-setup"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lib]
+name = "sovrel_setup"
+
+[dependencies]
+rand.workspace = true
+serde.workspace = true

@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Thrainkrilleve
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! Reading `.env`, `.env.example` and compose files as text. The installer's shell script
-//! (`docker/installer/sovrel-install.sh`) follows the same rules, so both agree on what a
-//! file says.
+//! Reading `.env`, `.env.example` and compose files as text. `get` and `set` come from
+//! `sovrel-setup`, which bare-metal setup shares; the shell script's `upgrade`
+//! (`docker/installer/sovrel-install.sh`) follows the same rules.
 
 use std::sync::LazyLock;
 
@@ -16,40 +16,7 @@ static POSTGRES_MAJOR: LazyLock<Regex> =
 static KEY_LINE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^([A-Z][A-Z0-9_]*)=(.*)$").expect("valid regex"));
 
-/// The value of an uncommented `KEY=` line. The last one wins, as in Compose.
-pub fn get(text: &str, key: &str) -> Option<String> {
-    let prefix = format!("{key}=");
-    text.lines()
-        .rev()
-        .find_map(|l| l.strip_prefix(&prefix))
-        .map(str::to_string)
-}
-
-/// Replaces `KEY=`'s line, or appends one.
-pub fn set(text: &str, key: &str, value: &str) -> String {
-    let prefix = format!("{key}=");
-    let mut out = String::with_capacity(text.len() + key.len() + value.len() + 2);
-    let mut done = false;
-    for line in text.lines() {
-        if line.starts_with(&prefix) {
-            if !done {
-                out.push_str(&prefix);
-                out.push_str(value);
-                out.push('\n');
-                done = true;
-            }
-            continue;
-        }
-        out.push_str(line);
-        out.push('\n');
-    }
-    if !done {
-        out.push_str(&prefix);
-        out.push_str(value);
-        out.push('\n');
-    }
-    out
-}
+pub use sovrel_setup::envfile::{get, set};
 
 /// The Sovrel release a compose file runs, such as `v0.7.0`.
 pub fn sovrel_version(compose: &str) -> Option<String> {
@@ -138,17 +105,6 @@ pub fn host_join(host_dir: &str, path: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn get_and_set() {
-        let text = "# A=commented\nA=1\nB=\nA=2\n";
-        assert_eq!(get(text, "A").as_deref(), Some("2"));
-        assert_eq!(get(text, "B").as_deref(), Some(""));
-        assert_eq!(get(text, "C"), None);
-        let out = set(text, "A", "x y");
-        assert_eq!(out, "# A=commented\nA=x y\nB=\n");
-        assert_eq!(set("B=1\n", "C", "2"), "B=1\nC=2\n");
-    }
 
     #[test]
     fn versions() {
