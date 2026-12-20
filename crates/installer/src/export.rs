@@ -89,6 +89,10 @@ pub fn run(ctx: &Ctx, name: &str, folder: Option<&str>, r: &dyn Report) -> Res<S
         "--rm",
         "--no-deps",
         "-T",
+        // The service drops every capability but DAC_OVERRIDE; giving the copy to the
+        // folder's owner needs CHOWN, for this one run only.
+        "--cap-add",
+        "CHOWN",
         "-v",
         &format!("{host}:/export"),
         "--entrypoint",
