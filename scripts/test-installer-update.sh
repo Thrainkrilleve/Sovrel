@@ -241,7 +241,11 @@ step "backup list and export"
 installer v0.0.2 backup list >"$WORK/list.txt"
 grep -q "^$name " "$WORK/list.txt" || fail "backup list does not show $name"
 installer v0.0.2 backup export "$name"
-cmp "$INSTALL/backups/$name" "$INSTALL/exports/$name" || fail "the exported copy differs from the backup"
+# Backups are root's (mode 600, written by the backup container), so the original is hashed in
+# there. The copy belongs to the folder's owner, this user, who must be able to read it.
+orig=$(compose exec -T backup sha256sum "/backups/$name" | cut -d' ' -f1)
+copy=$(sha256sum "$INSTALL/exports/$name" | cut -d' ' -f1) || fail "the exported copy isn't readable by the folder's owner"
+[ -n "$orig" ] && [ "$orig" = "$copy" ] || fail "the exported copy differs from the backup"
 if installer v0.0.2 backup export "$name" >"$WORK/export2.log" 2>&1; then fail "an export overwrote an existing file"; fi
 if installer v0.0.2 backup export "$name" ../outside >/dev/null 2>&1; then fail "an export outside the folder was accepted"; fi
 
