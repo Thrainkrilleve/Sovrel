@@ -631,7 +631,7 @@ jobs:
           before=$(pg_lsclusters --no-header 2>/dev/null || true)
           curl -fsSL http://127.0.0.1:8765/install.sh \
             | sudo -E SOVREL_RELEASE_URL=http://127.0.0.1:8765 sh -s -- \
-                --public-url http://localhost:8080 --https none --yes </dev/null
+                --public-url http://localhost:8080 --https none --yes
           sudo sovrel doctor
           sudo sovrel setup --yes </dev/null
           sudo sovrel doctor
