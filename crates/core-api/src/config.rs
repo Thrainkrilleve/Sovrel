@@ -101,11 +101,10 @@ impl DiscordConfig {
     }
 
     fn from_env() -> Result<Option<Self>, String> {
-        let get = |k: &str| {
-            env::var(k)
-                .ok()
+        let get = |k: &str| -> Result<Option<String>, String> {
+            Ok(crate::secrets::var(k)?
                 .map(|v| v.trim().to_string())
-                .filter(|v| !v.is_empty())
+                .filter(|v| !v.is_empty()))
         };
         let keys = [
             "DISCORD_CLIENT_ID",
@@ -113,7 +112,7 @@ impl DiscordConfig {
             "DISCORD_BOT_TOKEN",
             "DISCORD_GUILD_ID",
         ];
-        let values: Vec<Option<String>> = keys.iter().map(|k| get(k)).collect();
+        let values: Vec<Option<String>> = keys.iter().map(|k| get(k)).collect::<Result<_, _>>()?;
         if values.iter().all(Option::is_none) {
             return Ok(None);
         }
@@ -141,7 +140,7 @@ impl DiscordConfig {
             client_secret: client_secret.unwrap(),
             bot_token: bot_token.unwrap(),
             guild_id,
-            set_nicknames: get("DISCORD_SET_NICKNAMES")
+            set_nicknames: get("DISCORD_SET_NICKNAMES")?
                 .map(|v| !v.eq_ignore_ascii_case("false"))
                 .unwrap_or(true),
             api_base: DISCORD_API_BASE.to_string(),
@@ -180,13 +179,12 @@ impl AppConfig {
             );
         }
 
-        let database_url = env::var("DATABASE_URL")
-            .map_err(|_| "DATABASE_URL environment variable is required".to_string())?;
+        let database_url = crate::secrets::var("DATABASE_URL")?
+            .ok_or_else(|| "DATABASE_URL (or DATABASE_URL_FILE) is required".to_string())?;
         let dev_single_role = env::var("SOVREL_DEV_SINGLE_ROLE")
             .map(|v| v.eq_ignore_ascii_case("true"))
             .unwrap_or(false);
-        let database_migrate_url = env::var("DATABASE_MIGRATE_URL")
-            .ok()
+        let database_migrate_url = crate::secrets::var("DATABASE_MIGRATE_URL")?
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty());
         if database_migrate_url.is_none() && !dev_single_role {
@@ -201,8 +199,7 @@ impl AppConfig {
             .unwrap_or_default()
             .trim()
             .to_string();
-        let eve_client_secret = env::var("EVE_CLIENT_SECRET")
-            .ok()
+        let eve_client_secret = crate::secrets::var("EVE_CLIENT_SECRET")?
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty());
         if eve_client_secret.is_none() {
@@ -213,8 +210,9 @@ impl AppConfig {
             );
         }
 
-        let vault_master_keys = env::var("VAULT_MASTER_KEYS")
-            .map_err(|_| "VAULT_MASTER_KEYS environment variable is required".to_string())?;
+        let vault_master_keys = crate::secrets::var("VAULT_MASTER_KEYS")?.ok_or_else(|| {
+            "VAULT_MASTER_KEYS (or VAULT_MASTER_KEYS_FILE) is required".to_string()
+        })?;
 
         // A binary started with no .env must not listen on every interface. Compose sets
         // BIND_ADDR=0.0.0.0:8080 inside the container so the published loopback port works.
@@ -332,8 +330,9 @@ impl AppConfig {
             );
         }
 
-        let setup_token =
-            crate::first_setup::parse_setup_token(env::var("SOVREL_SETUP_TOKEN").ok().as_deref())?;
+        let setup_token = crate::first_setup::parse_setup_token(
+            crate::secrets::var("SOVREL_SETUP_TOKEN")?.as_deref(),
+        )?;
         let telemetry_url = parse_telemetry_url(env::var("TELEMETRY_URL").ok().as_deref())?;
         let update_check = parse_update_check(env::var("UPDATE_CHECK").ok().as_deref())?;
 

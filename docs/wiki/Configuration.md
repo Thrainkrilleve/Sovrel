@@ -24,6 +24,23 @@ The rest of `.env` configures Compose and the other services: `SOVREL_IMAGE`, th
 passwords, `SOVREL_DOMAIN` for Caddy, `CLOUDFLARE_TUNNEL_TOKEN` for the connector,
 `SOVREL_PORT`, the `BACKUP_*` settings, and `OPS_DISCORD_WEBHOOK`. Those backup settings are passed to the `backup` service, not to `sovrel`.
 
+## Secrets from files
+
+Seven settings hold secrets: `DATABASE_URL`, `DATABASE_MIGRATE_URL`, `EVE_CLIENT_SECRET`, `VAULT_MASTER_KEYS`, `DISCORD_CLIENT_SECRET`, `DISCORD_BOT_TOKEN`, `SOVREL_SETUP_TOKEN`. Each can also come from a file, so the value
+isn't in the process's environment (where `docker inspect` and `/proc/<pid>/environ` show it).
+For each one, the first of these that is set wins:
+
+1. `$CREDENTIALS_DIRECTORY/<name>`: a systemd credential (`LoadCredential=`), named in lower
+   case with dashes, for example `vault-master-keys`.
+2. `<NAME>_FILE`: the path to a file holding the value, for example
+   `VAULT_MASTER_KEYS_FILE=/run/secrets/vault-master-keys` with Compose secrets.
+3. `<NAME>`: the setting itself, as in `.env`.
+
+Setting both `<NAME>_FILE` and `<NAME>` stops Sovrel at start with a message saying so. A line
+break at the end of the file is ignored. The standard `docker-compose.yml` still passes these
+through the environment; files are for your own override, a systemd unit, or running the
+binary by hand. The same applies to `core-api superadmin`, `mfa-reset` and `admin`.
+
 ## Reference
 
 | Variable | Required | Default | What it does |

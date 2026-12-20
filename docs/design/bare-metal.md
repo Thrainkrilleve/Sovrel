@@ -3,7 +3,7 @@
 
 # Bare-metal install
 
-Status: **draft plan, 2026-12-20, with the full build plan.** Nothing here is built. The decisions marked **Open** wait for
+Status: **draft plan, 2026-12-20, with the full build plan.** Built so far: slice 1 (secrets from files). The decisions marked **Open** wait for
 the owner. It extends [IT operations](it-operations.md), which defines the host commands and the
 update steps, [Installer](installer.md), which built the first of them for Docker, and
 [Keeping every component current](upgrades.md).
@@ -621,7 +621,7 @@ Short experiments, each answered in this doc before the slice that depends on it
 
 | # | Slice | Delivers | Tested by | Size |
 |---|---|---|---|---|
-| 1 | **Secrets from files** | Every secret readable from `$CREDENTIALS_DIRECTORY/<name>` or `<NAME>_FILE`, falling back to the variable. Docker can move secrets out of `.env` later | Unit tests for the order of precedence; Docker CI unchanged | S |
+| 1 | **Secrets from files** (built) | Every secret readable from `$CREDENTIALS_DIRECTORY/<name>` or `<NAME>_FILE`, falling back to the variable. Docker can move secrets out of `.env` later | Unit tests for the order of precedence; Docker CI unchanged | S |
 | 2 | **Migrations as a step** | `sovrel migrate` as the schema owner; the app starts without migrating and without the owner password (IT operations slice 2). The installer's `update` calls `migrate`. On start the app compares the schema with what it knows: older refuses ("run `sovrel migrate`"), newer refuses ("restore the pre-update backup, or update"), both with a clear message | Existing upgrade and installer-update tests; tests for a schema older and a schema newer than the binary; `rollback` after a migrating update still restores the backup and starts | M |
 | 3 | **Listeners and per-listener trust** | `LISTEN=` with several listeners, Unix sockets on Linux, ports on Windows, each with its own header trust. Docker defaults keep today's behaviour | Integration tests: each listener honours only its own header; a spoofed header on the others is ignored | M |
 | 4 | **Release verification library** | A small crate that checks a Sigstore bundle against the release workflow's identity, used later by `update` on both installs | Real bundles from past releases pass; a tampered file, another identity, and a wrong bundle fail | M |

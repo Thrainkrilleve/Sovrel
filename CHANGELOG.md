@@ -7,6 +7,12 @@
 
 ### Added
 
+- **Secrets from files.** The seven settings that hold secrets (`DATABASE_URL`,
+  `DATABASE_MIGRATE_URL`, `EVE_CLIENT_SECRET`, `VAULT_MASTER_KEYS`, `DISCORD_CLIENT_SECRET`,
+  `DISCORD_BOT_TOKEN`, `SOVREL_SETUP_TOKEN`) can come from a systemd credential
+  (`$CREDENTIALS_DIRECTORY/<name>`) or a `<NAME>_FILE` path instead of the environment.
+  Setting both `<NAME>_FILE` and `<NAME>` is refused. The standard Compose file is unchanged.
+  The first slice of the bare-metal install.
 - **The installer can undo an update.** `rollback`, or **Undo the last update** in the menus
   and on the page, goes back to the release before the last finished update. Each update now
   keeps that release's `docker-compose.yml` and `.env`, and the name of the backup it took
