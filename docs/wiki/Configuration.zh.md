@@ -20,6 +20,21 @@ Sovrel 从环境变量读取设置。使用 Docker Compose 时，把它们写在
 `.env` 中的其余设置用于配置 Compose 和其他服务：`SOVREL_IMAGE`、数据库密码、供 Caddy 使用的 `SOVREL_DOMAIN`、
 供连接器使用的 `CLOUDFLARE_TUNNEL_TOKEN`、`SOVREL_PORT`，以及 `BACKUP_*` 设置。
 
+## 从文件读取机密
+
+有七个设置保存机密：`DATABASE_URL`, `DATABASE_MIGRATE_URL`, `EVE_CLIENT_SECRET`, `VAULT_MASTER_KEYS`, `DISCORD_CLIENT_SECRET`, `DISCORD_BOT_TOKEN`, `SOVREL_SETUP_TOKEN`。每一个都可以从文件读取，这样值就不会出现在进程的环境中
+（`docker inspect` 和 `/proc/<pid>/environ` 会显示环境）。对每个设置，按下面的顺序取第一个已设置的：
+
+1. `$CREDENTIALS_DIRECTORY/<name>`：systemd 凭据（`LoadCredential=`），名称为小写加连字符，
+   例如 `vault-master-keys`。
+2. `<NAME>_FILE`：保存该值的文件路径，例如配合 Compose secrets 使用
+   `VAULT_MASTER_KEYS_FILE=/run/secrets/vault-master-keys`。
+3. `<NAME>`：设置本身，与 `.env` 中一样。
+
+同时设置 `<NAME>_FILE` 和 `<NAME>` 时，Sovrel 不会启动，并会说明原因。文件末尾的换行会被忽略。
+自带的 `docker-compose.yml` 仍通过环境传递这些值；文件适用于你自己的 override、systemd unit
+或手动运行程序。`core-api superadmin`、`mfa-reset` 和 `admin` 也同样适用。
+
 ## 参考
 
 | 变量 | 必需 | 默认值 | 作用 |

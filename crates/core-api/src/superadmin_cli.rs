@@ -38,9 +38,16 @@ pub async fn run(args: &[String]) -> i32 {
         eprintln!("{USAGE}");
         return 2;
     }
-    let Ok(url) = std::env::var("DATABASE_URL") else {
-        eprintln!("DATABASE_URL is not set");
-        return 2;
+    let url = match crate::secrets::var("DATABASE_URL") {
+        Ok(Some(url)) => url,
+        Ok(None) => {
+            eprintln!("DATABASE_URL is not set");
+            return 2;
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            return 2;
+        }
     };
     let db = match PgPool::connect(&url).await {
         Ok(db) => db,

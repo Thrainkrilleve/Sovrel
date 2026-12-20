@@ -26,6 +26,24 @@ Der Rest von `.env` konfiguriert Compose und die anderen Dienste: `SOVREL_IMAGE`
 Datenbankpasswörter, `SOVREL_DOMAIN` für Caddy, `CLOUDFLARE_TUNNEL_TOKEN` für den Connector,
 `SOVREL_PORT` und die Einstellungen `BACKUP_*`.
 
+## Geheimnisse aus Dateien
+
+Sieben Einstellungen enthalten Geheimnisse: `DATABASE_URL`, `DATABASE_MIGRATE_URL`, `EVE_CLIENT_SECRET`, `VAULT_MASTER_KEYS`, `DISCORD_CLIENT_SECRET`, `DISCORD_BOT_TOKEN`, `SOVREL_SETUP_TOKEN`. Jede kann auch aus einer Datei kommen,
+damit der Wert nicht in der Umgebung des Prozesses steht (wo `docker inspect` und
+`/proc/<pid>/environ` ihn zeigen). Für jede gilt das Erste, das gesetzt ist:
+
+1. `$CREDENTIALS_DIRECTORY/<name>`: ein systemd-Credential (`LoadCredential=`), klein und mit
+   Bindestrichen benannt, zum Beispiel `vault-master-keys`.
+2. `<NAME>_FILE`: der Pfad zu einer Datei mit dem Wert, zum Beispiel
+   `VAULT_MASTER_KEYS_FILE=/run/secrets/vault-master-keys` mit Compose-Secrets.
+3. `<NAME>`: die Einstellung selbst, wie in `.env`.
+
+Sind `<NAME>_FILE` und `<NAME>` beide gesetzt, startet Sovrel nicht und sagt das. Ein
+Zeilenumbruch am Ende der Datei wird ignoriert. Die mitgelieferte `docker-compose.yml` gibt
+diese Werte weiterhin über die Umgebung weiter; Dateien sind für dein eigenes Override, eine
+systemd-Unit oder ein von Hand gestartetes Programm. Das gilt auch für `core-api superadmin`,
+`mfa-reset` und `admin`.
+
 ## Referenz
 
 | Variable | Erforderlich | Standard | Was sie tut |

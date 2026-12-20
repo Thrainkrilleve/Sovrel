@@ -26,6 +26,23 @@ Compose пересоздаёт контейнеры, у которых изме�
 данных, `SOVREL_DOMAIN` для Caddy, `CLOUDFLARE_TUNNEL_TOKEN` для коннектора,
 `SOVREL_PORT` и настройки `BACKUP_*`.
 
+## Секреты из файлов
+
+Семь настроек содержат секреты: `DATABASE_URL`, `DATABASE_MIGRATE_URL`, `EVE_CLIENT_SECRET`, `VAULT_MASTER_KEYS`, `DISCORD_CLIENT_SECRET`, `DISCORD_BOT_TOKEN`, `SOVREL_SETUP_TOKEN`. Каждую можно брать и из файла, чтобы значения не
+было в окружении процесса (где его показывают `docker inspect` и `/proc/<pid>/environ`).
+Для каждой побеждает первое, что задано:
+
+1. `$CREDENTIALS_DIRECTORY/<name>`: учётные данные systemd (`LoadCredential=`), имя в нижнем
+   регистре через дефисы, например `vault-master-keys`.
+2. `<NAME>_FILE`: путь к файлу со значением, например
+   `VAULT_MASTER_KEYS_FILE=/run/secrets/vault-master-keys` с секретами Compose.
+3. `<NAME>`: сама настройка, как в `.env`.
+
+Если заданы и `<NAME>_FILE`, и `<NAME>`, Sovrel не запустится и скажет об этом. Перевод строки
+в конце файла не учитывается. Стандартный `docker-compose.yml` по-прежнему передаёт эти
+значения через окружение; файлы нужны для своего override, unit-файла systemd или ручного
+запуска. То же относится к `core-api superadmin`, `mfa-reset` и `admin`.
+
 ## Справочник
 
 | Переменная | Обязательна | По умолчанию | Что делает |

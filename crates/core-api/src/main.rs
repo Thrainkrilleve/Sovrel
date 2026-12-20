@@ -44,6 +44,7 @@ mod recruitment;
 mod reporter;
 mod routes;
 mod scopes;
+mod secrets;
 mod session;
 mod smart_groups;
 mod srp;
@@ -538,9 +539,16 @@ async fn mfa_reset(name: String) -> i32 {
         eprintln!("usage: core-api mfa-reset <main character name>");
         return 2;
     }
-    let Ok(url) = std::env::var("DATABASE_URL") else {
-        eprintln!("DATABASE_URL is not set");
-        return 2;
+    let url = match secrets::var("DATABASE_URL") {
+        Ok(Some(url)) => url,
+        Ok(None) => {
+            eprintln!("DATABASE_URL is not set");
+            return 2;
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            return 2;
+        }
     };
     let db = match sqlx::PgPool::connect(&url).await {
         Ok(db) => db,

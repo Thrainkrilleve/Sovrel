@@ -74,14 +74,16 @@ struct Ctx {
 impl Ctx {
     async fn connect() -> Result<Ctx, String> {
         // The schema owner when there is one, like migrations.
-        let url = std::env::var("DATABASE_MIGRATE_URL")
-            .or_else(|_| std::env::var("DATABASE_URL"))
-            .map_err(|_| "DATABASE_URL is not set".to_string())?;
+        let url = match crate::secrets::var("DATABASE_MIGRATE_URL")? {
+            Some(url) => url,
+            None => crate::secrets::var("DATABASE_URL")?
+                .ok_or_else(|| "DATABASE_URL is not set".to_string())?,
+        };
         let db = PgPool::connect(&url)
             .await
             .map_err(|e| format!("can't reach the database: {e}"))?;
-        let keys = std::env::var("VAULT_MASTER_KEYS")
-            .map_err(|_| "VAULT_MASTER_KEYS is not set".to_string())?;
+        let keys = crate::secrets::var("VAULT_MASTER_KEYS")?
+            .ok_or_else(|| "VAULT_MASTER_KEYS is not set".to_string())?;
         let vault = TokenVault::from_env_str(&keys).map_err(|e| format!("vault: {e:?}"))?;
         Ok(Ctx {
             db,
