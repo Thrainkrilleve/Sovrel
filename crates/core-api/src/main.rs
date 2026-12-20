@@ -30,6 +30,7 @@ mod installer_update;
 mod it;
 mod jobs;
 mod leadership;
+mod listen;
 mod local_admin;
 mod local_admin_cli;
 mod memorial;
@@ -95,7 +96,6 @@ use esi_engine::{
 use rust_embed::Embed;
 use sqlx::{PgPool, postgres::PgPoolOptions};
 use std::{
-    net::SocketAddr,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -436,20 +436,21 @@ async fn async_main(
         )
         .with_state(state);
 
-    let listener = tokio::net::TcpListener::bind(&config.bind_addr).await?;
-    session::set_local_port(listener.local_addr()?.port());
-    tracing::info!(
-        bind = %config.bind_addr,
-        public_url = %config.public_url,
-        "Sovrel core-api listening"
-    );
-
-    // ConnectInfo exposes the TCP peer so client_ip can apply TRUSTED_PROXIES.
-    axum::serve(
-        listener,
-        app.into_make_service_with_connect_info::<SocketAddr>(),
-    )
-    .await?;
+    let mut bound = Vec::with_capacity(config.listen.len());
+    for l in &config.listen {
+        let b = listen::bind(l)
+            .await
+            .map_err(|e| format!("can't listen on {l}: {e}"))?;
+        tracing::info!(listener = %l, public_url = %config.public_url, "Sovrel core-api listening");
+        bound.push(b);
+    }
+    // Same-origin checks accept pages served on Sovrel's own loopback port.
+    if let Some(port) = bound.iter().find_map(listen::Bound::tcp_port) {
+        session::set_local_port(port);
+    }
+    // Each request carries its listener; TCP listeners also carry the peer (ConnectInfo), so
+    // client_ip can apply the listener's trust.
+    listen::serve(bound, app).await?;
     Ok(())
 }
 

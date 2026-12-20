@@ -3,7 +3,7 @@
 
 # Bare-metal install
 
-Status: **draft plan, 2026-12-20, with the full build plan.** Built so far: slice 1 (secrets from files), slice 2 (migrations as a step) and slice 4 (release verification library). Phase 0 spikes 0.1 and 0.5 are answered (see [Phase 0](#phase-0-check-the-unknowns-no-product-code)). The decisions marked **Open** wait for
+Status: **draft plan, 2026-12-20, with the full build plan.** Built so far: slices 1 (secrets from files), 2 (migrations as a step), 3 (listeners and per-listener trust) and 4 (release verification library). Phase 0 spikes 0.1 and 0.5 are answered (see [Phase 0](#phase-0-check-the-unknowns-no-product-code)). The decisions marked **Open** wait for
 the owner. It extends [IT operations](it-operations.md), which defines the host commands and the
 update steps, [Installer](installer.md), which built the first of them for Docker, and
 [Keeping every component current](upgrades.md).
@@ -249,8 +249,9 @@ address:
 | `/run/sovrel/tunnel.sock` | the connector's group | `CF-Connecting-IP` |
 | `127.0.0.1:8080` (optional) | anything local | none |
 
-**Code change:** listeners from config (`LISTEN=unix:/run/sovrel/caddy.sock?trust=xff,…`), each
-with its own trust; axum 0.8 serves a `UnixListener`. Windows has no Unix-socket listener in
+**Code change (built, slice 3):** listeners from config
+(`LISTEN=unix:/run/sovrel/caddy.sock?trust=xff,unix:/run/sovrel/tunnel.sock?trust=cf,127.0.0.1:8080?trust=none`,
+`crates/core-api/src/listen.rs`), each with its own trust; axum 0.8 serves a `UnixListener`. Windows has no Unix-socket listener in
 Tokio, so it uses one loopback port per edge instead (see [Windows](#windows)). **To verify:** that a remotely managed
 tunnel (token from the dashboard) accepts a `unix:` origin. **Verified (spike 0.1):** it does, so
 the loopback-port fallback isn't needed on Linux.
@@ -648,7 +649,7 @@ the tag.
 |---|---|---|---|---|
 | 1 | **Secrets from files** (built) | Every secret readable from `$CREDENTIALS_DIRECTORY/<name>` or `<NAME>_FILE`, falling back to the variable. Docker can move secrets out of `.env` later | Unit tests for the order of precedence; Docker CI unchanged | S |
 | 2 | **Migrations as a step** (built: `core-api migrate`, Compose's `migrate` service) | `sovrel migrate` as the schema owner; the app starts without migrating and without the owner password (IT operations slice 2). The installer's `update` calls `migrate`. On start the app compares the schema with what it knows: older refuses ("run `sovrel migrate`"), newer refuses ("restore the pre-update backup, or update"), both with a clear message | Existing upgrade and installer-update tests; tests for a schema older and a schema newer than the binary; `rollback` after a migrating update still restores the backup and starts | M |
-| 3 | **Listeners and per-listener trust** | `LISTEN=` with several listeners, Unix sockets on Linux, ports on Windows, each with its own header trust. Docker defaults keep today's behaviour | Integration tests: each listener honours only its own header; a spoofed header on the others is ignored | M |
+| 3 | **Listeners and per-listener trust** (built: `LISTEN`, `listen.rs`) | `LISTEN=` with several listeners, Unix sockets on Linux, ports on Windows, each with its own header trust. Docker defaults keep today's behaviour | Integration tests: each listener honours only its own header; a spoofed header on the others is ignored | M |
 | 4 | **Release verification library** (built: `crates/release-verify`, on `sigstore-verify`) | A small crate that checks a Sigstore bundle against the release workflow's identity, used later by `update` on both installs | Real bundles from past releases pass; a tampered file, another identity, and a wrong bundle fail | M |
 | 5 | **Shared setup library** | The installer's questions, `.env` writing, key and setup-link generation moved into a crate both the installer and `sovrel setup` use | Installer tests unchanged and green | M |
 | 6 | **Backups in Rust** (D5) | `sovrel backup run/now/prune/fetch/health/list/export` and `restore`: `pg_dump`, `age`, S3 through a Rust client, the same status row and file names. The backup image switches to it | The existing backup round-trip job, plus: old script's files restore with the new code; S3 against MinIO; Discord notice against a stub | L |

@@ -3,7 +3,7 @@
 
 use crate::{
     AppState,
-    client_ip::{ClientIp, PeerIp},
+    client_ip::{ClientIp, Edge},
     session::CurrentAccount,
 };
 use axum::{
@@ -96,6 +96,8 @@ pub struct AdminHealthResponse {
 
 #[derive(Serialize)]
 struct EdgeDiagnostics {
+    /// The listener the request came in on (`LISTEN`), when there is one.
+    listener: Option<String>,
     peer_ip: Option<String>,
     resolved_client_ip: Option<String>,
     detected_proto: String,
@@ -126,7 +128,7 @@ pub async fn admin_health(
     State(state): State<AppState>,
     Query(query): Query<AdminHealthQuery>,
     account: CurrentAccount,
-    PeerIp(peer): PeerIp,
+    edge: Edge,
     ClientIp(client_ip): ClientIp,
     headers: HeaderMap,
 ) -> Result<Json<AdminHealthResponse>, (StatusCode, &'static str)> {
@@ -141,9 +143,11 @@ pub async fn admin_health(
         .await
         .is_ok();
 
-    let trusted_proto = peer.and_then(|p| state.proxy_trust.forwarded_proto(p, &headers));
+    let peer = edge.peer;
+    let trusted_proto = edge.forwarded_proto(&state.proxy_trust, &headers);
     let detected_proto = trusted_proto.unwrap_or("http").to_string();
-    let peer_is_trusted_proxy = trusted_proto.is_some() || (peer.is_some() && client_ip != peer);
+    // On a socket there is no peer address, so a client IP from a header differs from it too.
+    let peer_is_trusted_proxy = trusted_proto.is_some() || client_ip != peer;
     let cloudflare_ray_present = headers.contains_key("cf-ray");
     let mut warnings = Vec::new();
 
@@ -231,6 +235,7 @@ pub async fn admin_health(
         affiliation_interval_minutes: state.config.affiliation_interval_mins,
         affiliation_worst_case_minutes: state.config.affiliation_worst_case_mins(),
         edge_diagnostics: EdgeDiagnostics {
+            listener: edge.listener.as_ref().map(|l| l.to_string()),
             peer_ip: peer.map(|p| p.to_string()),
             resolved_client_ip: client_ip.map(|p| p.to_string()),
             detected_proto,

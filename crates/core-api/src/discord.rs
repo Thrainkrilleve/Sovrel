@@ -1596,6 +1596,7 @@ mod link_flow {
         );
         let config = Arc::new(AppConfig {
             bind_addr: "127.0.0.1:8080".into(),
+            listen: vec![crate::listen::Listen::legacy("127.0.0.1:8080")],
             public_url: PUBLIC_URL.into(),
             source_url: "https://example.com/src".into(),
             database_url: "postgres://unused".into(),

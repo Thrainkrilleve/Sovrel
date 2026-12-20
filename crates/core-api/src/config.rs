@@ -18,6 +18,9 @@ const AFFILIATION_INTERVAL_RANGE: std::ops::RangeInclusive<u32> = 60..=1440;
 #[derive(Clone)]
 pub struct AppConfig {
     pub bind_addr: String,
+    /// Where to listen and whose headers each listener trusts (`LISTEN`, see `listen.rs`).
+    /// Without `LISTEN`, one listener on `bind_addr` with `trust=proxies`.
+    pub listen: Vec<crate::listen::Listen>,
     pub public_url: String,
     /// Repository offered to people using this network service (AGPL section 13).
     pub source_url: String,
@@ -215,6 +218,15 @@ impl AppConfig {
         // A binary started with no .env must not listen on every interface. Compose sets
         // BIND_ADDR=0.0.0.0:8080 inside the container so the published loopback port works.
         let bind_addr = env::var("BIND_ADDR").unwrap_or_else(|_| "127.0.0.1:8080".to_string());
+        let listen = match env::var("LISTEN").ok().filter(|v| !v.trim().is_empty()) {
+            Some(value) => {
+                if env::var("BIND_ADDR").is_ok() {
+                    tracing::warn!("LISTEN is set, so BIND_ADDR is ignored");
+                }
+                crate::listen::parse_list(&value)?
+            }
+            None => vec![crate::listen::Listen::legacy(&bind_addr)],
+        };
 
         let trust_cloudflare_ips = env::var("TRUST_CLOUDFLARE_IPS")
             .map(|v| v.eq_ignore_ascii_case("true"))
@@ -339,6 +351,7 @@ impl AppConfig {
             tunnel_origin,
             tunnel_metrics_url,
             bind_addr,
+            listen,
             public_url,
             source_url,
             database_url,
@@ -427,6 +440,7 @@ impl fmt::Debug for AppConfig {
             .unwrap_or_else(|_| "REDACTED".into());
         f.debug_struct("AppConfig")
             .field("bind_addr", &self.bind_addr)
+            .field("listen", &self.listen)
             .field("public_url", &self.public_url)
             .field("source_url", &self.source_url)
             .field("database_url", &redacted_db)
@@ -573,6 +587,7 @@ mod tests {
     fn debug_output_redacts_secrets() {
         let cfg = AppConfig {
             bind_addr: "127.0.0.1:8080".into(),
+            listen: vec![crate::listen::Listen::legacy("127.0.0.1:8080")],
             public_url: "http://localhost:8080".into(),
             source_url: DEFAULT_SOURCE_URL.into(),
             database_url: "postgres://sovrel:hunter2@db:5432/sovrel".into(),

@@ -30,7 +30,10 @@ Browser ──► Edge (Cloudflare / Caddy / nginx / tunnel) ──► Sovrel co
   (`X-Forwarded-For`, `X-Forwarded-Proto`, `CF-Connecting-IP`) are honoured only from peers in
   `TRUSTED_PROXIES` (and, with `TRUST_CLOUDFLARE_IPS=true`, Cloudflare's published ranges, kept
   up to date daily). Anyone else's headers are ignored, so they can't forge the IPs written to
-  audit and consent records.
+  audit and consent records. On bare metal (`LISTEN`), each edge gets its own Unix socket, readable
+  only by that edge's group, and each socket trusts one header (`X-Forwarded-For` from Caddy,
+  `CF-Connecting-IP` from the connector); other local programs get a socket or port that trusts
+  none. Header trust on a TCP listener is refused unless it is loopback.
 - **Core → PostgreSQL.** The API connects as a role that does not own the tables
   (`DATABASE_URL`). Migrations run as the owner (`DATABASE_MIGRATE_URL`) in a step of their own,
   `core-api migrate` (Compose's one-off `migrate` service), before the app starts, so the

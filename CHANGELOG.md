@@ -7,6 +7,13 @@
 
 ### Added
 
+- **Several listeners, each with its own header trust** (`LISTEN`, bare-metal slice 3). For example
+  `unix:/run/sovrel/caddy.sock?trust=xff,unix:/run/sovrel/tunnel.sock?trust=cf,127.0.0.1:8080?trust=none`:
+  Caddy's socket believes only `X-Forwarded-For`, the tunnel's only `CF-Connecting-IP`, and the
+  local port no header, so a program on the same host can't choose its own client IP. The
+  tunnel's origin follows the `cf` listener. Without `LISTEN` nothing changes (`BIND_ADDR`,
+  `TRUSTED_PROXIES`), so Docker installs are unaffected. Admin → System shows the
+  listener a request came in on.
 - **Release signatures checked in Rust** (`crates/release-verify`, bare-metal slice 4). It checks a
   release file's Sigstore bundle offline, against Sigstore's built-in trusted root, and accepts only
   the release workflow on a `v*` tag or on `main`. Tested on the real v0.6.6–v0.6.8 files. Nothing

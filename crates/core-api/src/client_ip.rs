@@ -11,15 +11,22 @@
 //! `CF-Connecting-IP` is used only when the peer is a published Cloudflare address, loopback,
 //! or `CF_HEADER_PEERS` (the tunnel connector). Caddy is a trusted proxy for `X-Forwarded-For`
 //! and must not be able to choose the client address with the Cloudflare header.
+//!
+//! Those are the rules of a `trust=proxies` listener, the default. A listener from `LISTEN` can
+//! instead trust one header outright, because only one edge can connect to it (see `listen.rs`):
+//! [`Edge`] applies the listener's rule.
 
-use crate::AppState;
+use crate::{
+    AppState,
+    listen::{Listen, Trust},
+};
 use axum::{
     extract::{ConnectInfo, FromRequestParts},
     http::{HeaderMap, request::Parts},
 };
 use std::{
     convert::Infallible,
-    net::{IpAddr, SocketAddr},
+    net::{IpAddr, Ipv4Addr, SocketAddr},
     str::FromStr,
     sync::{
         Arc, RwLock,
@@ -214,22 +221,25 @@ impl ProxyTrust {
             return ip;
         }
 
-        // Walk X-Forwarded-For right to left; the first untrusted hop is the client.
-        if let Some(xff) = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()) {
-            let hops: Vec<IpAddr> = xff
-                .split(',')
-                .filter_map(|h| h.trim().parse::<IpAddr>().ok())
-                .map(|ip| ip.to_canonical())
-                .collect();
-            if let Some(ip) = hops.iter().rev().find(|ip| !self.is_trusted(ip)) {
-                return *ip;
-            }
-            if let Some(first) = hops.first() {
-                return *first;
-            }
-        }
+        self.forwarded_for(headers)
+            .or_else(|| header_ip(headers, "x-real-ip"))
+            .unwrap_or(peer)
+    }
 
-        header_ip(headers, "x-real-ip").unwrap_or(peer)
+    /// The client in `X-Forwarded-For`: walking right to left, the first hop that isn't a
+    /// trusted proxy. Hops the client wrote itself sit further left and are never reached.
+    fn forwarded_for(&self, headers: &HeaderMap) -> Option<IpAddr> {
+        let xff = headers.get("x-forwarded-for")?.to_str().ok()?;
+        let hops: Vec<IpAddr> = xff
+            .split(',')
+            .filter_map(|h| h.trim().parse::<IpAddr>().ok())
+            .map(|ip| ip.to_canonical())
+            .collect();
+        hops.iter()
+            .rev()
+            .find(|ip| !self.is_trusted(ip))
+            .or(hops.first())
+            .copied()
     }
 
     /// `X-Forwarded-Proto`, honoured only from a trusted hop.
@@ -299,6 +309,78 @@ fn header_ip(headers: &HeaderMap, name: &str) -> Option<IpAddr> {
         .map(|ip| ip.to_canonical())
 }
 
+/// How a request reached Sovrel: the TCP peer (none on a Unix socket) and the listener's trust.
+#[derive(Debug, Clone)]
+pub struct Edge {
+    pub peer: Option<IpAddr>,
+    /// The listener from `LISTEN`; `None` when the router runs without one (tests), which
+    /// behaves like `trust=proxies`.
+    pub listener: Option<Arc<Listen>>,
+}
+
+impl Edge {
+    pub fn from_parts(parts: &Parts) -> Self {
+        Self {
+            peer: parts
+                .extensions
+                .get::<ConnectInfo<SocketAddr>>()
+                .map(|ConnectInfo(addr)| addr.ip().to_canonical()),
+            listener: parts.extensions.get::<Arc<Listen>>().cloned(),
+        }
+    }
+
+    fn trust(&self) -> Trust {
+        self.listener.as_ref().map_or(Trust::Proxies, |l| l.trust)
+    }
+
+    /// A connection on a Unix socket comes from a program on this machine.
+    fn local(&self) -> Option<IpAddr> {
+        self.listener
+            .as_ref()
+            .is_some_and(|l| l.is_unix())
+            .then_some(IpAddr::V4(Ipv4Addr::LOCALHOST))
+    }
+
+    /// The originating client, by this listener's rule. `None` only for a TCP request without
+    /// connect-info (tests).
+    pub fn client_ip(&self, trust: &ProxyTrust, headers: &HeaderMap) -> Option<IpAddr> {
+        let direct = self.peer.or_else(|| self.local());
+        match self.trust() {
+            Trust::Proxies => self.peer.map(|p| trust.client_ip(p, headers)),
+            Trust::None => direct,
+            Trust::ForwardedFor => trust
+                .forwarded_for(headers)
+                .or_else(|| header_ip(headers, "x-real-ip"))
+                .or(direct),
+            Trust::Cloudflare => header_ip(headers, "cf-connecting-ip").or(direct),
+        }
+    }
+
+    /// `X-Forwarded-Proto`, from a listener that trusts headers from its peer.
+    pub fn forwarded_proto<'a>(
+        &self,
+        trust: &ProxyTrust,
+        headers: &'a HeaderMap,
+    ) -> Option<&'a str> {
+        match self.trust() {
+            Trust::Proxies => self.peer.and_then(|p| trust.forwarded_proto(p, headers)),
+            Trust::None => None,
+            Trust::ForwardedFor | Trust::Cloudflare => headers
+                .get("x-forwarded-proto")
+                .and_then(|v| v.to_str().ok())
+                .map(|s| s.split(',').next().unwrap_or(s).trim()),
+        }
+    }
+}
+
+impl<S: Send + Sync> FromRequestParts<S> for Edge {
+    type Rejection = Infallible;
+
+    async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, Self::Rejection> {
+        Ok(Self::from_parts(parts))
+    }
+}
+
 /// Extractor: the resolved client IP, or `None` when the server was not started with
 /// connect-info (e.g. in tests).
 #[derive(Debug, Clone, Copy)]
@@ -311,33 +393,11 @@ impl FromRequestParts<AppState> for ClientIp {
         parts: &mut Parts,
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
-        let peer = parts
-            .extensions
-            .get::<ConnectInfo<SocketAddr>>()
-            .map(|ConnectInfo(addr)| addr.ip());
-        if peer.is_none() {
+        let ip = Edge::from_parts(parts).client_ip(&state.proxy_trust, &parts.headers);
+        if ip.is_none() {
             note_unresolved_client_ip();
         }
-        Ok(ClientIp(
-            peer.map(|p| state.proxy_trust.client_ip(p, &parts.headers)),
-        ))
-    }
-}
-
-/// Extractor: the TCP peer address (for edge diagnostics).
-#[derive(Debug, Clone, Copy)]
-pub struct PeerIp(pub Option<IpAddr>);
-
-impl<S: Send + Sync> FromRequestParts<S> for PeerIp {
-    type Rejection = Infallible;
-
-    async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, Self::Rejection> {
-        Ok(PeerIp(
-            parts
-                .extensions
-                .get::<ConnectInfo<SocketAddr>>()
-                .map(|ConnectInfo(addr)| addr.ip()),
-        ))
+        Ok(ClientIp(ip))
     }
 }
 
