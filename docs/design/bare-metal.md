@@ -1,0 +1,697 @@
+<!-- SPDX-FileCopyrightText: 2026 Thrainkrilleve -->
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+
+# Bare-metal install
+
+Status: **draft plan, 2026-12-20, with the full build plan.** Nothing here is built. The decisions marked **Open** wait for
+the owner. It extends [IT operations](it-operations.md), which defines the host commands and the
+update steps, [Installer](installer.md), which built the first of them for Docker, and
+[Keeping every component current](upgrades.md).
+
+## The goal
+
+Run Sovrel on a plain Linux or Windows server without Docker, with the same guarantees the
+Docker install has today, and make it easier to install and keep running than Alliance Auth
+(see [Easier than Alliance Auth](#easier-than-alliance-auth)):
+
+- **Signed releases only,** checked before anything runs.
+- **Encrypted daily backups** to a key the server doesn't hold, with an optional offsite copy.
+- **Updates that back up first, migrate as a step, check health, and roll back on failure.**
+- **No component stuck on an old version,** least of all after a security fix.
+- **The same `sovrel …` commands** as the Docker install, so the docs and the IT page's cheat
+  sheet differ only where they must.
+
+Docker Compose stays the default and the best-tested install. Bare metal is for operators who
+don't want Docker on the box, run Sovrel next to an existing PostgreSQL, or want fewer moving
+parts on a small VPS.
+
+Not in scope: Cloudflare Workers or any serverless host (see IT operations, open question 3),
+macOS, FreeBSD, and building from source on the server.
+
+Status of the decisions: on 2026-12-20 the owner added Windows (D1) and asked for the Cloudflare
+Tunnel as an install option. The other recommendations below stand unless the owner changes them.
+
+## What makes this easier than it sounds
+
+Sovrel is already shaped for it:
+
+- **One binary.** The web UI is embedded (`rust-embed`) and the migrations are compiled in.
+  There are no static files, no template folder and no Python.
+- **No state on disk.** Add-on packages, their storage, uploads and the backup status all live in
+  PostgreSQL. The app needs a database, its settings and its secrets. Nothing else.
+- **Few system libraries.** `rustls` for HTTPS clients and the database, and CA certificates.
+  No OpenSSL: `webauthn-rs` 0.6 uses `crypto-glue`, and `Cargo.lock` has no `openssl` crate. (The
+  `Dockerfile` still installs `libssl-dev` and `libssl3`; that looks removable, as a separate
+  cleanup.)
+- **Releases are already signed** with keyless cosign, and the compose file already ships with a
+  Sigstore bundle (`docker-compose.yml.sigstore.json`). The same release job can sign tarballs.
+- **The update steps are already designed** and built once, in the installer image (PR 136 adds
+  rollback after an update, automatic updates, `doctor` and `backup export`). Bare metal swaps
+  "pull an image" for "unpack a release". Rollback is only a quick switch back when the update
+  changed no migrations (see [Rollback](#rollback)).
+
+## Supported hosts
+
+| Host | Status in this plan |
+|---|---|
+| Debian 12 (bookworm) and 13 (trixie), amd64 and arm64 | Supported, the main target |
+| Ubuntu 24.04 and 26.04 LTS, amd64 and arm64 | Supported |
+| Other systemd distributions with glibc 2.36 or newer | Works, not tested. `sovrel doctor` says so |
+| Windows Server 2022/2025, Windows 10 22H2 and 11, x64 | Supported. See [Windows](#windows) |
+| Windows on arm64 | Later, once the x64 build has run for a while |
+| RHEL 9/10 and its rebuilds (Rocky, Alma) | Later, if asked for. Same binary; needs `dnf` paths in setup and a test job |
+| Ubuntu 22.04, Debian 11, Alpine (musl) | Not supported (glibc too old, or musl) |
+
+**glibc baseline.** The release binary is built in a Debian bookworm builder, so it needs glibc
+2.36 or newer. When the container images move to trixie (upgrades.md), the bare-metal build
+stays on the bookworm builder until bookworm LTS ends (2028-06-30), so Ubuntu 24.04 (glibc 2.39)
+keeps working. CI starts the binary on each supported distribution.
+
+**Why not a static musl build:** Wasmtime and the allocator are slower on musl, and every
+supported target has glibc anyway.
+
+## Packaging
+
+Each release adds, next to the images:
+
+```text
+sovrel-v0.7.0-linux-amd64.tar.gz
+sovrel-v0.7.0-linux-arm64.tar.gz
+SHA256SUMS
+SHA256SUMS.sigstore.json        cosign sign-blob bundle, same workflow identity as the images
+```
+
+A tarball holds the `sovrel` binary (today's `core-api`, renamed for the host), the systemd unit
+files, the Caddy and cloudflared snippets, `manual-step.txt`, `LICENSE`, `NOTICE` and an SBOM.
+
+**Open (D2): tarball managed by `sovrel`, or our own apt repository.**
+
+| | Signed tarball + `sovrel` (recommended) | Our own `.deb` packages and apt repository |
+|---|---|---|
+| Install | One `curl` of a bootstrap script, or download + verify by hand | Add a repo and key, `apt install sovrel` |
+| Updates | `sovrel update`: backup, migrate, swap, health, rollback | `apt upgrade` restarts Sovrel whenever unattended-upgrades runs, with no backup or rollback, unless the package refuses and defers to `sovrel update` |
+| Rollback | Old release kept on disk; switch back, plus restore the pre-update backup when migrations ran ([Rollback](#rollback)) | `apt install sovrel=<old>`, same database problem, and dpkg has no rollback of its own |
+| Same flow as Docker | Yes | No |
+| Work for us | One release job | Repo hosting, a GPG key to guard, `.deb` and `.rpm` builds |
+
+The recommendation is the tarball. A `.deb` can come later as a thin wrapper that only drops the
+binary and units and leaves updates to `sovrel update`.
+
+### Layout on disk
+
+| Path | Holds | Owner, mode |
+|---|---|---|
+| `/opt/sovrel/releases/v0.7.0/` | One unpacked release | root, 0755 |
+| `/opt/sovrel/current` | Symlink to the running release | root |
+| `/usr/local/bin/sovrel` | Symlink to `/opt/sovrel/current/sovrel` | root |
+| `/etc/sovrel/sovrel.env` | Settings that are not secret (`PUBLIC_URL`, Discord ids, thresholds) | root:sovrel, 0640 |
+| `/etc/sovrel/credentials/` | One file per secret: vault keys, EVE secret, Discord secrets, tunnel token, S3 key | root, 0700; files 0600 |
+| `/var/lib/sovrel/backups/` | Encrypted daily backups (`BACKUP_DIR`) | sovrel-backup, 0700 |
+| `/var/lib/sovrel/state/` | `updates.log`, `last-update.json` in the installer's format, the replaced `sovrel.env` (`previous/`), rollback copies | root, 0700 |
+| `/run/sovrel/` | The app's listening sockets | sovrel, 0750 |
+
+The last two releases stay in `releases/`; older ones are deleted after a successful update.
+
+## Services
+
+### Sovrel itself
+
+`sovrel.service` runs `sovrel serve` as the system user `sovrel`, with systemd's sandboxing:
+
+```ini
+[Service]
+User=sovrel
+Group=sovrel
+EnvironmentFile=/etc/sovrel/sovrel.env
+LoadCredential=vault-master-keys:/etc/sovrel/credentials/vault-master-keys
+LoadCredential=eve-client-secret:/etc/sovrel/credentials/eve-client-secret
+# … one line per secret
+ExecStart=/opt/sovrel/current/sovrel serve
+RuntimeDirectory=sovrel
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallFilter=@system-service
+CapabilityBoundingSet=
+# Wasmtime compiles add-ons to machine code at run time, so W^X can't be enforced.
+MemoryDenyWriteExecute=no
+Restart=on-failure
+```
+
+Secrets reach the process through systemd credentials (`$CREDENTIALS_DIRECTORY`), not the
+environment, so they don't show up in `/proc/<pid>/environ` or a crash report. **Code change:**
+Sovrel reads each secret from `$CREDENTIALS_DIRECTORY/<name>` or a `<NAME>_FILE` path when set,
+and falls back to the variable. Docker can use the same `_FILE` form with Compose secrets later.
+
+### PostgreSQL
+
+**Open (D3): who provides PostgreSQL.** Recommended: both, with the first as the default.
+
+- **Installed by setup** (default): PostgreSQL 18 from the PostgreSQL project's own apt repository
+  (`apt.postgresql.org`), which has every supported major for Debian and Ubuntu, so we're never
+  stuck on the distribution's version. Setup adds the repo and its key, installs
+  `postgresql-18`, and creates the database and both roles.
+- **Bring your own:** an existing server or a managed one, by connection URL. Setup checks the
+  major (18 or newer), creates the roles if it may, or prints the SQL for the DBA. Backups need
+  `pg_dump` of the same major on the host; setup installs `postgresql-client-18`.
+
+**No database passwords on a local install.** Sovrel and the backup job connect over the Unix
+socket with `peer` authentication, mapped to the two database roles:
+
+```text
+# pg_ident.conf
+sovrel   sovrel           sovrel_app
+sovrel   sovrel-backup    sovrel_owner
+sovrel   root             sovrel_owner      # migrations, restore, upgrades (host commands)
+
+# pg_hba.conf, ahead of the distribution's lines
+local    sovrel    sovrel_app,sovrel_owner    peer map=sovrel
+```
+
+So the app's process can only ever be `sovrel_app`, and the owner role is reachable only by root
+and the backup user. No TCP listener is needed (`listen_addresses = ''`). A bring-your-own
+server uses passwords from `/etc/sovrel/credentials/` as today.
+
+The app role keeps its narrow grants; migrations run as `sovrel_owner` as a step of `update`
+(below), never at the app's start. That's the change IT operations already plans for Docker
+(build slice 2), so it lands once for both.
+
+**Minor updates** (18.x) come from the apt repository like any other package (see
+[Updates](#updates-and-security-fixes)).
+
+**Major upgrades** (`sovrel upgrade postgres`): `apt install postgresql-19`, then
+`pg_upgradecluster --method=dump 18 main`, which builds a new cluster from a dump and swaps the
+ports, leaving the 18 cluster stopped and intact. `sovrel upgrade postgres --rollback` swaps
+back; `--forget-old` drops it. Same shape as the Docker upgrade script that moved 17 to 18:
+dump and restore (checksums differ between initdb defaults, and a dump is the path we've
+tested), old data kept until the operator lets it go. A backup is taken first, as always.
+
+### HTTPS: Caddy
+
+**Open (D4): Caddy, or HTTPS built into Sovrel.** Recommended: Caddy, from its own apt repository
+(Cloudsmith), as the Docker profile does today.
+
+- Setup writes `/etc/caddy/sites/sovrel.caddy` and adds `import sites/*.caddy` to the
+  Caddyfile, so an operator's other sites keep working:
+
+    ```text
+    auth.example.com {
+        reverse_proxy unix//run/sovrel/caddy.sock
+    }
+    ```
+
+- Built into Sovrel (an ACME client in the binary) would remove a package, but adds certificate
+  storage, renewal, HTTP/3 and OCSP to our code, and Caddy already does all of that well. Not
+  recommended.
+- "A proxy you already run" (nginx, Traefik) stays supported, as in the Docker guide.
+
+### Cloudflare Tunnel
+
+An install option on Linux and Windows, offered by setup next to Caddy, "a proxy I already run"
+and "this machine only". With it, nothing listens on a public port.
+
+- **Installs** `cloudflared` from Cloudflare's apt repository (`pkg.cloudflare.com`), or its
+  Windows release (below).
+- **Creates the tunnel, if asked.** Given a Cloudflare API token (Tunnel Edit, DNS Edit, Zone
+  Read, as on Admin → Tunnel today) and the hostname, setup does what Admin → Tunnel does
+  (`tunnel.rs`): finds the zone, creates a remotely managed tunnel, routes the hostname to
+  Sovrel's tunnel listener, points DNS at it and fetches the connector token. Because this
+  happens before the first start, EVE sign-in works at once, without the local-admin detour the
+  Docker guide needs today. The API token is then sealed into `tunnel_config` exactly as Admin →
+  Tunnel would, so later changes stay on that page.
+- **Or takes a connector token** from the dashboard, for operators who made the tunnel themselves.
+- **Runs the connector** as our own unit, `sovrel-cloudflared.service`, rather than
+  `cloudflared service install`, so it runs as an unprivileged dynamic user with the token as a
+  credential and its metrics on `127.0.0.1:20241` (`TUNNEL_METRICS_URL` for the IT page). The
+  connector gets only its token: no vault key and no database access.
+
+### Telling Caddy, the tunnel and local programs apart
+
+In Compose each edge has its own address (`.10` Caddy, `.11` connector), and Sovrel trusts
+`CF-Connecting-IP` only from the connector. On one host, every local process is `127.0.0.1`, so
+trusting forwarding headers from loopback would let any local program pick its own client IP
+(rate limits, audit log, the IT page's peer).
+
+**Plan:** Sovrel listens on Unix sockets, one per edge, and trusts headers by socket, not by
+address:
+
+| Socket | Who can connect | Trusted headers |
+|---|---|---|
+| `/run/sovrel/caddy.sock` | group `caddy` | `X-Forwarded-For` |
+| `/run/sovrel/tunnel.sock` | the connector's group | `CF-Connecting-IP` |
+| `127.0.0.1:8080` (optional) | anything local | none |
+
+**Code change:** listeners from config (`LISTEN=unix:/run/sovrel/caddy.sock?trust=xff,…`), each
+with its own trust; axum 0.8 serves a `UnixListener`. Windows has no Unix-socket listener in
+Tokio, so it uses one loopback port per edge instead (see [Windows](#windows)). **To verify:** that a remotely managed
+tunnel (token from the dashboard) accepts a `unix:` origin. If it doesn't, the connector gets a
+dedicated loopback port, and the doc says plainly that local users can then spoof the tunnel's
+header. A single-purpose server has no other local users, so that's an acceptable fallback.
+
+### Backups
+
+Today's backups are `docker/backup/backup.sh`: `pg_dump`, a read-back check, `age` encryption to a
+post-quantum recipient, the AWS CLI for S3-compatible copies, retention, a Discord notice, and
+the status row for the IT page.
+
+**Open (D5): port it to Rust, or run the shell script on the host.** Recommended: port it.
+
+- **Port to `sovrel backup`** (recommended): `run`, `now`, `prune`, `fetch`, `health`, `list`,
+  `export`, in the binary. It still runs `pg_dump`/`pg_restore` (they must match the server's
+  major) and the `age` program (the Rust `age` crate can't do post-quantum recipients yet). S3 goes
+  through a Rust client, so the AWS CLI isn't needed. Windows becomes possible later. The Docker
+  backup image can switch to the same code, which leaves one implementation to test.
+- **Run `backup.sh` on the host:** quicker to ship, but needs the AWS CLI (large, Python-based or
+  a 200 MB bundle) and `age` 1.4 on the host, and keeps two runtimes for one job.
+
+Either way it runs as `sovrel-backup.service` with a `sovrel-backup.timer` (daily at
+`BACKUP_HOUR`, `Persistent=true` so a missed run happens at boot), as its own user, writing only
+to `/var/lib/sovrel/backups`. The app's user can't read backups.
+
+`age` 1.4 isn't in Debian or Ubuntu yet (trixie has 1.2), so the release tarball carries the
+official `age` and `age-keygen` binaries for its platform, checked against age's published
+checksums in the release job. `sovrel doctor` checks the version.
+
+## Windows
+
+Same design as Linux; what differs is below. Windows Server 2022/2025 and Windows 10 22H2/11, x64.
+
+### Files and accounts
+
+| Path | Holds | Access |
+|---|---|---|
+| `C:\Program Files\Sovrel\releases\v0.7.0\` | One unpacked release: `sovrel.exe`, `age.exe`, `age-keygen.exe` | Administrators write, everyone read |
+| `C:\ProgramData\Sovrel\sovrel.env` | Settings that are not secret | Administrators, SYSTEM, `NT SERVICE\Sovrel` read |
+| `C:\ProgramData\Sovrel\credentials\` | One file per secret | Administrators, SYSTEM; each file also readable by the one service that needs it |
+| `C:\ProgramData\Sovrel\backups\` | Encrypted backups | Administrators, SYSTEM, `NT SERVICE\SovrelBackup` |
+| `C:\ProgramData\Sovrel\state\`, `logs\` | Update log, rollback copies, rolling log files | Administrators, SYSTEM; logs also the service |
+
+Setup sets these ACLs explicitly (inheritance off), since `ProgramData` is readable by every user
+by default.
+
+### Services
+
+- **Sovrel** is a native Windows service: `sovrel.exe serve` talks to the service manager itself
+  (the `windows-service` crate), so there is no NSSM or WinSW. It runs as the virtual account
+  `NT SERVICE\Sovrel`: no password to manage, and no rights beyond what the ACLs above grant.
+- **SovrelBackup** is a second service under its own virtual account, which wakes at
+  `BACKUP_HOUR` like the Docker backup container. A Windows service is simpler to keep least-
+  privileged than a Task Scheduler job.
+- **Automatic updates** (when the policy is on) are an hourly Task Scheduler task that runs
+  `sovrel update auto` as SYSTEM. It checks the policy and window itself (see
+  [Automatic updates](#automatic-updates)).
+- **Logs** go to the Windows Event Log (start, stop, errors) and to rolling files in `logs\`;
+  `sovrel logs` reads the files.
+
+### Updates and rollback
+
+Each release has its own folder, so nothing running is overwritten. `sovrel update` stages the new
+folder, stops the service, points it at the new `sovrel.exe` (`sc.exe config Sovrel binPath=`),
+starts it and checks health. The same steps and the same [rollback](#rollback) rules as Linux
+otherwise: pointing the service back at the old folder is enough only when no migrations ran.
+
+### PostgreSQL
+
+- **Installed by setup:** the EDB installer, which is the Windows download the PostgreSQL project
+  lists, run unattended for major 18, listening on `127.0.0.1` only. Or bring your own.
+- **Sign-in without passwords:** SSPI in `pg_hba.conf`, with a map from the two service accounts
+  to `sovrel_app` and `sovrel_owner`. **To verify:** that a virtual service account's SSPI name
+  maps as expected. Fallback: `scram-sha-256` on `127.0.0.1`, passwords in the credential files.
+- **Minor updates:** Windows has no `unattended-upgrades`, so `sovrel` takes this job: `sovrel
+  components update` (run by the update task in its window, or by hand) backs up, then runs the
+  newer EDB installer for the same major.
+- **Major upgrades:** `sovrel upgrade postgres` installs the new major beside the old one on
+  another port, dumps and restores, swaps ports, and keeps the old one stopped until
+  `--forget-old`. Same shape as Linux.
+
+### Caddy and the tunnel
+
+- **Caddy:** the official `caddy.exe`, registered with `sc.exe create caddy start= auto binPath=
+  "…\caddy.exe run --config …"` as Caddy's own docs describe. A Windows service can't be
+  reloaded, so a config change runs `caddy reload`. Setup opens ports 80 and 443 in Windows
+  Firewall only when Caddy is chosen.
+- **cloudflared:** the official Windows release, as its own service with the token and the
+  metrics address, set up as on Linux (tunnel created by setup, or a connector token).
+- **Updates for both** come from `sovrel components update`, which checks each download against
+  the vendor's published checksums or signature. With the tunnel option, cloudflared's own
+  self-updater is turned off, so only one thing moves it. **To verify:** whether the Windows
+  service build updates itself by default.
+
+### Telling the edges apart
+
+Tokio has no Unix-socket listener on Windows. Sovrel listens on one loopback port per edge, each
+with its own trust: `127.0.0.1:8080` (local, trusts nothing), `:8081` (Caddy, trusts
+`X-Forwarded-For`), `:8082` (tunnel, trusts `CF-Connecting-IP`). Any local program could connect
+to `:8082` and claim a client address. On a single-purpose server that's acceptable, and the
+install guide says so.
+
+### Building it
+
+`x86_64-pc-windows-msvc` on GitHub's Windows runners. Wasmtime supports Windows x64. There's no
+OpenSSL to build, so no Perl or NASM in CI. CI installs the zip on Windows Server 2022 and 2025 and runs the same install,
+backup, restore and update test as Linux.
+
+**Open (D8): code signing.** An unsigned `sovrel.exe` downloaded from the internet gets a
+SmartScreen warning ("Windows protected your PC") and some antivirus suspicion. Sigstore proves
+the file is ours to `sovrel` itself, but Windows doesn't read it. Options: Authenticode through
+Azure Artifact Signing (a monthly fee, identity checked by Microsoft), a bought certificate
+(yearly, more), or ship unsigned and document the warning. Recommended: Azure Artifact Signing
+if the owner qualifies, otherwise unsigned at first.
+
+## The `sovrel` commands on bare metal
+
+The command list is IT operations' table. What changes underneath:
+
+The "Docker install" column is the installer image as of PR 136 (open). Bare metal keeps its
+command names, so the docs and the IT page's cheat sheet differ only in the prefix.
+
+| Command | Docker install (installer image) | Bare metal |
+|---|---|---|
+| `setup` (new, bare metal only) | `init` | Below |
+| `status` | Built: services + newest backup, JSON | `systemctl` + backup status + package versions |
+| `logs` | Built: `docker compose logs` | `journalctl -u sovrel`; Windows: the log files |
+| `components update` (new) | Not needed: images are pinned per release | Windows only: PostgreSQL minor, Caddy, cloudflared. Linux leaves this to apt |
+| `backup`, `backup list`, `backup export`, `backup-key`, `restore` | Built, through the backup container | `sovrel backup …` / `restore` in-process, as root |
+| `update` | Built: pull, verify, recreate changed services | Unpack a release, migrate, switch, restart |
+| `rollback` | Built: once, after a finished update; restores the backup when migrations changed | Same rules ([Rollback](#rollback)) |
+| `update policy`, `update auto` | Built: writes the schedule for the operator to install | Same names and split; registers the schedule itself ([Automatic updates](#automatic-updates)) |
+| `upgrade postgres` | Planned | `pg_upgradecluster --method=dump`; Windows: side by side |
+| `doctor` | Built: settings, services, health, disks, backups, clock, image signatures | The same checks, plus unit files matching the release, sandbox settings, socket permissions, apt repos, package versions, glibc |
+
+### `sovrel setup`
+
+Started by one line, served from the GitHub release (`releases/latest/download/…`), so there's no
+new domain to trust:
+
+```bash
+curl -fsSL https://github.com/Thrainkrilleve/Sovrel/releases/latest/download/install.sh | sudo sh
+```
+
+```powershell
+# PowerShell, as Administrator
+irm https://github.com/Thrainkrilleve/Sovrel/releases/latest/download/install.ps1 | iex
+```
+
+Either script can be downloaded and read first. It downloads the release for this machine,
+verifies `SHA256SUMS` against its Sigstore bundle, unpacks it, and hands over to `sovrel setup`.
+Setup offers the same three ways in as the installer image: menus in the terminal, the browser
+page on `localhost` (with its token link), or flags for scripts. Then setup, as root or
+Administrator:
+
+1. **Checks** the distribution, glibc, systemd, architecture, free disk, the clock, and that
+   ports 80/443 are free if Caddy is chosen. Refuses to run over a Docker install of Sovrel on
+   the same host unless told to migrate it (below).
+2. **Asks** the same questions as the installer image's `init` (public URL, EVE app, HTTPS path:
+   Cloudflare Tunnel, Caddy, own proxy or local only; Discord; backup offsite), or reads them
+   from flags. For the EVE app it shows the exact callback URL and scope list to paste on
+   developers.eveonline.com, with a copy button on the page.
+3. **Shows the plan:** every apt repo, package, user, file and unit it will add. `--dry-run`
+   stops here and prints the commands.
+4. **Installs** the vendor repositories and packages, creates the users, the folders, the
+   PostgreSQL cluster, roles and `pg_ident`/`pg_hba` lines, writes `sovrel.env` and the
+   credentials, installs the units (services on Windows). With the tunnel option, it creates the
+   tunnel and DNS record, or takes the connector token.
+5. **Generates** the vault key, the backup key pair (secret shown once, never written), and the
+   one-time setup link, exactly as `init` does.
+6. **Starts** Sovrel, waits for health, takes the first backup, runs `sovrel doctor` and shows
+   its checks, and prints the setup link. Signing in through it with EVE makes that character
+   superadmin.
+
+Setup is safe to run again: it fixes drift (a missing unit, a wrong permission) and changes
+nothing it doesn't own.
+
+### `sovrel update`
+
+The steps of IT operations, with these differences:
+
+1. **Check:** as designed, plus `manual-step.txt` from the new tarball.
+2. **Verify:** download the tarball and `SHA256SUMS`, check the Sigstore bundle against the
+   release workflow's identity, then the tarball's hash.
+3. **Back up**, and wait for the offsite copy.
+4. **Stage:** unpack into `releases/<new>/`. Nothing running has changed yet.
+5. **Rollback copy:** as the installer does today (`pg_dump` encrypted to a throwaway key in
+   `/dev/shm`), only when the new release adds migrations.
+6. **Migrate** with the new binary, as `sovrel_owner`. This needs a new rule for migrations: the
+   old release must keep working on the new schema (add, don't rename or drop in the same
+   release), so the old process can keep serving for those seconds. That rule isn't written down
+   today. Until it is, update stops the old process before migrating, which costs a little more
+   downtime and changes nothing else. A release that can't follow the rule carries a manual step.
+7. **Swap** `current` to the new release, update unit files if they changed
+   (`systemctl daemon-reload`), restart `sovrel` and the backup timer.
+8. **Health:** `/api/v1/health` within a few minutes, no start-up error in the journal.
+9. **On failure:** stop the new process; if migrations ran, restore the rollback copy first
+   (the old binary refuses to start on a schema it doesn't know); then point `current` back and
+   start the old release.
+10. **Record** the result as PR 136 does: `last-update.json` in `state/` and the same record in
+    `system_config` ('update.last', the `LastUpdate` shape in `installer_update.rs`), so the IT
+    page reads both kinds of install the same way. `recreated` lists the services restarted. Then
+    `updates.log` and Discord.
+
+Downtime is one process restart, a few seconds. Rollback within a run doesn't download anything.
+
+### Rollback
+
+Today Sovrel runs `sqlx::migrate!` at every start (`main.rs`), and sqlx refuses to start when the
+database has migrations the binary doesn't know. So after any update that changed the database,
+the old binary won't start on it. That makes two cases:
+
+- **No migrations changed:** switch `current` (or the Windows service path) back and restart.
+  Seconds, no data lost.
+- **Migrations changed:** restore the backup taken at step 3, as PR 136's `rollback` does for
+  Docker: a backup of the database as it is now first, then the restore, then the old release.
+  Everything written since the update is lost, and `rollback` says so, with the update's age,
+  before it asks.
+
+`sovrel rollback` undoes the last finished update, once, with the installer's rules. Slice 2
+keeps this behaviour on purpose: an app that refuses a newer schema with a clear message
+("this database is from v0.8.0; restore the pre-update backup or update") is safer than one
+that guesses. Letting an old release run on a newer schema would need the migration rule in
+step 6 to be written down and enforced in CI first; that's a later choice, not part of this plan.
+
+### Automatic updates
+
+The same names and split as PR 136:
+
+- `sovrel update policy off|patch|all [--window HH:MM-HH:MM]` saves `UPDATE_POLICY` and
+  `UPDATE_WINDOW` (UTC). On bare metal it runs on the host as root, so it registers the schedule
+  itself: a `sovrel-update.timer` (hourly) on Linux, a Task Scheduler task on Windows. That's the
+  one difference from Docker, where a container can only print the command.
+- **`sovrel update auto`** is what the schedule runs. It stops when the policy is off, outside
+  the window, or before one update has finished by hand. Otherwise it finds the newer release
+  the policy allows, downloads and verifies its `SHA256SUMS` bundle and tarball, stages it, and
+  runs the **new** release's `sovrel update --auto`, so the newest code drives the update, as the
+  newer installer image does on Docker.
+- **`sovrel update --auto`** is the inner step: the update itself, stopping for anything that
+  needs a person (a manual step, a required new setting) and telling Discord once per release.
+
+## Easier than Alliance Auth
+
+The bar is Alliance Auth's own bare-metal guide
+([installation](https://allianceauth.readthedocs.io/en/v5.1.0/installation/allianceauth.html),
+v5.1.0, checked 2026-12-20): six parts of commands (dependencies, database setup, the Auth
+install, services, web server, updating), for Ubuntu 22.04/24.04 and CentOS Stream 9/10. Windows
+isn't mentioned.
+
+| | Alliance Auth | Sovrel bare metal (this plan) |
+|---|---|---|
+| Systems | Ubuntu 22.04/24.04, CentOS Stream 9/10 | Debian, Ubuntu, Windows |
+| Start | Read the guide, run its commands in order | One line, then answer the questions |
+| Software to install by hand | Python 3.12 (a PPA on Ubuntu), MariaDB, Redis, build tools, Supervisor, Gunicorn, nginx or Apache | None. Setup installs PostgreSQL, and Caddy or cloudflared if chosen |
+| Database | Create user and database, grants, time zones, `mysql_secure_installation` | Done by setup, no password to choose |
+| Settings | Edit `local.py` by hand: URL, database, EVE app, email | Answers written for you; secrets generated |
+| First admin | `manage.py createsuperuser` | Sign in with EVE through the setup link |
+| Running processes | Gunicorn, Celery workers and Celery beat under Supervisor, plus Redis | One service, plus the backup service |
+| HTTPS | A separate nginx or Apache guide, certificates on your own | Tunnel or Caddy picked in setup, working at the end of it |
+| Backups | Not part of the install | Encrypted daily backups from the first start |
+| Updates | `pip install -U`, `allianceauth update`, `migrate`, `collectstatic`, `supervisorctl restart` | `sovrel update`: verify, back up, migrate, health check, roll back on failure. Or automatic |
+| Checking it's right | `manage.py check` | `sovrel doctor`, and the IT page |
+
+What makes the difference, and must stay true while this is built:
+
+- **Nothing to edit by hand** on a normal install. Every setting has a question, a flag, or a
+  safe default. `sovrel.env` exists for later changes, not for the install.
+- **Every failure says what to do next,** in the terminal and on the page: a port in use, the
+  clock off, a callback URL that doesn't match, a DNS record already there.
+- **Safe to run again.** Setup and `doctor` repair rather than refuse.
+- **A test:** a fresh Debian, Ubuntu and Windows VM go from nothing to a signed-in superadmin
+  with no step outside setup except creating the EVE application. CI runs it minus the real EVE
+  sign-in; the owner times it once by hand per platform before the docs call it supported.
+
+## Updates and security fixes
+
+Two update paths, kept apart on purpose:
+
+- **Sovrel** updates only through `sovrel update` (by hand, or the timer that `sovrel update
+  policy` installs). Never through apt.
+- **PostgreSQL minors, Caddy, cloudflared and the OS** come from their apt repositories on Linux,
+  and from `sovrel components update` on Windows (see [Windows](#windows)).
+
+**Open (D6): who applies the second kind.** Recommended: `unattended-upgrades`, which Debian and
+Ubuntu already run for security fixes. Setup adds the three vendor repositories to its allowed
+origins, so a Caddy or Postgres security release lands within a day without us shipping
+anything. A PostgreSQL minor restart drops connections for a second; Sovrel's pool reconnects.
+The alternative is for `sovrel update` to hold those packages (`apt-mark hold`) and move them
+itself in its window, which keeps restarts inside the window but makes us the bottleneck for
+every vendor fix. Majors never move on their own either way: the repo packages are per-major
+(`postgresql-18`), and Caddy majors are rare.
+
+`sovrel doctor` and the IT page show each component's version and warn when one is behind its
+repository or past its vendor's support date.
+
+## Signature checks on the host
+
+IT operations' open question 1, which bare metal makes concrete.
+
+**Open (D7): build Sigstore verification into `sovrel`, or require `cosign` on the host.**
+Recommended: built in, using the `sigstore` crate's bundle verification (Fulcio certificate,
+Rekor inclusion, the workflow identity and issuer), with tests against real bundles from our
+releases. `cosign` stays a documented manual check. The bootstrap script is the one place that
+can't use the built-in check before the binary exists; it verifies with `cosign` if present, and
+otherwise against `SHA256SUMS` fetched over HTTPS from GitHub, and says which it did.
+
+## Moving between Docker and bare metal
+
+Both installs use the same database schema, the same backup format and the same vault key. So a
+move either way is: take a backup on the old install, run `sovrel setup --restore <file>` (or
+`init` and `restore` on Docker) with the same `VAULT_MASTER_KEYS`, check, then point DNS or the
+tunnel at the new host. Setup can do it on one host too: stop the containers, restore, start the
+service, and leave the Docker volumes in place until `--forget-old`.
+
+## Security summary
+
+- **Release integrity:** tarball hash signed by the release workflow, checked before unpacking.
+  The binary on disk is root-owned and not writable by `sovrel`.
+- **Least privilege:** the app runs as `sovrel` with no capabilities, a read-only filesystem
+  view, its own socket directory and only the `sovrel_app` database role. Migrations and restores
+  run as root through the host commands only, as IT operations requires.
+- **Secrets:** systemd credentials, root-readable on disk, never in the environment or the logs.
+  No database passwords on a local install.
+- **Edge trust:** forwarding headers trusted per socket, not per loopback address.
+- **Backups:** encrypted to a key the server doesn't hold; the app can't read them; offsite
+  credentials can't delete, where the provider allows.
+- **Known weaker than Docker:** no network namespace between Sovrel and PostgreSQL (the socket
+  and `peer` mapping replace it), and the host's other software shares the kernel without a
+  container boundary. Wasmtime's JIT rules out `MemoryDenyWriteExecute`. The threat model gains
+  a bare-metal section in the first build PR.
+
+## Code changes Sovrel needs
+
+| Change | Also helps Docker |
+|---|---|
+| Secrets from `$CREDENTIALS_DIRECTORY` or `<NAME>_FILE` | Yes (Compose secrets) |
+| `sovrel migrate` as a step; the app starts without migrating and without the owner password | Yes (IT operations slice 2) |
+| Listeners from config: Unix sockets, header trust per listener | Partly |
+| `sovrel backup` / `restore` in Rust | Yes, if the backup image switches |
+| Built-in Sigstore bundle verification | Yes (`sovrel update` on Docker) |
+| Install kind (`docker`/`bare-metal`) on the IT page, its cheat sheet, telemetry | |
+| Windows service mode (`windows-service`), Windows paths and ACLs, loopback listeners per edge | |
+| Creating the tunnel from setup, sharing `tunnel.rs`'s Cloudflare API code | |
+| `sovrel setup`, and bare-metal paths in `status`, `logs`, `update`, `rollback`, `upgrade postgres`, `doctor` | |
+
+## Build plan
+
+Five phases. Each numbered item is one PR, merged with CI green. Phase 1 makes the Docker install
+better on its own, so nothing is wasted if bare metal pauses. Sizes are rough: S is a day or
+two of work, M under a week, L more.
+
+Bare metal ships as a **preview** in ordinary releases (docs say "preview", the IT page shows the
+install kind) until phase 5 signs it off.
+
+### Phase 0: check the unknowns (no product code)
+
+Short experiments, each answered in this doc before the slice that depends on it starts.
+
+| # | Question | Decides | How |
+|---|---|---|---|
+| 0.1 | Does a remotely managed tunnel accept a `unix:` origin? | Linux edge trust (slice 3) | Make a test tunnel by API with a `unix:` service, run cloudflared, send a request |
+| 0.2 | Does SSPI map `NT SERVICE\Sovrel` to a role? | Windows DB sign-in (slice 13) | Windows Server 2025 VM, EDB 18, a test service account |
+| 0.3 | Does Wasmtime build and run add-ons on `windows-msvc`? Does the bookworm-built binary run on Ubuntu 24.04/26.04 and Debian 13? | Slices 7 and 11 | A throwaway CI job |
+| 0.4 | Does cloudflared's Windows service update itself? Does it take the token from a file? | Slice 13 | Read the source and try it |
+| 0.5 | Does the `sigstore` crate verify our existing `docker-compose.yml.sigstore.json` against the release identity? | Slice 4 (D7) | A small test program on the v0.6.8 assets |
+
+### Phase 1: foundations, shared with Docker
+
+| # | Slice | Delivers | Tested by | Size |
+|---|---|---|---|---|
+| 1 | **Secrets from files** | Every secret readable from `$CREDENTIALS_DIRECTORY/<name>` or `<NAME>_FILE`, falling back to the variable. Docker can move secrets out of `.env` later | Unit tests for the order of precedence; Docker CI unchanged | S |
+| 2 | **Migrations as a step** | `sovrel migrate` as the schema owner; the app starts without migrating and without the owner password (IT operations slice 2). The installer's `update` calls `migrate`. On start the app compares the schema with what it knows: older refuses ("run `sovrel migrate`"), newer refuses ("restore the pre-update backup, or update"), both with a clear message | Existing upgrade and installer-update tests; tests for a schema older and a schema newer than the binary; `rollback` after a migrating update still restores the backup and starts | M |
+| 3 | **Listeners and per-listener trust** | `LISTEN=` with several listeners, Unix sockets on Linux, ports on Windows, each with its own header trust. Docker defaults keep today's behaviour | Integration tests: each listener honours only its own header; a spoofed header on the others is ignored | M |
+| 4 | **Release verification library** | A small crate that checks a Sigstore bundle against the release workflow's identity, used later by `update` on both installs | Real bundles from past releases pass; a tampered file, another identity, and a wrong bundle fail | M |
+| 5 | **Shared setup library** | The installer's questions, `.env` writing, key and setup-link generation moved into a crate both the installer and `sovrel setup` use | Installer tests unchanged and green | M |
+| 6 | **Backups in Rust** (D5) | `sovrel backup run/now/prune/fetch/health/list/export` and `restore`: `pg_dump`, `age`, S3 through a Rust client, the same status row and file names. The backup image switches to it | The existing backup round-trip job, plus: old script's files restore with the new code; S3 against MinIO; Discord notice against a stub | L |
+
+Slices 2 and 5 touch the installer. They wait until the owner's current installer work has merged,
+and start from it.
+
+### Phase 2: Linux
+
+| # | Slice | Delivers | Tested by | Size |
+|---|---|---|---|---|
+| 7 | **Linux release artifacts** | `linux-amd64` and `linux-arm64` tarballs from the bookworm builder, `age` included, `SHA256SUMS` signed with a Sigstore bundle, `install.sh` as a release asset | CI starts the binary and runs `--health` against Postgres on Debian 12/13 and Ubuntu 24.04/26.04, both architectures; the release workflow's dry run | M |
+| 8 | **`sovrel setup` on Linux** | The one-line install: checks, questions (terminal, browser page, flags), apt repos, users, PostgreSQL with peer auth, systemd units, Caddy or the tunnel (created by API or from a token), backup timer, first backup, `doctor`, setup link. `--dry-run` | On GitHub's Ubuntu runner (a real VM with systemd): fresh install to healthy, local admin sign-in, first backup, `doctor` clean. Debian 12/13 in a systemd container. Run twice to prove it's safe to repeat | L |
+| 9 | **Linux operations** | `update` (staged release, migrate, switch, health, rollback in the run), `rollback` after a finished update (switch back, or restore the backup when migrations ran), `restore`, `upgrade postgres` (`pg_upgradecluster`), `status`, `logs`, `doctor` in full, `update policy` and `update auto` with a systemd timer, the `update.last` record | End to end: install the previous release's tarball, update to the tree's build; a deliberately broken release must roll back with data intact; `rollback` after a migrating update and after a non-migrating one; `update auto` outside and inside the window; restore round trip; PostgreSQL 18 to 19 and back; the IT page shows the record | L |
+| 10 | **IT page and Linux docs** | Install kind on the IT page and in telemetry; the cheat sheet shows bare-metal commands; install guide page for Linux, Requirements, the Docker-to-bare-metal move; de/ru/zh drafts | Docs site build and links check; a UI test for the cheat sheet per install kind | M |
+
+After slice 10, a release can say "Linux bare metal (preview)".
+
+### Phase 3: Windows
+
+Slices 11 and 12 can start once slice 3 is in, in parallel with phase 2.
+
+| # | Slice | Delivers | Tested by | Size |
+|---|---|---|---|---|
+| 11 | **Windows release artifacts** | `windows-x64` zip, `age.exe`, `install.ps1`, in `SHA256SUMS`; Authenticode signing per D8. No OpenSSL build | CI builds on `windows-2022` and `windows-2025` runners and runs `--health` | M |
+| 12 | **Windows service mode** | `sovrel.exe serve` as a native service under `NT SERVICE\Sovrel`, the `SovrelBackup` service, ACLs on `ProgramData`, Event Log and rolling files, loopback listeners per edge | On the Windows runners: register, start, stop, crash restart; ACL check that a normal user can't read credentials or backups | M |
+| 13 | **`sovrel setup` on Windows** | EDB PostgreSQL unattended, SSPI or password sign-in (per 0.2), Caddy service and firewall rule, cloudflared service, the tunnel option as on Linux, first backup, `doctor`, setup link | Windows runners: fresh install to healthy, run twice, uninstall leaves the data folders | L |
+| 14 | **Windows operations** | `update`, `rollback`, `restore`, `upgrade postgres` side by side, `components update`, `update policy` and `update auto` as a Task Scheduler task | The same end-to-end test as slice 9, on Windows | L |
+| 15 | **Windows docs** | Install guide page for Windows, SmartScreen note if unsigned, de/ru/zh drafts | Docs build | S |
+
+After slice 15, a release can say "Windows bare metal (preview)".
+
+### Phase 4: the easier-than-AA pass
+
+| # | Slice | Delivers | Tested by | Size |
+|---|---|---|---|---|
+| 16 | **Polish from a real run** | The owner installs on fresh Debian, Ubuntu and Windows VMs with a stopwatch; every question, pause, unclear message or extra step found becomes a fix in this PR | The owner's second run: nothing outside setup except the EVE app, and faster than the first | M |
+
+### Phase 5: out of preview
+
+The docs drop "preview" when all of these hold:
+
+- Slices 1–16 merged, and the end-to-end jobs green for four weeks of releases.
+- A move from Docker to bare metal and back, done once on a copy of a real install.
+- The threat model has its bare-metal section; the security summary above is checked against
+  what was built.
+- At least one install other than a test VM has run a bare-metal update by itself.
+
+### Order at a glance
+
+```text
+Phase 0 ──┬─> 1, 2*, 3, 4, 5*, 6        (* after the current installer work merges)
+          │
+          ├─> 7 ─> 8 ─> 9 ─> 10          Linux preview
+          │
+          └─> 11, 12 (after 3) ─> 13 ─> 14 ─> 15     Windows preview
+                                               └─> 16 ─> phase 5
+```
+
+## Open decisions
+
+| # | Question | Recommendation |
+|---|---|---|
+| D1 | Which hosts first | **Decided 2026-12-20:** Debian 12/13 and Ubuntu 24.04/26.04 (amd64 + arm64), and Windows Server 2022/2025 and 10/11 (x64). RHEL later if asked for |
+| D2 | Packaging | Signed tarball managed by `sovrel`. No apt repo of our own yet |
+| D3 | PostgreSQL | Installed from apt.postgresql.org by setup, peer auth, no passwords; bring-your-own also supported |
+| D4 | HTTPS | Caddy from its vendor, or the Cloudflare Tunnel (**decided 2026-12-20:** offered by setup on both). No ACME inside Sovrel |
+| D5 | Backups | Port `backup.sh` to Rust, shared with the Docker image |
+| D6 | OS-level updates | Linux: `unattended-upgrades` applies Postgres minors, Caddy and cloudflared. Windows: `sovrel components update` in the update window |
+| D7 | Signature checks | Built into `sovrel` (sigstore crate) |
+| D8 | Windows code signing | Azure Artifact Signing if the owner qualifies, otherwise unsigned at first with the SmartScreen warning documented |
