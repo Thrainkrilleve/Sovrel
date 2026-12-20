@@ -23,7 +23,7 @@ flowchart LR
 |---|---|
 | `core-api` | 一个 Rust 程序（基于 Tokio 的 Axum）。它提供 `/api/v1` 下的 JSON API、`/sso` 和 `/discord` 下的登录流程、OIDC 提供方，以及网页应用本身。它也运行后台工作进程。 |
 | 网页应用 | React 19 + Vite + Tailwind 4，构建到 `web/dist`，并在编译时嵌入 `core-api` 二进制文件。没有单独的 Web 服务器。 |
-| PostgreSQL | 唯一保存状态的地方。表结构变更是 `migrations/` 中的 SQLx 迁移，启动时自动应用。 |
+| PostgreSQL | 唯一保存状态的地方。表结构变更是 `migrations/` 中的 SQLx 迁移，在应用启动前由 `core-api migrate` 以表结构所有者身份应用（Compose 中的 `migrate` 服务）；应用启动时检查表结构。 |
 | `esi-engine` crate | ESI 客户端（ETag 缓存、速率限制、错误预算）、任务队列、静态数据（SDE）导入器和名称解析。 |
 | `shared-models` crate | 各 crate 之间共享的类型。 |
 | `cloudflared` | 只凭连接器令牌运行 Cloudflare Tunnel 连接器的 Compose 服务。它位于边缘网络，无法访问 PostgreSQL。系统管理 → 隧道 可以在 Cloudflare 上创建隧道，但不会启动或停止这个容器。 |

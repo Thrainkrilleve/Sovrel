@@ -269,7 +269,7 @@ because those things aren't on the web.
 | First superadmin from a one-time setup link | `first_setup.rs` |
 | Backup service healthcheck and an admin banner when backups fail | `backup.sh health`, `BackupNag.tsx` |
 | Maintenance mode and emergency revoke, typed phrase | Admin → Emergency, `emergency.rs` |
-| Migrations at start, as the owner when `DATABASE_MIGRATE_URL` is set | `main.rs`, `docker-compose.yml` |
+| Migrations as a step: `core-api migrate` as the schema owner (Compose's one-off `migrate` service, run again by the installer after a restore or rollback); the app only checks the schema at start and never holds the owner password | `schema.rs`, `docker-compose.yml`, the installer's `ops::up` |
 | Local admin, MFA reset and add-on kit commands | `core-api admin`, `core-api mfa-reset`, `core-api addon` |
 | Dead-lettered jobs deleted after a week | `jobs.rs` |
 | Container health check | `core-api --health` |

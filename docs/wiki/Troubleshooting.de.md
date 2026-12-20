@@ -54,6 +54,19 @@ kein Release-Image (prüfe `SOVREL_IMAGE`), oder die Datenbank wurde von einem v
 migriert. Geh zurück zum signierten Image des Releases, das du vorher betrieben hast. „Repariere“
 das nie, indem du die Tabelle `_sqlx_migrations` bearbeitest.
 
+### Sovrel startet nicht: „The database is at migration …“ oder „updated by a newer Sovrel“
+Sovrel prüft beim Start, ob das Datenbankschema das ist, für das sein Release gebaut wurde, und
+läuft auf keinem anderen. Die Meldung sagt, in welche Richtung es abweicht:
+
+- **„needs … more“:** Die Migrationen liefen nicht. `docker compose up -d` führt sie über den
+  Dienst `migrate` aus; `docker compose logs migrate` zeigt, warum das scheiterte. Eine
+  `docker-compose.override.yml`, die Sovrel baut oder festlegt, muss für `migrate` dasselbe
+  Image setzen.
+- **„updated by a newer Sovrel“:** Ein älteres Release startet auf einer Datenbank, die ein
+  neueres migriert hat. Starte das neuere Release wieder oder stelle die Sicherung von vor diesem
+  Update wieder her (das `rollback` des Installers tut das).
+- **„failed part-way“:** Eine Migration brach mittendrin ab. Stelle die Sicherung von davor wieder her.
+
 ### `Bind for 127.0.0.1:8080 failed: port is already allocated`
 Etwas anderes auf diesem Rechner nutzt Port 8080, oft eine zweite Kopie von Sovrel. Stoppe es,
 oder setze `SOVREL_PORT` in `.env` auf einen freien Port (und lass deinen Proxy dorthin zeigen).

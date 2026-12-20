@@ -137,12 +137,12 @@ docker compose up -d
 docker compose logs -f sovrel
 ```
 
-Sovrel waits for PostgreSQL to report healthy and creates its tables. A healthy first start
-logs, in order:
+The `migrate` service creates the tables as the schema owner and exits; then Sovrel starts. A
+healthy first start logs, in order:
 
 ```text
 EVE SSO configured client_id=…
-PostgreSQL connected and migrations verified
+PostgreSQL connected; the schema is current migration=…
 No superadmin yet. Open this setup link and sign in with EVE to become superadmin: …
 Sovrel core-api listening bind=0.0.0.0:8080 public_url=https://auth.example.com
 New CCP SDE release detected; importing …
@@ -332,6 +332,13 @@ services:
   sovrel:
     build: /path/to/your/Sovrel
     image: sovrel-local:latest
+  migrate:
+    image: sovrel-local:latest
+    pull_policy: never
 ```
+
+`migrate` runs the database migrations from the same image before Sovrel starts, so it must name
+the same build; otherwise it runs the release's migrations and Sovrel refuses a schema that
+doesn't match it.
 
 See [Development](Development.md).

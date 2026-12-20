@@ -123,11 +123,11 @@ docker compose up -d
 docker compose logs -f sovrel
 ```
 
-Sovrel 会等待 PostgreSQL 报告健康，然后创建数据表。正常的首次启动会依次输出：
+`migrate` 服务以表结构所有者身份创建数据表后退出，然后 Sovrel 启动。正常的首次启动会依次输出：
 
 ```text
 EVE SSO configured client_id=…
-PostgreSQL connected and migrations verified
+PostgreSQL connected; the schema is current migration=…
 No superadmin yet. Open this setup link and sign in with EVE to become superadmin: …
 Sovrel core-api listening bind=0.0.0.0:8080 public_url=https://auth.example.com
 New CCP SDE release detected; importing …
@@ -294,6 +294,12 @@ services:
   sovrel:
     build: /path/to/your/Sovrel
     image: sovrel-local:latest
+  migrate:
+    image: sovrel-local:latest
+    pull_policy: never
 ```
+
+`migrate` 在 Sovrel 启动前用同一个镜像运行数据库迁移，所以必须指向同一个构建；否则它会运行发布版的迁移，
+而 Sovrel 会拒绝与自己不一致的表结构。
 
 参见[开发](Development.md)。

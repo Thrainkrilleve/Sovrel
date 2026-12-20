@@ -281,9 +281,7 @@ pub fn rollback(ctx: &Ctx, key: Option<&str>, r: &dyn Report) -> Res<()> {
     let put_back = |why: String| -> String {
         let _ = docker::write_file(ctx, &ctx.env_file(), &new_env, true);
         let _ = docker::write_file(ctx, &ctx.compose_file(), &new_compose, false);
-        let started = ctx.compose().and_then(|mut c| {
-            docker::run(c.args(["up", "-d", "--wait", "--wait-timeout", "300"]), r)
-        });
+        let started = ops::up(ctx, 300, r);
         match started {
             Ok(()) => format!("{why}. Sovrel is back on {} and running.", last.to),
             Err(e) => format!(
@@ -310,9 +308,7 @@ pub fn rollback(ctx: &Ctx, key: Option<&str>, r: &dyn Report) -> Res<()> {
     } else {
         r.info("The update ran no migrations, so the database stays as it is and nothing is lost.");
         r.step(&format!("Starting {}", last.from));
-        ctx.compose().and_then(|mut c| {
-            docker::run(c.args(["up", "-d", "--wait", "--wait-timeout", "300"]), r)
-        })
+        ops::up(ctx, 300, r)
     };
     if let Err(e) = result {
         let msg = put_back(format!("the rollback failed: {e}"));

@@ -25,7 +25,7 @@ flowchart LR
 |---|---|
 | `core-api` | Ein Rust-Programm (Axum auf Tokio). Es liefert die JSON-API unter `/api/v1`, die Anmeldeabläufe unter `/sso` und `/discord`, den OIDC-Provider und die Web-App selbst aus. Es führt auch die Hintergrund-Worker aus. |
 | Web-App | React 19 + Vite + Tailwind 4, gebaut nach `web/dist` und beim Kompilieren in das Binary `core-api` eingebettet. Es gibt keinen separaten Webserver. |
-| PostgreSQL | Der einzige Zustand. Schemaänderungen sind SQLx-Migrationen in `migrations/`, die beim Start angewendet werden. |
+| PostgreSQL | Der einzige Zustand. Schemaänderungen sind SQLx-Migrationen in `migrations/`, die `core-api migrate` als Besitzer des Schemas vor dem Start der App anwendet (der Dienst `migrate` in Compose); die App prüft das Schema beim Start. |
 | Crate `esi-engine` | Der ESI-Client (ETag-Cache, Rate Limits, Fehlerbudget), die Job-Queue, der Importer für die statischen Daten (SDE) und die Namensauflösung. |
 | Crate `shared-models` | Typen, die die Crates gemeinsam nutzen. |
 | `cloudflared` | Compose-Dienst, der den Cloudflare-Tunnel-Connector nur mit seinem Connector-Token ausführt. Er sitzt im Edge-Netzwerk und kann PostgreSQL nicht erreichen. Admin → Tunnel kann den Tunnel bei Cloudflare anlegen; es startet oder stoppt diesen Container nicht. |

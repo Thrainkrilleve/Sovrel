@@ -208,11 +208,8 @@ pub fn run(ctx: &Ctx, name: &str, key: Option<&str>, r: &dyn Report) -> Res<Outc
     // Start Sovrel again either way: a failed restore changed nothing, since it runs in one
     // transaction.
     r.step("Starting Sovrel");
-    let started = docker::run(
-        ctx.compose()?
-            .args(["up", "-d", "--wait", "--wait-timeout", "300"]),
-        r,
-    );
+    // ops::up runs the migrations again first: a restored database can be behind the image.
+    let started = ops::up(ctx, 300, r);
 
     let undo = before
         .as_deref()

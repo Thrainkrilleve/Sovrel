@@ -22,9 +22,14 @@ pub struct AppConfig {
     /// Repository offered to people using this network service (AGPL section 13).
     pub source_url: String,
     pub database_url: String,
-    /// When set, migrations run as this role (the schema owner). `database_url` is then the
-    /// non-owner role the API uses, which cannot change the schema or disable audit triggers.
+    /// The schema owner, for an app started the old way: when set, the app runs the
+    /// migrations at start (with a warning). Normally unset: `core-api migrate` is its own step
+    /// and the app only checks the schema. `database_url` is the non-owner role the API uses,
+    /// which cannot change the schema or disable audit triggers.
     pub database_migrate_url: Option<String>,
+    /// `SOVREL_DEV_SINGLE_ROLE=true`: one role owns the schema and runs the app, so the app
+    /// migrates at start. Development and CI databases only.
+    pub dev_single_role: bool,
     pub eve_client_id: String,
     /// Optional. When set, the SSO token exchange authenticates with HTTP Basic
     /// (client_id:secret) in addition to PKCE. Required to refresh tokens for apps CCP
@@ -187,13 +192,6 @@ impl AppConfig {
         let database_migrate_url = crate::secrets::var("DATABASE_MIGRATE_URL")?
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty());
-        if database_migrate_url.is_none() && !dev_single_role {
-            return Err(
-                "DATABASE_MIGRATE_URL is required so the API is not the schema owner. \
-                 Set SOVREL_DEV_SINGLE_ROLE=true only for a single-role development database."
-                    .into(),
-            );
-        }
 
         let eve_client_id = env::var("EVE_CLIENT_ID")
             .unwrap_or_default()
@@ -345,6 +343,7 @@ impl AppConfig {
             source_url,
             database_url,
             database_migrate_url,
+            dev_single_role,
             eve_client_id,
             eve_client_secret,
             vault_master_keys,
@@ -578,6 +577,7 @@ mod tests {
             source_url: DEFAULT_SOURCE_URL.into(),
             database_url: "postgres://sovrel:hunter2@db:5432/sovrel".into(),
             database_migrate_url: None,
+            dev_single_role: false,
             eve_client_id: "public-id".into(),
             eve_client_secret: Some("top-secret-value".into()),
             vault_master_keys: "1:deadbeef".into(),

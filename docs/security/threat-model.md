@@ -32,7 +32,10 @@ Browser ──► Edge (Cloudflare / Caddy / nginx / tunnel) ──► Sovrel co
   up to date daily). Anyone else's headers are ignored, so they can't forge the IPs written to
   audit and consent records.
 - **Core → PostgreSQL.** The API connects as a role that does not own the tables
-  (`DATABASE_URL`). Migrations run as the owner (`DATABASE_MIGRATE_URL`) when that is set.
+  (`DATABASE_URL`). Migrations run as the owner (`DATABASE_MIGRATE_URL`) in a step of their own,
+  `core-api migrate` (Compose's one-off `migrate` service), before the app starts, so the
+  running app container never holds the owner's password. At start the app checks that the
+  schema matches its build and refuses a newer, older, edited or half-applied one.
   The API role can read and write rows and cannot disable the audit trigger or change the
   schema. The database never sees a secret in clear: refresh
   tokens are sealed with AES-256-GCM, bound to their character ID (associated data), so a sealed

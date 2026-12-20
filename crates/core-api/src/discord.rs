@@ -1600,6 +1600,7 @@ mod link_flow {
             source_url: "https://example.com/src".into(),
             database_url: "postgres://unused".into(),
             database_migrate_url: None,
+            dev_single_role: false,
             eve_client_id: "eve-client".into(),
             eve_client_secret: None,
             vault_master_keys: "1:00".into(),

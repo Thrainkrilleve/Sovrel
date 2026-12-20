@@ -129,6 +129,9 @@ The steps the update runs, without its checks and rollback:
     docker compose up -d
     ```
 
+    `up` runs the `migrate` service first, which applies any new migrations as the schema
+    owner and exits, then recreates Sovrel.
+
 ### An install that is a git checkout
 
 Before the installer, installs were a clone of the repository. Either keep updating it with git:
@@ -149,8 +152,8 @@ tracked `docker-compose.yml` would make the next `git pull` fail. To move:
 4. In the new folder, run steps 2 and 3 above. Then stop using the checkout folder for
    `docker compose` commands.
 
-A `docker-compose.override.yml` that builds Sovrel needs its own `image:` line
-([Installation](Installation.md#building-sovrel-yourself)).
+A `docker-compose.override.yml` that builds Sovrel needs its own `image:` line, for `sovrel` and
+for `migrate` ([Installation](Installation.md#building-sovrel-yourself)).
 
 > **Never edit files in `migrations/`.** Sovrel checks each one byte-for-byte against what it has
 > already applied. The release image carries its own copy, so this only comes up with an image

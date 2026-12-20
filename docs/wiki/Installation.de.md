@@ -145,12 +145,12 @@ docker compose up -d
 docker compose logs -f sovrel
 ```
 
-Sovrel wartet, bis PostgreSQL gesund meldet, und legt seine Tabellen an. Ein gesunder erster
+Der Dienst `migrate` legt die Tabellen als Besitzer des Schemas an und beendet sich; danach startet Sovrel. Ein gesunder erster
 Start schreibt der Reihe nach:
 
 ```text
 EVE SSO configured client_id=…
-PostgreSQL connected and migrations verified
+PostgreSQL connected; the schema is current migration=…
 No superadmin yet. Open this setup link and sign in with EVE to become superadmin: …
 Sovrel core-api listening bind=0.0.0.0:8080 public_url=https://auth.example.com
 New CCP SDE release detected; importing …
@@ -351,6 +351,13 @@ services:
   sovrel:
     build: /path/to/your/Sovrel
     image: sovrel-local:latest
+  migrate:
+    image: sovrel-local:latest
+    pull_policy: never
 ```
+
+`migrate` führt die Datenbankmigrationen aus demselben Image aus, bevor Sovrel startet, und muss
+daher denselben Build nennen; sonst laufen die Migrationen des Releases, und Sovrel lehnt ein
+Schema ab, das nicht zu ihm passt.
 
 Siehe [Entwicklung](Development.md).

@@ -151,7 +151,7 @@ docker compose up -d --build
 4. В новой папке выполни шаги 2 и 3 выше. После этого не используй папку с копией репозитория
    для команд `docker compose`.
 
-`docker-compose.override.yml`, который собирает Sovrel, нужна своя строка `image:`
+`docker-compose.override.yml`, который собирает Sovrel, нужна своя строка `image:` для `sovrel` и для `migrate`
 ([Установка](Installation.md#building-sovrel-yourself)).
 
 > **Никогда не правь файлы в `migrations/`.** Sovrel сверяет каждый байт за байтом с тем, что он

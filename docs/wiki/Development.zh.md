@@ -15,7 +15,7 @@ crates/
                   name resolution
   shared-models/  Shared SQLx / serde types
   addon-kit/      The sovrel-addon kit: templates, build, pack, sign, dev
-migrations/       SQLx migrations, applied automatically at startup
+migrations/       SQLx migrations, applied by `core-api migrate`
 web/              React 19 + Vite + Tailwind 4 (built into core-api)
 examples/addons/  Example add-ons (hello, zkill-feed)
 integrations/     The Alliance Auth exporter (MIT)
@@ -104,8 +104,9 @@ cargo test --workspace
     PUBLIC_URL=http://localhost:8080
     ```
 
-    没有 `DATABASE_MIGRATE_URL` 时 Sovrel 拒绝启动，除非 `SOVREL_DEV_SINGLE_ROLE=true` 表明同一个角色既可以迁移也可以提供服务。
-    只在开发数据库上这样用。
+    设置 `SOVREL_DEV_SINGLE_ROLE=true` 时，同一个角色既可以迁移也可以提供服务，Sovrel 会在启动时迁移。
+    只在开发数据库上这样用。否则先运行迁移（设置 `DATABASE_MIGRATE_URL` 后运行 `cargo run -p core-api -- migrate`）；
+    表结构与构建不一致时 Sovrel 拒绝启动，并说明差在哪个方向。
 
 - **带热重载的网页应用**：在 `web/` 中运行 `npm run dev`（端口 5173）。它会把 `/api`、`/sso`、`/discord`、`/.well-known`
   和 OIDC 端点（`/oauth/authorize`、`/token`、`/revoke`、`/jwks`、`/userinfo`、`/end_session`）代理到 `:8080`。

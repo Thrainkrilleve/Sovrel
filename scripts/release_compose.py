@@ -44,8 +44,9 @@ def tags(text: str) -> dict[str, list[str]]:
 def check(text: str, version: str) -> list[str]:
     problems = []
     for name, found in tags(text).items():
-        if found != [version]:
-            problems.append(f"{name}: expected one image tagged {version}, found {found or 'none'}")
+        # sovrel's image is named twice (sovrel and migrate); every copy must match.
+        if not found or any(tag != version for tag in found):
+            problems.append(f"{name}: expected images tagged {version}, found {found or 'none'}")
     return problems
 
 
@@ -100,7 +101,7 @@ def main() -> int:
             print(f"docker-compose.yml: {p}", file=sys.stderr)
         return 1
     if args.cmd == "check":
-        print(f"docker-compose.yml names {args.version} for all three images.")
+        print(f"docker-compose.yml names {args.version} for every Sovrel image.")
         return 0
     digests = None
     if not args.local:
