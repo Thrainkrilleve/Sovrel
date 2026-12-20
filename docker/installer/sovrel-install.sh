@@ -2,21 +2,21 @@
 # SPDX-FileCopyrightText: 2026 Thrainkrilleve
 # SPDX-License-Identifier: AGPL-3.0-only
 
-# The Sovrel installer. It runs in the sovrel-installer image, in the folder mounted at /work:
+# The installer's upgrade step. It runs in the sovrel-installer image, in the folder mounted
+# at /work:
 #
-#   docker run --rm -it -v "${PWD}:/work" ghcr.io/thrainkrilleve/sovrel-installer:<release> init
 #   docker run --rm -it -v "${PWD}:/work" ghcr.io/thrainkrilleve/sovrel-installer:<release> upgrade
 #
-# init     writes docker-compose.yml, .env and backups/ into an empty folder: random database
-#          passwords, the vault key, the backup key pair and the one-time setup link. It shows
-#          the secrets to save once. The backup secret key is never written to a file.
 # upgrade  writes this release's docker-compose.yml (the old one is kept as .bak), reports
 #          every new setting, and asks for the ones that need a value.
 #
+# init (a new install) is in the installer program itself (crates/installer/src/init.rs), on
+# the setup code bare-metal setup shares (crates/setup).
+#
 # The same line works in bash and PowerShell. Files are given to whoever owns the folder, so
 # .env is yours, not root's. Without a terminal (no -it), answers come from environment
-# variables (-e NAME=value) and the secrets are printed to the output; a question with no
-# answer stops the run and says which variable to set.
+# variables (-e NAME=value); a question with no answer stops the run and says which variable
+# to set.
 
 set -eu
 umask 077
@@ -91,9 +91,6 @@ yes_no() {
         esac
     done
 }
-
-random_alnum() { tr -dc 'A-Za-z0-9' </dev/urandom | head -c "$1"; }
-random_hex32() { od -An -tx1 -N32 /dev/urandom | tr -d ' \n'; }
 
 # env_get FILE KEY — the value of an uncommented KEY= line (the last one wins, as in Compose).
 env_get() { sed -n "s/^$2=//p" "$1" | tail -n 1; }
@@ -177,124 +174,6 @@ save_screen() {
         printf '\033[2J\033[H'
     fi
     rm -f "$KEYFILE"
-}
-
-trim_url() { printf '%s' "$1" | sed 's|/*$||'; }
-
-url_host() { printf '%s' "$1" | sed -e 's|^[a-z]*://||' -e 's|[/:].*$||'; }
-
-cmd_init() {
-    check_work
-    refuse_git
-    for f in .env docker-compose.yml; do
-        [ -e "$WORK/$f" ] && die "$f already exists here. To move an install to $VERSION, run upgrade instead of init."
-    done
-
-    say "Sovrel $VERSION installer. Answers go into .env, which you can edit later."
-    say "The EVE application comes from https://developers.eveonline.com (docs: Installation, step 1)."
-    say ""
-    ask EVE_CLIENT_ID "EVE application Client ID"
-    ask EVE_CLIENT_SECRET "EVE application Secret Key"
-    ask PUBLIC_URL "Address pilots will use (https://auth.example.com, or http://localhost:8080 to try it)" "http://localhost:8080"
-    PUBLIC_URL=$(trim_url "$PUBLIC_URL")
-    case "$PUBLIC_URL" in
-        http://* | https://*) ;;
-        *) die "PUBLIC_URL must start with http:// or https://" ;;
-    esac
-    host=$(url_host "$PUBLIC_URL")
-    case "$host" in
-        localhost | 127.0.0.1) default_https=none ;;
-        *) default_https=tunnel ;;
-    esac
-    ask HTTPS "HTTPS: tunnel (Cloudflare Tunnel), caddy (built-in Caddy), proxy (your own), none (this PC only)" "$default_https"
-    case "$HTTPS" in
-        tunnel | caddy | proxy | none) ;;
-        *) die "HTTPS must be tunnel, caddy, proxy or none" ;;
-    esac
-    if [ "$HTTPS" != none ]; then
-        case "$PUBLIC_URL" in
-            https://*) ;;
-            *) die "with HTTPS=$HTTPS, PUBLIC_URL must start with https://" ;;
-        esac
-    fi
-    if [ "$HTTPS" = tunnel ] && [ -z "${CLOUDFLARE_TUNNEL_TOKEN:-}" ] && interactive; then
-        printf 'Cloudflare Tunnel connector token (eyJ..., or leave empty to add it later): '
-        IFS= read -r CLOUDFLARE_TUNNEL_TOKEN || CLOUDFLARE_TUNNEL_TOKEN=""
-    fi
-
-    # A separate test install next to another one on this computer: its own project name
-    # (containers, volumes), port and network ranges, so it can't touch the other install.
-    INSTALL_NAME=${INSTALL_NAME:-}
-    if [ -n "$INSTALL_NAME" ]; then
-        case "$INSTALL_NAME" in
-            *[!a-z0-9-]* | -*) die "INSTALL_NAME must be lowercase letters, digits and dashes" ;;
-        esac
-        [ "$INSTALL_NAME" != sovrel ] || die "INSTALL_NAME must not be sovrel, the name of a normal install"
-        INSTALL_PORT=${INSTALL_PORT:-8090}
-        case "$INSTALL_PORT" in
-            '' | *[!0-9]*) die "INSTALL_PORT must be a number" ;;
-        esac
-        # Two /24 ranges picked from the name, away from the normal install's 172.31.250-251.
-        slot=$(( $(printf '%s' "$INSTALL_NAME" | cksum | cut -d ' ' -f 1) % 50 ))
-        edge_net="172.31.$(( 100 + slot * 2 ))"
-        internal_net="172.31.$(( 101 + slot * 2 ))"
-    fi
-
-    make_backup_key
-    vault="1:$(random_hex32)"
-    token=$(random_alnum 43)
-
-    env="$WORK/.env"
-    cp "$EXAMPLE" "$env"
-    env_set "$env" POSTGRES_PASSWORD "$(random_alnum 32)"
-    env_set "$env" POSTGRES_APP_PASSWORD "$(random_alnum 32)"
-    env_set "$env" VAULT_MASTER_KEYS "$vault"
-    env_set "$env" EVE_CLIENT_ID "$EVE_CLIENT_ID"
-    env_set "$env" EVE_CLIENT_SECRET "$EVE_CLIENT_SECRET"
-    env_set "$env" PUBLIC_URL "$PUBLIC_URL"
-    env_set "$env" BACKUP_AGE_RECIPIENT "$RECIPIENT"
-    env_set "$env" SOVREL_SETUP_TOKEN "$token"
-    if [ -n "$INSTALL_NAME" ]; then
-        env_set "$env" COMPOSE_PROJECT_NAME "$INSTALL_NAME"
-        env_set "$env" SOVREL_PORT "$INSTALL_PORT"
-        env_set "$env" SOVREL_EDGE_NET "$edge_net"
-        env_set "$env" SOVREL_INTERNAL_NET "$internal_net"
-    fi
-    case "$HTTPS" in
-        tunnel)
-            env_set "$env" CLOUDFLARE_TUNNEL_TOKEN "${CLOUDFLARE_TUNNEL_TOKEN:-}"
-            env_set "$env" TRUST_CLOUDFLARE_IPS true
-            ;;
-        caddy)
-            env_set "$env" SOVREL_DOMAIN "$host"
-            env_set "$env" COMPOSE_PROFILES caddy
-            ;;
-    esac
-    chmod 600 "$env"
-    cp "$COMPOSE_SRC" "$WORK/docker-compose.yml"
-    chmod 644 "$WORK/docker-compose.yml"
-    mkdir -p "$WORK/backups"
-    chmod 700 "$WORK/backups"
-    give "$env" "$WORK/docker-compose.yml" "$WORK/backups"
-
-    say ""
-    say "Wrote docker-compose.yml, .env and backups/."
-    save_screen "$vault"
-
-    say "Next:"
-    say ""
-    say "  1. Start Sovrel:   docker compose up -d"
-    case "$HTTPS" in
-        tunnel) say "  2. In Cloudflare, point the tunnel's public hostname at http://sovrel:8080 (docs: Installation, HTTPS)." ;;
-        caddy) say "  2. Point DNS for $host at this server and open ports 80 and 443. Caddy gets the certificate." ;;
-        proxy) say "  2. Point your proxy at http://127.0.0.1:8080 (docs: Installation, HTTPS)." ;;
-        none) say "  2. Nothing to set up: Sovrel answers on this PC only." ;;
-    esac
-    say "  3. Open this setup link and sign in with your main character. It makes you superadmin,"
-    say "     once. It is also in the log (docker compose logs sovrel) until it is used:"
-    say ""
-    say "     $PUBLIC_URL/sso/setup?token=$token"
-    say ""
 }
 
 # Settings in the new .env.example that .env does not have. A setting Compose requires
@@ -388,7 +267,6 @@ cmd_upgrade() {
 }
 
 case "${1:-help}" in
-    init) cmd_init ;;
     upgrade) cmd_upgrade ;;
     *)
         say "Sovrel $VERSION installer."

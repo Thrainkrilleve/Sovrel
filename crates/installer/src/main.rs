@@ -13,6 +13,7 @@ mod doctor;
 mod envfile;
 mod export;
 mod history;
+mod init;
 mod menu;
 mod ops;
 mod report;
@@ -78,8 +79,9 @@ fn main() -> ExitCode {
     let result: Res<()> = match cmd {
         "menu" => menu::run(&ctx),
         "ui" | "web" => web::serve(&ctx),
-        "init" | "upgrade" => {
-            // The shell installer handles these itself, questions and all.
+        "init" => init::run(&ctx, tty, &[]),
+        "upgrade" => {
+            // The shell installer handles this itself, questions and all.
             return match Command::new("sh").arg(ctx.script()).args(&args).status() {
                 Ok(s) if s.success() => ExitCode::SUCCESS,
                 Ok(_) => ExitCode::FAILURE,

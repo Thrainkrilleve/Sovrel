@@ -7,6 +7,13 @@
 
 ### Added
 
+- **Setup shared by both installs** (`crates/setup`, bare-metal slice 5). The questions a new
+  install asks, the checks on the answers, the database passwords, the vault key, the backup key
+  pair, `.env` and the one-time setup link now come from one crate that the installer image's
+  `init` and the coming bare-metal `sovrel setup` both use. `init` moved from the shell script
+  into the installer program; its questions, environment variables, files and output are the
+  same, and a test install's name still picks the same network ranges. `upgrade` stays in the
+  shell script for now.
 - **Several listeners, each with its own header trust** (`LISTEN`, bare-metal slice 3). For example
   `unix:/run/sovrel/caddy.sock?trust=xff,unix:/run/sovrel/tunnel.sock?trust=cf,127.0.0.1:8080?trust=none`:
   Caddy's socket believes only `X-Forwarded-For`, the tunnel's only `CF-Connecting-IP`, and the

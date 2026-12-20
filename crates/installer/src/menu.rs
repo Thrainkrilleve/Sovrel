@@ -3,8 +3,6 @@
 
 //! Menus in the terminal, for `docker run -it` with no command: arrow keys and Enter.
 
-use std::process::Command;
-
 use dialoguer::theme::ColorfulTheme;
 use dialoguer::{Confirm, Input, Password, Select};
 
@@ -116,9 +114,7 @@ pub fn run(ctx: &Ctx) -> Res<()> {
 }
 
 fn install(ctx: &Ctx, theme: &ColorfulTheme) -> Res<()> {
-    // The shell installer asks its own questions and shows the secrets to save.
-    let mut init = Command::new("sh");
-    init.arg(ctx.script()).arg("init");
+    let mut given = Vec::new();
     if let Some(place) = ops::default_project_taken()? {
         Terminal.warn(&format!(
             "Another Sovrel install already runs on this Docker (from {place}). This one needs a \
@@ -140,14 +136,10 @@ fn install(ctx: &Ctx, theme: &ColorfulTheme) -> Res<()> {
             })
             .interact_text()
             .map_err(|e| e.to_string())?;
-        let port = port.to_string();
-        init.env("INSTALL_NAME", name.trim())
-            .env("INSTALL_PORT", &port);
+        given.push(("INSTALL_NAME", name.trim().to_string()));
+        given.push(("INSTALL_PORT", port.to_string()));
     }
-    let status = init.status().map_err(|e| e.to_string())?;
-    if !status.success() {
-        return Err("the install stopped; its last message says why".into());
-    }
+    crate::init::run(ctx, true, &given)?;
     if Confirm::with_theme(theme)
         .with_prompt("Start Sovrel now?")
         .default(true)

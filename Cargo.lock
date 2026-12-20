@@ -4383,6 +4383,7 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
+ "sovrel-setup",
  "tokio",
 ]
 
@@ -4396,6 +4397,14 @@ dependencies = [
  "sigstore-types",
  "sigstore-verify",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "sovrel-setup"
+version = "0.6.8"
+dependencies = [
+ "rand 0.10.5",
+ "serde",
 ]
 
 [[package]]

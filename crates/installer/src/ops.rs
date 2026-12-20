@@ -426,22 +426,8 @@ pub fn default_project_taken() -> Res<Option<String>> {
     Ok(Some(dir.trim().to_string()))
 }
 
-/// The answers a new install needs. The shell installer reads them from its environment.
-#[derive(Debug, Default, Deserialize)]
-pub struct InstallAnswers {
-    pub eve_client_id: String,
-    pub eve_client_secret: String,
-    pub public_url: String,
-    /// tunnel, caddy, proxy or none.
-    pub https: String,
-    #[serde(default)]
-    pub tunnel_token: String,
-    /// A separate test install next to another one: its own containers, data and port.
-    #[serde(default)]
-    pub install_name: String,
-    #[serde(default)]
-    pub install_port: String,
-}
+/// The answers a new install needs, from the page.
+pub type InstallAnswers = sovrel_setup::Answers;
 
 /// What a new install hands back, to be shown once and then forgotten.
 #[derive(Debug, Default, Serialize)]
@@ -451,8 +437,7 @@ pub struct Secrets {
     pub setup_link: String,
 }
 
-/// Writes a new install with the shell installer, without a terminal, and returns the secrets
-/// it printed. Lines holding a secret never reach the report.
+/// Writes a new install without a terminal and returns the secrets to show once.
 pub fn install(ctx: &Ctx, a: &InstallAnswers, r: &dyn Report) -> Res<Secrets> {
     if ctx.installed() {
         return Err("this folder already has an install".into());
@@ -466,6 +451,7 @@ pub fn install(ctx: &Ctx, a: &InstallAnswers, r: &dyn Report) -> Res<Secrets> {
              so it can't take over that install."
         ));
     }
+    let mut a = a.clone();
     let mut port = a.install_port.trim().to_string();
     if !a.install_name.trim().is_empty() {
         if port.is_empty() {
@@ -481,72 +467,21 @@ pub fn install(ctx: &Ctx, a: &InstallAnswers, r: &dyn Report) -> Res<Secrets> {
                 ));
             }
         }
+        // A test install on this computer is reached on its own port, so a localhost address
+        // follows it; otherwise EVE would send pilots back to the other install after sign-in.
+        a.public_url = local_url_on_port(a.public_url.trim(), &port);
+        a.install_port = port;
     }
-    // A test install on this computer is reached on its own port, so a localhost address
-    // follows it; otherwise EVE would send pilots back to the other install after sign-in.
-    let mut public_url = a.public_url.trim().to_string();
-    if !a.install_name.trim().is_empty() {
-        public_url = local_url_on_port(&public_url, &port);
-    }
+    let install = a.check()?;
+    crate::init::check_folder(ctx)?;
     r.step("Writing docker-compose.yml and .env");
-    let mut c = Command::new("sh");
-    c.arg(ctx.script()).arg("init");
-    for (k, v) in [
-        ("EVE_CLIENT_ID", &a.eve_client_id),
-        ("EVE_CLIENT_SECRET", &a.eve_client_secret),
-        ("PUBLIC_URL", &public_url),
-        ("HTTPS", &a.https),
-        ("CLOUDFLARE_TUNNEL_TOKEN", &a.tunnel_token),
-        ("INSTALL_NAME", &a.install_name),
-        ("INSTALL_PORT", &port),
-    ] {
-        if !v.trim().is_empty() {
-            c.env(k, v.trim());
-        }
-    }
-    let out = c
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|e| format!("installer: {e}"))?;
-    let text = String::from_utf8_lossy(&out.stdout);
-    let mut s = Secrets::default();
-    // The installer's own text is written for a terminal ("Next: docker compose up -d"), so
-    // the page shows it only when something went wrong.
-    let mut lines = Vec::new();
-    for line in text.lines() {
-        let t = line.trim();
-        if t.starts_with("AGE-SECRET-KEY-") {
-            s.backup_key = t.to_string();
-            continue;
-        }
-        if t.starts_with("1:") && t.len() == 66 {
-            s.vault_key = t.to_string();
-            continue;
-        }
-        if t.contains("/sso/setup?token=") {
-            s.setup_link = t.to_string();
-            continue;
-        }
-        if !t.is_empty() && !t.starts_with('=') {
-            lines.push(line);
-        }
-    }
-    if !out.status.success() {
-        for line in lines {
-            r.output(line);
-        }
-    }
-    for line in String::from_utf8_lossy(&out.stderr).lines() {
-        r.output(line);
-    }
-    if !out.status.success() {
-        return Err("the installer stopped; its last message says why".into());
-    }
-    if s.backup_key.is_empty() || s.vault_key.is_empty() {
-        return Err("the installer didn't hand back the keys".into());
-    }
+    let w = crate::init::write(ctx, &install)?;
     r.ok("Wrote docker-compose.yml, .env and backups/.");
-    Ok(s)
+    Ok(Secrets {
+        setup_link: w.setup_link(),
+        backup_key: w.backup.secret,
+        vault_key: w.generated.vault_key,
+    })
 }
 
 /// Makes a backup key pair for an install that has none, and returns the secret half.
@@ -559,22 +494,8 @@ pub fn make_backup_key(ctx: &Ctx, r: &dyn Report) -> Res<String> {
             "this install already has a backup key. To replace it, see Backups in the docs.".into(),
         );
     }
-    // Without -o, age-keygen prints the key file: a "# public key:" line and the secret key.
-    let out = docker::capture(&mut Command::new("age-keygen"))?;
-    let secret = out
-        .lines()
-        .find(|l| l.starts_with("AGE-SECRET-KEY-PQ-"))
-        .ok_or("age-keygen made no post-quantum key")?
-        .to_string();
-    let recipient = out
-        .lines()
-        .find_map(|l| l.strip_prefix("# public key: "))
-        .unwrap_or_default()
-        .trim()
-        .to_string();
-    if !recipient.starts_with("age1pq1") {
-        return Err("age-keygen did not make a post-quantum recipient".into());
-    }
+    let key = sovrel_setup::backup_key("age-keygen")?;
+    let (recipient, secret) = (key.recipient, key.secret);
     docker::write_file(
         ctx,
         &env_path,
