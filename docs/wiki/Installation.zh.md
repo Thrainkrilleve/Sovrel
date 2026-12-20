@@ -239,13 +239,13 @@ docker compose exec sovrel core-api superadmin grant "Your Main Name"
 ### 检查镜像
 
 每个发布镜像都由仓库的发布工作流构建，并用 [cosign](https://docs.sigstore.dev/) 签名。cosign 会向一个公开日志查询，
-确认该工作流是否从 `v*` 标签构建了这个镜像。不需要下载任何密钥。检查安装程序镜像就覆盖了其中的 compose 文件，
+确认该工作流是否从 `v*` 标签或 `main` 上的 Release 按钮构建了这个镜像。请使用 cosign 3 或更新版本：cosign 2 找不到这些签名（“no signatures found”）。不需要下载任何密钥。检查安装程序镜像就覆盖了其中的 compose 文件，
 而该文件按摘要固定了 Sovrel、备份和连接器镜像：
 
 ```bash
 cosign verify ghcr.io/thrainkrilleve/sovrel-installer:<release> \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  --certificate-identity-regexp '^https://github.com/Thrainkrilleve/Sovrel/\.github/workflows/release\.yml@refs/tags/v'
+  --certificate-identity-regexp '^https://github.com/Thrainkrilleve/Sovrel/\.github/workflows/release\.yml@refs/(heads/main|tags/v[0-9][^/]*)$'
 ```
 
 同一条命令也可以检查 `sovrel`、`sovrel-backup` 和 `sovrel-cloudflared`。结果正常时会列出签名，并说明声明已通过验证。
@@ -260,7 +260,7 @@ cosign verify ghcr.io/thrainkrilleve/sovrel-installer:<release> \
 ```bash
 cosign verify-blob docker-compose.yml --bundle docker-compose.yml.sigstore.json \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  --certificate-identity-regexp '^https://github.com/Thrainkrilleve/Sovrel/\.github/workflows/release\.yml@refs/tags/v'
+  --certificate-identity-regexp '^https://github.com/Thrainkrilleve/Sovrel/\.github/workflows/release\.yml@refs/(heads/main|tags/v[0-9][^/]*)$'
 ```
 
 把 `env.example` 保存为 `.env`，并填写其中标为必填的项。数据库密码只能包含字母和数字。保险库密钥是 `1:` 加上 64 个随机十六进制字符：

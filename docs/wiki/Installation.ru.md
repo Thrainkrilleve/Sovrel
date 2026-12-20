@@ -276,13 +276,14 @@ docker compose exec sovrel core-api superadmin grant "Your Main Name"
 
 Каждый образ релиза собирает и подписывает рабочий процесс релиза репозитория с помощью
 [cosign](https://docs.sigstore.dev/). cosign спрашивает публичный журнал, собрал ли этот
-процесс образ из тега `v*`. Скачивать ключ не нужно. Проверка установщика покрывает файл Compose
+процесс образ из тега `v*` или кнопкой Release на `main`. Нужен cosign 3 или новее: cosign 2
+не находит эти подписи («no signatures found»). Скачивать ключ не нужно. Проверка установщика покрывает файл Compose
 внутри него, который закрепляет образы Sovrel, резервного копирования и коннектора по digest:
 
 ```bash
 cosign verify ghcr.io/thrainkrilleve/sovrel-installer:<release> \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  --certificate-identity-regexp '^https://github.com/Thrainkrilleve/Sovrel/\.github/workflows/release\.yml@refs/tags/v'
+  --certificate-identity-regexp '^https://github.com/Thrainkrilleve/Sovrel/\.github/workflows/release\.yml@refs/(heads/main|tags/v[0-9][^/]*)$'
 ```
 
 Та же команда проверяет `sovrel`, `sovrel-backup` и `sovrel-cloudflared`. Хороший результат
@@ -298,7 +299,7 @@ cosign verify ghcr.io/thrainkrilleve/sovrel-installer:<release> \
 ```bash
 cosign verify-blob docker-compose.yml --bundle docker-compose.yml.sigstore.json \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  --certificate-identity-regexp '^https://github.com/Thrainkrilleve/Sovrel/\.github/workflows/release\.yml@refs/tags/v'
+  --certificate-identity-regexp '^https://github.com/Thrainkrilleve/Sovrel/\.github/workflows/release\.yml@refs/(heads/main|tags/v[0-9][^/]*)$'
 ```
 
 Сохрани `env.example` как `.env` и заполни то, что в нём отмечено как обязательное. Пароли базы

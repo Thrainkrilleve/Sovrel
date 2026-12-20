@@ -44,6 +44,13 @@
   automatic, the services it recreated, and whether it was rolled back), and warns when the
   last update failed and was rolled back. The command sheet lists the installer's commands.
 
+### Fixed
+
+- **The installer accepts releases made with the Release button.** They are signed by the release
+  workflow on `main` rather than on a tag, and `update` refused their signatures (v0.6.6 to v0.6.8).
+  The installer and the documented `cosign verify` commands now accept a `v*` tag or `main`, and
+  nothing else.
+
 ## [0.6.8] - 2026-12-19
 
 ### Changed
