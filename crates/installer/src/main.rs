@@ -97,13 +97,20 @@ fn main() -> ExitCode {
         "doctor" => {
             let f = doctor::run(&ctx);
             if rest.iter().any(|a| a == "--json") {
+                // Only the JSON on standard output, so a script can read it; the exit code
+                // says whether anything failed.
                 println!(
                     "{}",
                     serde_json::to_string_pretty(&f).map_err(|e| e.to_string()).unwrap_or_default()
                 );
-            } else {
-                f.show(&r);
+                let _ = std::io::stdout().flush();
+                return if f.failed() {
+                    ExitCode::FAILURE
+                } else {
+                    ExitCode::SUCCESS
+                };
             }
+            f.show(&r);
             if f.failed() {
                 Err("doctor found problems; the lines marked ✗ say what to do".into())
             } else {

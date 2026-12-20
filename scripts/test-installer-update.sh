@@ -274,7 +274,8 @@ grep -q " update auto$" "$INSTALL/sovrel-update.service" || fail "no schedule wa
 if installer v0.0.2 update policy weekly >/dev/null 2>&1; then fail "an unknown policy was accepted"; fi
 installer v0.0.2 update policy off
 grep -q "^UPDATE_POLICY=off$" "$INSTALL/.env" || fail "the policy was not turned off"
-installer v0.0.2 update auto | grep -q "off" || fail "update auto ran with the policy off"
+installer v0.0.2 update auto >"$WORK/auto.log"
+grep -q "off" "$WORK/auto.log" || { cat "$WORK/auto.log"; fail "update auto ran with the policy off"; }
 
 echo
 echo "installer update: all checks passed"
