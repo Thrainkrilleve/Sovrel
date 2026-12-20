@@ -377,7 +377,7 @@ mod tests {
             "SETUP_TOKEN",
             "PASSWORD",
         ] {
-            assert!(!env.contains(secret), "{secret}");
+            assert!(!env.contains(secret));
         }
         let from_token = Site {
             tunnel_from_token: true,

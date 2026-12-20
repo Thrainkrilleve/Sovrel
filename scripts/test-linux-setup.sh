@@ -42,6 +42,12 @@ cleanup() {
         echo "--- $last: journal ---" >&2
         docker exec "$last" journalctl --no-pager -n 80 -u sovrel -u sovrel-backup -u caddy \
             -u "postgresql@18-main" >&2 || true
+        echo "--- $last: credentials (sizes only) and what systemd passes ---" >&2
+        docker exec "$last" sh -c 'systemctl --version | head -n 1; ls -la /etc/sovrel/credentials;
+            wc -c /etc/sovrel/credentials/*; systemctl show sovrel -p LoadCredential -p Environment;
+            systemd-run --wait --pipe --quiet -p User=sovrel \
+                -p LoadCredential=eve-client-secret:/etc/sovrel/credentials/eve-client-secret \
+                sh -c "echo CREDENTIALS_DIRECTORY=\$CREDENTIALS_DIRECTORY; ls -la \$CREDENTIALS_DIRECTORY; wc -c \$CREDENTIALS_DIRECTORY/*"' >&2 || true
     fi
     for b in "${boxes[@]}"; do docker rm -f "$b" >/dev/null 2>&1 || true; done
     for i in "${images[@]}"; do docker rmi "$i" >/dev/null 2>&1 || true; done

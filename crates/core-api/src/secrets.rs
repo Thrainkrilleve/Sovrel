@@ -43,6 +43,17 @@ pub fn credential_name(name: &str) -> String {
 }
 
 /// `Ok(None)` when the file doesn't exist.
+/// Where a missing secret was looked for, for its error message: "" when only the variable was.
+pub fn looked_in(name: &str) -> String {
+    match std::env::var("CREDENTIALS_DIRECTORY") {
+        Ok(dir) if !dir.trim().is_empty() => format!(
+            "; looked in {} (empty or missing), then {name}_FILE and {name}",
+            PathBuf::from(dir).join(credential_name(name)).display()
+        ),
+        _ => String::new(),
+    }
+}
+
 fn read_file(path: &Path) -> Result<Option<String>, String> {
     let meta = match std::fs::metadata(path) {
         Ok(m) => m,
