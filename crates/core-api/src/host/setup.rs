@@ -289,6 +289,14 @@ pub fn check_host(dry_run: bool, first: bool, https: Option<Https>, port: u16) -
             );
         }
         if root {
+            if sys::exists("/run/systemd/system") && !sys::credentials_work() {
+                c.errors.push(
+                    "systemd here can't hand a service its credentials (LoadCredential), so Sovrel would start without its secrets. \
+                     This happens in containers whose root mount isn't shared: use a VM or a real host, or make / shared \
+                     (mount --make-rshared /) before systemd starts"
+                        .into(),
+                );
+            }
             if !sys::unit_active("sovrel.service") && !sys::port_free("127.0.0.1", port) {
                 c.errors.push(format!(
                     "127.0.0.1:{port} is taken; choose another with --port"
@@ -640,6 +648,7 @@ pub fn steps(d: &Decided) -> Vec<Step> {
             let mut args = vec!["install", "--no-install-recommends"];
             args.extend(packages.iter().map(String::as_str));
             sys::apt(&args)?;
+            sys::wait_for_systemd(Duration::from_secs(60))?;
             Ok(())
         }),
     ));

@@ -466,6 +466,12 @@ the installer image also uses. What changed from the plan above, and what it doe
   https://auth.example.com --yes` (with `EVE_CLIENT_ID` and `EVE_CLIENT_SECRET` in the
   environment). `--yes` asks nothing: optional answers stay empty and defaults apply. Discord and the off-site copy aren't asked;
   `backup.env` has the `BACKUP_S3_*` lines ready to fill in.
+- **Credentials must work.** Before anything changes, setup starts a throwaway unit with one
+  `LoadCredential=` and checks it arrives. systemd builds a service's credentials folder in a
+  private mount namespace and relies on `/` being a shared mount to make it visible; inside a
+  container whose root isn't shared (plain Docker; possibly some LXC setups) the service would
+  start with `CREDENTIALS_DIRECTORY` pointing at nothing. Setup refuses there and says why. The
+  test containers run `mount --make-rshared /` before systemd, as a real host has it.
 - **Plan first.** Every run prints its plan (repositories with their key fingerprints, packages,
   users, files, units). `--dry-run` stops there; otherwise it asks before changing anything,
   unless `--yes`.

@@ -263,6 +263,40 @@ pub fn systemctl(args: &[&str]) -> Res<String> {
     run(Command::new("systemctl").args(args))
 }
 
+/// Waits until systemd answers again. A libc6 upgrade makes it re-execute itself, and a
+/// `systemctl` call during that fails.
+pub fn wait_for_systemd(limit: std::time::Duration) -> Res<()> {
+    let until = std::time::Instant::now() + limit;
+    loop {
+        if ok(Command::new("systemctl").args(["show", "-p", "Version"])) {
+            return Ok(());
+        }
+        if std::time::Instant::now() > until {
+            return Err(format!(
+                "systemd stopped answering after the package install (it re-executes itself when libc is upgraded) and didn't come back in {} seconds",
+                limit.as_secs()
+            ));
+        }
+        std::thread::sleep(std::time::Duration::from_secs(1));
+    }
+}
+
+/// systemd hands a service its credentials (`LoadCredential=`). It can't in some containers,
+/// where the service would then start without its secrets.
+pub fn credentials_work() -> bool {
+    ok(Command::new("systemd-run").args([
+        "--wait",
+        "--pipe",
+        "--quiet",
+        "--collect",
+        "-p",
+        "LoadCredential=sovrel-probe:/etc/os-release",
+        "/bin/sh",
+        "-c",
+        "test -s \"$CREDENTIALS_DIRECTORY/sovrel-probe\"",
+    ]))
+}
+
 pub fn unit_active(unit: &str) -> bool {
     ok(Command::new("systemctl").args(["is-active", "--quiet", unit]))
 }

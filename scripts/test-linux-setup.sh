@@ -100,11 +100,16 @@ for case_ in $CASES; do
     docker build -q -t "$tag" - >/dev/null <<EOF
 FROM $image
 ENV container=docker
-RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+# Upgraded first, as a kept-up server is: a libc6 upgrade during the test re-executes systemd,
+# which a container's systemd doesn't come back from.
+RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y -qq >/dev/null \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
         systemd systemd-sysv dbus curl ca-certificates >/dev/null \
     && rm -rf /var/lib/apt/lists/*
 STOPSIGNAL SIGRTMIN+3
-CMD ["/sbin/init"]
+# A shared root mount, as systemd sets up on a real host: without it, the folder systemd makes
+# for a service's credentials stays in a private mount namespace and the service sees nothing.
+CMD ["/bin/sh", "-c", "mount --make-rshared / && exec /sbin/init"]
 EOF
     images+=("$tag")
     docker run -d --name "$box" --network "$NET" --privileged --cgroupns=private \
