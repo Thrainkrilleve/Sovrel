@@ -25,6 +25,7 @@ mod fitsim;
 mod fleets;
 mod groups;
 mod home;
+mod host;
 mod hr_snapshot;
 mod installer_update;
 mod it;
@@ -221,13 +222,29 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if let Some(other) = std::env::args().nth(1)
         && !matches!(
             other.as_str(),
-            "serve" | "addon" | "admin" | "migrate" | "mfa-reset" | "superadmin"
+            "serve"
+                | "addon"
+                | "admin"
+                | "migrate"
+                | "mfa-reset"
+                | "superadmin"
+                | "setup"
+                | "doctor"
         )
     {
         eprintln!(
-            "sovrel: unknown command {other}. Commands: serve (the default), migrate, admin, superadmin, mfa-reset, addon, --health, --version"
+            "sovrel: unknown command {other}. Commands: serve (the default), setup, doctor, migrate, admin, superadmin, mfa-reset, addon, --health, --version"
         );
         std::process::exit(2);
+    }
+    if std::env::args().nth(1).as_deref() == Some("setup") {
+        // Installs Sovrel on this Linux host as a service, or repairs the install.
+        let args: Vec<String> = std::env::args().skip(2).collect();
+        std::process::exit(host::setup_main(&args));
+    }
+    if std::env::args().nth(1).as_deref() == Some("doctor") {
+        let args: Vec<String> = std::env::args().skip(2).collect();
+        std::process::exit(host::doctor_main(&args));
     }
     if std::env::args().nth(1).as_deref() == Some("addon") {
         let args: Vec<String> = std::env::args().skip(2).collect();

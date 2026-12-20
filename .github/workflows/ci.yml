@@ -533,7 +533,9 @@ jobs:
 
   # The bare-metal Linux tarball (docker/linux): built on each architecture's own runner, then
   # installed by install.sh and started against Postgres 18 on Debian 12/13 and Ubuntu
-  # 24.04/26.04. A diff that can't affect it stays green.
+  # 24.04/26.04, and `sovrel setup` run for real in containers with systemd, once per HTTPS
+  # choice. On amd64 it also runs on the runner itself, next to the PostgreSQL the image
+  # already has. A diff that can't affect it stays green.
   linux:
     name: Linux tarball (${{ matrix.arch }})
     strategy:
@@ -542,8 +544,10 @@ jobs:
         include:
           - arch: amd64
             runner: ubuntu-24.04
+            setup_cases: debian:12=caddy debian:13=none ubuntu:24.04=tunnel ubuntu:26.04=proxy
           - arch: arm64
             runner: ubuntu-24.04-arm
+            setup_cases: debian:13=caddy
     runs-on: ${{ matrix.runner }}
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
     steps:
@@ -591,9 +595,51 @@ jobs:
         if: steps.scope.outputs.run == 'true'
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      - name: Build the tarball, install it and start it on four distributions
+      - name: Build the tarball
         if: steps.scope.outputs.run == 'true'
-        run: scripts/test-linux-tarball.sh
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+          docker buildx build -f docker/linux/Dockerfile --platform "linux/${ARCH}" \
+            --build-arg "SOVREL_VERSION=v${version}" --output "type=local,dest=${RUNNER_TEMP}/dist" .
+
+      - name: Install it and start it on four distributions
+        if: steps.scope.outputs.run == 'true'
+        run: scripts/test-linux-tarball.sh "${RUNNER_TEMP}/dist"
+
+      - name: sovrel setup in containers with systemd
+        if: steps.scope.outputs.run == 'true'
+        env:
+          CASES: ${{ matrix.setup_cases }}
+        run: scripts/test-linux-setup.sh "${RUNNER_TEMP}/dist"
+
+      # The runner is a real Ubuntu host with systemd and PostgreSQL 16 already installed:
+      # setup must leave that cluster alone and put its own 18 on the next port.
+      - name: sovrel setup on the runner itself
+        if: steps.scope.outputs.run == 'true' && matrix.arch == 'amd64'
+        env:
+          EVE_CLIENT_ID: citest
+          EVE_CLIENT_SECRET: citest-secret
+        run: |
+          set -euo pipefail
+          cp docker/linux/install.sh "${RUNNER_TEMP}/dist/"
+          (cd "${RUNNER_TEMP}/dist" && sha256sum sovrel-v*-linux-amd64.tar.gz install.sh > SHA256SUMS)
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory "${RUNNER_TEMP}/dist" >/dev/null 2>&1 &
+          sleep 1
+          before=$(pg_lsclusters --no-header 2>/dev/null || true)
+          curl -fsSL http://127.0.0.1:8765/install.sh \
+            | sudo -E SOVREL_RELEASE_URL=http://127.0.0.1:8765 sh -s -- \
+                --public-url http://localhost:8080 --https none --yes
+          sudo sovrel doctor
+          sudo sovrel setup --yes </dev/null
+          sudo sovrel doctor
+          pg_lsclusters
+          if [ -n "${before}" ]; then
+            pg_lsclusters --no-header | grep -F "$(echo "${before}" | head -n 1 | awk '{print $1" "$2" "$3}')"
+          fi
+          curl -fsS http://127.0.0.1:8080/api/v1/health
 
   installer:
     name: Installer

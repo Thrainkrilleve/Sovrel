@@ -19,7 +19,8 @@
 #   --version vX.Y.Z    a given release instead of the latest   (SOVREL_VERSION)
 #   --dry-run           check and download, change nothing      (SOVREL_DRY_RUN=1)
 #   --no-setup          stop after unpacking
-#   --                  the rest goes to `sovrel setup`
+#   anything else       goes to `sovrel setup`, with what follows it (sovrel setup --help);
+#                       `--` sends the rest there too
 # SOVREL_REQUIRE_SIGNATURE=1 refuses to go on without cosign. SOVREL_RELEASE_URL replaces the
 # download address (a test server); the signature can't match there, so it's for tests only.
 
@@ -50,7 +51,9 @@ while [ $# -gt 0 ]; do
         --no-setup) setup=no; shift ;;
         --) shift; break ;;
         -h|--help) sed -n '5,25p' "$0" 2>/dev/null || true; exit 0 ;;
-        *) die "unknown option $1 (options go before --, setup's after it)" ;;
+        # The first option this script doesn't know starts setup's (`curl … | sudo sh -s --
+        # --https caddy …`), so setup's own checks name a mistyped one.
+        *) break ;;
     esac
 done
 case "$version" in
@@ -190,6 +193,11 @@ if [ "$setup" = no ]; then
 fi
 # A release without setup refuses the command (exit 2) instead of doing anything.
 if "$BIN_LINK" setup --help >/dev/null 2>&1; then
+    # Under `curl … | sh` this script's input is the pipe: setup asks its questions on the
+    # terminal instead, when there is one.
+    if [ ! -t 0 ] && (: </dev/tty) 2>/dev/null; then
+        exec "$BIN_LINK" setup "$@" </dev/tty
+    fi
     exec "$BIN_LINK" setup "$@"
 fi
 say "this release has no 'sovrel setup' yet; it arrives with a later release (bare-metal install, preview). The files are in place; see the docs: Installation."

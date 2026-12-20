@@ -7,6 +7,17 @@
 
 ### Added
 
+- **`sovrel setup` on Linux** (bare-metal slice 8, a preview). After `install.sh` unpacks a
+  release, `sovrel setup` installs Sovrel as a systemd service on Debian 12/13 or Ubuntu
+  24.04/26.04: PostgreSQL 18 from its own apt repository, with no database passwords (the
+  service signs in over the local socket as `sovrel_app` only); Caddy, a Cloudflare Tunnel
+  (created with an API token, or run from a dashboard token), a proxy you run, or local only;
+  the users, settings, credentials and sandboxed units; a daily backup timer and the first
+  backup. It asks in the terminal, takes flags for scripts, or serves a page on `127.0.0.1`
+  (`--web`). It shows its plan first (`--dry-run` stops there), shows the backup key and the
+  setup link once, and running it again repairs the install without asking or changing a
+  secret. `sovrel doctor` checks a bare-metal install. CI runs real installs in containers with
+  systemd and on the GitHub runner itself.
 - **Linux release tarballs** (bare-metal slice 7, a preview with no setup yet). Each release
   now also carries `sovrel-<version>-linux-amd64.tar.gz` and `-linux-arm64.tar.gz` (the server,
   the backup program and age 1.4, built on Debian bookworm for glibc 2.36 or newer),

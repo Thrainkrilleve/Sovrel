@@ -4,3 +4,5 @@
 *.docx binary
 # Signed release files: their bytes must match the signatures, so never convert line endings.
 crates/release-verify/tests/fixtures/** -text
+# Vendor apt signing keys that sovrel setup installs: kept byte for byte.
+crates/core-api/src/host/keys/** -text

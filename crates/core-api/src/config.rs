@@ -204,11 +204,11 @@ impl AppConfig {
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty());
         if eve_client_secret.is_none() {
-            return Err(
+            return Err(format!(
                 "EVE_CLIENT_SECRET is required: the Secret Key of your EVE application \
-                 (developers.eveonline.com)"
-                    .into(),
-            );
+                 (developers.eveonline.com){}",
+                crate::secrets::looked_in("EVE_CLIENT_SECRET")
+            ));
         }
 
         let vault_master_keys = crate::secrets::var("VAULT_MASTER_KEYS")?.ok_or_else(|| {
