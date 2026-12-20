@@ -112,7 +112,7 @@ else
     MIGRATE_STEP=no
     echo "sovrel:$SRC_TAG has no migrate command; its fake releases migrate at start, as before"
 fi
-docker build -q -t sovrel-test-backup "$REPO/docker/backup" >/dev/null
+docker build -q -t sovrel-test-backup -f "$REPO/docker/backup/Dockerfile" "$REPO" >/dev/null
 docker build -q -t sovrel-test-cloudflared -f "$REPO/docker/cloudflared/Dockerfile" "$REPO" >/dev/null
 # A release whose migration runs and whose app never gets healthy. Its core-api writes a table
 # and a migration row, as a real migration would: from `core-api migrate`, or at start when the

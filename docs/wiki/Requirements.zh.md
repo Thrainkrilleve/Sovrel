@@ -14,7 +14,7 @@ Sovrel 运行在 Docker 中。Docker Compose 会替你启动 Sovrel、PostgreSQL
 | CPU / 内存 | 1 vCPU / 1 GB（另加 PostgreSQL 所需） | 2 vCPU / 4 GB |
 | 磁盘 | 2 GB 可用空间（导入静态数据后数据库约 20 MB，并随飞行员增多而增长），另加每日备份所需空间 | 20 GB SSD |
 
-Compose 运行的每个镜像都已发布并签名：Sovrel、备份服务（PostgreSQL 的工具加上 `age` 和 AWS CLI）以及 `cloudflared` 连接器。服务器上不编译、不构建任何东西。仓库的 git 检出则会在本地构建备份和连接器镜像（[安装 → 从 git 检出安装](Installation.md#from-a-git-checkout)）。如果要为修改代码而自己构建 Sovrel，见[开发](Development.md)。
+Compose 运行的每个镜像都已发布并签名：Sovrel、备份服务（PostgreSQL 的工具加上 `age` 和它自己的备份程序）以及 `cloudflared` 连接器。服务器上不编译、不构建任何东西。仓库的 git 检出则会在本地构建备份和连接器镜像（[安装 → 从 git 检出安装](Installation.md#from-a-git-checkout)）。如果要为修改代码而自己构建 Sovrel，见[开发](Development.md)。
 
 ## 网络
 

@@ -8,6 +8,7 @@ members = [
     "crates/installer",
     "crates/release-verify",
     "crates/setup",
+    "crates/backup",
 ]
 
 [workspace.package]

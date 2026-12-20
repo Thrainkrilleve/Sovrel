@@ -14,7 +14,7 @@ you, so there is nothing else to install.
 | Disk | 2 GB free (the database is about 20 MB after the static data import and grows with pilots), plus room for the daily backups | 20 GB SSD |
 
 Every image Compose runs is published and signed: Sovrel, the backup service (PostgreSQL's tools
-plus `age` and the AWS CLI) and the `cloudflared` connector. Nothing is compiled or built on the
+plus `age` and its own backup program) and the `cloudflared` connector. Nothing is compiled or built on the
 server. A git checkout of the repository builds the backup and connector images locally
 instead ([Installation → From a git checkout](Installation.md#from-a-git-checkout)). To build
 Sovrel yourself, for work on its code, see [Development](Development.md).

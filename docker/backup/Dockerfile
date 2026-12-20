@@ -2,23 +2,36 @@
 # SPDX-FileCopyrightText: 2026 Thrainkrilleve
 # SPDX-License-Identifier: AGPL-3.0-only
 
-# Daily backups. The Postgres client tools must be the same major as the database
-# service: pg_dump refuses a server newer than itself. The digest is the
-# multi-arch index for postgres:18.7-alpine. When that service's tag in
-# docker-compose.yml moves, update this digest with it (Dependabot does not
-# bump this file; see .github/dependabot.yml).
+# Daily backups: the sovrel-backup program (crates/backup) with the PostgreSQL client tools and
+# age. Built from the repository root, so the program comes from the workspace:
 #
-# age encrypts each dump to a public recipient. The AWS CLI uploads the encrypted
-# file to an S3-compatible store (Cloudflare R2 uses region "auto"). Both come from
-# the Alpine packages of this image. Compose also mounts the scripts from the
-# checkout, so a pull updates them without a rebuild; a new package needs
-# `docker compose up -d --build backup`.
+#   docker build -f docker/backup/Dockerfile -t sovrel-backup .
+#
+# The Postgres client tools must be the same major as the database service: pg_dump refuses a
+# server newer than itself. The digest is the multi-arch index for postgres:18.7-alpine. When
+# that service's tag in docker-compose.yml moves, update this digest with it (Dependabot does
+# not bump this file; see .github/dependabot.yml).
+#
+# age encrypts each dump to a public recipient; it comes from this Alpine release's packages.
+# The S3-compatible copy is done by the program itself, so there is no AWS CLI.
+
+FROM rust:1.100-alpine@sha256:2f8c15e04967a212aa08ed42123f793030e0db65b3d5da840b54cc48ef4bd51b AS build
+RUN apk add --no-cache musl-dev
+ARG TARGETPLATFORM
+WORKDIR /src
+COPY Cargo.toml Cargo.lock ./
+COPY crates crates
+RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
+    --mount=type=cache,target=/src/target,id=sovrel-backup-target-$TARGETPLATFORM \
+    cargo build --release --locked -p sovrel-backup \
+ && cp target/release/sovrel-backup /sovrel-backup
 
 FROM postgres:18.7-alpine@sha256:160c9d77c84f677c94b26bd4756374f9e5a482a2d225b727776e4d8ad864bf58
 
-RUN apk add --no-cache age aws-cli curl ca-certificates
+RUN apk add --no-cache age
 
-COPY backup.sh restore.sh /usr/local/bin/
-RUN chmod 755 /usr/local/bin/backup.sh /usr/local/bin/restore.sh
+COPY --from=build /sovrel-backup /usr/local/bin/sovrel-backup
+# backup.sh and restore.sh call the program, for installers and compose files that name them.
+COPY --chmod=755 docker/backup/backup.sh docker/backup/restore.sh /usr/local/bin/
 
-ENTRYPOINT ["/bin/sh", "/usr/local/bin/backup.sh"]
+ENTRYPOINT ["/usr/local/bin/sovrel-backup"]

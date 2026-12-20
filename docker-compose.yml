@@ -165,7 +165,8 @@ services:
   # Keep its Postgres tag identical to `postgres` above.
   backup:
     build:
-      context: ./docker/backup
+      context: .
+      dockerfile: docker/backup/Dockerfile
     image: ghcr.io/thrainkrilleve/sovrel-backup:v0.6.8
     pull_policy: build
     restart: unless-stopped
@@ -200,7 +201,7 @@ services:
     # Unhealthy when encryption is not set up, the last run failed, or the newest daily
     # backup is over 36 hours old. A new install with a key and no backup yet is healthy.
     healthcheck:
-      test: ["CMD", "/bin/sh", "/usr/local/bin/backup.sh", "health"]
+      test: ["CMD", "/usr/local/bin/sovrel-backup", "health"]
       interval: 1m
       timeout: 10s
       retries: 2

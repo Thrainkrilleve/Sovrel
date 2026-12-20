@@ -1,0 +1,32 @@
+# SPDX-FileCopyrightText: 2026 Thrainkrilleve
+# SPDX-License-Identifier: AGPL-3.0-only
+
+# Encrypted database backups (bare-metal slice 6): the backup image's program today, and
+# `sovrel backup` on a bare-metal install later. It runs the PostgreSQL client tools
+# (pg_dump, pg_restore, psql, pg_isready) and the age program; S3 goes through rusty-s3.
+[package]
+name = "sovrel-backup"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lib]
+name = "sovrel_backup"
+
+[[bin]]
+name = "sovrel-backup"
+path = "src/main.rs"
+
+[dependencies]
+chrono.workspace = true
+reqwest.workspace = true
+rusty-s3 = { version = "0.12", default-features = false, features = ["rustcrypto", "xml"] }
+serde.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true }
+url.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

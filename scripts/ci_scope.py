@@ -34,13 +34,15 @@ def _hits(path: str) -> set[str]:
     hit: set[str] = set()
     if path.startswith(WORKFLOW):
         hit.update(("app", "deps"))
-    if path.startswith("docker/backup/") or path in {
+    if path.startswith(("docker/backup/", "crates/backup/")) or path in {
         "docker-compose.yml",
+        "Cargo.toml",
+        "Cargo.lock",
         "scripts/test-backup-roundtrip.sh",
         ".github/workflows/ci.yml",
     }:
         hit.add("backup")
-    if path.startswith(("docker/backup/", "docker/installer/", "docker/postgres/", "crates/installer/", "crates/setup/")) or path in {
+    if path.startswith(("docker/backup/", "docker/installer/", "docker/postgres/", "crates/installer/", "crates/setup/", "crates/backup/")) or path in {
         "docker-compose.yml",
         ".env.example",
         ".dockerignore",
@@ -88,6 +90,7 @@ def self_test() -> None:
     assert not job_needed("docker", [".github/workflows/ci.yml"])
     assert job_needed("app", [".github/workflows/ci.yml"])
     assert job_needed("backup", ["docker/backup/backup.sh"])
+    assert job_needed("backup", ["crates/backup/src/run.rs"])
     assert job_needed("backup", ["docker-compose.yml"])
     assert job_needed("backup", [".github/workflows/ci.yml"])
     assert not job_needed("backup", ["docs/wiki/Backups.md"])

@@ -258,11 +258,16 @@ the loopback-port fallback isn't needed on Linux.
 
 ### Backups
 
-Today's backups are `docker/backup/backup.sh`: `pg_dump`, a read-back check, `age` encryption to a
+Backups were `docker/backup/backup.sh`: `pg_dump`, a read-back check, `age` encryption to a
 post-quantum recipient, the AWS CLI for S3-compatible copies, retention, a Discord notice, and
 the status row for the IT page.
 
-**Open (D5): port it to Rust, or run the shell script on the host.** Recommended: port it.
+**Decided (D5): ported to Rust** (slice 6, `crates/backup`, the `sovrel-backup` program). The
+backup image runs it, and `backup.sh`/`restore.sh` remain as names that call it. It still runs
+`psql` for the status row and the restore's role checks, since bare metal ships it next to
+`pg_dump`. S3 goes through `rusty-s3` (presigned requests) and `reqwest`. One upload holds at
+most 5 GiB (no multipart yet); a larger backup stays local and the status says so. The options
+were:
 
 - **Port to `sovrel backup`** (recommended): `run`, `now`, `prune`, `fetch`, `health`, `list`,
   `export`, in the binary. It still runs `pg_dump`/`pg_restore` (they must match the server's
@@ -652,7 +657,7 @@ the tag.
 | 3 | **Listeners and per-listener trust** (built: `LISTEN`, `listen.rs`) | `LISTEN=` with several listeners, Unix sockets on Linux, ports on Windows, each with its own header trust. Docker defaults keep today's behaviour | Integration tests: each listener honours only its own header; a spoofed header on the others is ignored | M |
 | 4 | **Release verification library** (built: `crates/release-verify`, on `sigstore-verify`) | A small crate that checks a Sigstore bundle against the release workflow's identity, used later by `update` on both installs | Real bundles from past releases pass; a tampered file, another identity, and a wrong bundle fail | M |
 | 5 | **Shared setup library** (built: `crates/setup`, the installer's `init`) | The installer's questions, `.env` writing, key and setup-link generation moved into a crate both the installer and `sovrel setup` use | Installer tests unchanged and green | M |
-| 6 | **Backups in Rust** (D5) | `sovrel backup run/now/prune/fetch/health/list/export` and `restore`: `pg_dump`, `age`, S3 through a Rust client, the same status row and file names. The backup image switches to it | The existing backup round-trip job, plus: old script's files restore with the new code; S3 against MinIO; Discord notice against a stub | L |
+| 6 | **Backups in Rust** (D5; built: `crates/backup`, the backup image runs it) | `sovrel backup run/now/prune/fetch/health/list/export` and `restore`: `pg_dump`, `age`, S3 through a Rust client, the same status row and file names. The backup image switches to it | The existing backup round-trip job, plus: old script's files restore with the new code; S3 against MinIO; Discord notice against a stub | L |
 
 Slices 2 and 5 touch the installer. They wait until the owner's current installer work has merged,
 and start from it.

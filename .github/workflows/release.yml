@@ -130,7 +130,7 @@ jobs:
       platform: linux/amd64
       runner: ubuntu-24.04
       image: sovrel-backup
-      context: docker/backup
+      context: .
       file: docker/backup/Dockerfile
 
   backup-arm64:
@@ -144,7 +144,7 @@ jobs:
       platform: linux/arm64
       runner: ubuntu-24.04-arm
       image: sovrel-backup
-      context: docker/backup
+      context: .
       file: docker/backup/Dockerfile
 
   cloudflared-amd64:
