@@ -1513,18 +1513,18 @@ checksum = "db84efcb7c7f28eff66942cfbeda196e1480373e0b9f211b2f23435194939603"
 
 [[package]]
 name = "esf-data"
-version = "15.3.0"
+version = "16.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b4c865e291b0ee98697abb7c0f943771861856b2356188b3302e28d7996af62b"
+checksum = "48a880225ce751746430b940955cebf77250fb01fdac86393d7a0950becb11ef"
 dependencies = [
  "flatbuffers",
 ]
 
 [[package]]
 name = "esf-dogma-engine"
-version = "15.3.0"
+version = "16.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4e51699813f80c99c162a666b6e1c0330da7265c4a68ed5f05a1283d3895ad40"
+checksum = "0ac31fa75bbf1686056e0e959aaf7e2c7887047db494302634f0069d70f29498"
 dependencies = [
  "esf-data",
  "serde",
@@ -1534,15 +1534,16 @@ dependencies = [
 
 [[package]]
 name = "esf-format"
-version = "15.3.0"
+version = "16.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "632430344d5e1c0c586d71a3ae036a224cc33aa41414a2d87a0acae62d592e31"
+checksum = "d6cb0a8b7e4b5b3b282b20d2159a927c8ec43ec8795b71c11be25a31a8ce5aa4"
 dependencies = [
  "elsa",
  "esf",
  "esf-data",
  "esf-dogma-engine",
  "serde",
+ "serde_json",
 ]
 
 [[package]]
