@@ -190,6 +190,11 @@ if [ "$setup" = no ]; then
 fi
 # A release without setup refuses the command (exit 2) instead of doing anything.
 if "$BIN_LINK" setup --help >/dev/null 2>&1; then
+    # Under `curl … | sh` this script's input is the pipe: setup asks its questions on the
+    # terminal instead, when there is one.
+    if [ ! -t 0 ] && (: </dev/tty) 2>/dev/null; then
+        exec "$BIN_LINK" setup "$@" </dev/tty
+    fi
     exec "$BIN_LINK" setup "$@"
 fi
 say "this release has no 'sovrel setup' yet; it arrives with a later release (bare-metal install, preview). The files are in place; see the docs: Installation."

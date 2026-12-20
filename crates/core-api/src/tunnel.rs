@@ -149,6 +149,21 @@ pub enum CfError {
     Api(String),
 }
 
+impl std::fmt::Display for CfError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            CfError::DnsTaken {
+                record_type,
+                content,
+            } => write!(
+                f,
+                "the hostname already has a {record_type} record pointing to {content} (--replace-dns replaces it)"
+            ),
+            CfError::Api(m) => f.write_str(m),
+        }
+    }
+}
+
 impl CfError {
     fn into_admin(self) -> AdminError {
         match self {
@@ -418,6 +433,52 @@ pub async fn provision(
         dns_record_id: dns.id,
         connector_token: Zeroizing::new(token),
     })
+}
+
+/// Seals a Cloudflare API token for [`store_setup`].
+pub fn seal_api_token(
+    vault: &TokenVault,
+    api_token: &str,
+) -> Result<crate::vault::EncryptedToken, crate::vault::VaultError> {
+    vault.encrypt(api_token, AAD_API)
+}
+
+/// Saves a provisioned tunnel and its sealed API token: Admin → Tunnel's setup, and
+/// `sovrel setup` on bare metal (with no account behind it).
+pub async fn store_setup(
+    db: &mut sqlx::PgConnection,
+    hostname: &str,
+    p: &Provisioned,
+    sealed: &crate::vault::EncryptedToken,
+    created_by: Option<uuid::Uuid>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO tunnel_config (id, hostname, account_id, zone_id, zone_name, tunnel_id, tunnel_name,
+                                    dns_record_id, key_version, api_token, api_token_nonce,
+                                    connector_token, connector_token_nonce, enabled, created_by)
+         VALUES (TRUE, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NULL, NULL, TRUE, $11)
+         ON CONFLICT (id) DO UPDATE SET
+            hostname = EXCLUDED.hostname, account_id = EXCLUDED.account_id, zone_id = EXCLUDED.zone_id,
+            zone_name = EXCLUDED.zone_name, tunnel_id = EXCLUDED.tunnel_id, tunnel_name = EXCLUDED.tunnel_name,
+            dns_record_id = EXCLUDED.dns_record_id, key_version = EXCLUDED.key_version,
+            api_token = EXCLUDED.api_token, api_token_nonce = EXCLUDED.api_token_nonce,
+            connector_token = NULL, connector_token_nonce = NULL,
+            enabled = TRUE, updated_at = NOW()",
+    )
+    .bind(hostname)
+    .bind(&p.account_id)
+    .bind(&p.zone_id)
+    .bind(&p.zone_name)
+    .bind(&p.tunnel_id)
+    .bind(&p.tunnel_name)
+    .bind(&p.dns_record_id)
+    .bind(sealed.key_version)
+    .bind(&sealed.ciphertext)
+    .bind(&sealed.nonce)
+    .bind(created_by)
+    .execute(db)
+    .await
+    .map(|_| ())
 }
 
 /// Removes the DNS record (only if it still points at this tunnel) and deletes the tunnel.
@@ -984,9 +1045,7 @@ async fn setup(
             .and_then(|p| p.stored_api_token(&state.vault))
     })
     .ok_or_else(|| bad("Paste a Cloudflare API token"))?;
-    let sealed = state
-        .vault
-        .encrypt(&api_token, AAD_API)
+    let sealed = seal_api_token(&state.vault, &api_token)
         .map_err(|_| bad("Could not seal the Cloudflare API token with the vault key"))?;
 
     let cf = Cloudflare {
@@ -1008,33 +1067,9 @@ async fn setup(
     .map_err(CfError::into_admin)?;
 
     let mut tx = state.db.begin().await.map_err(db_error)?;
-    sqlx::query(
-        "INSERT INTO tunnel_config (id, hostname, account_id, zone_id, zone_name, tunnel_id, tunnel_name,
-                                    dns_record_id, key_version, api_token, api_token_nonce,
-                                    connector_token, connector_token_nonce, enabled, created_by)
-         VALUES (TRUE, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NULL, NULL, TRUE, $11)
-         ON CONFLICT (id) DO UPDATE SET
-            hostname = EXCLUDED.hostname, account_id = EXCLUDED.account_id, zone_id = EXCLUDED.zone_id,
-            zone_name = EXCLUDED.zone_name, tunnel_id = EXCLUDED.tunnel_id, tunnel_name = EXCLUDED.tunnel_name,
-            dns_record_id = EXCLUDED.dns_record_id, key_version = EXCLUDED.key_version,
-            api_token = EXCLUDED.api_token, api_token_nonce = EXCLUDED.api_token_nonce,
-            connector_token = NULL, connector_token_nonce = NULL,
-            enabled = TRUE, updated_at = NOW()",
-    )
-    .bind(&hostname)
-    .bind(&p.account_id)
-    .bind(&p.zone_id)
-    .bind(&p.zone_name)
-    .bind(&p.tunnel_id)
-    .bind(&p.tunnel_name)
-    .bind(&p.dns_record_id)
-    .bind(sealed.key_version)
-    .bind(&sealed.ciphertext)
-    .bind(&sealed.nonce)
-    .bind(account.account_id)
-    .execute(&mut *tx)
-    .await
-    .map_err(db_error)?;
+    store_setup(&mut tx, &hostname, &p, &sealed, Some(account.account_id))
+        .await
+        .map_err(db_error)?;
     audit(
         &mut tx,
         account.account_id,

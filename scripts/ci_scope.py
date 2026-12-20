@@ -58,11 +58,13 @@ def _hits(path: str) -> set[str]:
     # The bare-metal tarball: its build, install.sh, and what most often breaks a binary on an
     # older distribution (dependencies, the start-up commands). Other Rust changes are covered
     # by the app job here and by the release workflow's own build.
-    if path.startswith(("docker/linux/", "docker/postgres/", "migrations/")) or path in {
+    if path.startswith(("docker/linux/", "docker/postgres/", "migrations/", "crates/core-api/src/host/", "crates/setup/")) or path in {
         "Cargo.toml",
         "Cargo.lock",
         "crates/core-api/src/main.rs",
+        "crates/core-api/src/tunnel.rs",
         "scripts/test-linux-tarball.sh",
+        "scripts/test-linux-setup.sh",
         ".github/workflows/ci.yml",
         ".github/workflows/release.yml",
     }:
@@ -118,6 +120,9 @@ def self_test() -> None:
     assert job_needed("linux", ["docker/linux/install.sh"])
     assert job_needed("linux", ["Cargo.lock"])
     assert job_needed("linux", ["scripts/test-linux-tarball.sh"])
+    assert job_needed("linux", ["scripts/test-linux-setup.sh"])
+    assert job_needed("linux", ["crates/core-api/src/host/setup.rs"])
+    assert job_needed("linux", ["crates/setup/src/lib.rs"])
     assert job_needed("linux", [".github/workflows/release.yml"])
     assert not job_needed("linux", ["web/src/pages/Groups.tsx"])
     assert not job_needed("linux", ["docs/wiki/Installation.md"])

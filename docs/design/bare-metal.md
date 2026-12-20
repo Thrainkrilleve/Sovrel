@@ -3,7 +3,7 @@
 
 # Bare-metal install
 
-Status: **draft plan, 2026-12-20, with the full build plan.** Built so far: slices 1 (secrets from files), 2 (migrations as a step), 3 (listeners and per-listener trust) and 4 (release verification library). Phase 0 spikes 0.1 and 0.5 are answered (see [Phase 0](#phase-0-check-the-unknowns-no-product-code)). The decisions marked **Open** wait for
+Status: **draft plan, 2026-12-20, with the full build plan.** Built so far: slices 1 (secrets from files), 2 (migrations as a step), 3 (listeners and per-listener trust), 4 (release verification library), 5 (shared setup), 6 (backups in Rust), 7 (release tarballs) and 8 (`sovrel setup` and `sovrel doctor` on Linux). Phase 0 spikes 0.1 and 0.5 are answered (see [Phase 0](#phase-0-check-the-unknowns-no-product-code)). The decisions marked **Open** wait for
 the owner. It extends [IT operations](it-operations.md), which defines the host commands and the
 update steps, [Installer](installer.md), which built the first of them for Docker, and
 [Keeping every component current](upgrades.md).
@@ -117,7 +117,8 @@ binary and units and leaves updates to `sovrel update`.
 | `/etc/sovrel/credentials/` | One file per secret: vault keys, EVE secret, Discord secrets, tunnel token, S3 key | root, 0700; files 0600 |
 | `/var/lib/sovrel/backups/` | Encrypted daily backups (`BACKUP_DIR`) | sovrel-backup, 0700 |
 | `/var/lib/sovrel/state/` | `updates.log`, `last-update.json` in the installer's format, the replaced `sovrel.env` (`previous/`), rollback copies | root, 0700 |
-| `/run/sovrel/` | The app's listening sockets | sovrel, 0750 |
+| `/run/sovrel/caddy/`, `/run/sovrel/tunnel/` | One listening socket per edge (`sovrel.sock`, 0660) | sovrel:caddy or sovrel:sovrel-tunnel, 2750 |
+| `/etc/sovrel/backup.env` | The backup job's settings (`PG*`, folders, the backup public key, S3) | root:sovrel-backup, 0640 |
 
 The last two releases stay in `releases/`; older ones are deleted after a successful update.
 
@@ -213,7 +214,7 @@ tested), old data kept until the operator lets it go. A backup is taken first, a
 
     ```text
     auth.example.com {
-        reverse_proxy unix//run/sovrel/caddy.sock
+        reverse_proxy unix//run/sovrel/caddy/sovrel.sock
     }
     ```
 
@@ -254,8 +255,8 @@ address:
 
 | Socket | Who can connect | Trusted headers |
 |---|---|---|
-| `/run/sovrel/caddy.sock` | group `caddy` | `X-Forwarded-For` |
-| `/run/sovrel/tunnel.sock` | the connector's group | `CF-Connecting-IP` |
+| `/run/sovrel/caddy/sovrel.sock` | group `caddy` | `X-Forwarded-For` |
+| `/run/sovrel/tunnel/sovrel.sock` | group `sovrel-tunnel` (the connector) | `CF-Connecting-IP` |
 | `127.0.0.1:8080` (optional) | anything local | none |
 
 **Code change (built, slice 3):** listeners from config
@@ -425,7 +426,7 @@ it the script says so and relies on HTTPS from GitHub (`SOVREL_REQUIRE_SIGNATURE
 refuse instead). Either way the tarball must match `SHA256SUMS`, and every entry must sit in its
 one top folder. It never replaces an install: once `/opt/sovrel/current` points at another
 release, it sends the operator to `sovrel update`. A release without `sovrel setup` (until slice
-8) stops after unpacking and says so.
+8) stops after unpacking and says so. From slice 8 it hands over to `sovrel setup`.
 Setup offers the same three ways in as the installer image: menus in the terminal, the browser
 page on `localhost` (with its token link), or flags for scripts. Then setup, as root or
 Administrator:
@@ -451,6 +452,56 @@ Administrator:
 
 Setup is safe to run again: it fixes drift (a missing unit, a wrong permission) and changes
 nothing it doesn't own.
+
+**Built for Linux (slice 8), `crates/core-api/src/host/`:** `sovrel setup` and `sovrel doctor`
+are commands of the `sovrel` binary, using `crates/setup` for the questions, secrets and texts
+the installer image also uses. What changed from the plan above, and what it does exactly:
+
+- **Ways in.** Questions in the terminal (secrets hidden), flags or the same environment
+  variables `init` reads (`sovrel setup --help`), or `--web`: a page on `127.0.0.1` only, opened
+  by a token link that becomes a cookie, refusing other `Host` names and cross-site posts. From
+  another computer: `ssh -L 9000:127.0.0.1:9000 <host>`. `install.sh` hands setup the terminal
+  (`/dev/tty`) when it runs as `curl … | sudo sh`. Discord and the off-site copy aren't asked;
+  `backup.env` has the `BACKUP_S3_*` lines ready to fill in.
+- **Plan first.** Every run prints its plan (repositories with their key fingerprints, packages,
+  users, files, units). `--dry-run` stops there; otherwise it asks before changing anything,
+  unless `--yes`.
+- **Vendor keys ship in the binary.** The PostgreSQL, Caddy and Cloudflare apt keys are in
+  `host/keys/` and checked against pinned fingerprints before they're written (`host/pgp.rs`).
+  PostgreSQL and Caddy publish theirs; Cloudflare doesn't, so its pin is the key
+  `pkg.cloudflare.com` serves (2025 key, `CC94 B39C 77AE 7342 A68B 8962 8A68 2D30 8D4E 5E73`).
+  A repository the host already has (for example apt.postgresql.org with its own key file) is
+  used as it is, since two entries with different keys make apt refuse both.
+- **One folder per edge socket.** The sockets are `/run/sovrel/caddy/sovrel.sock` and
+  `/run/sovrel/tunnel/sovrel.sock`, each in a setgid folder (2750) whose group is that edge's, so
+  Caddy can't reach the tunnel's socket (and claim a `CF-Connecting-IP`), nor the connector
+  Caddy's. The unit makes the folder (`ExecStartPre=+install -d …`); Sovrel binds the socket
+  0660. `127.0.0.1:<port>` stays on for health checks and local use, trusting no header (or
+  `X-Forwarded-For` with "a proxy I already run", which reaches Sovrel there).
+- **The connector** runs as the system user `sovrel-tunnel`, not a dynamic user, because the
+  socket folder's group must exist before it starts. Its token is a systemd credential
+  (`run --token-file %d/tunnel-token`). With an API token, setup creates the tunnel as Admin → Tunnel does and
+  stores it there, so the page manages it later; with a dashboard token, `TUNNEL_CONNECTOR=external`.
+  With neither, the connector waits until `sovrel setup --tunnel-token …` (or
+  `--cloudflare-api-token …`) adds one.
+- **PostgreSQL.** The cluster's port comes from `pg_lsclusters`, so a host with another
+  PostgreSQL keeps it. `listen_addresses = ''` is set only on a cluster setup created (recorded
+  in `/var/lib/sovrel/state`). The `pg_hba`/`pg_ident` lines sit between `# BEGIN sovrel` and
+  `# END sovrel` markers and are put back on every run.
+- **Running it again** reads `sovrel.env` and repairs: no questions, no new secret; units,
+  folders, owners, modes and PostgreSQL's lines are put back. Changing an answer is an edit to
+  `sovrel.env` (or, for the tunnel, a flag).
+- **`sovrel doctor`** (bare metal) checks the release link, the distribution and glibc, the
+  settings' and credentials' owners and modes, the units (running, enabled), health, the edge's
+  socket, the newest backup's age, the clock and free disk. Any failure exits 1.
+- **Tests.** Unit tests for the files it writes, the key check and the answers;
+  `scripts/test-linux-setup.sh` runs real installs in containers with systemd on Debian 12/13
+  and Ubuntu 24.04/26.04, one HTTPS choice each, then a repair run; CI also runs it on the
+  GitHub Ubuntu runner itself, which already has PostgreSQL 16.
+- **Not in this slice:** bring-your-own PostgreSQL (D3's second option), restoring a Docker
+  install's backup onto a new host (`--restore`, see
+  [Moving between Docker and bare metal](#moving-between-docker-and-bare-metal)), Windows, and
+  the update, rollback and logs commands (slice 9).
 
 ### `sovrel update`
 
