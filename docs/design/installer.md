@@ -36,7 +36,7 @@ page explains nothing else needs it.
 | `docker run -it …` with no command | Menus (`dialoguer`), with "Use the browser page instead" |
 | no terminal, or `ui` | The page |
 | `init`, `upgrade` | The shell installer, unchanged |
-| `start`, `status`, `update`, `backup`, `backup-key`, `restore`, `logs` | One task, then exit. `status` prints JSON |
+| `start`, `status`, `update`, `update policy`, `update auto`, `rollback`, `doctor`, `backup`, `backup list`, `backup export`, `backup-key`, `restore`, `logs` | One task, then exit. `status` and `doctor --json` print JSON |
 
 ### Paths on the host
 
@@ -96,12 +96,62 @@ the update on failure.
 9. **Record** the result in `updates.log` and, when `OPS_DISCORD_WEBHOOK` is set, send it to
    Discord through the backup container's `curl`.
 
+A finished update also keeps, in `.sovrel/` in the install folder, the compose file and
+`.env` it replaced (`previous/`, the folder mode 700) and `last-update.json`: from and to, when,
+by hand or automatic, the backup from step 4, and the migration count before and after. The
+same record is merged into `system_config` ('update.last') through `psql` in the postgres
+container, which is how the IT page shows the last update and the policy, as the backup
+service reports its own status.
+
+### Rollback after a finished update
+
+`rollback` undoes the last finished update, once. It checks the old release's images, puts the
+kept compose file and `.env` back, and starts the old release. When the migration count changed,
+the old release can't run on the database, so it restores the backup from step 4 with the same
+code as `restore` (a backup of the database as it is now first; the secret key on standard
+input). That loses everything written since the update, and it says so, with the update's age,
+before it asks. Without a migration change the database is left alone. A failure puts the newer
+compose file and `.env` back and starts them.
+
+### Automatic updates
+
+`update policy off|patch|all [--window HH:MM-HH:MM]` saves `UPDATE_POLICY` and `UPDATE_WINDOW`
+(UTC) in `.env` and writes the host's schedule into the install folder: `sovrel-update.service`
+and `.timer` for systemd (and a cron line), or `sovrel-update.cmd` for Task Scheduler on Windows.
+A container can't register a schedule on its host, so it prints the one command that does,
+instead of the design's "registers the schedule itself".
+
+The schedule runs `update auto` hourly, with this installer's image pinned by digest. It stops
+when the policy is off, outside the window, or before one update has finished by hand. Otherwise
+it pulls `sovrel-installer:latest`, verifies that digest with cosign against the release
+identity, and runs it with `update --auto`. That applies the policy (patch: same major and minor)
+and stops for anything that needs a person (a blocked plan, a required new setting,
+`SOVREL_IMAGE`), telling Discord once per release; otherwise it runs the same update as by hand.
+
+### `doctor`
+
+Settings (no network): Docker, `docker compose config`, the EVE client, the database passwords,
+the vault key's format, `PUBLIC_URL` (https unless local, no path), the backup key. These also
+run before every `start`, which refuses on a failure. The full run adds the services' state and
+health, `PUBLIC_URL/health` fetched from the backup container, the backup folder being writable,
+free space on the backup, database and install disks, the last backup and its off-site copy
+from `backup.status`, the clock against EVE's `Date` header, and the signatures of the running
+images. Exit code 1 when anything failed.
+
+### `backup export`
+
+Copies one backup, still encrypted, with the backup container and the target folder mounted
+from the host (`exports/` in the install folder by default, or an absolute host path). No `..`,
+no colon but a drive letter's; never overwrites; compared with `cmp`; given the target folder's
+owner, mode 600.
+
 ### Differences from the planned `sovrel update`
 
 - Migrations run when Sovrel starts, not as a step of their own.
-- Rollback uses the rollback copy, not the backup. It is faster and stays inside the run.
-- Automatic updates, the update policy, schedules and `sovrel rollback` after a finished update
-  are not built. Nor is the IT page's record of the last update.
+- Rollback during an update uses the rollback copy, not the backup. It is faster and stays
+  inside the run. Rollback afterwards uses the backup.
+- The schedule is written for the operator to install with one command, not registered by the
+  tool.
 
 ## Test installs
 

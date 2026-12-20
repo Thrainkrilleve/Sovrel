@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::docker::{self, Ctx, Res};
 use crate::envfile::{self, NewSetting};
+use crate::history;
 use crate::ops;
 use crate::report::Report;
 
@@ -50,6 +51,9 @@ pub struct Answers {
     /// Values for new required settings.
     #[serde(default)]
     pub values: BTreeMap<String, String>,
+    /// Started by the update schedule rather than by a person. Only recorded.
+    #[serde(skip)]
+    pub auto: bool,
 }
 
 /// Service name to image, as Compose resolves it with this install's settings.
@@ -175,7 +179,7 @@ fn is_ours(image: &str) -> bool {
     image.starts_with(OUR_IMAGES)
 }
 
-fn verify(image: &str, r: &dyn Report) -> Res<()> {
+pub(crate) fn verify(image: &str, r: &dyn Report) -> Res<()> {
     let Some(pinned) = by_digest(image) else {
         return Err(format!(
             "{image} is not pinned by digest, so its signature can't be checked"
@@ -207,6 +211,19 @@ fn verify(image: &str, r: &dyn Report) -> Res<()> {
     c.arg(&pinned);
     docker::capture(&mut c).map_err(|e| format!("signature check failed for {pinned}: {e}"))?;
     r.ok(&format!("Signed by the Sovrel release workflow: {pinned}"));
+    Ok(())
+}
+
+/// Checks the signature of every image of ours that `file` runs with this install's settings.
+/// Official images (PostgreSQL) are only listed.
+pub(crate) fn verify_compose(ctx: &Ctx, file: &std::path::Path, r: &dyn Report) -> Res<()> {
+    for (service, image) in images(ctx.compose_file_cmd(file))? {
+        if is_ours(&image) {
+            verify(&image, r)?;
+        } else {
+            r.info(&format!("{service}: {image} (not a Sovrel release image)"));
+        }
+    }
     Ok(())
 }
 
@@ -391,16 +408,33 @@ pub fn run(ctx: &Ctx, plan: &Plan, answers: &Answers, r: &dyn Report) -> Res<Out
     }
     docker::run(pull.args(["pull", "--quiet", "--policy", "missing"]), r)?;
 
-    ops::backup_now(ctx, r)?;
+    let backup = ops::backup_now_named(ctx, r)?;
     let copy = RollbackCopy::take(ctx, r)?;
     let old_env = ctx.read(&ctx.env_file())?;
     let old_compose = ctx.read(&ctx.compose_file())?;
 
+    let mut rec = history::LastUpdate {
+        from: plan.current.clone(),
+        to: plan.target.clone(),
+        by: if answers.auto { "auto" } else { "hand" }.into(),
+        recreated: outcome.recreated.clone(),
+        backup,
+        migrations_before: copy.migrations.clone(),
+        ..Default::default()
+    };
     match apply(ctx, plan, answers, r) {
         Ok(()) => {
             outcome.updated = true;
             outcome.message = format!("Sovrel is on {} and healthy.", plan.target);
             r.ok(&outcome.message);
+            rec.result = "updated".into();
+            rec.migrations_after = migrations(ctx).unwrap_or_default();
+            if let Err(e) = history::keep_previous(ctx, &old_env, &old_compose) {
+                r.warn(&format!(
+                    "couldn't keep {}'s files, so rollback won't be able to undo this update: {e}",
+                    plan.current
+                ));
+            }
         }
         Err(e) => {
             r.error(&format!("The update failed: {e}"));
@@ -427,9 +461,14 @@ pub fn run(ctx: &Ctx, plan: &Plan, answers: &Answers, r: &dyn Report) -> Res<Out
                 plan.target, plan.current
             );
             r.warn(&outcome.message);
+            rec.result = "rolled back".into();
+            rec.migrations_after = rec.migrations_before.clone();
+            rec.message = e;
         }
     }
     drop(copy);
+    rec.at = history::now_utc();
+    history::save(ctx, &rec, r);
     record(ctx, &outcome, r);
     Ok(outcome)
 }

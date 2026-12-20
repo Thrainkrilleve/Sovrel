@@ -50,6 +50,10 @@ const STRINGS = {
     restore_key: "Backup secret key (AGE-SECRET-KEY-…)", restore_key_hint: "Only used for this restore. It is not stored.",
     restore_check: "I understand this replaces the database", restore_now: "Restore",
     restore_done: "Restored. If it was the wrong backup, restore this one to undo it:",
+    doctor: "Check this install", doctor_ok: "Nothing failed.", doctor_bad: "Some checks failed. Each line marked ✗ says what to do.",
+    rollback: "Undo the last update", rollback_keep: "The update didn't change the database, so nothing is lost.",
+    rollback_restore: "The update changed the database, so the backup taken just before it is restored. Everything written since the update is lost. A backup of the database as it is now is taken first.",
+    rollback_check: "I understand what this undoes", rollback_now: "Roll back",
   },
   de: {
     start_failed: "Sovrel ist nicht gestartet. Das Log unten sagt, warum. Behebe es und nutze dann „Starten oder neu starten“ auf der Statusseite. Der Setup-Link steht im Log von Sovrel, bis er benutzt wird.",
@@ -95,6 +99,10 @@ const STRINGS = {
     restore_key: "Geheimer Backup-Schlüssel (AGE-SECRET-KEY-…)", restore_key_hint: "Wird nur für diese Wiederherstellung benutzt und nicht gespeichert.",
     restore_check: "Mir ist klar, dass dies die Datenbank ersetzt", restore_now: "Wiederherstellen",
     restore_done: "Wiederhergestellt. War es das falsche Backup, stelle dieses wieder her, um es rückgängig zu machen:",
+    doctor: "Installation prüfen", doctor_ok: "Keine Prüfung ist fehlgeschlagen.", doctor_bad: "Einige Prüfungen sind fehlgeschlagen. Jede mit ✗ markierte Zeile sagt, was zu tun ist.",
+    rollback: "Letztes Update rückgängig machen", rollback_keep: "Das Update hat die Datenbank nicht verändert, es geht also nichts verloren.",
+    rollback_restore: "Das Update hat die Datenbank verändert, daher wird das direkt davor gemachte Backup wiederhergestellt. Alles, was seit dem Update geschrieben wurde, geht verloren. Vorher wird ein Backup des aktuellen Stands gemacht.",
+    rollback_check: "Mir ist klar, was dies rückgängig macht", rollback_now: "Zurücksetzen",
   },
   ru: {
     start_failed: "Sovrel не запустился. Журнал ниже объясняет почему. Исправьте это и нажмите «Запустить или перезапустить» на странице состояния. Ссылка настройки есть в журнале Sovrel, пока ею не воспользуются.",
@@ -140,6 +148,10 @@ const STRINGS = {
     restore_key: "Секретный ключ резервных копий (AGE-SECRET-KEY-…)", restore_key_hint: "Используется только для этого восстановления и не сохраняется.",
     restore_check: "Я понимаю, что это заменит базу данных", restore_now: "Восстановить",
     restore_done: "Восстановлено. Если копия была не та, восстановите эту, чтобы всё вернуть:",
+    doctor: "Проверить установку", doctor_ok: "Ни одна проверка не провалилась.", doctor_bad: "Некоторые проверки не прошли. Каждая строка с ✗ говорит, что сделать.",
+    rollback: "Отменить последнее обновление", rollback_keep: "Обновление не меняло базу данных, поэтому ничего не потеряется.",
+    rollback_restore: "Обновление изменило базу данных, поэтому восстанавливается резервная копия, сделанная прямо перед ним. Всё, что записано после обновления, будет потеряно. Сначала делается резервная копия текущего состояния.",
+    rollback_check: "Я понимаю, что это отменяет", rollback_now: "Откатить",
   },
   zh: {
     start_failed: "Sovrel 未能启动。下方日志说明了原因。修复后，在状态页使用“启动或重启”。设置链接在使用前一直保存在 Sovrel 的日志中。",
@@ -185,6 +197,10 @@ const STRINGS = {
     restore_key: "备份密钥（AGE-SECRET-KEY-…）", restore_key_hint: "仅用于本次恢复，不会保存。",
     restore_check: "我知道这会替换数据库", restore_now: "恢复",
     restore_done: "已恢复。如果选错了备份，恢复下面这个即可撤销：",
+    doctor: "检查此安装", doctor_ok: "没有检查失败。", doctor_bad: "部分检查未通过。每行标有 ✗ 的内容说明了该怎么做。",
+    rollback: "撤销上次更新", rollback_keep: "该更新没有改动数据库，因此不会丢失任何内容。",
+    rollback_restore: "该更新改动了数据库，因此会恢复更新前刚做的备份。更新之后写入的所有内容都会丢失。恢复前会先备份当前数据库。",
+    rollback_check: "我知道这会撤销什么", rollback_now: "回滚",
   },
 };
 
@@ -379,6 +395,7 @@ async function dashboard(st) {
   } catch (e) {
     card.append(banner("warn", e.message));
   }
+  const canUndo = await api("GET", "/rollback").then(() => true, () => false);
   const act = (label, fn, primary) => el("button", { class: primary ? "" : "quiet", onclick: fn }, label);
   const job = (title, path) => async () => {
     const r = await runJob(title, "POST", path).catch((e) => ({ ok: false, error: e }));
@@ -390,6 +407,8 @@ async function dashboard(st) {
     act(t("backup_now"), job(t("backup_now"), "/backup")),
     st.backup_key ? null : act(t("backup_key_setup"), keyView, true),
     act(t("restore"), restoreView),
+    canUndo ? act(t("rollback"), rollbackView) : null,
+    act(t("doctor"), doctorView),
     act(t("start"), job(t("start"), "/start")),
     act(t("logs"), logsView),
     act(t("refresh"), () => render())));
@@ -467,6 +486,59 @@ async function restoreView() {
   card.append(banner("warn", t("restore_intro")),
     el("label", { for: "restore-file" }, t("backup_file")), pick, keyBox,
     el("p", {}, el("label", { for: "restore-check", class: "inline" }, check, " ", t("restore_check"))),
+    el("div", { class: "actions" }, go, back));
+  show(card);
+}
+
+async function doctorView() {
+  const back = el("button", { class: "quiet", onclick: () => render() }, t("back"));
+  show(el("div", { class: "card" }, el("h2", {}, t("doctor")), el("p", {}, t("working"))));
+  let f;
+  try {
+    f = await api("GET", "/doctor");
+  } catch (e) {
+    show(banner("bad", e.message), back);
+    return;
+  }
+  const mark = { ok: "✓", info: "·", warn: "!", fail: "✗" };
+  const failed = f.checks.some((c) => c.level === "fail");
+  show(el("div", { class: "card" }, el("h2", {}, t("doctor")),
+    banner(failed ? "bad" : "ok", t(failed ? "doctor_bad" : "doctor_ok")),
+    el("ul", { class: "checks" }, f.checks.map((c) =>
+      el("li", { class: c.level }, mark[c.level] + "  " + c.name + ": " + c.text))),
+    el("div", { class: "actions" }, back)));
+}
+
+async function rollbackView() {
+  const back = el("button", { class: "quiet", type: "button", onclick: () => render() }, t("back"));
+  let plan;
+  try {
+    plan = await api("GET", "/rollback");
+  } catch (e) {
+    show(banner("bad", e.message), back);
+    return;
+  }
+  const last = plan.last;
+  const card = el("div", { class: "card" }, el("h2", {}, t("rollback") + ": " + last.to + " → " + last.from));
+  card.append(plan.restores_backup
+    ? banner("warn", t("rollback_restore") + " (" + plan.backup + ")")
+    : banner("ok", t("rollback_keep")));
+  const keyBox = el("div", {}, field("restore_key", "rollback_key", "password", "", "restore_key_hint"));
+  keyBox.hidden = !plan.encrypted;
+  const check = el("input", { type: "checkbox", id: "rollback-check" });
+  const go = el("button", { type: "button", disabled: true }, t("rollback_now"));
+  check.addEventListener("change", () => (go.disabled = !check.checked));
+  go.addEventListener("click", async () => {
+    const input = keyBox.querySelector("input");
+    const body = { key: keyBox.hidden ? "" : input.value.trim(), confirm: true };
+    input.value = "";
+    go.disabled = true;
+    const r = await runJob(t("rollback"), "POST", "/rollback", body).catch((e) => ({ ok: false, error: e }));
+    if (r.error) jobLog.append(el("li", { class: "error" }, r.error.message));
+    render();
+  });
+  card.append(keyBox,
+    el("p", {}, el("label", { for: "rollback-check", class: "inline" }, check, " ", t("rollback_check"))),
     el("div", { class: "actions" }, go, back));
   show(card);
 }

@@ -65,13 +65,13 @@ the same subcommands that need the database run in-process. The host tool calls 
 |---|---|---|
 | `sovrel install` | Dropped. The installer image's `init` does the guided install: it writes `.env` (random passwords, the vault key, the backup key pair, the setup link) and the release's compose file. Picking the update policy and registering schedules moves to `sovrel update policy` | Replaced by the installer |
 | `sovrel status` | What the IT page shows, in the terminal | Partly built: the installer's `status` lists the services and the newest backup |
-| `sovrel doctor` | Checks `.env` (required settings, the vault key's format, `PUBLIC_URL`), the EVE callback, the tunnel, disk space, the backup target being reachable and writable, the clock, and the image signature. Runs before start and on demand. Exit code 0 means all good | Planned |
+| `sovrel doctor` | Checks `.env` (required settings, the vault key's format, `PUBLIC_URL`), the EVE callback, the tunnel, disk space, the backup target being reachable and writable, the clock, and the image signature. Runs before start and on demand. Exit code 0 means all good | Built in the installer image, as `doctor [--json]`; its settings checks run before `start` |
 | `sovrel update [--check] [<version>]` | One update, as below. `--check` only says what would happen | Built in the installer image, as `update [--check] [--yes]` to that image's release ([Installer](installer.md)) |
-| `sovrel update policy <off\|patch\|all> [--window 03:00-05:00]` | Sets automatic updates | Planned |
-| `sovrel rollback` | Back to the image and the backup from before the last update | Planned |
+| `sovrel update policy <off\|patch\|all> [--window 03:00-05:00]` | Sets automatic updates | Built in the installer image; it writes the schedule and prints the command that turns it on ([Installer](installer.md#automatic-updates)) |
+| `sovrel rollback` | Back to the image and the backup from before the last update | Built in the installer image, as `rollback [--check] [--yes]`; restores the backup only when the update ran migrations |
 | `sovrel backup now` | A backup now, and its offsite copy | Built in the installer image, as `backup` |
-| `sovrel backup list` | Local and offsite backups, with size and whether each was verified | Planned |
-| `sovrel backup export <name> <path>` | Copies one backup out, still encrypted | Planned |
+| `sovrel backup list` | Local and offsite backups, with size and whether each was verified | Partly built: the installer's `backup list` shows the local ones with their size |
+| `sovrel backup export <name> <path>` | Copies one backup out, still encrypted | Built in the installer image |
 | `sovrel restore <name>` | Restore, as below | Built in the installer image, as `restore [<name>]`: backs up the database as it is now first ([Backups](../wiki/Backups.md#restore)) |
 | `sovrel upgrade postgres` | A future Postgres major by dump and restore, with the old data kept for rollback. See [Keeping every component current](upgrades.md) | Planned |
 | `sovrel logs [--since 1h]` | Sovrel's log, from `docker compose logs` | Built in the installer image, as `logs [--tail N]` |
@@ -194,7 +194,7 @@ host work.
 | Version, and whether a newer release is out | The update check | Built |
 | Last backup, and whether it failed or is late | The `backup` service's status | Built |
 | Whether the last backup reached offsite | The `backup` service's status (`offsite` on `backup.status`) | Built for an S3-compatible store. A network share and a warm Postgres copy are still planned |
-| Update policy, last update, the services it recreated, its result, a rollback if there was one | Written by `sovrel update` | Planned |
+| Update policy, last update, the services it recreated, its result, a rollback if there was one | Written by the installer to `system_config` ('update.last') | Built |
 | Schema version | `_sqlx_migrations` | Built |
 | Build: version, commit, signed release image or built on the host | Build arguments compiled in (`SOVREL_COMMIT`, `SOVREL_BUILD`; the release workflow sets them) | Built |
 | Image digest | The running process | Planned. The process can't see its own digest; `sovrel update` will record it |

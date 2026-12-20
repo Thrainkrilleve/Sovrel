@@ -5,6 +5,30 @@
 
 ## Unreleased
 
+### Added
+
+- **The installer can undo an update.** `rollback`, or **Undo the last update** in the menus
+  and on the page, goes back to the release before the last finished update. Each update now
+  keeps that release's `docker-compose.yml` and `.env`, and the name of the backup it took
+  first, in `.sovrel/` in the install folder. When the update changed the database, the
+  backup is restored too, and rollback says first that changes since the update are lost;
+  otherwise the database is left alone.
+- **Automatic updates.** `update policy off|patch|all [--window 03:00-05:00]` (or **Automatic
+  updates** in the menus) saves the policy in `.env` and writes an hourly schedule: a systemd
+  timer, a cron line or a Windows Task Scheduler task, turned on with the one command it prints.
+  Each run checks the newest installer's signature before it hands over, runs the same update
+  as by hand, and waits for a person, with one Discord notice, when a release needs a decision.
+  They start only after one update has finished by hand. Off by default.
+- **`doctor`**, or **Check this install**: the settings, vault key, `PUBLIC_URL`, services,
+  the address from outside, disk space, backups and their off-site copy, the clock, and the
+  images' signatures, each with what to do. `start` runs the settings checks first and refuses
+  to start on a failure.
+- **`backup export <name> [<folder>]`** copies one backup out, still encrypted, to `exports/`
+  or any folder on the host, and checks the copy. **`backup list`** lists the backups.
+- **Admin → IT** shows the automatic-update policy and the last update (from, to, by hand or
+  automatic, the services it recreated, and whether it was rolled back), and warns when the
+  last update failed and was rolled back. The command sheet lists the installer's commands.
+
 ## [0.6.8] - 2026-12-19
 
 ### Changed

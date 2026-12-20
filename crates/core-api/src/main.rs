@@ -26,6 +26,7 @@ mod fleets;
 mod groups;
 mod home;
 mod hr_snapshot;
+mod installer_update;
 mod it;
 mod jobs;
 mod leadership;

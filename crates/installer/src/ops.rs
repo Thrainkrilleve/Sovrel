@@ -181,6 +181,21 @@ pub fn backup_now(ctx: &Ctx, r: &dyn Report) -> Res<()> {
     Ok(())
 }
 
+/// A backup now, and the name of the file it wrote: the one backup file that wasn't there
+/// before. `None` when that can't be told apart, such as a folder only the backup container
+/// sees and that held a file of the same name.
+pub fn backup_now_named(ctx: &Ctx, r: &dyn Report) -> Res<Option<String>> {
+    let had: Vec<String> = crate::restore::list(ctx)?
+        .into_iter()
+        .map(|b| b.name)
+        .collect();
+    backup_now(ctx, r)?;
+    Ok(crate::restore::list(ctx)?
+        .into_iter()
+        .map(|b| b.name)
+        .find(|n| !had.contains(n)))
+}
+
 /// Sends `message` to the operations Discord webhook (`OPS_DISCORD_WEBHOOK`) when one is set,
 /// through the backup container's `curl`. The webhook URL never leaves that container.
 pub fn notify(ctx: &Ctx, message: &str, r: &dyn Report) {
@@ -245,6 +260,18 @@ pub fn strip_ansi(text: &str) -> String {
 
 /// Pulls the images and starts every service, then waits until they report healthy.
 pub fn start(ctx: &Ctx, r: &dyn Report) -> Res<()> {
+    r.step("Checking the settings");
+    let checks = crate::doctor::settings(ctx);
+    for c in checks
+        .checks
+        .iter()
+        .filter(|c| c.level == crate::doctor::Level::Fail)
+    {
+        r.error(&c.text);
+    }
+    if checks.failed() {
+        return Err("the settings above need fixing before Sovrel can start".into());
+    }
     let env = ctx.read(&ctx.env_file())?;
     let project = ctx.project_name(&env);
     let port = envfile::get(&env, "SOVREL_PORT")

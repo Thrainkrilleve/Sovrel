@@ -153,6 +153,22 @@ It is not written to the install folder or to the server's disk. A restore that 
 the database as it was: it runs in one transaction. Each restore is written to `restores.log`
 in the install folder and, when `OPS_DISCORD_WEBHOOK` is set, sent to Discord.
 
+### Copying a backup somewhere else
+
+**Copy a backup somewhere else** in the installer's menus, or the command:
+
+```bash
+docker run --rm -it -v "${PWD}:/work" -v /var/run/docker.sock:/var/run/docker.sock \
+  ghcr.io/thrainkrilleve/sovrel-installer:latest backup export sovrel-2026-12-13T030000Z.dump.age /mnt/usb
+```
+
+`backup list` shows the names. Without a folder, the copy goes to `exports/` in the install
+folder. A full path (`/mnt/usb`, `D:\Backups`) can be any folder Docker can mount; on Docker
+Desktop it must be shared in its settings. The file is copied as it is, still encrypted, so the
+backup secret key isn't needed, and it is readable only by the owner of the target folder. An
+existing file of the same name is never overwritten, and the copy is compared byte for byte
+with the original. There is no download over the web.
+
 ### Without the installer
 
 Stop Sovrel first. The script refuses while another client is connected to the database, unless you set `RESTORE_FORCE=1`.

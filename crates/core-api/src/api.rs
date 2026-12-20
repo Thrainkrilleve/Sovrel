@@ -89,6 +89,9 @@ pub struct AdminHealthResponse {
     update: crate::update_check::UpdateStatus,
     /// The last database backup, as the `backup` service reported it.
     backup: crate::backup_status::BackupStatus,
+    /// The installer's automatic-update policy and its last update, when the installer
+    /// manages this install.
+    installer_update: crate::installer_update::InstallerUpdate,
 }
 
 #[derive(Serialize)]
@@ -207,6 +210,18 @@ pub async fn admin_health(
         );
     }
 
+    let installer_update = crate::installer_update::load(&state.db).await;
+    if let Some(last) = &installer_update.last
+        && last.result == "rolled back"
+    {
+        warnings.push(format!(
+            "The update to {} failed and was rolled back to {}{}. Sovrel is running the old release. Run the installer's doctor, then update again.",
+            last.to,
+            last.from,
+            if last.message.is_empty() { String::new() } else { format!(" ({})", last.message) }
+        ));
+    }
+
     Ok(Json(AdminHealthResponse {
         status: if db_ok { "ok" } else { "degraded" },
         database: if db_ok { "connected" } else { "unreachable" },
@@ -225,6 +240,7 @@ pub async fn admin_health(
         },
         update: crate::update_check::status(state.config.update_check),
         backup,
+        installer_update,
     }))
 }
 

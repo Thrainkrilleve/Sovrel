@@ -51,10 +51,62 @@ Projektname fest ist (`name: sovrel`). Backups landen aber in `./backups` neben 
 Compose-Datei, sofern `BACKUP_DIR` nichts anderes sagt. In einem neuen Ordner blieben die alten
 Backups zurück, und die IT-Seite zeigte keine.
 
-**Später zurückgehen,** nach einer abgeschlossenen Aktualisierung, heißt: das Backup aus
-Schritt 3 wiederherstellen und den Installer der vorigen Version mit `upgrade` ausführen.
-Neuere Datenbankänderungen werden nicht automatisch rückgängig gemacht, also ist das Backup der
-einzige Weg zurück.
+**Vorher prüfen, jederzeit.** **Installation prüfen** im Menü oder auf der Seite (`doctor` als
+Befehl) prüft die Einstellungen, die Dienste, die Adresse, den Speicherplatz, die Backups, die
+Uhr und die Signaturen der Images und sagt zu jedem Problem, was zu tun ist. `start` führt die
+Einstellungsprüfungen selbst aus und startet bei einem Fehler nicht.
+
+### Ein Update rückgängig machen
+
+Ein abgeschlossenes Update, das sich als falsch erweist, macht **Letztes Update rückgängig
+machen** im Menü oder auf der Seite rückgängig, oder `rollback` (`rollback --check` sagt nur, was
+es tun würde). Jedes abgeschlossene Update behält die Dateien der verlassenen Version und den
+Namen des Backups aus Schritt 3 in `.sovrel/` im Installationsordner. Rollback:
+
+1. prüft, dass die Images der alten Version signiert sind;
+2. legt deren `docker-compose.yml` und `.env` zurück;
+3. stellt, wenn das Update Datenbankänderungen ausgeführt hat, das Backup aus Schritt 3 wieder
+   her, nach einem Backup des aktuellen Stands. **Alles, was seit dem Update geschrieben wurde,
+   geht dann verloren**, und Rollback fragt nach dem geheimen Backup-Schlüssel (oder
+   `-e BACKUP_KEY`). Es sagt vorher, wie lange das Update her ist. Ein Update ohne
+   Datenbankänderungen wird rückgängig gemacht, ohne die Datenbank anzufassen; es geht nichts
+   verloren;
+4. startet die alte Version. Schlägt ein Schritt fehl, wird die neuere Version zurückgelegt und
+   gestartet.
+
+Nur das letzte Update lässt sich rückgängig machen, einmal. Es steht in `updates.log`, geht an
+Discord und erscheint unter **Admin → IT**.
+
+### Automatische Updates
+
+Aus, solange du sie nicht einschaltest. **Automatische Updates** im Menü, oder:
+
+```bash
+docker run --rm -it -v "${PWD}:/work" -v /var/run/docker.sock:/var/run/docker.sock \
+  ghcr.io/thrainkrilleve/sovrel-installer:latest update policy patch --window 03:00-05:00
+```
+
+- `off`: Updates startest du selbst. Admin → IT sagt, wenn eine neue Version da ist.
+- `patch`: nur Patch-Versionen (0.6.8 auf 0.6.9). Alles Größere wartet auf dich.
+- `all`: jede Version.
+
+`--window` legt fest, wann Updates laufen dürfen, 24-Stunden-Uhr in UTC; ohne läuft es, sobald
+eine Version gefunden wird. Die Einstellung steht in `.env` (`UPDATE_POLICY`, `UPDATE_WINDOW`).
+
+Ein Container kann auf seinem Rechner keinen Zeitplan anlegen. Der Installer schreibt ihn daher
+in den Installationsordner und zeigt den einen Befehl, der ihn einschaltet: ein systemd-Timer
+unter Linux (`sovrel-update.service` und `sovrel-update.timer`, ohne systemd eine Cron-Zeile)
+oder eine Aufgabe der Aufgabenplanung unter Windows (`sovrel-update.cmd`). Er läuft stündlich
+und tut außerhalb des Fensters nichts.
+
+Jeder Lauf lädt den neuesten Installer und prüft seine Signatur gegen den Sovrel-Release-Workflow,
+bevor er an ihn übergibt. Das Update ist dasselbe wie von Hand, mit Backup, Gesundheitsprüfung
+und Rückgängigmachen. Es läuft nicht, wenn ein Mensch entscheiden muss: ein manueller Schritt in
+den Release Notes, eine neue Pflichteinstellung, eine neue PostgreSQL-Hauptversion oder
+`SOVREL_IMAGE` in `.env`. Dann sagt es das einmal auf Discord und wartet auf dich. Automatische
+Updates beginnen erst, nachdem ein Update in dieser Installation von Hand durchgelaufen ist.
+
+Zum Abschalten: `update policy off`, und den Zeitplan mit dem angezeigten Befehl entfernen.
 
 ### Von Hand
 
