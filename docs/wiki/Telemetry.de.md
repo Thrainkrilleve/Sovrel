@@ -22,9 +22,10 @@ Damit eine Installation ihn nie sendet, egal was der Schalter sagt, setze `TELEM
 
 ```json
 {
-  "schema": 1,
+  "schema": 2,
   "install_id": "5f0c6c1e-8a43-4f61-9d3c-2a7b9b4f2c11",
   "version": "0.6.8",
+  "install": "docker",
   "counts": {
     "server_errors": 0,
     "job_failures": 3,
@@ -37,6 +38,7 @@ Damit eine Installation ihn nie sendet, egal was der Schalter sagt, setze `TELEM
 |---|---|
 | `install_id` | Eine zufällige ID, die beim ersten Einschalten des Berichts erzeugt wird. Sie beruht auf nichts, was deine Installation betrifft. |
 | `version` | Die Sovrel-Version, die du nutzt. |
+| `install` | Wie Sovrel installiert ist: `docker`, `bare-metal` (Linux ohne Docker) oder `other`. |
 | `server_errors` | Wie viele Anfragen seit dem letzten Bericht mit einem Serverfehler gescheitert sind. |
 | `job_failures` | Wie viele Versuche von Hintergrundjobs seit dem letzten Bericht gescheitert sind. |
 | `jobs_dead_lettered` | Wie viele Hintergrundjobs in den letzten 24 Stunden nach allen Wiederholungen aufgegeben haben. |

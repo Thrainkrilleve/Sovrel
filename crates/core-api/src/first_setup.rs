@@ -111,9 +111,11 @@ pub(crate) async fn open_link(
         tracing::warn!("A setup link with the wrong token was opened");
         return Err((
             StatusCode::FORBIDDEN,
-            "This setup link is not valid. Copy it again from init's screen, or from the \
-             Sovrel log (docker compose logs sovrel)."
-                .into(),
+            format!(
+                "This setup link is not valid. Copy it again from the screen setup showed, or \
+                 from {}.",
+                crate::install::kind().hint(crate::install::Hint::SovrelLog)
+            ),
         ));
     }
     let cookie = Cookie::build((SETUP_COOKIE, digest(expected)))
@@ -246,8 +248,8 @@ pub async fn log_status(db: &PgPool, public_url: &str, token: Option<&str>) {
             setup_url(public_url, token)
         ),
         (false, None) => tracing::info!(
-            "No superadmin yet. Sign in with EVE, then run on the server: \
-             docker compose exec sovrel core-api superadmin grant \"Your Main Name\""
+            "No superadmin yet. Sign in with EVE, then run on the server: {}",
+            crate::install::kind().hint(crate::install::Hint::SuperadminGrant)
         ),
         (true, Some(_)) => tracing::info!(
             "The setup link was used or a superadmin exists, so the link no longer does \

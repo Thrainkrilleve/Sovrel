@@ -6,6 +6,8 @@ Sovrel 通过 Docker Compose 运行：Sovrel、PostgreSQL 18 和每日备份服�
 Cloudflare Tunnel 连接器。安装程序会写好 Compose 需要的两个文件，所以你不需要克隆任何东西，也不需要手动生成密钥。
 预计需要 20 分钟左右，请先查看[要求](Requirements.md)：Docker 和 Compose 2.24 或更新版本。
 
+如果想在不用 Docker 的 Linux 上运行 Sovrel，请参见[不用 Docker 的 Linux](Linux.md)（预览版）。
+
 1. [注册 EVE 应用](#1-register-an-eve-application)
 2. [运行安装程序](#2-run-the-installer)
 3. [首次启动](#3-first-start)

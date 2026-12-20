@@ -35,6 +35,9 @@ COPY migrations migrations
 COPY --from=web /src/web/dist web/dist
 # Test builds only (scripts/test-linux-update.sh): core-api/test-unsigned. Releases leave it empty.
 ARG CARGO_FEATURES=
+# The IT page's build line (crates/core-api/src/it.rs): the release workflow sets both.
+ARG SOVREL_COMMIT=""
+ARG SOVREL_BUILD=local
 RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,target=/src/target,id=sovrel-linux-target-$TARGETPLATFORM \
     cargo build --release --locked -p core-api -p sovrel-backup ${CARGO_FEATURES:+--features "$CARGO_FEATURES"} \

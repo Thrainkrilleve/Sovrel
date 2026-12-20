@@ -1108,7 +1108,7 @@ async fn restart(
 ) -> Result<StatusCode, AdminError> {
     require_write(&state, &account, &headers)?;
     Err(bad(
-        "cloudflared runs in its own container. Restart it with: docker compose restart cloudflared",
+        crate::install::kind().hint(crate::install::Hint::TunnelRestart)
     ))
 }
 
@@ -1126,7 +1126,7 @@ async fn set_enabled(
 ) -> Result<StatusCode, AdminError> {
     require_write(&state, &account, &headers)?;
     Err(bad(
-        "The connector is a separate container. Stop it with: docker compose stop cloudflared",
+        crate::install::kind().hint(crate::install::Hint::TunnelStop)
     ))
 }
 

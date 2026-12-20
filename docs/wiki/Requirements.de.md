@@ -7,6 +7,13 @@
 Sovrel läuft in Docker. Docker Compose startet Sovrel, PostgreSQL 18 und den Backup-Dienst für
 dich, es gibt also sonst nichts zu installieren.
 
+
+**Linux ohne Docker (Vorschau):** Debian 12 oder 13 oder Ubuntu 24.04 oder 26.04, auf `amd64`
+oder `arm64`, in einer virtuellen Maschine oder auf einem echten Server. Das Setup installiert
+PostgreSQL 18 und, wenn du sie wählst, Caddy oder `cloudflared` aus den Paketquellen der
+Hersteller. Speicher, Platte und Netzwerk wie unten, nur ohne Docker. Siehe
+[Linux ohne Docker](Linux.md).
+
 | | Minimum | Empfohlen |
 |---|---|---|
 | Betriebssystem | 64-Bit-Linux mit Docker Engine oder Docker Desktop; Windows 10/11 mit Docker Desktop (WSL 2) | Linux (Debian/Ubuntu LTS) |

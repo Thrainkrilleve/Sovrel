@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Thrainkrilleve
 // SPDX-License-Identifier: AGPL-3.0-only
 
+use crate::install::Hint;
 use crate::{
     AppState,
     client_ip::{ClientIp, Edge},
@@ -89,9 +90,11 @@ pub struct AdminHealthResponse {
     update: crate::update_check::UpdateStatus,
     /// The last database backup, as the `backup` service reported it.
     backup: crate::backup_status::BackupStatus,
-    /// The installer's automatic-update policy and its last update, when the installer
-    /// manages this install.
+    /// The automatic-update policy and the last update, written by the installer image or by
+    /// `sovrel update` on a Linux install.
     installer_update: crate::installer_update::InstallerUpdate,
+    /// `docker`, `bare-metal` or `other`: which commands the page shows.
+    install: crate::install::Install,
 }
 
 #[derive(Serialize)]
@@ -180,15 +183,18 @@ pub async fn admin_health(
         );
     }
 
+    let install = crate::install::kind();
     let backup = crate::backup_status::load(&state.db).await;
     match backup.state {
         "failed" => warnings.push(format!(
-            "The last database backup failed ({}). Check the backup service's log: docker compose logs backup.",
-            backup.reason.as_deref().unwrap_or("no reason given")
+            "The last database backup failed ({}). {}",
+            backup.reason.as_deref().unwrap_or("no reason given"),
+            install.hint(Hint::BackupLog)
         )),
-        "stale" => warnings.push(
-            "No good database backup in the last 36 hours. Check that the backup service is running: docker compose ps backup.".into(),
-        ),
+        "stale" => warnings.push(format!(
+            "No good database backup in the last 36 hours. {}",
+            install.hint(Hint::BackupRunning)
+        )),
         _ => {}
     }
     if backup.disk_low {
@@ -199,8 +205,12 @@ pub async fn admin_health(
     }
     if backup.offsite == "failed" {
         warnings.push(format!(
-            "The last backup was not copied off-site ({}). The local copy was kept. Check the backup service's log: docker compose logs backup.",
-            backup.offsite_reason.as_deref().unwrap_or("no reason given")
+            "The last backup was not copied off-site ({}). The local copy was kept. {}",
+            backup
+                .offsite_reason
+                .as_deref()
+                .unwrap_or("no reason given"),
+            install.hint(Hint::BackupLog)
         ));
     } else if backup.offsite == "ok" && backup.offsite_reason.is_some() {
         warnings.push(format!(
@@ -219,10 +229,11 @@ pub async fn admin_health(
         && last.result == "rolled back"
     {
         warnings.push(format!(
-            "The update to {} failed and was rolled back to {}{}. Sovrel is running the old release. Run the installer's doctor, then update again.",
+            "The update to {} failed and was rolled back to {}{}. Sovrel is running the old release. {}",
             last.to,
             last.from,
-            if last.message.is_empty() { String::new() } else { format!(" ({})", last.message) }
+            if last.message.is_empty() { String::new() } else { format!(" ({})", last.message) },
+            install.hint(Hint::Doctor)
         ));
     }
 
@@ -246,6 +257,7 @@ pub async fn admin_health(
         update: crate::update_check::status(state.config.update_check),
         backup,
         installer_update,
+        install,
     }))
 }
 

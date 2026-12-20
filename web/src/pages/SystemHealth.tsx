@@ -6,6 +6,7 @@ import { AlertTriangle, ArrowUpCircle, CheckCircle2, RefreshCw } from "lucide-re
 import { apiGet, apiSend, errorMessage } from "../lib/api";
 import { useMe } from "../lib/me";
 import { CommandSheet, ItOperations } from "./ItOps";
+import { policyCommand, type Install } from "../lib/hostCommands";
 
 /** Mirrors `AdminHealthResponse` in crates/core-api/src/api.rs. */
 interface AdminHealth {
@@ -47,7 +48,9 @@ interface AdminHealth {
     offsite: "ok" | "failed" | "off" | "skipped" | "unknown";
     offsite_reason: string | null;
   };
-  /** Written by the installer image; empty for an install it doesn't manage. */
+  /** Which host commands apply (crates/core-api/src/install.rs). */
+  install: Install;
+  /** Written by the installer image or `sovrel update`; empty until either has run. */
   installer_update: {
     policy: string | null;
     window: string | null;
@@ -107,7 +110,7 @@ export function SystemHealth() {
       {state.status === "error" && <p className="text-xs text-crit">Could not load health: {state.message}</p>}
       {state.status === "ready" && <HealthView data={state.data} />}
       <ItOperations key={round} onChanged={() => load()} />
-      <CommandSheet />
+      {state.status === "ready" && <CommandSheet install={state.data.install} />}
       <TelemetryCard />
     </div>
   );
@@ -150,10 +153,10 @@ function HealthView({ data }: { data: AdminHealth }) {
         <Row label="Latest release" value={latestText(update)} good={update.latest ? !update.update_available : undefined} />
         {(data.installer_update.policy !== null || data.installer_update.last !== null) && (
           <>
-            <Row label="Automatic updates" value={policyText(data.installer_update)} />
+            <Row label="Automatic updates" value={policyText(data.installer_update, data.install)} />
             <Row
               label="Last update"
-              value={lastUpdateText(data.installer_update.last)}
+              value={lastUpdateText(data.installer_update.last, data.install)}
               good={data.installer_update.last ? data.installer_update.last.result === "updated" : undefined}
             />
           </>
@@ -213,20 +216,21 @@ function latestText(update: AdminHealth["update"]): string {
   return `${update.latest.version}${update.update_available ? " (update available)" : " (up to date)"}, checked ${checked}`;
 }
 
-function policyText(u: AdminHealth["installer_update"]): string {
+function policyText(u: AdminHealth["installer_update"], install: Install): string {
   const window = u.window ? `, between ${u.window} UTC` : "";
+  const where = policyCommand(install);
   switch (u.policy) {
     case "patch":
-      return `patch releases only${window} (installer: update policy)`;
+      return `patch releases only${window} (${where})`;
     case "all":
-      return `every release${window} (installer: update policy)`;
+      return `every release${window} (${where})`;
     default:
-      return "off, updates are run by hand (installer: update policy)";
+      return `off, updates are run by hand (${where})`;
   }
 }
 
-function lastUpdateText(last: AdminHealth["installer_update"]["last"]): string {
-  if (!last) return "none made by the installer yet";
+function lastUpdateText(last: AdminHealth["installer_update"]["last"], install: Install): string {
+  if (!last) return install === "bare-metal" ? "none made by sovrel update yet" : "none made by the installer yet";
   const how = last.by === "auto" ? "automatically" : "by hand";
   const at = when(last.at);
   const services = last.recreated.length ? `; recreated ${last.recreated.join(", ")}` : "";

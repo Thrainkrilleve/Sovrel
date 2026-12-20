@@ -17,6 +17,14 @@ WHERE day = (SELECT MAX(day) FROM reports WHERE install_id = r.install_id)
 GROUP BY version
 ORDER BY installs DESC;
 
+-- Install kinds in use (each install's latest report in the last 30 days; NULL: schema 1).
+SELECT install, COUNT(*) AS installs
+FROM reports r
+WHERE day = (SELECT MAX(day) FROM reports WHERE install_id = r.install_id)
+  AND day >= date('now', '-30 days')
+GROUP BY install
+ORDER BY installs DESC;
+
 -- Installs reporting errors in the last 7 days.
 SELECT install_id, version,
        SUM(server_errors) AS server_errors,

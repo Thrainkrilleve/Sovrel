@@ -19,9 +19,10 @@ IT 运维 → **Anonymous usage report** → **Send the daily report**。只有�
 
 ```json
 {
-  "schema": 1,
+  "schema": 2,
   "install_id": "5f0c6c1e-8a43-4f61-9d3c-2a7b9b4f2c11",
   "version": "0.6.8",
+  "install": "docker",
   "counts": {
     "server_errors": 0,
     "job_failures": 3,
@@ -34,6 +35,7 @@ IT 运维 → **Anonymous usage report** → **Send the daily report**。只有�
 |---|---|
 | `install_id` | 首次开启报告时生成的随机 ID，不基于你安装的任何信息。 |
 | `version` | 你运行的 Sovrel 版本。 |
+| `install` | Sovrel 的安装方式：`docker`、`bare-metal`（不用 Docker 的 Linux）或 `other`。 |
 | `server_errors` | 自上次报告以来，因服务器错误而失败的请求数。 |
 | `job_failures` | 自上次报告以来，失败的后台任务尝试次数。 |
 | `jobs_dead_lettered` | 过去 24 小时内用尽所有重试后放弃的后台任务数。 |

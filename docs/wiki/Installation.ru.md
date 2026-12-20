@@ -7,6 +7,9 @@ Sovrel работает через Docker Compose: Sovrel, PostgreSQL 18 и еж
 которые нужны Compose, так что ничего не нужно клонировать и вручную создавать ключи. Заложи
 около 20 минут и сначала проверь [требования](Requirements.md): Docker с Compose 2.24 или новее.
 
+Чтобы запустить Sovrel на Linux без Docker, см. [Linux без Docker](Linux.md) (предварительная
+версия).
+
 1. [Зарегистрируй приложение EVE](#1-register-an-eve-application)
 2. [Запусти установщик](#2-run-the-installer)
 3. [Первый запуск](#3-first-start)

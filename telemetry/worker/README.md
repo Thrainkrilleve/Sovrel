@@ -6,8 +6,8 @@
 A Cloudflare Worker that stores the opt-in daily report from Sovrel installs in a D1
 database. What it accepts and why: [docs/design/telemetry.md](../../docs/design/telemetry.md).
 
-It keeps one row per install per day: the random install ID, the version and three error
-counts. It never reads or stores the sender's IP address, headers or location, and Workers
+It keeps one row per install per day: the random install ID, the version, the install kind
+(Docker, Linux bare metal or other) and three error counts. It never reads or stores the sender's IP address, headers or location, and Workers
 logs are off in `wrangler.toml`.
 
 ## Set it up (once)
@@ -33,12 +33,23 @@ To make it the default for every install, set `DEFAULT_RECEIVER` in
 `crates/core-api/src/telemetry.rs` to that URL. An install can also point at it with
 `TELEMETRY_URL`.
 
+## Report schema 2 (install kind)
+
+Releases after Sovrel 0.6.8 send `"schema": 2` with an `install` field. The Worker accepts schema 1 and 2. On a
+receiver set up before schema 2, add the column first, then deploy, before a release that sends
+it reaches installs:
+
+```sh
+npx wrangler d1 execute sovrel-telemetry --remote --file migrations-0001-install.sql
+npx wrangler deploy
+```
+
 ## Check it
 
 ```sh
 curl -i -X POST https://<your domain>/v1/report \
   -H 'Content-Type: application/json' \
-  -d '{"schema":1,"install_id":"00000000-0000-4000-8000-000000000000","version":"0.0.0","counts":{"server_errors":0,"job_failures":0,"jobs_dead_lettered":0}}'
+  -d '{"schema":2,"install_id":"00000000-0000-4000-8000-000000000000","version":"0.0.0","install":"other","counts":{"server_errors":0,"job_failures":0,"jobs_dead_lettered":0}}'
 ```
 
 `204` means it was stored. Remove the test row afterwards:

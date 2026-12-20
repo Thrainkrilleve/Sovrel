@@ -245,6 +245,7 @@ jobs:
           epoch=$(git log -1 --format=%ct)
           docker buildx build -f docker/linux/Dockerfile --platform "linux/${ARCH}" \
             --build-arg "SOVREL_VERSION=${TAG}" --build-arg "SOURCE_DATE_EPOCH=${epoch}" \
+            --build-arg "SOVREL_COMMIT=${GITHUB_SHA}" --build-arg SOVREL_BUILD=release \
             --output type=local,dest=dist .
           ls -l dist
           test -f "dist/sovrel-${TAG}-linux-${ARCH}.tar.gz"

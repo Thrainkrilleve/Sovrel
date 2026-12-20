@@ -126,7 +126,7 @@ fn ask_secret(prompt: &str) -> Result<Zeroizing<String>, String> {
         .map(Zeroizing::new)
         .map_err(|e| {
             format!(
-                "can't read the password ({e}); run this in a terminal, with `docker compose exec`"
+                "can't read the password ({e}); run this in a terminal (with Docker, `docker compose exec -it`)"
             )
         })
 }
@@ -160,7 +160,10 @@ async fn existing(db: &PgPool) -> Result<Option<(Uuid, String, bool)>, String> {
 
 async fn need_existing(db: &PgPool) -> Result<(Uuid, String, bool), String> {
     existing(db).await?.ok_or_else(|| {
-        "There is no local admin account. Create one with `core-api admin init`.".into()
+        format!(
+            "There is no local admin account. Create one with `{} init`.",
+            crate::install::kind().admin_cli()
+        )
     })
 }
 
@@ -277,8 +280,9 @@ async fn init(ctx: &Ctx) -> Result<(), String> {
     if let Some((_, name, enabled)) = existing(&ctx.db).await? {
         return Err(format!(
             "A local admin account already exists ({name}, {}). There is one per install: \
-             use `core-api admin status`, `password`, `reset-mfa` or `enable`.",
-            if enabled { "enabled" } else { "disabled" }
+             use `{} status`, `password`, `reset-mfa` or `enable`.",
+            if enabled { "enabled" } else { "disabled" },
+            crate::install::kind().admin_cli()
         ));
     }
     check_public_url(&ctx.public_url)?;
@@ -340,7 +344,10 @@ async fn init(ctx: &Ctx) -> Result<(), String> {
 
 async fn status(ctx: &Ctx) -> Result<(), String> {
     let Some((account, name, enabled)) = existing(&ctx.db).await? else {
-        println!("No local admin account. Create one with `core-api admin init`.");
+        println!(
+            "No local admin account. Create one with `{} init`.",
+            crate::install::kind().admin_cli()
+        );
         return Ok(());
     };
     let (keys, totp, codes, last): (i64, bool, i64, Option<chrono::DateTime<Utc>>) = sqlx::query_as(
@@ -404,10 +411,10 @@ async fn confirm_code(ctx: &Ctx, tx: &mut PgConnection, account: Uuid) -> Result
     .await
     .map_err(db_err)?;
     let Some((version, ciphertext, nonce, last_step)) = row else {
-        return Err(
-            "The account has no authenticator app. Use `core-api admin reset-mfa` to set one up."
-                .into(),
-        );
+        return Err(format!(
+            "The account has no authenticator app. Use `{} reset-mfa` to set one up.",
+            crate::install::kind().admin_cli()
+        ));
     };
     let secret = ctx
         .vault

@@ -175,6 +175,16 @@ PGP=$(on_box sh -c "sed -n 's/.*port=\([0-9]*\).*/\1/p' /etc/sovrel/sovrel.env")
 set_marker before
 before=$(sql "SELECT count(*) FROM _sqlx_migrations")
 
+step "the IT page knows the install kind, and root reaches the account commands"
+on_box systemctl show sovrel -p Environment | grep -q 'SOVREL_INSTALL=bare-metal' ||
+    fail "the unit doesn't set SOVREL_INSTALL=bare-metal"
+on_box sovrel admin status > "$WORK/admin.txt" 2>&1 || { cat "$WORK/admin.txt"; fail "sovrel admin status as root"; }
+cat "$WORK/admin.txt"
+grep -q 'sudo sovrel admin init' "$WORK/admin.txt" || fail "admin status doesn't name the Linux command"
+out=$(on_box sovrel mfa-reset "Nobody Here" 2>&1) && fail "mfa-reset of an unknown name worked"
+case $out in *DATABASE_URL*|*"can't reach"*) fail "mfa-reset as root: $out" ;; esac
+echo "mfa-reset as root reached the database: $out"
+
 step "a release whose start fails rolls back in the same run, data intact"
 if on_box sovrel update v9.9.3 --yes; then fail "the broken update succeeded"; fi
 [ "$(current)" = releases/v9.9.1 ] || fail "not back on v9.9.1: $(current)"

@@ -3,7 +3,7 @@
 
 # Bare-metal install
 
-Status: **draft plan, 2026-12-20, with the full build plan.** Built so far: slices 1 (secrets from files), 2 (migrations as a step), 3 (listeners and per-listener trust), 4 (release verification library), 5 (shared setup), 6 (backups in Rust), 7 (release tarballs), 8 (`sovrel setup` and `sovrel doctor` on Linux) and 9 (operating a Linux install, without `upgrade postgres`). Phase 0 spikes 0.1 and 0.5 are answered (see [Phase 0](#phase-0-check-the-unknowns-no-product-code)). The decisions marked **Open** wait for
+Status: **draft plan, 2026-12-20, with the full build plan.** Built so far: slices 1 (secrets from files), 2 (migrations as a step), 3 (listeners and per-listener trust), 4 (release verification library), 5 (shared setup), 6 (backups in Rust), 7 (release tarballs), 8 (`sovrel setup` and `sovrel doctor` on Linux) 9 (operating a Linux install, without `upgrade postgres`) and 10 (the IT page and Linux docs). Phase 0 spikes 0.1 and 0.5 are answered (see [Phase 0](#phase-0-check-the-unknowns-no-product-code)). The decisions marked **Open** wait for
 the owner. It extends [IT operations](it-operations.md), which defines the host commands and the
 update steps, [Installer](installer.md), which built the first of them for Docker, and
 [Keeping every component current](upgrades.md).
@@ -555,6 +555,30 @@ with these choices:
 - **Not in this slice:** `upgrade postgres` (PostgreSQL 18 to 19 and back). It touches every
   place that assumes 18 (the package names, the backup unit's `PATH`, the doctor) and nothing
   needs it before PostgreSQL 18 nears its end; it gets a slice of its own.
+
+**Built for Linux (slice 10):** the IT page and the docs.
+
+- **Install kind.** `SOVREL_INSTALL` says which install a process runs in: the Sovrel image
+  sets `docker`, the unit `sovrel setup` writes sets `bare-metal`, anything else is `other`
+  (`crates/core-api/src/install.rs`). The IT page shows it with the build (Linux tarballs now
+  carry the commit and `SOVREL_BUILD=release` from the release workflow), System Health's
+  warnings and the server's other hints (backup log, tunnel restart, migrations, rollback, the
+  setup link) name the commands of that install, and telemetry sends it (report schema 2; the
+  receiver takes schema 1 and 2, and needs its `install` column before a release sends it).
+- **The cheat sheet** (`web/src/lib/hostCommands.ts`) has a Docker list and a bare-metal list;
+  `other` gets Docker's. `npm test` in `web/` checks that a Linux install never shows a Docker
+  command and that each list holds the commands it must.
+- **Account commands as root.** `sovrel admin`, `mfa-reset` and `superadmin` run by root on a
+  Linux install take the database as `sovrel_owner` over the socket, the vault key's credential
+  file and `PUBLIC_URL` from the install, as `sovrel update` does; with `DATABASE_URL` given,
+  nothing changes.
+- **Docs.** `docs/wiki/Linux.md` (with de/ru/zh drafts): install, where things are, everyday
+  commands, updates, backups, settings, and the move from Docker (a backup, the old vault key
+  in place of the new one, `sovrel restore`, then DNS or the tunnel token). Requirements,
+  Installation, Home and Server Health link to it.
+- **Found on the way:** two backups within one second got the same file name, so the second
+  replaced the first and `sovrel restore` saw no new backup. `backup_now` now waits for the
+  next second.
 
 ### `sovrel update`
 

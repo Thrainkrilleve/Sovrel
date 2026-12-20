@@ -1,0 +1,220 @@
+<!-- SPDX-FileCopyrightText: 2026 Thrainkrilleve -->
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- Übersetzung von Linux.md (Entwurf, noch nicht von Muttersprachlern geprüft). Bei Änderungen an Linux.md bitte hier nachziehen. -->
+
+# Linux ohne Docker (Vorschau)
+
+Sovrel kann auch direkt auf einem Linux-Server als Systemdienst laufen, ganz ohne Docker. Ein
+Befehl installiert Sovrel, PostgreSQL 18, tägliche verschlüsselte Backups und HTTPS (Caddy oder
+einen Cloudflare-Tunnel) und hinterlässt eine funktionierende Anmeldeseite.
+
+**Das ist eine Vorschau.** Docker Compose ([Installation](Installation.md)) bleibt der Standard
+und der am besten getestete Weg. Nimm Linux ohne Docker, wenn du kein Docker auf dem Server
+willst oder auf einem kleinen VPS weniger bewegliche Teile möchtest. Beide nutzen dieselbe
+Datenbank, dieselben Backups und Schlüssel, du kannst also
+[von einem zum anderen umziehen](#moving-from-docker).
+
+## Bevor du anfängst
+
+- **Ein unterstützter Server:** Debian 12 oder 13 oder Ubuntu 24.04 oder 26.04, auf `amd64`
+  oder `arm64`. Andere Linux-Systeme mit systemd und glibc 2.36 oder neuer können
+  funktionieren; `sovrel doctor` sagt dir, dass sie nicht getestet sind. Ubuntu 22.04,
+  Debian 11 und Alpine funktionieren nicht. Der Rest der [Voraussetzungen](Requirements.md)
+  (Speicher, Platte, Netzwerk) ist wie bei Docker.
+- **Eine virtuelle Maschine oder ein echter Server,** kein Container. systemd kann Sovrel in den
+  meisten Containern seine Geheimnisse nicht übergeben; das Setup prüft das und hört auf, bevor
+  es etwas ändert.
+- **`sudo` (root).** Das Setup fügt Pakete, Benutzer und Dienste hinzu.
+- **Kein Server, auf dem Sovrel schon in Docker läuft.** Für einen Umzug siehe
+  [Umzug von Docker](#moving-from-docker).
+- **Eine EVE-Anwendung,** angelegt wie in
+  [Installation, Schritt 1](Installation.md#1-register-an-eve-application). Halte ihre Client ID
+  und ihren Secret Key bereit.
+- **Wie Piloten Sovrel erreichen:** ein Cloudflare-Tunnel (eine Domain bei Cloudflare, keine
+  offenen Ports), Caddy (Ports 80 und 443 offen, DNS zeigt auf diesen Server), ein Proxy, den du
+  schon betreibst, oder nur dieser Server, zum Ausprobieren.
+
+## Installieren
+
+Führe das auf dem Server aus:
+
+```bash
+curl -fsSL https://github.com/Thrainkrilleve/Sovrel/releases/latest/download/install.sh | sudo sh
+```
+
+Um das Skript vorher zu lesen:
+
+```bash
+curl -fsSLO https://github.com/Thrainkrilleve/Sovrel/releases/latest/download/install.sh
+less install.sh
+sudo sh install.sh
+```
+
+Das Skript prüft den Server, lädt das neueste Release dafür herunter und prüft es gegen die
+signierte Dateiliste des Releases. Ist [`cosign`](https://docs.sigstore.dev/cosign/system_config/installation/)
+installiert, prüft es auch die Signatur; mit `SOVREL_REQUIRE_SIGNATURE=1` bricht es ohne
+`cosign` ab. Dann startet es `sovrel setup`, das:
+
+1. **Seine Fragen stellt,** im Terminal: die öffentliche Adresse, die EVE-Anwendung und wie
+   Piloten Sovrel erreichen. `sudo sovrel setup --web` stellt sie stattdessen auf einer Seite
+   (auf `127.0.0.1` des Servers; von deinem eigenen Rechner aus vorher
+   `ssh -L 9000:127.0.0.1:9000 <server>`).
+2. **Seinen Plan zeigt:** jedes Paket, jeden Benutzer, jede Datei und jeden Dienst, den es
+   hinzufügt. Nichts ändert sich, bis du zustimmst.
+3. **Alles installiert und startet,** das erste Backup anlegt und das Ergebnis prüft.
+4. **Den geheimen Backup-Schlüssel einmal zeigt.** Backups werden damit verschlüsselt, und der
+   Server behält ihn nicht. Speichere ihn jetzt in einem Passwortmanager oder sonst außerhalb des
+   Servers: Ohne ihn lässt sich kein Backup wiederherstellen.
+5. **Den Setup-Link zeigt.** Öffne ihn und melde dich mit EVE an: Dieser Charakter wird
+   Superadmin. Er funktioniert einmal.
+
+Eine geskriptete Installation ist eine Zeile. Jede Frage hat eine Option
+(`sovrel setup --help`):
+
+```bash
+curl -fsSL https://github.com/Thrainkrilleve/Sovrel/releases/latest/download/install.sh \
+  | sudo EVE_CLIENT_ID=... EVE_CLIENT_SECRET=... sh -s -- \
+    --public-url https://auth.example.com --https caddy --yes
+```
+
+Ein späteres erneutes `sudo sovrel setup` repariert die Installation: Es stellt fehlende oder
+geänderte Dienste, Ordner und Rechte wieder her und fragt nichts.
+
+## Was wohin kommt
+
+| | |
+|---|---|
+| `/opt/sovrel/releases/<version>` | Die Releases auf der Platte (das laufende und das vorherige) |
+| `/opt/sovrel/current` | Zeigt auf das laufende Release; `/usr/local/bin/sovrel` ist ein Link darauf |
+| `/etc/sovrel/sovrel.env` | Einstellungen ([Konfiguration](Configuration.md)) |
+| `/etc/sovrel/credentials/` | Die Geheimnisse: der Vault-Schlüssel, der EVE Secret Key, das Token des Setup-Links (nur root) |
+| `/etc/sovrel/backup.env` | Die Einstellungen des Backups, auch die Kopie außer Haus |
+| `/var/lib/sovrel/backups` | Die täglichen Backups, verschlüsselt |
+| `/var/lib/sovrel/state` | Das Update-Protokoll |
+| `sovrel.service` | Sovrel, als Benutzer `sovrel`, von systemd abgeschottet |
+| `sovrel-backup.timer` | Das tägliche Backup |
+| `postgresql@18-main` | PostgreSQL 18, nur über seinen lokalen Socket erreichbar, ohne Passwörter |
+| `caddy.service` oder `sovrel-cloudflared.service` | HTTPS, wenn du es gewählt hast |
+
+## Alltägliche Befehle
+
+Die IT-Seite (Admin → IT, **Host commands**) zeigt sie auch, mit Kopier-Buttons.
+
+| Um… | Ausführen |
+|---|---|
+| zu sehen, was läuft | `sudo sovrel status` |
+| die ganze Installation zu prüfen | `sudo sovrel doctor` |
+| das Log von Sovrel zu lesen | `sudo sovrel logs -n 200` (mitlesen: `-f`) |
+| ein anderes Log zu lesen | `sudo sovrel logs --backup`, `--update`, `--tunnel` oder `--caddy` |
+| jetzt ein Backup zu machen | `sudo systemctl start sovrel-backup.service` |
+| die Backups aufzulisten | `sudo sovrel restore` |
+| das lokale Admin-Konto zu sehen | `sudo sovrel admin status` ([Lokaler Admin](Local-Admin.md)) |
+| den zweiten Faktor eines Admins zu löschen | `sudo sovrel mfa-reset "Character Name"` |
+
+Jeder Befehl erklärt sich mit `--help`.
+
+## Updates
+
+```bash
+sudo sovrel update
+```
+
+Es findet das neueste Release, prüft seine Signatur und fragt, bevor es anfängt. Dann macht es
+ein Backup, stoppt Sovrel, aktualisiert die Datenbank, wechselt auf das neue Release und wartet,
+bis es antwortet. Startet das neue Release nicht, stellt es Datenbank und altes Release im selben
+Lauf von selbst wieder her und sagt, warum. `sudo sovrel update --check` zeigt, was ein Update
+tun würde, ohne etwas zu ändern.
+
+**Ein Update rückgängig machen:** `sudo sovrel rollback`. Hat das Update die Datenbank nicht
+geändert, startet einfach das alte Release wieder und nichts geht verloren. Hat es sie geändert,
+wird das Backup von direkt vor dem Update wiederhergestellt; alles seitdem Geschriebene geht
+verloren. Es sagt dir vorher, wie lange das her ist. Es braucht den geheimen Backup-Schlüssel:
+`--key-file`, oder es bittet dich, ihn einzufügen.
+
+**Automatische Updates:**
+
+```bash
+sudo sovrel update policy patch --window 03:00-05:00
+```
+
+`patch` nimmt nur Patch-Releases (0.7.0 auf 0.7.1), `all` jedes Release, `off` schaltet sie ab.
+Das Zeitfenster ist in UTC. Ein stündlicher Timer prüft, ab deinem ersten Update von Hand. Ein
+Release mit einem manuellen Schritt wird nie automatisch installiert; Sovrel sagt stattdessen
+deinem Discord-Kanal Bescheid (`OPS_DISCORD_WEBHOOK` in `/etc/sovrel/backup.env`).
+
+## Backups
+
+Jeden Tag läuft ein Backup (um 03:00 UTC, wenn du keine andere Stunde gewählt hast),
+verschlüsselt mit deinem Backup-Schlüssel; die letzten 14 Tage bleiben in
+`/var/lib/sovrel/backups`. Die IT-Seite zeigt das neueste.
+
+**Eine Kopie außerhalb des Servers:** Fülle die vier `BACKUP_S3_*`-Zeilen in
+`/etc/sovrel/backup.env` aus (jeder S3-kompatible Speicher: Cloudflare R2, Backblaze B2, MinIO,
+AWS S3), führe dann `sudo systemctl start sovrel-backup.service` aus und prüfe
+`sudo sovrel logs --backup`.
+
+**Ein Backup wiederherstellen:**
+
+```bash
+sudo sovrel restore                       # list them
+sudo sovrel restore <file>.dump.age --key-file /path/to/backup.key
+```
+
+Es sichert zuerst die Datenbank, wie sie jetzt ist, setzt das Backup an ihre Stelle, bringt es
+auf den Stand des laufenden Releases und startet Sovrel wieder. Mehr zu Schlüsseln:
+[Schlüssel](Keys.md).
+
+## Eine Einstellung ändern
+
+Bearbeite `/etc/sovrel/sovrel.env` (die Einstellungen aus [Konfiguration](Configuration.md)),
+dann `sudo systemctl restart sovrel`. Geheimnisse sind Dateien in `/etc/sovrel/credentials/`,
+eine pro Geheimnis; nach einer Änderung genauso neu starten. Hast du den Cloudflare-Tunnel ohne
+Token gewählt, gib ihm später eins mit `sudo sovrel setup --tunnel-token <token>`.
+
+## Umzug von Docker
+
+Beide Installationen nutzen dieselbe Datenbank, dasselbe Backup-Format und denselben
+Vault-Schlüssel, ein Umzug ist also ein Backup und eine Wiederherstellung. Er geht auf einen neuen
+Server: Das Setup lehnt einen Server ab, auf dem Sovrel schon in Docker läuft.
+
+Auf dem Docker-Server, im Installationsordner:
+
+1. Stoppe Sovrel, damit nach dem Backup nichts mehr geschrieben wird: `docker compose stop sovrel`.
+2. Mach ein Backup: `docker compose exec backup sh /usr/local/bin/backup.sh now`. Die neueste
+   Datei in `./backups` ist es.
+3. Kopiere diese Datei auf den neuen Server und notiere die Zeile `VAULT_MASTER_KEYS` aus `.env`.
+   Du brauchst auch den geheimen Backup-Schlüssel, den du bei der Installation gespeichert hast.
+
+Auf dem neuen Server:
+
+4. Installiere mit der [Zeile oben](#install), mit derselben öffentlichen Adresse, derselben
+   EVE-Anwendung und demselben Zugangsweg. Für einen Cloudflare-Tunnel gib dem Setup noch kein
+   Token (Schritt 7).
+5. Setze den alten Vault-Schlüssel anstelle des neuen ein, damit die ESI-Tokens im Backup lesbar
+   sind:
+
+    ```bash
+    sudo systemctl stop sovrel
+    sudo sh -c 'umask 077; printf "%s" "<the VAULT_MASTER_KEYS value>" > /etc/sovrel/credentials/vault-master-keys'
+    ```
+
+6. Stelle das Backup wieder her. Das startet Sovrel wieder:
+
+    ```bash
+    sudo cp <file>.dump.age /var/lib/sovrel/backups/
+    sudo sovrel restore <file>.dump.age --key-file /path/to/backup.key
+    ```
+
+7. Lass dein DNS auf den neuen Server zeigen. Bei einem Cloudflare-Tunnel stoppe den alten
+   Connector (`docker compose stop cloudflared`) und führe auf dem neuen Server
+   `sudo sovrel setup --tunnel-token <token>` mit demselben Connector-Token aus.
+8. Melde dich an und prüfe Admin → IT. Behalte die Docker-Installation, gestoppt, bis du sicher
+   bist.
+
+## Wenn etwas nicht stimmt
+
+Fang mit `sudo sovrel doctor` an: Es prüft die Dienste, die Einstellungen und ihre Rechte, die
+Gesundheit, das neueste Backup, die Uhr und den freien Platz und sagt zu jedem Problem, was zu
+tun ist. Dann die Logs (`sudo sovrel logs`) und [Fehlerbehebung](Troubleshooting.md). Wenn du um
+Hilfe bittest, sag, dass es die Linux-Installation ohne Docker ist, und häng
+`sudo sovrel status` an.

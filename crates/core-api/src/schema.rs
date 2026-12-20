@@ -40,15 +40,14 @@ pub enum Problem {
     Older { at: i64, missing: usize },
 }
 
-const RUN_MIGRATE: &str = "Run the migrations as the schema owner: with Docker Compose, \
-    `docker compose up -d` does it through the migrate service (or `docker compose run --rm \
-    migrate`); otherwise `core-api migrate` with DATABASE_MIGRATE_URL set.";
-
 impl Problem {
     pub fn message(&self) -> String {
         let release = env!("CARGO_PKG_VERSION");
+        let install = crate::install::kind();
+        let run_migrate = install.hint(crate::install::Hint::Migrate);
+        let rollback = install.hint(crate::install::Hint::Rollback);
         match self {
-            Problem::Empty => format!("The database has no Sovrel tables yet. {RUN_MIGRATE}"),
+            Problem::Empty => format!("The database has no Sovrel tables yet. {run_migrate}"),
             Problem::Failed(v) => format!(
                 "Migration {v} failed part-way, so the database is in between two versions. \
                  Restore the backup taken before it, or fix the cause and run the migrations again."
@@ -56,7 +55,7 @@ impl Problem {
             Problem::Newer { newest } => format!(
                 "The database was updated by a newer Sovrel (it has migration {newest}, which \
                  v{release} doesn't know). Start that release again, or restore the backup taken \
-                 before the update; the installer's rollback does this."
+                 before the update; {rollback}"
             ),
             Problem::Edited(v) => format!(
                 "Migration {v} in the database differs from v{release}'s copy. A released \
@@ -64,7 +63,7 @@ impl Problem {
             ),
             Problem::Older { at, missing } => format!(
                 "The database is at migration {at}, and v{release} needs {missing} more. \
-                 {RUN_MIGRATE}"
+                 {run_migrate}"
             ),
         }
     }

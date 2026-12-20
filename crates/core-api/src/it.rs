@@ -121,6 +121,8 @@ struct Overview {
     maintenance: bool,
     discord_configured: bool,
     build: Build,
+    /// `docker`, `bare-metal` or `other` (crates/core-api/src/install.rs).
+    install: crate::install::Install,
     /// The tunnel connector, when TUNNEL_METRICS_URL is set.
     tunnel: Option<crate::tunnel::TunnelProbe>,
     /// The last IT actions and maintenance switches. `None` without `admin.audit.view`.
@@ -137,8 +139,8 @@ struct Build {
     version: &'static str,
     /// The git commit it was built from, when the build said.
     commit: Option<&'static str>,
-    /// `release` (the signed image from the release workflow), `local` (an image built on
-    /// the host) or `source` (built outside Docker, such as `cargo run`).
+    /// `release` (the signed image or Linux tarball from the release workflow), `local` (built
+    /// on the host in Docker) or `source` (built outside Docker, such as `cargo run`).
     kind: &'static str,
 }
 
@@ -276,6 +278,7 @@ async fn overview(
         maintenance: state.maintenance.load(Ordering::Relaxed),
         discord_configured: state.config.discord.is_some(),
         build: build_info(option_env!("SOVREL_COMMIT"), option_env!("SOVREL_BUILD")),
+        install: crate::install::kind(),
         tunnel,
         recent,
         sde,

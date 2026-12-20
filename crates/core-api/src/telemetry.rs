@@ -65,6 +65,8 @@ pub struct Report {
     /// `None` only in the admin preview, before telemetry was ever turned on.
     install_id: Option<Uuid>,
     version: &'static str,
+    /// `docker`, `bare-metal` or `other` (schema 2).
+    install: crate::install::Install,
     counts: Counts,
 }
 
@@ -82,9 +84,10 @@ fn build_report(
     jobs_dead_lettered: u64,
 ) -> Report {
     Report {
-        schema: 1,
+        schema: 2,
         install_id,
         version: env!("CARGO_PKG_VERSION"),
+        install: crate::install::kind(),
         counts: Counts {
             server_errors,
             job_failures,
@@ -314,15 +317,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn report_holds_only_id_version_and_counts() {
+    fn report_holds_only_id_version_install_and_counts() {
         let id: Uuid = "5f0c6c1e-8a43-4f61-9d3c-2a7b9b4f2c11".parse().unwrap();
         let value = serde_json::to_value(build_report(Some(id), 1, 2, 3)).unwrap();
         assert_eq!(
             value,
             json!({
-                "schema": 1,
+                "schema": 2,
                 "install_id": "5f0c6c1e-8a43-4f61-9d3c-2a7b9b4f2c11",
                 "version": env!("CARGO_PKG_VERSION"),
+                "install": crate::install::kind(),
                 "counts": { "server_errors": 1, "job_failures": 2, "jobs_dead_lettered": 3 }
             })
         );
