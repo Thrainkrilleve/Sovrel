@@ -94,7 +94,7 @@ Optional. Wenn `BACKUP_S3_ENDPOINT`, `BACKUP_S3_BUCKET`, `BACKUP_S3_ACCESS_KEY_I
 
 Hochgeladen wird nur die verschlüsselte Datei. Ein Klartext-Opt-out nie.
 
-Der Client ist AWS CLI v2, für jeden S3-kompatiblen Speicher. Prüfsummen nur, wenn die Operation sie verlangt; das nimmt Cloudflare R2 an.
+Das Backup-Programm spricht selbst mit jedem S3-kompatiblen Speicher (keine AWS CLI): Pfad-Adressierung, mit SigV4 signierte Anfragen, keine zusätzlichen Prüfsummen-Header; das nimmt Cloudflare R2 an. Ein Upload fasst höchstens 5 GiB; ein größeres Backup bleibt im lokalen Ordner, und der Status meldet die fehlgeschlagene Offsite-Kopie.
 
 **Cloudflare R2.** Lege einen Bucket an und ein API-Token, das nur in diesem Bucket lesen und schreiben darf. Zum Aufräumen brauchst du Löschrecht, außer eine Lifecycle-Regel lässt die Objekte ablaufen.
 

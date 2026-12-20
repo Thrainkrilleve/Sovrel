@@ -293,9 +293,9 @@ because those things aren't on the web.
 
 1. **Signature checking on the host:** build sigstore verification into the binary, or require
    `cosign` installed. Built in is one less thing to install; it's also more code to keep right.
-2. **Upload and encryption tooling:** decided for the backup image. `age` 1.4 encrypts, and the
-   AWS CLI uploads to an S3-compatible store. A library in the binary remains the route for a
-   later bare-metal install.
+2. **Upload and encryption tooling:** decided. `age` 1.4 encrypts, and the backup program
+   (`crates/backup`, bare-metal slice 6) uploads to an S3-compatible store itself; the AWS CLI
+   is gone from the backup image, and a bare-metal install uses the same program.
 3. **Bare metal on Cloudflare Workers.** Sovrel is a long-running Rust server with background
    jobs, WebAssembly add-ons and a PostgreSQL database. Workers run short requests in V8
    isolates. A port would be a different program. Bare metal here means a plain Linux or Windows

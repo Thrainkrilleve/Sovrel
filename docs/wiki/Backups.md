@@ -98,7 +98,7 @@ Optional. When `BACKUP_S3_ENDPOINT`, `BACKUP_S3_BUCKET`, `BACKUP_S3_ACCESS_KEY_I
 
 Only the encrypted file is uploaded. A plaintext opt-out is never uploaded.
 
-The client is AWS CLI v2, talking to any S3-compatible store. Requests use path-style addressing and SigV4. Checksums are sent only when the operation requires them, which is what Cloudflare R2 accepts. The backup container can open outbound connections; it is not published on a host port.
+The backup program talks to any S3-compatible store itself (no AWS CLI): path-style addressing, SigV4-signed requests, and no extra checksum headers, which is what Cloudflare R2 accepts. One upload holds at most 5 GiB; a larger backup stays in the local folder, and the status says the off-site copy failed. The backup container can open outbound connections; it is not published on a host port.
 
 **Cloudflare R2.** In the R2 dashboard, create a bucket and an API token that can read and write objects in that bucket only. Retention also needs permission to delete, unless you expire objects with a lifecycle rule (below).
 

@@ -2,15 +2,17 @@
 # SPDX-FileCopyrightText: 2026 Thrainkrilleve
 # SPDX-License-Identifier: AGPL-3.0-only
 
-# Round-trip the backup service against a throwaway Postgres 18:
-# refuse to write plaintext, encrypt with age, upload only the ciphertext to an
-# S3-compatible store, keep names that are not daily backups, then decrypt, create sovrel_app,
-# and restore. The age secret and the object-store password exist only in this
-# run's work directory.
+# Round-trip the backup service (the sovrel-backup program in the backup image, built from
+# this tree) against a throwaway Postgres 18: refuse to write plaintext, encrypt with age,
+# upload only the ciphertext to an S3-compatible store, keep names that are not daily backups,
+# then decrypt, create sovrel_app, and restore. A backup taken by the last shell-script release
+# (v0.6.8) must restore with the new program too. The age secret and the object-store password
+# exist only in this run's work directory.
 #
 #   scripts/test-backup-roundtrip.sh
 #
-# Needs Docker. The S3 stand-in is rclone's S3 server (pinned), not a live account.
+# Needs Docker. The S3 stand-in is rclone's S3 server (pinned), not a live account, and the
+# bucket is read back with rclone's own S3 client, not the program under test.
 
 set -euo pipefail
 
@@ -23,6 +25,9 @@ NET=sovrel-bktest
 PG=sovrel-bktest-pg
 S3=sovrel-bktest-s3
 IMAGE=sovrel-backup:18.7
+# The last release whose backups were taken by backup.sh, pinned as that release pins it.
+OLD_IMAGE=ghcr.io/thrainkrilleve/sovrel-backup:v0.6.8@sha256:c8fac27d24e7c8c1a31e02c8c55750a3778068c97eb650874f524f203c0fd94e
+RCLONE=rclone/rclone:1.69.0
 # Placeholder credentials for the local S3 stand-in. Not a real account.
 S3_KEY=examplekey
 S3_SECRET=examplesecret
@@ -64,7 +69,7 @@ mkdir -p "$BACKUPS" "$S3DATA/$S3_BUCKET"
 docker network create "$NET" >/dev/null
 
 step "build the backup image"
-docker build -t "$IMAGE" "$REPO/docker/backup" >/dev/null
+docker build -t "$IMAGE" -f "$REPO/docker/backup/Dockerfile" "$REPO" >/dev/null
 
 step "Postgres 18 and the S3 stand-in"
 docker run -d --name "$PG" --network "$NET" --network-alias postgres \
@@ -76,7 +81,7 @@ docker run -d --name "$PG" --network "$NET" --network-alias postgres \
     postgres:18.7-alpine >/dev/null
 docker run -d --name "$S3" --network "$NET" --network-alias s3 \
     -v "$S3DATA:/data" \
-    rclone/rclone:1.69.0 \
+    "$RCLONE" \
     serve s3 /data --addr :9000 --auth-key "${S3_KEY},${S3_SECRET}" >/dev/null
 
 for _ in $(seq 1 40); do
@@ -103,7 +108,7 @@ sql "CREATE TABLE system_config (
      INSERT INTO backup_probe VALUES (1, 'round-trip');
      GRANT SELECT ON backup_probe TO sovrel_app;" >/dev/null
 
-# $1 and on are extra -e VAR=value arguments, then the backup.sh arguments.
+# $1 and on are extra -e VAR=value arguments, then the sovrel-backup arguments.
 run_backup() {
     local -a env_args=()
     while [ "$#" -gt 0 ] && [ "$1" != "--" ]; do
@@ -117,33 +122,22 @@ run_backup() {
         -e BACKUP_HOUR=3 -e BACKUP_KEEP_DAYS=14 \
         "${env_args[@]}" \
         -v "$BACKUPS:/backups" \
-        -v "$REPO/docker/backup/backup.sh:/usr/local/bin/backup.sh:ro" \
-        --entrypoint /bin/sh \
-        "$IMAGE" /usr/local/bin/backup.sh "$@"
+        "$IMAGE" "$@"
 }
 
-aws_s3() {
+# An S3 client that isn't the program under test: rclone, against the stand-in.
+s3_client() {
     docker run --rm --network "$NET" \
-        -e AWS_ACCESS_KEY_ID="$S3_KEY" \
-        -e AWS_SECRET_ACCESS_KEY="$S3_SECRET" \
-        -e AWS_DEFAULT_REGION=us-east-1 \
-        -e AWS_REQUEST_CHECKSUM_CALCULATION=when_required \
-        -e AWS_RESPONSE_CHECKSUM_VALIDATION=when_required \
-        -e HOME=/tmp \
+        -e RCLONE_S3_PROVIDER=Other \
+        -e RCLONE_S3_ENDPOINT=http://s3:9000 \
+        -e RCLONE_S3_ACCESS_KEY_ID="$S3_KEY" \
+        -e RCLONE_S3_SECRET_ACCESS_KEY="$S3_SECRET" \
+        -e RCLONE_S3_FORCE_PATH_STYLE=true \
         -v "$WORK:/work" \
-        --entrypoint sh \
-        "$IMAGE" -c '
-            mkdir -p "$HOME/.aws"
-            cat > "$HOME/.aws/config" <<EOF
-[default]
-region = us-east-1
-s3 =
-    signature_version = s3v4
-    addressing_style = path
-EOF
-            exec aws "$@" --endpoint-url http://s3:9000
-        ' aws "$@"
+        "$RCLONE" "$@"
 }
+s3_ls() { s3_client lsf ":s3:$S3_BUCKET"; }
+s3_put() { s3_client copyto "$1" ":s3:$S3_BUCKET/$2"; }
 
 status_json() {
     sql "SELECT value::text FROM system_config WHERE key = 'backup.status'"
@@ -187,9 +181,7 @@ if docker run --rm --network "$NET" \
     -e BACKUP_AGE_RECIPIENT_FILE=/run/bad \
     -v "$WORK/bad-recipient:/run/bad:ro" \
     -v "$BACKUPS:/backups" \
-    -v "$REPO/docker/backup/backup.sh:/usr/local/bin/backup.sh:ro" \
-    --entrypoint /bin/sh \
-    "$IMAGE" /usr/local/bin/backup.sh now >"$WORK/log.txt" 2>&1; then
+    "$IMAGE" now >"$WORK/log.txt" 2>&1; then
     fail "a secret key was accepted as a recipient"
 fi
 assert_log_clean
@@ -219,7 +211,7 @@ printf '%s\n' "$plain" | grep -Eq '^sovrel-[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{6}Z\
     || fail "unexpected plaintext name: $plain"
 mode=$(stat -c '%a' "$BACKUPS/$plain")
 [ "$mode" = 600 ] || fail "plaintext dump mode is $mode, want 600"
-listed=$(aws_s3 s3 ls "s3://$S3_BUCKET" || true)
+listed=$(s3_ls || true)
 if printf '%s\n' "$listed" | grep -q .; then
     fail "a plaintext backup was uploaded: $listed"
 fi
@@ -249,7 +241,7 @@ fi
 if find "$BACKUPS" -maxdepth 1 -type f -name 'sovrel-*.dump' ! -name '*.age' | grep -q .; then
     fail "a plaintext dump was left next to the ciphertext"
 fi
-listed=$(aws_s3 s3 ls "s3://$S3_BUCKET")
+listed=$(s3_ls)
 printf '%s\n' "$listed" | grep -q "$enc" || fail "the ciphertext was not uploaded: $listed"
 state=$(status_json)
 printf '%s\n' "$state" | grep -q '"ok": true' || fail "the run was not recorded ok: $state"
@@ -275,17 +267,17 @@ fi
 
 step "remote retention keeps the newest three"
 printf 'x' >"$WORK/blob"
-aws_s3 s3 cp /work/blob "s3://$S3_BUCKET/sovrel-2000-01-01T000000Z.dump.age" >/dev/null
-aws_s3 s3 cp /work/blob "s3://$S3_BUCKET/sovrel-2000-01-02T000000Z.dump.age" >/dev/null
-aws_s3 s3 cp /work/blob "s3://$S3_BUCKET/sovrel-2000-01-03T000000Z.dump.age" >/dev/null
-aws_s3 s3 cp /work/blob "s3://$S3_BUCKET/sovrel-kept-copy.dump.age" >/dev/null
+s3_put /work/blob sovrel-2000-01-01T000000Z.dump.age >/dev/null
+s3_put /work/blob sovrel-2000-01-02T000000Z.dump.age >/dev/null
+s3_put /work/blob sovrel-2000-01-03T000000Z.dump.age >/dev/null
+s3_put /work/blob sovrel-kept-copy.dump.age >/dev/null
 if ! run_backup BACKUP_AGE_RECIPIENT="$recipient" "${s3_env[@]}" BACKUP_S3_KEEP_DAYS=14 -- now \
     >"$WORK/log.txt" 2>&1; then
     cat "$WORK/log.txt" >&2
     fail "the backup that should prune the object store failed"
 fi
 assert_log_clean
-remote=$(aws_s3 s3 ls "s3://$S3_BUCKET")
+remote=$(s3_ls)
 if printf '%s\n' "$remote" | grep -q 'sovrel-2000-01-01T000000Z.dump.age'; then
     fail "remote retention kept the oldest daily object: $remote"
 fi
@@ -307,7 +299,7 @@ docker run --rm -v "$BACKUPS:/backups" --entrypoint cmp "$IMAGE" \
     "/backups/$newest" "/backups/$newest.aside" || fail "the downloaded file differs from the local one"
 docker run --rm -v "$BACKUPS:/backups" --entrypoint rm "$IMAGE" -f "/backups/$newest.aside"
 
-step "without sovrel_app, pg_restore fails; restore.sh creates the role and loads the dump"
+step "without sovrel_app, pg_restore fails; restore creates the role and loads the dump"
 docker run --rm \
     -v "$BACKUPS:/backups" \
     -v "$WORK/key.txt:/run/secrets/backup.key:ro" \
@@ -331,11 +323,10 @@ if ! docker run --rm --network "$NET" \
     -e BACKUP_AGE_IDENTITY_FILE=/run/secrets/backup.key \
     -v "$WORK/key.txt:/run/secrets/backup.key:ro" \
     -v "$BACKUPS:/backups" \
-    -v "$REPO/docker/backup/restore.sh:/usr/local/bin/restore.sh:ro" \
     --entrypoint /usr/local/bin/restore.sh \
     "$IMAGE" "/backups/$newest" >"$WORK/log.txt" 2>&1; then
     cat "$WORK/log.txt" >&2
-    fail "restore.sh failed"
+    fail "restore failed"
 fi
 if grep -q 'AGE-SECRET-KEY-' "$WORK/log.txt"; then
     fail "restore logged the age secret"
@@ -349,6 +340,42 @@ grep -q 'restore: done' "$WORK/log.txt" || fail "restore did not say it finished
 docker run --rm -v "$BACKUPS:/backups" --entrypoint rm "$IMAGE" -f /backups/.plain.partial
 if find "$BACKUPS" -name '.sovrel-restore.partial' | grep -q .; then
     fail "the decrypted dump was left behind"
+fi
+
+step "a backup taken by the v0.6.8 shell script restores with the new program"
+sql "INSERT INTO backup_probe VALUES (2, 'from v0.6.8')" >/dev/null
+if ! docker run --rm --network "$NET" \
+    -e PGHOST=postgres -e PGUSER=sovrel_owner -e PGDATABASE=sovrel -e PGPASSWORD="$DB_PASS" \
+    -e BACKUP_AGE_RECIPIENT="$recipient" \
+    -v "$BACKUPS:/backups" \
+    "$OLD_IMAGE" now >"$WORK/log.txt" 2>&1; then
+    cat "$WORK/log.txt" >&2
+    fail "the v0.6.8 image could not take a backup"
+fi
+assert_log_clean
+old=$(grep -o 'done sovrel-[0-9TZ-]*\.dump\.age' "$WORK/log.txt" | sed 's/^done //' | tail -n 1)
+[ -n "$old" ] && [ -f "$BACKUPS/$old" ] || fail "the v0.6.8 backup was not written"
+sql "DELETE FROM backup_probe WHERE id = 2" >/dev/null
+if ! docker run --rm --network "$NET" \
+    -e PGHOST=postgres -e PGUSER=sovrel_owner -e PGDATABASE=sovrel -e PGPASSWORD="$DB_PASS" \
+    -e POSTGRES_APP_PASSWORD="$APP_PASS" \
+    -v "$WORK/key.txt:/run/secrets/backup.key:ro" \
+    -v "$BACKUPS:/backups" \
+    "$IMAGE" restore "/backups/$old" >"$WORK/log.txt" 2>&1; then
+    cat "$WORK/log.txt" >&2
+    fail "the new program could not restore the v0.6.8 backup"
+fi
+[ "$(sql "SELECT note FROM backup_probe WHERE id = 2")" = "from v0.6.8" ] \
+    || fail "the v0.6.8 backup's rows did not come back"
+
+step "list and export"
+list=$(run_backup -- list --json)
+printf '%s\n' "$list" | grep -q "\"name\":\"$old\"" || fail "list did not show $old: $list"
+run_backup -- export "$old" /backups/exported >/dev/null || fail "export failed"
+docker run --rm -v "$BACKUPS:/backups" --entrypoint cmp "$IMAGE" \
+    "/backups/$old" "/backups/exported/$old" || fail "the export differs from the backup"
+if run_backup -- export "$old" /backups/exported >/dev/null 2>&1; then
+    fail "export overwrote an existing file"
 fi
 
 step "a non-Discord webhook is not called"

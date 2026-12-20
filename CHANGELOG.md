@@ -7,6 +7,15 @@
 
 ### Added
 
+- **Backups in Rust** (`crates/backup`, bare-metal slice 6). The backup image now runs the
+  `sovrel-backup` program in place of `backup.sh` and `restore.sh`. It writes the same files,
+  names, status row, log lines and Discord notices, and it has the same refusals. Backups taken
+  before restore with it (tested on a v0.6.8 backup). The S3-compatible copy no longer needs the
+  AWS CLI, which leaves the image, so the image is smaller. One upload holds at most 5 GiB; a
+  larger backup stays in the local folder and the status says the off-site copy failed.
+  `backup.sh` and `restore.sh` still work as before, and `list` and `export` are new commands.
+  A git checkout's backup image is now built from the repository root and compiles the program,
+  which takes a few minutes the first time.
 - **Setup shared by both installs** (`crates/setup`, bare-metal slice 5). The questions a new
   install asks, the checks on the answers, the database passwords, the vault key, the backup key
   pair, `.env` and the one-time setup link now come from one crate that the installer image's

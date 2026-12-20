@@ -64,7 +64,7 @@ python3 "$REPO/scripts/release_compose.py" check "$VERSION"
 python3 "$REPO/scripts/release_compose.py" write "$VERSION" "$REPO/docker/installer/release-compose.yml" --local
 
 step "build the backup and installer images"
-docker build -q -t "$BACKUP_IMAGE" "$REPO/docker/backup" >/dev/null
+docker build -q -t "$BACKUP_IMAGE" -f "$REPO/docker/backup/Dockerfile" "$REPO" >/dev/null
 docker build -q -t sovrel-installer-tool:test -f "$REPO/docker/installer/tool.Dockerfile" "$REPO" >/dev/null
 # The release passes the backup image and the installer program as docker-image://…; here
 # they are the files the installer takes from them, copied out of the images just built.
