@@ -93,3 +93,32 @@ impl Report for JobHandle {
         });
     }
 }
+
+/// Drops everything: for small side tasks whose lines would only be noise, such as writing
+/// the update record for the IT page.
+pub struct Quiet;
+
+impl Report for Quiet {
+    fn emit(&self, _kind: Kind, _text: &str) {}
+}
+
+/// Keeps the ok and info lines, for a caller that shows them its own way.
+#[derive(Default)]
+pub struct Collect(Mutex<Vec<String>>);
+
+impl Collect {
+    pub fn lines(&self) -> Vec<String> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+}
+
+impl Report for Collect {
+    fn emit(&self, kind: Kind, text: &str) {
+        if matches!(kind, Kind::Ok | Kind::Info) {
+            self.0
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .push(text.to_string());
+        }
+    }
+}

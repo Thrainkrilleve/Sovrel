@@ -9,14 +9,19 @@ use dialoguer::theme::ColorfulTheme;
 use dialoguer::{Confirm, Input, Password, Select};
 
 use crate::docker::{Ctx, Res};
+use crate::envfile;
 use crate::report::{Report, Terminal};
-use crate::{ops, restore, update};
+use crate::{auto, doctor, export, history, ops, restore, update};
 
 enum Item {
     Install,
     Status,
     Update,
+    Rollback,
+    Policy,
+    Doctor,
     Backup,
+    Export,
     BackupKey,
     Restore,
     Start,
@@ -54,7 +59,13 @@ pub fn run(ctx: &Ctx) -> Res<()> {
             } else {
                 items.push((Item::Update, "Check for an update".into()));
             }
+            if history::rollback_plan(ctx).is_ok() {
+                items.push((Item::Rollback, "Undo the last update".into()));
+            }
+            items.push((Item::Policy, "Automatic updates".into()));
+            items.push((Item::Doctor, "Check this install (doctor)".into()));
             items.push((Item::Backup, "Back up now".into()));
+            items.push((Item::Export, "Copy a backup somewhere else".into()));
             if !st.backup_key {
                 items.push((Item::BackupKey, "Set up the backup key".into()));
             }
@@ -79,7 +90,18 @@ pub fn run(ctx: &Ctx) -> Res<()> {
             Item::Install => install(ctx, &theme),
             Item::Status => status(ctx),
             Item::Update => do_update(ctx, &theme),
+            Item::Rollback => do_rollback(ctx, &theme),
+            Item::Policy => do_policy(ctx, &theme),
+            Item::Doctor => {
+                let f = doctor::run(ctx);
+                f.show(&r);
+                if !f.failed() {
+                    r.ok("Nothing failed.");
+                }
+                Ok(())
+            }
             Item::Backup => ops::backup_now(ctx, &r),
+            Item::Export => do_export(ctx, &theme),
             Item::BackupKey => backup_key(ctx, &theme),
             Item::Restore => do_restore(ctx, &theme),
             Item::Start => ops::start(ctx, &r),
@@ -306,4 +328,132 @@ fn backup_key(ctx: &Ctx, theme: &ColorfulTheme) -> Res<()> {
     }
     print!("\x1b[2J\x1b[H");
     Ok(())
+}
+
+/// Picks a backup from the list, newest first. `None` when there are none or Esc was pressed.
+fn pick_backup(
+    theme: &ColorfulTheme,
+    backups: &[restore::Backup],
+    prompt: &str,
+) -> Res<Option<usize>> {
+    if backups.is_empty() {
+        Terminal.warn("There are no backups in the backup folder.");
+        return Ok(None);
+    }
+    let labels: Vec<String> = backups
+        .iter()
+        .map(|b| {
+            format!(
+                "{}  {}{}",
+                b.name,
+                restore::size(b.bytes),
+                if b.encrypted { "" } else { "  (not encrypted)" }
+            )
+        })
+        .collect();
+    Select::with_theme(theme)
+        .with_prompt(prompt)
+        .items(&labels)
+        .default(0)
+        .interact_opt()
+        .map_err(|e| e.to_string())
+}
+
+fn do_export(ctx: &Ctx, theme: &ColorfulTheme) -> Res<()> {
+    let backups = restore::list(ctx)?;
+    let Some(pick) = pick_backup(
+        theme,
+        &backups,
+        "Which backup? (newest first, Esc to go back)",
+    )?
+    else {
+        return Ok(());
+    };
+    Terminal.info("A folder in the install folder (exports), or a full path on this computer such as /mnt/usb or D:\\Backups. It must already be shared with Docker.");
+    let folder: String = Input::with_theme(theme)
+        .with_prompt("Copy to")
+        .default(export::DEFAULT_FOLDER.trim_start_matches("./").into())
+        .interact_text()
+        .map_err(|e| e.to_string())?;
+    export::run(ctx, &backups[pick].name, Some(&folder), &Terminal).map(|_| ())
+}
+
+fn do_rollback(ctx: &Ctx, theme: &ColorfulTheme) -> Res<()> {
+    let r = Terminal;
+    let plan = history::rollback_plan(ctx)?;
+    let last = &plan.last;
+    r.step(&format!("Undo the update {} → {}", last.from, last.to));
+    match &plan.backup {
+        Some(b) => r.warn(&format!(
+            "The update changed the database, so the backup taken just before it ({b}) is restored. Everything written since the update{} is lost. A backup of the database as it is now is taken first.",
+            plan.hours.map(|h| format!(" ({h} hours)")).unwrap_or_default()
+        )),
+        None => r.info("The update didn't change the database, so nothing is lost."),
+    }
+    let key = if plan.encrypted {
+        Some(
+            Password::with_theme(theme)
+                .with_prompt("Backup secret key (AGE-SECRET-KEY-…, not shown)")
+                .interact()
+                .map_err(|e| e.to_string())?,
+        )
+    } else {
+        None
+    };
+    if !Confirm::with_theme(theme)
+        .with_prompt(format!("Roll back to {} now?", last.from))
+        .default(false)
+        .interact()
+        .map_err(|e| e.to_string())?
+    {
+        return Ok(());
+    }
+    history::rollback(ctx, key.as_deref(), &r)
+}
+
+fn do_policy(ctx: &Ctx, theme: &ColorfulTheme) -> Res<()> {
+    let env = ctx.read(&ctx.env_file())?;
+    let (current, _) = auto::saved(&env);
+    let choices = [
+        (auto::Policy::Off, "Off: I update by hand"),
+        (
+            auto::Policy::Patch,
+            "Patch releases only (0.6.8 to 0.6.9), at night",
+        ),
+        (auto::Policy::All, "Every release, at night"),
+    ];
+    let labels: Vec<&str> = choices.iter().map(|c| c.1).collect();
+    let Some(pick) = Select::with_theme(theme)
+        .with_prompt("Automatic updates")
+        .items(&labels)
+        .default(choices.iter().position(|c| c.0 == current).unwrap_or(0))
+        .interact_opt()
+        .map_err(|e| e.to_string())?
+    else {
+        return Ok(());
+    };
+    let policy = choices[pick].0;
+    let window = if policy == auto::Policy::Off {
+        None
+    } else {
+        let w: String = Input::with_theme(theme)
+            .with_prompt("Window, 24-hour clock in UTC (empty for any time)")
+            .default(
+                envfile::get(&env, "UPDATE_WINDOW")
+                    .filter(|w| !w.is_empty())
+                    .unwrap_or_else(|| "03:00-05:00".into()),
+            )
+            .allow_empty(true)
+            .validate_with(|w: &String| {
+                if w.trim().is_empty() || auto::parse_window(w).is_some() {
+                    Ok(())
+                } else {
+                    Err("like 03:00-05:00")
+                }
+            })
+            .interact_text()
+            .map_err(|e| e.to_string())?;
+        Some(w)
+    };
+    auto::set_policy(ctx, policy, window.as_deref(), &Terminal)
 }

@@ -50,9 +50,60 @@ project name is fixed (`name: sovrel`). But backups go to `./backups` next to th
 unless `BACKUP_DIR` says otherwise. In a new folder, the old backups would be left behind and
 the IT page would show none.
 
-**Rolling back later,** after an update that finished, means restoring the backup from step 3
-and running the previous release's installer with `upgrade`. Newer database changes are not
-undone automatically, so the backup is the only way back.
+**Check first, any time.** **Check this install** in the menus or on the page (`doctor` as a
+command) checks the settings, the services, the address, disk space, the backups, the clock
+and the images' signatures, and says what to do about each problem. `start` runs the settings
+checks itself and refuses to start on a failure.
+
+### Undoing an update
+
+An update that finished but turns out wrong can be undone with **Undo the last update** in the
+menus or on the page, or `rollback` (`rollback --check` only says what it would do). Each
+finished update keeps the files of the release it left, and the name of the backup from step 3,
+in `.sovrel/` in the install folder. Rollback:
+
+1. checks the old release's images are signed;
+2. puts its `docker-compose.yml` and `.env` back;
+3. if the update ran database changes, restores the backup from step 3, after a backup of the
+   database as it is now. **Everything written since the update is lost** then, and rollback
+   asks for the backup secret key (or `-e BACKUP_KEY`). It says how long ago the update was
+   before it asks to go ahead. An update without database changes is undone without touching
+   the database, so nothing is lost;
+4. starts the old release. If any step fails, the newer release is put back and started.
+
+Only the last update can be undone, once. It is recorded in `updates.log`, sent to Discord, and
+shown on **Admin → IT**.
+
+### Automatic updates
+
+Off unless you turn them on. **Automatic updates** in the menus, or:
+
+```bash
+docker run --rm -it -v "${PWD}:/work" -v /var/run/docker.sock:/var/run/docker.sock \
+  ghcr.io/thrainkrilleve/sovrel-installer:latest update policy patch --window 03:00-05:00
+```
+
+- `off`: updates are run by hand. Admin → IT says when a release is out.
+- `patch`: patch releases only (0.6.8 to 0.6.9). Anything bigger waits for you.
+- `all`: every release.
+
+`--window` is when updates may run, on a 24-hour clock in UTC; without it they run whenever a
+release is found. The policy is saved in `.env` (`UPDATE_POLICY`, `UPDATE_WINDOW`).
+
+A container can't add a schedule to the computer it runs on, so the installer writes it into
+the install folder and prints the one command that turns it on: a systemd timer on Linux
+(`sovrel-update.service` and `sovrel-update.timer`, or a cron line without systemd), or a Task
+Scheduler task on Windows (`sovrel-update.cmd`). It runs every hour and does nothing outside
+the window.
+
+Each run downloads the newest installer and checks its signature against the Sovrel release
+workflow before handing over to it. The update is the same one as by hand, with its backup,
+health check and rollback. It doesn't run when a person has to decide something: a manual step
+in the release notes, a new required setting, a new PostgreSQL major version, or
+`SOVREL_IMAGE` in `.env`. Then it says so once on Discord and waits for you. Automatic updates
+start only after one update has finished by hand on the install.
+
+To stop them: `update policy off`, and remove the schedule with the command it prints.
 
 ### By hand
 

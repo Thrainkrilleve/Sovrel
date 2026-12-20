@@ -46,6 +46,21 @@ interface AdminHealth {
     offsite: "ok" | "failed" | "off" | "skipped" | "unknown";
     offsite_reason: string | null;
   };
+  /** Written by the installer image; empty for an install it doesn't manage. */
+  installer_update: {
+    policy: string | null;
+    window: string | null;
+    last: {
+      from: string;
+      to: string;
+      at: string;
+      result: "updated" | "rolled back" | "undone" | string;
+      by: "hand" | "auto" | string;
+      recreated: string[];
+      undone_at: string | null;
+      message: string;
+    } | null;
+  };
 }
 
 type LoadState = { status: "loading" } | { status: "error"; message: string } | { status: "ready"; data: AdminHealth };
@@ -132,6 +147,16 @@ function HealthView({ data }: { data: AdminHealth }) {
         <Row label="Status" value={data.status} good={data.status === "ok"} />
         <Row label="Version" value={update.current_version} />
         <Row label="Latest release" value={latestText(update)} good={update.latest ? !update.update_available : undefined} />
+        {(data.installer_update.policy !== null || data.installer_update.last !== null) && (
+          <>
+            <Row label="Automatic updates" value={policyText(data.installer_update)} />
+            <Row
+              label="Last update"
+              value={lastUpdateText(data.installer_update.last)}
+              good={data.installer_update.last ? data.installer_update.last.result === "updated" : undefined}
+            />
+          </>
+        )}
         <Row label="Database" value={data.database} good={data.database === "connected"} />
         <Row label="EVE static data (SDE)" value={data.sde_release ?? "not imported yet"} good={data.sde_release !== null} />
         <Row label="Public URL" value={data.public_url} />
@@ -178,6 +203,35 @@ function latestText(update: AdminHealth["update"]): string {
   if (!update.latest) return "not checked yet";
   const checked = new Date(update.latest.checked_at).toLocaleString();
   return `${update.latest.version}${update.update_available ? " (update available)" : " (up to date)"}, checked ${checked}`;
+}
+
+function policyText(u: AdminHealth["installer_update"]): string {
+  const window = u.window ? `, between ${u.window} UTC` : "";
+  switch (u.policy) {
+    case "patch":
+      return `patch releases only${window} (installer: update policy)`;
+    case "all":
+      return `every release${window} (installer: update policy)`;
+    default:
+      return "off, updates are run by hand (installer: update policy)";
+  }
+}
+
+function lastUpdateText(last: AdminHealth["installer_update"]["last"]): string {
+  if (!last) return "none made by the installer yet";
+  const how = last.by === "auto" ? "automatically" : "by hand";
+  const at = when(last.at);
+  const services = last.recreated.length ? `; recreated ${last.recreated.join(", ")}` : "";
+  switch (last.result) {
+    case "updated":
+      return `${last.from} → ${last.to}, ${how}, ${at}${services}`;
+    case "rolled back":
+      return `${last.from} → ${last.to} failed ${at} and was rolled back${last.message ? `: ${last.message}` : ""}`;
+    case "undone":
+      return `${last.from} → ${last.to} (${at}), undone by rollback ${when(last.undone_at)}`;
+    default:
+      return `${last.from} → ${last.to}, ${last.result}, ${at}`;
+  }
 }
 
 function when(iso: string | null): string {

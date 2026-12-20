@@ -148,6 +148,23 @@ fehlgeschlagene Wiederherstellung lässt die Datenbank, wie sie war: Sie läuft 
 Transaktion. Jede Wiederherstellung steht in `restores.log` im Installationsordner und geht,
 wenn `OPS_DISCORD_WEBHOOK` gesetzt ist, an Discord.
 
+### Ein Backup woandershin kopieren
+
+**Backup woandershin kopieren** im Menü des Installers, oder der Befehl:
+
+```bash
+docker run --rm -it -v "${PWD}:/work" -v /var/run/docker.sock:/var/run/docker.sock \
+  ghcr.io/thrainkrilleve/sovrel-installer:latest backup export sovrel-2026-12-13T030000Z.dump.age /mnt/usb
+```
+
+`backup list` zeigt die Namen. Ohne Ordner geht die Kopie nach `exports/` im Installationsordner.
+Ein vollständiger Pfad (`/mnt/usb`, `D:\Backups`) kann jeder Ordner sein, den Docker einbinden
+kann; unter Docker Desktop muss er in dessen Einstellungen freigegeben sein. Die Datei wird
+unverändert kopiert, also weiter verschlüsselt, ohne den geheimen Schlüssel, und nur der
+Besitzer des Zielordners kann sie lesen. Eine vorhandene Datei gleichen Namens wird nie
+überschrieben, und die Kopie wird Byte für Byte mit dem Original verglichen. Einen Download über
+das Web gibt es nicht.
+
 ### Ohne den Installer
 
 Stoppe zuerst Sovrel. Das Skript bricht ab, solange ein anderer Client an der Datenbank hängt, außer du setzt `RESTORE_FORCE=1`.

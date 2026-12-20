@@ -133,6 +133,20 @@ docker run --rm -it -v "${PWD}:/work" -v /var/run/docker.sock:/var/run/docker.so
 
 密钥通过备份容器的输入传入，只存在于该容器的内存中，不会写入安装文件夹或服务器磁盘。恢复失败时数据库保持原样：恢复在一个事务中进行。每次恢复都会记录在安装文件夹的 `restores.log` 中，设置了 `OPS_DISCORD_WEBHOOK` 时也会发到 Discord。
 
+### 把备份复制到别处
+
+安装程序菜单中的**把备份复制到别处**，或命令：
+
+```bash
+docker run --rm -it -v "${PWD}:/work" -v /var/run/docker.sock:/var/run/docker.sock \
+  ghcr.io/thrainkrilleve/sovrel-installer:latest backup export sovrel-2026-12-13T030000Z.dump.age /mnt/usb
+```
+
+`backup list` 会列出名称。不指定文件夹时，副本放到安装文件夹的 `exports/`。完整路径（`/mnt/usb`、
+`D:\Backups`）可以是 Docker 能挂载的任何文件夹；在 Docker Desktop 上需在其设置中共享。文件按原样复制，
+仍是加密的，因此不需要备份密钥，并且只有目标文件夹的所有者能读取。同名的已有文件绝不会被覆盖，副本会与原文件
+逐字节比对。不提供通过网页下载。
+
 ### 不使用安装程序
 
 先停止 Sovrel。如果还有其他客户端连着数据库，脚本会拒绝，除非设置 `RESTORE_FORCE=1`。

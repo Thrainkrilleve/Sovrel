@@ -170,12 +170,7 @@ pub fn run(ctx: &Ctx, name: &str, key: Option<&str>, r: &dyn Report) -> Res<Outc
     }
 
     r.step("Backing up the database as it is now");
-    let had: Vec<String> = list(ctx)?.into_iter().map(|b| b.name).collect();
-    ops::backup_now(ctx, r)?;
-    let before = list(ctx)?
-        .into_iter()
-        .map(|b| b.name)
-        .find(|n| !had.contains(n));
+    let before = ops::backup_now_named(ctx, r)?;
     match &before {
         Some(b) => r.info(&format!(
             "If this restore turns out to be the wrong one, restore {b} to undo it."

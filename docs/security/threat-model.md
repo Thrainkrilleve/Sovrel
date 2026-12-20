@@ -44,6 +44,18 @@ Browser ──► Edge (Cloudflare / Caddy / nginx / tunnel) ──► Sovrel co
 - **Core → Discord.** Discord OAuth only proves which Discord user a pilot is; it never grants
   anything in Sovrel. The bot only adds or removes roles mapped in Access Control.
 - **Backup service → object store.** The `backup` container holds the database owner password, the age *public* recipient, and, when configured, the object-store credentials and the operations Discord webhook. It does not hold the age secret key or `VAULT_MASTER_KEYS`. It can open outbound connections to the object store and to Discord. It is not published on a host port. A stolen encrypted dump is not readable without the age secret key. A stolen server still has the live database and the vault key. The object-store token should be scoped to the one bucket. If it can delete, a compromised server can delete remote history; a token that cannot delete, plus a bucket lifecycle rule, avoids that, and the job then reports retention as failed instead of deleting.
+- **Installer → host Docker.** The `sovrel-installer` image runs with the host's Docker socket,
+  which is as much power as root on the host; it runs only when the operator starts it, or from
+  the hourly schedule `update policy` writes. Its browser page listens on `127.0.0.1`, refuses
+  any other `Host`, and needs the per-run link and a header on every call. Before it starts an
+  image of ours it checks the cosign signature against the release workflow's identity, by
+  digest. The schedule runs the installer pinned by digest, and hands over to a newer installer
+  only after checking that image's signature the same way, so nothing unsigned gets the socket.
+  It keeps the compose file and `.env` of the release before the last update in `.sovrel/` in the
+  install folder (mode 700), which holds the same secrets as `.env` already does. The backup
+  secret key reaches it only on standard input, for a restore or a rollback, and is never
+  written to disk. Update, rollback, restore and export run only from the host (the installer's
+  terminal or its local page), never from Sovrel's own pages.
 - **Add-ons.** Built. An add-on is a WebAssembly component in a sandbox. It gets only the
   capabilities an admin approved when it was installed, never the vault key or the database
   password. Installing one needs a passkey. See [Writing add-ons](../wiki/Writing-Add-ons.md).

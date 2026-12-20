@@ -427,8 +427,25 @@ export function ItOperations({ onChanged }: { onChanged: () => void }) {
   );
 }
 
+/** The installer, run in the install folder (Linux shell; in PowerShell, ${PWD} works as is). */
+const INSTALLER =
+  'docker run --rm -it -v "${PWD}:/work" -v /var/run/docker.sock:/var/run/docker.sock ghcr.io/thrainkrilleve/sovrel-installer:latest';
+
 /** Host commands, run in the install folder. Restore, export and updates live here, not on the web. */
 const COMMANDS: { group: string; items: { what: string; cmd: string }[] }[] = [
+  {
+    group: "Installer (installs made with it)",
+    items: [
+      { what: "Menus for everything below", cmd: INSTALLER },
+      { what: "Check this install", cmd: `${INSTALLER} doctor` },
+      { what: "Update to the newest release", cmd: `${INSTALLER.replace("--rm -it", "--rm -it --pull always")} update` },
+      { what: "Undo the last update", cmd: `${INSTALLER} rollback` },
+      { what: "Automatic updates: patch releases, at night", cmd: `${INSTALLER} update policy patch --window 03:00-05:00` },
+      { what: "List the backups", cmd: `${INSTALLER} backup list` },
+      { what: "Copy a backup out, still encrypted", cmd: `${INSTALLER} backup export <file>.dump.age /mnt/usb` },
+      { what: "Restore a backup", cmd: `${INSTALLER} restore <file>.dump.age` },
+    ],
+  },
   {
     group: "Status and logs",
     items: [

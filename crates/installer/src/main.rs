@@ -7,8 +7,12 @@
 //!   docker run --rm -it -p 127.0.0.1:9000:9000 -v "${PWD}:/work" \
 //!     -v /var/run/docker.sock:/var/run/docker.sock ghcr.io/thrainkrilleve/sovrel-installer:latest
 
+mod auto;
 mod docker;
+mod doctor;
 mod envfile;
+mod export;
+mod history;
 mod menu;
 mod ops;
 mod report;
@@ -35,14 +39,29 @@ With no command: menus in a terminal (docker run -it), or the browser page witho
                        Update: check signatures, back up, update, check health, and roll
                        back if the new release isn't healthy. New required settings are read
                        from -e NAME=value
+  update policy off|patch|all [--window HH:MM-HH:MM]
+                       Automatic updates: none, patch releases only, or every release, in a
+                       window (UTC). Writes the hourly schedule and prints how to turn it on
+  update auto          What the schedule runs: checks the policy and the window, then updates
+                       with the newest installer once its signature checks out
+  rollback [--check] [--yes]
+                       Undo the last update: the release before it, and, when the update
+                       changed the database, the backup taken just before it (later changes
+                       are lost). Reads the backup secret key like restore
+  doctor [--json]      Check the settings, services, address, disk, backups, clock and image
+                       signatures. Exit code 0 means nothing failed
   status               What's running, and the newest backup
   backup               A backup now, with its offsite copy
+  backup list          The backups in the backup folder
+  backup export <name> [<folder>]
+                       Copy one backup out, still encrypted: to exports/ in the install
+                       folder, or to a folder on this computer such as /mnt/usb
   backup-key           Make a backup key pair for an install that has none
   restore [<name>] [--yes]
                        With no name, list the backups. With one, back up the database as it
                        is now, then replace it with that backup. Asks for the backup secret
                        key, or reads it from -e BACKUP_KEY
-  start                Download the images and start Sovrel
+  start                Check the settings, download the images and start Sovrel
   logs [--tail N]      Sovrel's log
 ";
 
@@ -70,7 +89,34 @@ fn main() -> ExitCode {
                 }
             };
         }
+        "update" if rest.first().map(String::as_str) == Some("policy") => cli_policy(&ctx, &rest[1..]),
+        "update" if rest.first().map(String::as_str) == Some("auto") => auto::launch(&ctx, &r),
+        "update" if rest.iter().any(|a| a == "--auto") => auto::apply(&ctx, &r),
         "update" => cli_update(&ctx, rest, tty),
+        "rollback" => cli_rollback(&ctx, rest, tty),
+        "doctor" => {
+            let f = doctor::run(&ctx);
+            if rest.iter().any(|a| a == "--json") {
+                // Only the JSON on standard output, so a script can read it; the exit code
+                // says whether anything failed.
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&f).map_err(|e| e.to_string()).unwrap_or_default()
+                );
+                let _ = std::io::stdout().flush();
+                return if f.failed() {
+                    ExitCode::FAILURE
+                } else {
+                    ExitCode::SUCCESS
+                };
+            }
+            f.show(&r);
+            if f.failed() {
+                Err("doctor found problems; the lines marked ✗ say what to do".into())
+            } else {
+                Ok(())
+            }
+        }
         "status" => ops::status(&ctx).and_then(|s| {
             println!(
                 "{}",
@@ -78,6 +124,16 @@ fn main() -> ExitCode {
             );
             Ok(())
         }),
+        "backup" if rest.first().map(String::as_str) == Some("list") => list_backups(&ctx),
+        "backup" if rest.first().map(String::as_str) == Some("export") => {
+            let args: Vec<&String> = rest[1..].iter().filter(|a| !a.starts_with("--")).collect();
+            match args.first() {
+                None => Err("which backup? Run backup list for the names.".into()),
+                Some(name) => {
+                    export::run(&ctx, name, args.get(1).map(|s| s.as_str()), &r).map(|_| ())
+                }
+            }
+        }
         "backup" => ops::backup_now(&ctx, &r),
         // The secret key is shown once and never stored. Only on a terminal: run without one
         // (plain `docker run`, a script), it would end up in Docker's log or the script's.
@@ -121,22 +177,114 @@ fn main() -> ExitCode {
     }
 }
 
+fn list_backups(ctx: &Ctx) -> Res<()> {
+    let backups = restore::list(ctx)?;
+    if backups.is_empty() {
+        Terminal.info("There are no backups in the backup folder.");
+    }
+    for b in &backups {
+        println!(
+            "{}  {}{}",
+            b.name,
+            restore::size(b.bytes),
+            if b.encrypted { "" } else { "  (not encrypted)" }
+        );
+    }
+    Ok(())
+}
+
+/// The backup secret key: `-e BACKUP_KEY`, or asked for on a terminal.
+fn secret_key(tty: bool) -> Res<String> {
+    if let Some(k) = std::env::var("BACKUP_KEY")
+        .ok()
+        .filter(|k| !k.trim().is_empty())
+    {
+        return Ok(k);
+    }
+    if !tty {
+        return Err(
+            "add -e BACKUP_KEY to the docker run line, with the backup secret key in that variable"
+                .into(),
+        );
+    }
+    dialoguer::Password::new()
+        .with_prompt("Backup secret key (AGE-SECRET-KEY-…, not shown)")
+        .interact()
+        .map_err(|e| e.to_string())
+}
+
+/// Asks `question` on a terminal, unless --yes was given. False means stop.
+fn confirmed(rest: &[String], tty: bool, question: &str) -> Res<bool> {
+    if rest.iter().any(|a| a == "--yes") {
+        return Ok(true);
+    }
+    if !tty {
+        return Err("add --yes to do this without a terminal".into());
+    }
+    print!("{question} [y/N] ");
+    let _ = std::io::stdout().flush();
+    let mut line = String::new();
+    let _ = std::io::stdin().read_line(&mut line);
+    Ok(matches!(line.trim(), "y" | "yes"))
+}
+
+fn cli_policy(ctx: &Ctx, rest: &[String]) -> Res<()> {
+    let policy = rest
+        .first()
+        .and_then(|p| auto::Policy::parse(p).filter(|_| !p.is_empty()))
+        .ok_or("say which: update policy off, update policy patch, or update policy all")?;
+    let window = rest
+        .iter()
+        .position(|a| a == "--window")
+        .and_then(|i| rest.get(i + 1))
+        .map(String::as_str);
+    auto::set_policy(ctx, policy, window, &Terminal)
+}
+
+fn cli_rollback(ctx: &Ctx, rest: &[String], tty: bool) -> Res<()> {
+    let r = Terminal;
+    let plan = history::rollback_plan(ctx)?;
+    let last = &plan.last;
+    let age = plan
+        .hours
+        .map(|h| {
+            if h < 1 {
+                "less than an hour ago".to_string()
+            } else {
+                format!("{h} hours ago")
+            }
+        })
+        .unwrap_or_else(|| "at an unknown time".into());
+    r.step(&format!(
+        "Roll back {} → {} (updated {age}, by {})",
+        last.to, last.from, last.by
+    ));
+    if let Some(b) = &plan.backup {
+        r.warn(&format!(
+            "The update changed the database, so {} can't run on it as it is. The backup taken just before the update, {b}, is restored: everything written since the update ({age}) is lost. A backup of the database as it is now is taken first.",
+            last.from
+        ));
+    } else {
+        r.info("The update didn't change the database, so nothing is lost.");
+    }
+    if rest.iter().any(|a| a == "--check") {
+        return Ok(());
+    }
+    let key = if plan.encrypted {
+        Some(secret_key(tty)?)
+    } else {
+        None
+    };
+    if !confirmed(rest, tty, &format!("Roll back to {} now?", last.from))? {
+        return Ok(());
+    }
+    history::rollback(ctx, key.as_deref(), &r)
+}
+
 fn cli_restore(ctx: &Ctx, rest: &[String], tty: bool) -> Res<()> {
     let r = Terminal;
     let Some(name) = rest.iter().find(|a| !a.starts_with("--")) else {
-        let backups = restore::list(ctx)?;
-        if backups.is_empty() {
-            r.info("There are no backups in the backup folder.");
-        }
-        for b in &backups {
-            println!(
-                "{}  {}{}",
-                b.name,
-                restore::size(b.bytes),
-                if b.encrypted { "" } else { "  (not encrypted)" }
-            );
-        }
-        return Ok(());
+        return list_backups(ctx);
     };
     let backup = restore::list(ctx)?
         .into_iter()
@@ -144,34 +292,20 @@ fn cli_restore(ctx: &Ctx, rest: &[String], tty: bool) -> Res<()> {
         .ok_or_else(|| {
             format!("there's no backup named {name}. Run restore with no name for the list.")
         })?;
-    let mut key = std::env::var("BACKUP_KEY")
-        .ok()
-        .filter(|k| !k.trim().is_empty());
-    if backup.encrypted && key.is_none() {
-        if !tty {
-            return Err("add -e BACKUP_KEY to the docker run line, with the backup secret key in that variable".into());
-        }
-        key = Some(
-            dialoguer::Password::new()
-                .with_prompt("Backup secret key (AGE-SECRET-KEY-…, not shown)")
-                .interact()
-                .map_err(|e| e.to_string())?,
-        );
-    }
+    let key = if backup.encrypted {
+        Some(secret_key(tty)?)
+    } else {
+        None
+    };
     r.warn(&format!(
         "This replaces everything in the database with {name}. Changes since that backup are lost. A backup of the database as it is now is taken first."
     ));
-    if !rest.iter().any(|a| a == "--yes") {
-        if !tty {
-            return Err("add --yes to restore without a terminal".into());
-        }
-        print!("Restore {name} now? Sovrel stops while it runs. [y/N] ");
-        let _ = std::io::stdout().flush();
-        let mut line = String::new();
-        let _ = std::io::stdin().read_line(&mut line);
-        if !matches!(line.trim(), "y" | "yes") {
-            return Ok(());
-        }
+    if !confirmed(
+        rest,
+        tty,
+        &format!("Restore {name} now? Sovrel stops while it runs."),
+    )? {
+        return Ok(());
     }
     restore::run(ctx, name, key.as_deref(), &r).map(|_| ())
 }

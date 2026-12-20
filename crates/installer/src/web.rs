@@ -27,7 +27,7 @@ use serde_json::{Value, json};
 
 use crate::docker::{Ctx, Res};
 use crate::report::{Job, JobHandle};
-use crate::{ops, restore, update};
+use crate::{doctor, history, ops, restore, update};
 
 const INDEX: &str = include_str!("page/index.html");
 const APP_JS: &str = include_str!("page/app.js");
@@ -123,6 +123,8 @@ pub fn serve(ctx: &Ctx) -> Res<()> {
             .route("/update", post(run_update))
             .route("/backups", get(backups))
             .route("/restore", post(run_restore))
+            .route("/doctor", get(run_doctor))
+            .route("/rollback", get(rollback_plan).post(run_rollback))
             .route("/quit", post(quit))
             .layer(middleware::from_fn_with_state(app.clone(), guard));
         let router = Router::new()
@@ -432,6 +434,38 @@ async fn run_restore(State(app): State<Arc<App>>, Json(a): Json<RestoreRequest>)
         let key = Some(a.key.as_str()).filter(|k| !k.trim().is_empty());
         let outcome = restore::run(ctx, &a.name, key, r)?;
         Ok(Some(json!(outcome)))
+    })
+}
+
+async fn run_doctor(State(app): State<Arc<App>>) -> Response {
+    let ctx = app.ctx.clone();
+    Json(blocking(move || doctor::run(&ctx)).await).into_response()
+}
+
+async fn rollback_plan(State(app): State<Arc<App>>) -> Response {
+    let ctx = app.ctx.clone();
+    match blocking(move || history::rollback_plan(&ctx)).await {
+        Ok(p) => Json(p).into_response(),
+        Err(e) => err(StatusCode::CONFLICT, e),
+    }
+}
+
+#[derive(Deserialize)]
+struct RollbackRequest {
+    #[serde(default)]
+    key: String,
+    /// The page asks the operator to confirm; a request without it does nothing.
+    #[serde(default)]
+    confirm: bool,
+}
+
+async fn run_rollback(State(app): State<Arc<App>>, Json(a): Json<RollbackRequest>) -> Response {
+    if !a.confirm {
+        return err(StatusCode::BAD_REQUEST, "confirm the rollback first");
+    }
+    spawn(&app, move |ctx, r| {
+        let key = Some(a.key.as_str()).filter(|k| !k.trim().is_empty());
+        history::rollback(ctx, key, r).map(|_| None)
     })
 }
 

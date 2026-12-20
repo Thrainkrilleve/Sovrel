@@ -2,7 +2,8 @@
 # SPDX-FileCopyrightText: 2026 Thrainkrilleve
 # SPDX-License-Identifier: AGPL-3.0-only
 
-# The installer's update and rollback, end to end, as a pull request can run it. It needs real
+# The installer's update, rollback, export, doctor and update policy, end to end, as a pull
+# request can run it. It needs real
 # signed images, so it makes its own: a local registry, a throwaway cosign key, and three fake
 # releases built from this tree.
 #
@@ -169,6 +170,23 @@ installer v0.0.2 update --yes
 grep -q "sovrel:v0.0.2@" "$INSTALL/docker-compose.yml" || fail "the update did not move to v0.0.2"
 grep -q "v0.0.1 -> v0.0.2: updated" "$INSTALL/updates.log" || fail "updates.log has no entry"
 [ "$(sql 'SELECT x FROM keep_me')" = 42 ] || fail "data was lost in the update"
+[ "$(sql "SELECT value->'last'->>'result' FROM system_config WHERE key = 'update.last'")" = updated ] \
+    || fail "the IT page's update record was not written"
+
+step "rollback undoes a finished update"
+installer v0.0.2 rollback --check
+sql "INSERT INTO keep_me VALUES (43)"
+installer v0.0.2 rollback --yes
+grep -q "sovrel:v0.0.1@" "$INSTALL/docker-compose.yml" || fail "rollback did not put v0.0.1 back"
+grep -q "v0.0.2 -> v0.0.1: undone by rollback" "$INSTALL/updates.log" || fail "updates.log has no rollback entry"
+# The update ran no migrations, so the database was kept, with what was written after it.
+[ "$(sql 'SELECT count(*) FROM keep_me')" = 2 ] || fail "the rollback lost data although the update changed no schema"
+compose ps --format '{{.Service}} {{.State}} {{.Health}}' | tee "$WORK/ps.txt"
+grep -q '^sovrel running healthy' "$WORK/ps.txt" || fail "Sovrel is not healthy after the rollback"
+if installer v0.0.2 rollback --yes >"$WORK/rollback2.log" 2>&1; then fail "a second rollback ran"; fi
+sql "DELETE FROM keep_me WHERE x = 43"
+installer v0.0.2 update --yes
+grep -q "sovrel:v0.0.2@" "$INSTALL/docker-compose.yml" || fail "the update after the rollback did not move to v0.0.2"
 
 step "a broken update rolls back"
 if installer v0.0.3 update --yes; then fail "the broken update reported success"; fi
@@ -218,6 +236,46 @@ installer v0.0.2 restore >"$WORK/backups-after.txt"
 if grep -rqF "$key" "$INSTALL"; then fail "the backup secret key was written to the install folder"; fi
 [ -z "$(docker ps -aq --filter "label=com.docker.compose.project=$PROJECT" --filter label=com.docker.compose.oneoff=True)" ] \
     || fail "a restore container was left behind"
+
+step "backup list and export"
+installer v0.0.2 backup list >"$WORK/list.txt"
+grep -q "^$name " "$WORK/list.txt" || fail "backup list does not show $name"
+installer v0.0.2 backup export "$name"
+# Backups are root's (mode 600, written by the backup container), so the original is hashed in
+# there. The copy belongs to the folder's owner, this user, who must be able to read it.
+orig=$(compose exec -T backup sha256sum "/backups/$name" | cut -d' ' -f1)
+copy=$(sha256sum "$INSTALL/exports/$name" | cut -d' ' -f1) || fail "the exported copy isn't readable by the folder's owner"
+[ -n "$orig" ] && [ "$orig" = "$copy" ] || fail "the exported copy differs from the backup"
+if installer v0.0.2 backup export "$name" >"$WORK/export2.log" 2>&1; then fail "an export overwrote an existing file"; fi
+if installer v0.0.2 backup export "$name" ../outside >/dev/null 2>&1; then fail "an export outside the folder was accepted"; fi
+
+step "doctor"
+# Exit code aside (the runner's network decides the clock check), the local checks must pass.
+installer v0.0.2 doctor --json >"$WORK/doctor.json" || true
+python3 - "$WORK/doctor.json" <<'PY' || { cat "$WORK/doctor.json"; fail "doctor's checks"; }
+import json, sys
+checks = json.load(open(sys.argv[1]))["checks"]
+def level(name, text=""):
+    return [c["level"] for c in checks if c["name"] == name and text in c["text"]]
+assert "ok" in level("vault"), "vault"
+assert "ok" in level("settings"), "settings"
+assert "ok" in level("services"), "services"
+assert "ok" in level("images", "signed"), "images"
+assert "fail" not in level("backups"), "backups"
+PY
+
+step "update policy"
+installer v0.0.2 update policy patch --window 03:00-05:00
+grep -q "^UPDATE_POLICY=patch$" "$INSTALL/.env" || fail "the policy was not saved"
+grep -q "^UPDATE_WINDOW=03:00-05:00$" "$INSTALL/.env" || fail "the window was not saved"
+grep -q " update auto$" "$INSTALL/sovrel-update.service" || fail "no schedule was written"
+[ "$(sql "SELECT value->>'policy' FROM system_config WHERE key = 'update.last'")" = patch ] \
+    || fail "the IT page does not show the policy"
+if installer v0.0.2 update policy weekly >/dev/null 2>&1; then fail "an unknown policy was accepted"; fi
+installer v0.0.2 update policy off
+grep -q "^UPDATE_POLICY=off$" "$INSTALL/.env" || fail "the policy was not turned off"
+installer v0.0.2 update auto >"$WORK/auto.log"
+grep -q "off" "$WORK/auto.log" || { cat "$WORK/auto.log"; fail "update auto ran with the policy off"; }
 
 echo
 echo "installer update: all checks passed"
