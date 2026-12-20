@@ -271,13 +271,14 @@ Done. Pilots can now sign in at your public address. Updates are three commands
 
 Every release image is built and signed by the repository's release workflow with
 [cosign](https://docs.sigstore.dev/). cosign asks a public log whether that workflow built the
-image from a `v*` tag. There is no key to download. Checking the installer covers the compose
+image from a `v*` tag or from the Release button on `main`. Use cosign 3 or newer: cosign 2
+doesn't find these signatures ("no signatures found"). There is no key to download. Checking the installer covers the compose
 file inside it, which pins the Sovrel, backup and connector images by digest:
 
 ```bash
 cosign verify ghcr.io/thrainkrilleve/sovrel-installer:<release> \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  --certificate-identity-regexp '^https://github.com/Thrainkrilleve/Sovrel/\.github/workflows/release\.yml@refs/tags/v'
+  --certificate-identity-regexp '^https://github.com/Thrainkrilleve/Sovrel/\.github/workflows/release\.yml@refs/(heads/main|tags/v[0-9][^/]*)$'
 ```
 
 The same command checks `sovrel`, `sovrel-backup` and `sovrel-cloudflared`. A good result lists
@@ -293,7 +294,7 @@ and `env.example`. Check the compose file before you use it:
 ```bash
 cosign verify-blob docker-compose.yml --bundle docker-compose.yml.sigstore.json \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  --certificate-identity-regexp '^https://github.com/Thrainkrilleve/Sovrel/\.github/workflows/release\.yml@refs/tags/v'
+  --certificate-identity-regexp '^https://github.com/Thrainkrilleve/Sovrel/\.github/workflows/release\.yml@refs/(heads/main|tags/v[0-9][^/]*)$'
 ```
 
 Save `env.example` as `.env` and fill in what it marks as required. The database passwords are

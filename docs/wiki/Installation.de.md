@@ -286,14 +286,15 @@ Befehle ([Aktualisieren](Upgrading.md)).
 
 Jedes Release-Image wird vom Release-Workflow des Repositorys gebaut und mit
 [cosign](https://docs.sigstore.dev/) signiert. cosign fragt ein öffentliches Log, ob dieser
-Workflow das Image aus einem `v*`-Tag gebaut hat. Es gibt keinen Schlüssel zum Herunterladen. Die
+Workflow das Image aus einem `v*`-Tag oder über den Release-Button auf `main` gebaut hat. Nötig ist cosign 3 oder neuer: cosign 2
+findet diese Signaturen nicht („no signatures found“). Es gibt keinen Schlüssel zum Herunterladen. Die
 Prüfung des Installers deckt die Compose-Datei darin ab, die die Images von Sovrel, Backup und
 Connector per Digest festlegt:
 
 ```bash
 cosign verify ghcr.io/thrainkrilleve/sovrel-installer:<release> \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  --certificate-identity-regexp '^https://github.com/Thrainkrilleve/Sovrel/\.github/workflows/release\.yml@refs/tags/v'
+  --certificate-identity-regexp '^https://github.com/Thrainkrilleve/Sovrel/\.github/workflows/release\.yml@refs/(heads/main|tags/v[0-9][^/]*)$'
 ```
 
 Derselbe Befehl prüft `sovrel`, `sovrel-backup` und `sovrel-cloudflared`. Ein gutes Ergebnis
@@ -310,7 +311,7 @@ und `env.example` an. Prüf die Compose-Datei, bevor du sie benutzt:
 ```bash
 cosign verify-blob docker-compose.yml --bundle docker-compose.yml.sigstore.json \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  --certificate-identity-regexp '^https://github.com/Thrainkrilleve/Sovrel/\.github/workflows/release\.yml@refs/tags/v'
+  --certificate-identity-regexp '^https://github.com/Thrainkrilleve/Sovrel/\.github/workflows/release\.yml@refs/(heads/main|tags/v[0-9][^/]*)$'
 ```
 
 Speicher `env.example` als `.env` und füll aus, was dort als erforderlich markiert ist. Die

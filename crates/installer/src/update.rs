@@ -17,10 +17,11 @@ use crate::ops;
 use crate::report::Report;
 
 /// The release signing identity. Images, the installer and the compose file are signed by the
-/// release workflow on a version tag, keyless, through GitHub's OIDC issuer.
+/// release workflow, keyless, through GitHub's OIDC issuer. The workflow runs on a pushed `v*` tag
+/// (`@refs/tags/v…`) or from the Release button, which only runs on main (`@refs/heads/main`;
+/// v0.6.6 to v0.6.8 were released that way). A run on any other branch is refused.
 const ISSUER: &str = "https://token.actions.githubusercontent.com";
-const IDENTITY: &str =
-    r"^https://github\.com/Thrainkrilleve/Sovrel/\.github/workflows/release\.yml@refs/tags/v";
+const IDENTITY: &str = r"^https://github\.com/Thrainkrilleve/Sovrel/\.github/workflows/release\.yml@refs/(heads/main|tags/v[0-9][^/]*)$";
 const OUR_IMAGES: &str = "ghcr.io/thrainkrilleve/";
 
 #[derive(Debug, Clone, Serialize)]
@@ -572,5 +573,43 @@ mod tests {
             Some("localhost:5000/sovrel@sha256:abc")
         );
         assert_eq!(by_digest("postgres:18.7-alpine"), None);
+    }
+}
+
+#[cfg(test)]
+mod signer_identity {
+    use super::IDENTITY;
+
+    const WORKFLOW: &str = "https://github.com/Thrainkrilleve/Sovrel/.github/workflows/release.yml";
+
+    fn accepted(identity: &str) -> bool {
+        // cosign matches with Go's RE2; this pattern means the same in the regex crate.
+        regex::Regex::new(IDENTITY).unwrap().is_match(identity)
+    }
+
+    #[test]
+    fn release_button_and_tags() {
+        assert!(accepted(&format!("{WORKFLOW}@refs/heads/main")));
+        assert!(accepted(&format!("{WORKFLOW}@refs/tags/v0.6.8")));
+        assert!(accepted(&format!("{WORKFLOW}@refs/tags/v1.0.0-rc.1")));
+    }
+
+    #[test]
+    fn other_refs_repos_and_workflows() {
+        for refused in [
+            format!("{WORKFLOW}@refs/heads/feature"),
+            format!("{WORKFLOW}@refs/heads/main-old"),
+            format!("{WORKFLOW}@refs/heads/mainx"),
+            format!("{WORKFLOW}@refs/tags/latest"),
+            format!("{WORKFLOW}@refs/tags/v0.6.8/x"),
+            format!("{WORKFLOW}@refs/pull/1/merge"),
+            "https://github.com/someone/Sovrel/.github/workflows/release.yml@refs/heads/main"
+                .into(),
+            "https://github.com/Thrainkrilleve/Sovrel/.github/workflows/ci.yml@refs/heads/main"
+                .into(),
+            format!("x{WORKFLOW}@refs/heads/main"),
+        ] {
+            assert!(!accepted(&refused), "{refused}");
+        }
     }
 }
