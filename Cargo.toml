@@ -61,9 +61,9 @@ webauthn-rs = { version = "0.6", features = ["danger-allow-state-serialisation"]
 zeroize = "1"
 dotenvy = "0.15"
 # Fit simulator (docs/design/fit-simulator.md): EVEShip.fit's dogma engine, MIT.
-esf-data = "15.2.1"
-esf-dogma-engine = "15.2.1"
-esf-format = "15.2.1"
+esf-data = "16.0.0"
+esf-dogma-engine = "16.0.0"
+esf-format = "16.0.0"
 # Unpacks the engine's data file from its npm tarball.
 flate2 = "1"
 tar = "0.4"
