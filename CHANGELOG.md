@@ -7,6 +7,15 @@
 
 ### Added
 
+- **Linux release tarballs** (bare-metal slice 7, a preview with no setup yet). Each release
+  now also carries `sovrel-<version>-linux-amd64.tar.gz` and `-linux-arm64.tar.gz` (the server,
+  the backup program and age 1.4, built on Debian bookworm for glibc 2.36 or newer),
+  `install.sh`, and `SHA256SUMS` with its Sigstore bundle. `install.sh` checks the host, the
+  signature when `cosign` is installed, and the tarball's hash, then unpacks it into
+  `/opt/sovrel` and links `/usr/local/bin/sovrel`. Setting it up as a service comes with
+  `sovrel setup`. CI installs and starts the tarball on Debian 12 and 13 and Ubuntu 24.04 and
+  26.04, on both architectures. The server answers `sovrel --version` and `sovrel serve`; an
+  unknown command now exits with an error instead of starting the server.
 - **Backups in Rust** (`crates/backup`, bare-metal slice 6). The backup image now runs the
   `sovrel-backup` program in place of `backup.sh` and `restore.sh`. It writes the same files,
   names, status row, log lines and Discord notices, and it has the same refusals. Backups taken

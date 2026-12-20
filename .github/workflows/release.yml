@@ -205,9 +205,61 @@ jobs:
       context: .
       file: docker/installer/tool.Dockerfile
 
+  # Bare metal (docs/design/bare-metal.md): one tarball per platform, built on a native runner
+  # by docker/linux/Dockerfile, the same build CI starts on each supported distribution.
+  linux:
+    name: Build the Linux tarball (${{ matrix.arch }})
+    needs: versions
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Check out (SHA-256 repository)
+        env:
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          # actions/checkout creates a SHA-1 repository and cannot fetch this one.
+          git init --quiet --object-format=sha256 .
+          git remote add origin "https://github.com/${REPO}"
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          git -c "http.extraheader=AUTHORIZATION: basic ${auth}" fetch --quiet --depth 1 origin "$SHA"
+          git checkout --quiet --detach FETCH_HEAD
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          # The commit's time, so two builds of one commit give the same tarball.
+          epoch=$(git log -1 --format=%ct)
+          docker buildx build -f docker/linux/Dockerfile --platform "linux/${ARCH}" \
+            --build-arg "SOVREL_VERSION=${TAG}" --build-arg "SOURCE_DATE_EPOCH=${epoch}" \
+            --output type=local,dest=dist .
+          ls -l dist
+          test -f "dist/sovrel-${TAG}-linux-${ARCH}.tar.gz"
+
+      - name: Keep the tarball for publish
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-${{ matrix.arch }}
+          path: dist/sovrel-*-linux-${{ matrix.arch }}.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
   publish:
     name: Publish images, installer and release
-    needs: [build-amd64, build-arm64, backup-amd64, backup-arm64, cloudflared-amd64, cloudflared-arm64, installer-tool-amd64, installer-tool-arm64]
+    needs: [build-amd64, build-arm64, backup-amd64, backup-arm64, cloudflared-amd64, cloudflared-arm64, installer-tool-amd64, installer-tool-arm64, linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -317,6 +369,27 @@ jobs:
           cosign sign-blob --yes --bundle release-assets/docker-compose.yml.sigstore.json \
             release-assets/docker-compose.yml
 
+      - name: Fetch the Linux tarballs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: linux-*
+          path: linux
+          merge-multiple: true
+
+      # install.sh checks SHA256SUMS against this bundle, then each tarball against SHA256SUMS.
+      - name: SHA256SUMS for the Linux release, and sign it
+        run: |
+          set -euo pipefail
+          for arch in amd64 arm64; do
+            test -f "linux/sovrel-${TAG}-linux-${arch}.tar.gz"
+            cp "linux/sovrel-${TAG}-linux-${arch}.tar.gz" release-assets/
+          done
+          cp docker/linux/install.sh release-assets/install.sh
+          (cd release-assets && sha256sum sovrel-*-linux-*.tar.gz install.sh > SHA256SUMS)
+          cat release-assets/SHA256SUMS
+          cosign sign-blob --yes --bundle release-assets/SHA256SUMS.sigstore.json \
+            release-assets/SHA256SUMS
+
       - name: GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -336,8 +409,12 @@ jobs:
             "Connector: ${REGISTRY}/sovrel-cloudflared@${CLOUDFLARED}" \
             "Installer: ${REGISTRY}/sovrel-installer@${INSTALLER}" \
             "" \
-            "Keyless cosign signatures. Buildx attached an SBOM and a provenance attestation to each image. docker-compose.yml pins the first three by digest; docker-compose.yml.sigstore.json is its cosign bundle.")
-          assets=(release-assets/docker-compose.yml release-assets/docker-compose.yml.sigstore.json release-assets/env.example)
+            "Keyless cosign signatures. Buildx attached an SBOM and a provenance attestation to each image. docker-compose.yml pins the first three by digest; docker-compose.yml.sigstore.json is its cosign bundle." \
+            "" \
+            "Linux without Docker (preview): the sovrel-${TAG}-linux-*.tar.gz files and install.sh. SHA256SUMS lists their hashes; SHA256SUMS.sigstore.json is its cosign bundle.")
+          assets=(release-assets/docker-compose.yml release-assets/docker-compose.yml.sigstore.json release-assets/env.example
+            release-assets/sovrel-*-linux-*.tar.gz release-assets/install.sh
+            release-assets/SHA256SUMS release-assets/SHA256SUMS.sigstore.json)
           if [ "$EVENT" = workflow_dispatch ]; then
             # The button: tag this commit and publish the release whole. gh uploads the files
             # to a draft first and publishes after, so an immutable release still gets them.

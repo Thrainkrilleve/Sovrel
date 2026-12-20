@@ -208,6 +208,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if std::env::args().nth(1).as_deref() == Some("--health") {
         std::process::exit(container_health());
     }
+    if matches!(
+        std::env::args().nth(1).as_deref(),
+        Some("--version" | "version")
+    ) {
+        println!("sovrel {}", env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
+    // `sovrel serve` (what a bare-metal unit runs) falls through to the server below, the same
+    // as no command at all. Any other word is refused rather than starting the server, so a
+    // script asking a release for a command it doesn't have (install.sh's `setup`) gets exit 2.
+    if let Some(other) = std::env::args().nth(1)
+        && !matches!(
+            other.as_str(),
+            "serve" | "addon" | "admin" | "migrate" | "mfa-reset" | "superadmin"
+        )
+    {
+        eprintln!(
+            "sovrel: unknown command {other}. Commands: serve (the default), migrate, admin, superadmin, mfa-reset, addon, --health, --version"
+        );
+        std::process::exit(2);
+    }
     if std::env::args().nth(1).as_deref() == Some("addon") {
         let args: Vec<String> = std::env::args().skip(2).collect();
         // The author kit's commands, for building on a Sovrel host.

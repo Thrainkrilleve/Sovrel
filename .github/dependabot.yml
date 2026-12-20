@@ -138,6 +138,23 @@ updates:
         update-types:
           - major
 
+  # The bare-metal Linux tarball. Its node, rust and debian pins match the root Dockerfile's;
+  # it stays on bookworm (glibc 2.36) when the images move on, so leave the -bookworm tags.
+  - package-ecosystem: docker
+    directory: /docker/linux
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      linux-tarball-minor-and-patch:
+        update-types:
+          - minor
+          - patch
+      linux-tarball-major:
+        update-types:
+          - major
+
   # Image tags in the compose files (postgres, caddy). Sovrel's own images are built
   # from this repository, so they are ignored. The CI workflows start postgres with
   # `docker run`, which Dependabot doesn't read: keep those tags in step by hand.

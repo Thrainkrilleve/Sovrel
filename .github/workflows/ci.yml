@@ -531,6 +531,70 @@ jobs:
         if: steps.scope.outputs.run == 'true'
         run: scripts/test-backup-roundtrip.sh
 
+  # The bare-metal Linux tarball (docker/linux): built on each architecture's own runner, then
+  # installed by install.sh and started against Postgres 18 on Debian 12/13 and Ubuntu
+  # 24.04/26.04. A diff that can't affect it stays green.
+  linux:
+    name: Linux tarball (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    steps:
+      - name: Check out (SHA-256 repository)
+        env:
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          git init --quiet --object-format=sha256 .
+          git remote add origin "https://github.com/${REPO}"
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          git -c "http.extraheader=AUTHORIZATION: basic ${auth}" fetch --quiet --depth 1 origin "$SHA"
+          git checkout --quiet --detach FETCH_HEAD
+
+      - name: Decide whether this job has work
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          SCOPE_JOB: linux
+        run: |
+          set -euo pipefail
+          run_job=true
+          if [ -n "${BASE_SHA}" ] && [ "${BASE_SHA}" != "0000000000000000000000000000000000000000" ]; then
+            git fetch --quiet --depth 1 origin "${BASE_SHA}" || true
+            if git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+              set +e
+              git diff --name-only "${BASE_SHA}" HEAD | python3 scripts/ci_scope.py --job "${SCOPE_JOB}"
+              code=$?
+              set -e
+              if [ "${code}" -eq 2 ]; then
+                run_job=false
+              elif [ "${code}" -ne 0 ]; then
+                exit "${code}"
+              fi
+            fi
+          fi
+          echo "run=${run_job}" >> "$GITHUB_OUTPUT"
+          if [ "${run_job}" = false ]; then
+            echo "No Linux tarball inputs in this diff. The check stays green."
+          fi
+
+      - name: Set up Buildx
+        if: steps.scope.outputs.run == 'true'
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build the tarball, install it and start it on four distributions
+        if: steps.scope.outputs.run == 'true'
+        run: scripts/test-linux-tarball.sh
+
   installer:
     name: Installer
     runs-on: ubuntu-latest
