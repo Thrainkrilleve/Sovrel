@@ -275,27 +275,13 @@ fn services(ctx: &Ctx, f: &mut Findings) {
         f.add("services", Level::Warn, "Sovrel isn't running. Run start.");
         return;
     }
-    let mut bad = Vec::new();
-    for s in &list {
-        if s.state != "running" {
-            bad.push(format!(
-                "{} is {}",
-                s.service,
-                if s.state.is_empty() {
-                    "not running"
-                } else {
-                    &s.state
-                }
-            ));
-        } else if s.health == "unhealthy" {
-            bad.push(format!("{} is unhealthy", s.service));
-        }
-    }
+    let bad: Vec<String> = list.iter().filter_map(ops::Service::problem).collect();
     if bad.is_empty() {
+        let running = list.iter().filter(|s| s.state == "running").count();
         f.add(
             "services",
             Level::Ok,
-            format!("{} services running.", list.len()),
+            format!("{running} services running."),
         );
     } else {
         f.add(

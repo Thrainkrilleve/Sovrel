@@ -100,12 +100,36 @@ if ! docker pull -q "ghcr.io/thrainkrilleve/sovrel:$SRC_TAG" >/dev/null 2>&1; th
     echo "sovrel:$APP_TAG isn't published yet; the fake releases run sovrel:$SRC_TAG"
     docker pull -q "ghcr.io/thrainkrilleve/sovrel:$SRC_TAG" >/dev/null
 fi
+# Migrations are their own step (the migrate service runs `core-api migrate`). A published image
+# from before that has no such command: it would start the server instead and never exit, and it
+# still wants the owner's URL itself. Until a release with the command exists, the fake releases
+# use the old way: migrate does nothing and the app gets DATABASE_MIGRATE_URL. The installer's
+# handling of the migrate service (run it again, accept it as finished) is tested either way.
+probe=$(docker run --rm --entrypoint core-api "ghcr.io/thrainkrilleve/sovrel:$SRC_TAG" migrate 2>&1 || true)
+if grep -q "DATABASE_MIGRATE_URL is not set" <<<"$probe"; then
+    MIGRATE_STEP=yes
+else
+    MIGRATE_STEP=no
+    echo "sovrel:$SRC_TAG has no migrate command; its fake releases migrate at start, as before"
+fi
 docker build -q -t sovrel-test-backup "$REPO/docker/backup" >/dev/null
 docker build -q -t sovrel-test-cloudflared -f "$REPO/docker/cloudflared/Dockerfile" "$REPO" >/dev/null
+# A release whose migration runs and whose app never gets healthy. Its core-api writes a table
+# and a migration row, as a real migration would: from `core-api migrate`, or at start when the
+# app has the owner's URL (the old way).
 docker build -q -t sovrel-test-broken - >/dev/null <<'EOF'
 FROM postgres:18.7-alpine
+COPY --chmod=755 <<'SH' /usr/local/bin/core-api
+#!/bin/sh
+probe() {
+    psql "$DATABASE_MIGRATE_URL" -c "CREATE TABLE rollback_probe (x int); INSERT INTO _sqlx_migrations (version, description, success, checksum, execution_time) VALUES (999999, 'probe', true, '\x00', 0)"
+}
+if [ "$1" = migrate ]; then probe; exit $?; fi
+if [ -n "$DATABASE_MIGRATE_URL" ]; then probe || exit 1; fi
+exec sleep 3600
+SH
 HEALTHCHECK --interval=2s --timeout=2s --start-period=0s --retries=2 CMD ["false"]
-CMD ["sh", "-c", "psql \"$DATABASE_MIGRATE_URL\" -c \"CREATE TABLE rollback_probe (x int); INSERT INTO _sqlx_migrations (version, description, success, checksum, execution_time) VALUES (999999, 'probe', true, '\\\\x00', 0)\" && sleep 3600"]
+CMD ["core-api"]
 EOF
 docker build -q -f "$REPO/docker/installer/tool.Dockerfile" --build-arg INSTALLER_FEATURES=test-signing \
     -t sovrel-test-installer-tool "$REPO" >/dev/null
@@ -130,6 +154,12 @@ release() {
     sign "$REG/sovrel-cloudflared@$cf"
     python3 "$REPO/scripts/release_compose.py" write "$APP_TAG" "$WORK/release.yml" \
         --sovrel "$app" --backup "$backup" --cloudflared "$cf"
+    if [ "$MIGRATE_STEP" = no ]; then
+        sed -i -e 's|command: \["core-api", "migrate"\]|command: ["true"]|' \
+            -e '/DATABASE_URL: postgres:\/\/sovrel_app:/a\      DATABASE_MIGRATE_URL: postgres://sovrel_owner:${POSTGRES_PASSWORD}@postgres:5432/sovrel' \
+            "$WORK/release.yml"
+        grep -q 'command: \["true"\]' "$WORK/release.yml" || fail "the old-way patch didn't apply"
+    fi
     sed -e "s|ghcr.io/thrainkrilleve/|$REG/|g" -e "s|:$APP_TAG@|:$v@|g" \
         "$WORK/release.yml" >"$REPO/docker/installer/release-compose.yml"
     docker buildx build -q --load -t "sovrel-installer:$v" \

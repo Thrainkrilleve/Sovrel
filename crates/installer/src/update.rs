@@ -453,7 +453,7 @@ pub fn run(ctx: &Ctx, plan: &Plan, answers: &Answers, r: &dyn Report) -> Res<Out
             } else {
                 r.info("No database changes ran, so the database stays as it is.");
             }
-            docker::run(ctx.compose()?.args(["up", "-d", "--wait", "--wait-timeout", "300"]), r)
+            ops::up(ctx, 300, r)
                 .map_err(|e2| format!("the rollback could not start {} either: {e2}. The backup taken before the update is in the backup folder.", plan.current))?;
             outcome.rolled_back = true;
             outcome.message = format!(
@@ -499,16 +499,13 @@ fn apply(ctx: &Ctx, plan: &Plan, answers: &Answers, r: &dyn Report) -> Res<()> {
             r,
         )?;
     }
-    r.step("Starting the new release (only changed services are recreated)");
-    docker::run(
-        ctx.compose()?
-            .args(["up", "-d", "--wait", "--wait-timeout", "300"]),
-        r,
-    )?;
+    r.step(
+        "Migrating the database and starting the new release (only changed services are recreated)",
+    );
+    ops::up(ctx, 300, r)?;
     let unhealthy: Vec<String> = ops::services(ctx)?
-        .into_iter()
-        .filter(|s| s.state != "running" || s.health == "unhealthy")
-        .map(|s| s.service)
+        .iter()
+        .filter_map(ops::Service::problem)
         .collect();
     if !unhealthy.is_empty() {
         return Err(format!(

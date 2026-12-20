@@ -7,6 +7,15 @@
 
 ### Added
 
+- **Migrations are a step of their own.** `core-api migrate` applies them as the schema owner
+  and exits; `docker-compose.yml` runs it as a one-off `migrate` service before `sovrel` starts,
+  so the running app no longer holds the owner's password (`DATABASE_MIGRATE_URL` moved from
+  `sovrel` to `migrate`). At start Sovrel checks the schema against its build and refuses a
+  database that is behind, ahead, edited or half-migrated, with a message saying what to do.
+  The installer runs `migrate` again after a restore or a rollback, and counts a finished
+  `migrate` as healthy. `docker compose up -d` still does everything. A
+  `docker-compose.override.yml` that builds Sovrel must give `migrate` the same image
+  ([Installation](docs/wiki/Installation.md#building-sovrel-yourself)). Bare metal, slice 2.
 - **Secrets from files.** The seven settings that hold secrets (`DATABASE_URL`,
   `DATABASE_MIGRATE_URL`, `EVE_CLIENT_SECRET`, `VAULT_MASTER_KEYS`, `DISCORD_CLIENT_SECRET`,
   `DISCORD_BOT_TOKEN`, `SOVREL_SETUP_TOKEN`) can come from a systemd credential

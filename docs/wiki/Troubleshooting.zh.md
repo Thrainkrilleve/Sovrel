@@ -42,6 +42,16 @@ Compose 在启动任何东西之前就停止了：`.env` 中某个每个安装�
 （检查 `SOVREL_IMAGE`），或者数据库被修改过的构建迁移过。回到你之前运行的那个版本的签名镜像。
 绝不要通过编辑 `_sqlx_migrations` 表来“修复”。
 
+### Sovrel 无法启动：“The database is at migration …”或“updated by a newer Sovrel”
+Sovrel 启动时会检查数据库表结构是否正是其版本构建时所对应的那个，不是则拒绝运行。消息会说明差在哪个方向：
+
+- **“needs … more”：** 迁移没有运行。`docker compose up -d` 会通过 `migrate` 服务运行迁移；
+  `docker compose logs migrate` 会显示失败原因。构建或固定 Sovrel 的 `docker-compose.override.yml`
+  必须为 `migrate` 设置相同的镜像。
+- **“updated by a newer Sovrel”：** 一个较旧的版本在已被较新版本迁移过的数据库上启动。请重新启动较新的版本，
+  或恢复那次更新之前的备份（安装程序的 `rollback` 会这样做）。
+- **“failed part-way”：** 某个迁移中途停止。请恢复它之前的备份。
+
 ### `Bind for 127.0.0.1:8080 failed: port is already allocated`
 本机上有别的程序占用了 8080 端口，通常是 Sovrel 的第二个副本。停止它，或在 `.env` 中把 `SOVREL_PORT` 设为一个空闲端口
 （并让你的代理指向那里）。使用 Caddy 时，80 和 443 端口也必须空闲。

@@ -23,8 +23,8 @@
 # the connector idle.
 #
 # Image tags are pinned on purpose: change them deliberately, not by accident on a pull.
-# The three ghcr.io/thrainkrilleve tags below must name the same release (the release
-# workflow checks).
+# The ghcr.io/thrainkrilleve tags below must all name the same release (the release workflow
+# checks); sovrel's image appears twice, for migrate and sovrel.
 
 name: sovrel
 
@@ -56,15 +56,40 @@ services:
     networks:
       - internal
 
+  # Applies the database migrations as the schema owner, then exits; sovrel starts after it,
+  # so the running app never holds the owner's password. `docker compose up` runs it when its
+  # image changes (an update); `docker compose run --rm migrate` runs it by hand. Same image as
+  # sovrel: a setup that overrides sovrel's image must override this one too.
+  migrate:
+    image: ${SOVREL_IMAGE:-ghcr.io/thrainkrilleve/sovrel:v0.6.8}
+    command: ["core-api", "migrate"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_MIGRATE_URL: postgres://sovrel_owner:${POSTGRES_PASSWORD}@postgres:5432/sovrel
+    healthcheck:
+      disable: true
+    user: "10001:10001"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - internal
+
   sovrel:
     image: ${SOVREL_IMAGE:-ghcr.io/thrainkrilleve/sovrel:v0.6.8}
     restart: unless-stopped
     depends_on:
       postgres:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     environment:
       DATABASE_URL: postgres://sovrel_app:${POSTGRES_APP_PASSWORD}@postgres:5432/sovrel
-      DATABASE_MIGRATE_URL: postgres://sovrel_owner:${POSTGRES_PASSWORD}@postgres:5432/sovrel
       VAULT_MASTER_KEYS: ${VAULT_MASTER_KEYS:?Set VAULT_MASTER_KEYS in .env (see .env.example) and back it up}
       EVE_CLIENT_ID: ${EVE_CLIENT_ID:?Set EVE_CLIENT_ID in .env (developers.eveonline.com)}
       EVE_CLIENT_SECRET: ${EVE_CLIENT_SECRET:?Set EVE_CLIENT_SECRET in .env (developers.eveonline.com)}

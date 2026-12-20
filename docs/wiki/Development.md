@@ -14,7 +14,7 @@ crates/
                   name resolution
   shared-models/  Shared SQLx / serde types
   addon-kit/      The sovrel-addon kit: templates, build, pack, sign, dev
-migrations/       SQLx migrations, applied automatically at startup
+migrations/       SQLx migrations, applied by `core-api migrate`
 web/              React 19 + Vite + Tailwind 4 (built into core-api)
 examples/addons/  Example add-ons (hello, zkill-feed)
 integrations/     The Alliance Auth exporter (MIT)
@@ -109,8 +109,10 @@ cargo test --workspace
     PUBLIC_URL=http://localhost:8080
     ```
 
-    Sovrel refuses to start without `DATABASE_MIGRATE_URL` unless `SOVREL_DEV_SINGLE_ROLE=true`
-    says one role may both migrate and serve. Use that only on a development database.
+    With `SOVREL_DEV_SINGLE_ROLE=true`, one role may both migrate and serve, and Sovrel migrates
+    at start. Use that only on a development database. Otherwise run the migrations first
+    (`cargo run -p core-api -- migrate` with `DATABASE_MIGRATE_URL` set); Sovrel refuses to
+    start on a schema that doesn't match its build and says which way it's off.
 
 - **Web app with hot reload:** run `npm run dev` in `web/` (port 5173). It proxies `/api`,
   `/sso`, `/discord`, `/.well-known` and the OIDC endpoints (`/oauth/authorize`, `/token`,

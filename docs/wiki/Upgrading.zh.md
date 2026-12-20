@@ -130,7 +130,7 @@ docker compose up -d --build
 3. 在新的 `.env` 中添加 `BACKUP_DIR=`，值为检出目录中 `backups` 文件夹的完整路径，这样旧备份会继续使用。
 4. 在新文件夹中执行上面的第 2 和第 3 步。之后不要再在检出目录中运行 `docker compose` 命令。
 
-构建 Sovrel 的 `docker-compose.override.yml` 需要单独的 `image:` 行（[安装](Installation.md#building-sovrel-yourself)）。
+构建 Sovrel 的 `docker-compose.override.yml` 需要为 `sovrel` 和 `migrate` 各写一行单独的 `image:`（[安装](Installation.md#building-sovrel-yourself)）。
 
 > **绝不要编辑 `migrations/` 中的文件**。Sovrel 会逐字节地把每个文件与已经应用的内容比对。发布镜像自带一份副本，
 > 所以只有用修改过的代码构建的镜像才会遇到这个问题。见

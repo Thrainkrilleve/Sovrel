@@ -47,6 +47,18 @@ never change an applied migration, so this means the image is not a release imag
 `SOVREL_IMAGE`), or the database was migrated by a modified build. Go back to the signed image
 of the release you ran before. Never "fix" this by editing the `_sqlx_migrations` table.
 
+### Sovrel won't start: "The database is at migration …" or "updated by a newer Sovrel"
+Sovrel checks at start that the database schema is the one its release was built for, and
+refuses to run on any other. The message says which way it's off:
+
+- **"needs … more":** the migrations didn't run. `docker compose up -d` runs them through the
+  `migrate` service; `docker compose logs migrate` shows why that failed. A
+  `docker-compose.override.yml` that builds or pins Sovrel must set the same image for `migrate`.
+- **"updated by a newer Sovrel":** an older release is starting on a database a newer one has
+  migrated. Start the newer release again, or restore the backup taken before that update (the
+  installer's `rollback` does this).
+- **"failed part-way":** a migration stopped in the middle. Restore the backup from before it.
+
 ### `Bind for 127.0.0.1:8080 failed: port is already allocated`
 Something else on this machine uses port 8080, often a second copy of Sovrel. Stop it, or set
 `SOVREL_PORT` in `.env` to a free port (and point your proxy there). With Caddy, ports 80 and

@@ -40,7 +40,7 @@ Sovrel 从环境变量读取设置。使用 Docker Compose 时，把它们写在
 | 变量 | 必需 | 默认值 | 作用 |
 |---|---|---|---|
 | `DATABASE_URL` | **是** | 由 Compose 设置 | API 角色的 PostgreSQL 连接字符串。Compose 设为 `postgres://sovrel_app:<POSTGRES_APP_PASSWORD>@postgres:5432/sovrel`。该角色不拥有数据表。**机密**（包含密码）。 |
-| `DATABASE_MIGRATE_URL` | **是** | 由 Compose 设置 | 表结构所有者的连接字符串。启动时以该角色运行迁移；之后只使用 `DATABASE_URL`。Compose 设为 `postgres://sovrel_owner:<POSTGRES_PASSWORD>@postgres:5432/sovrel`。没有它 Sovrel 不会启动（只有开发数据库可以只用一个角色，见[开发](Development.md#running-locally)）。**机密。** |
+| `DATABASE_MIGRATE_URL` | 供 `migrate` 使用 | 由 Compose 设置 | 表结构所有者的连接字符串，由 `core-api migrate`（Compose 中的 `migrate` 服务）使用：它应用迁移后退出，然后 Sovrel 才启动。Compose 只为该服务设为 `postgres://sovrel_owner:<POSTGRES_PASSWORD>@postgres:5432/sovrel`，所以运行中的应用从不持有它。Sovrel 本身在启动时检查表结构是否与其版本一致，不一致则拒绝启动。如果仍把它传给应用（旧的 compose 文件），应用会像以前一样在启动时迁移，并给出警告。**机密。** |
 | `VAULT_MASTER_KEYS` | **是** | — | 已存储 ESI 令牌的加密密钥，格式 `1:<64 hex chars>`。多个密钥用逗号分隔：`1:<hex>,2:<hex>`。版本号最高的用于加密；列出的所有版本都可用于解密。登录 cookie 的密钥也由它派生。**机密。务必备份。** |
 | `EVE_CLIENT_ID` | **是** | 无；未设置时 Compose 不会启动 | 你的 EVE 应用的 Client ID。为空时无法登录（IT 运维会发出警告）。 |
 | `EVE_CLIENT_SECRET` | **是** | — | 你的 EVE 应用的 Secret Key。没有它 Sovrel 不会启动。**机密。** |

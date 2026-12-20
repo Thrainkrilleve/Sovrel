@@ -155,7 +155,7 @@ Umziehen:
 4. Führ im neuen Ordner die Schritte 2 und 3 oben aus. Nutz danach den Checkout-Ordner nicht mehr
    für `docker compose`-Befehle.
 
-Eine `docker-compose.override.yml`, die Sovrel baut, braucht eine eigene `image:`-Zeile
+Eine `docker-compose.override.yml`, die Sovrel baut, braucht eine eigene `image:`-Zeile, für `sovrel` und für `migrate`
 ([Installation](Installation.md#building-sovrel-yourself)).
 
 > **Bearbeite niemals Dateien in `migrations/`.** Sovrel vergleicht jede Datei Byte für Byte mit dem, was

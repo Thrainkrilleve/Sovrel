@@ -65,6 +65,59 @@ pub struct Service {
     pub health: String,
     #[serde(rename = "Image", default)]
     pub image: String,
+    #[serde(rename = "ExitCode", default)]
+    pub exit_code: i64,
+}
+
+/// Services that run once and exit: the database migrations.
+pub const ONE_OFF: [&str; 1] = ["migrate"];
+
+impl Service {
+    /// What is wrong with this service, or `None` when it is as it should be: running and not
+    /// unhealthy, or a one-off service that finished with exit code 0.
+    pub fn problem(&self) -> Option<String> {
+        if ONE_OFF.contains(&self.service.as_str()) && self.state == "exited" {
+            return (self.exit_code != 0).then(|| {
+                format!(
+                    "{} failed (exit code {}); docker compose logs {} says why",
+                    self.service, self.exit_code, self.service
+                )
+            });
+        }
+        if self.health == "unhealthy" {
+            return Some(format!("{} is unhealthy", self.service));
+        }
+        if self.state != "running" {
+            return Some(format!(
+                "{} is {}",
+                self.service,
+                if self.state.is_empty() {
+                    "not running"
+                } else {
+                    &self.state
+                }
+            ));
+        }
+        None
+    }
+}
+
+/// `docker compose up -d --wait`, after removing the finished migrate container so the
+/// migrations run again. Compose reruns a completed one-off service only when its image
+/// changed, and after a restore or a rollback the schema can be behind the image.
+pub fn up(ctx: &Ctx, timeout_secs: u32, r: &dyn Report) -> Res<()> {
+    // A compose file from before the migrate service has none, which is fine.
+    let _ = docker::capture(ctx.compose()?.args(["rm", "--force", "--stop", "migrate"]));
+    docker::run(
+        ctx.compose()?.args([
+            "up",
+            "-d",
+            "--wait",
+            "--wait-timeout",
+            &timeout_secs.to_string(),
+        ]),
+        r,
+    )
 }
 
 #[derive(Debug, Serialize)]
@@ -104,18 +157,8 @@ pub fn status(ctx: &Ctx) -> Res<Status> {
     }
     let services = services(ctx)?;
     for s in &services {
-        if s.health == "unhealthy" {
-            warnings.push(format!("{} is unhealthy.", s.service));
-        } else if s.state != "running" {
-            warnings.push(format!(
-                "{} is {}.",
-                s.service,
-                if s.state.is_empty() {
-                    "not running"
-                } else {
-                    &s.state
-                }
-            ));
+        if let Some(p) = s.problem() {
+            warnings.push(format!("{p}."));
         }
     }
     if services.is_empty() {
@@ -290,11 +333,7 @@ pub fn start(ctx: &Ctx, r: &dyn Report) -> Res<()> {
         r,
     )?;
     r.step("Starting Sovrel");
-    docker::run(
-        ctx.compose()?
-            .args(["up", "-d", "--wait", "--wait-timeout", "300"]),
-        r,
-    )?;
+    up(ctx, 300, r)?;
     r.ok("Sovrel is running and healthy.");
     Ok(())
 }
@@ -591,5 +630,49 @@ mod ports {
             local_url_on_port("http://localhostx.org", "8093"),
             "http://localhostx.org"
         );
+    }
+}
+
+#[cfg(test)]
+mod service_health {
+    use super::*;
+
+    fn svc(name: &str, state: &str, health: &str, code: i64) -> Service {
+        Service {
+            service: name.into(),
+            state: state.into(),
+            health: health.into(),
+            image: String::new(),
+            exit_code: code,
+        }
+    }
+
+    #[test]
+    fn migrate_that_finished_is_fine() {
+        assert_eq!(svc("migrate", "exited", "", 0).problem(), None);
+        let failed = svc("migrate", "exited", "", 1).problem().unwrap();
+        assert!(failed.contains("exit code 1"), "{failed}");
+        // While it runs, it counts like any other service.
+        assert_eq!(svc("migrate", "running", "", 0).problem(), None);
+    }
+
+    #[test]
+    fn long_running_services_must_run() {
+        assert_eq!(svc("sovrel", "running", "healthy", 0).problem(), None);
+        assert_eq!(svc("sovrel", "running", "", 0).problem(), None);
+        assert!(svc("sovrel", "exited", "", 0).problem().is_some());
+        assert!(svc("backup", "running", "unhealthy", 0).problem().is_some());
+        assert_eq!(
+            svc("sovrel", "", "", 0).problem().as_deref(),
+            Some("sovrel is not running")
+        );
+    }
+
+    #[test]
+    fn reads_compose_ps_json() {
+        let line = r#"{"Service":"migrate","State":"exited","Health":"","Image":"x","ExitCode":0}"#;
+        let s: Service = serde_json::from_str(line).unwrap();
+        assert_eq!(s.exit_code, 0);
+        assert_eq!(s.problem(), None);
     }
 }

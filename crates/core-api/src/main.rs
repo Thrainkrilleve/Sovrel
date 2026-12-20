@@ -43,6 +43,7 @@ mod rbac;
 mod recruitment;
 mod reporter;
 mod routes;
+mod schema;
 mod scopes;
 mod secrets;
 mod session;
@@ -161,29 +162,46 @@ impl FromRef<AppState> for Key {
     }
 }
 
-/// Connects the API pool. When `DATABASE_MIGRATE_URL` is set, migrations run as that role
-/// (the schema owner) and the API then connects as `DATABASE_URL`, which should not own the
-/// tables. Without it, one role does both, which is how a single-database install works.
-async fn connect_database(config: &AppConfig) -> Result<PgPool, sqlx::Error> {
+/// Connects the API pool as `DATABASE_URL`, which should not own the tables.
+///
+/// Migrations are a step of their own (`core-api migrate`, Compose's migrate service), so the
+/// app normally only checks that the schema is the one it was built for, and refuses to start
+/// otherwise. Two cases still migrate here: `DATABASE_MIGRATE_URL` given to the app (an older
+/// compose file or a hand-made setup; it warns), and `SOVREL_DEV_SINGLE_ROLE` development
+/// databases, where one role does everything.
+async fn connect_database(config: &AppConfig) -> Result<PgPool, Box<dyn std::error::Error>> {
     if let Some(owner_url) = &config.database_migrate_url {
+        tracing::warn!(
+            "DATABASE_MIGRATE_URL is set for the app, so it runs the migrations at start as \
+             before. They are a separate step now (`core-api migrate`, the migrate service in \
+             docker-compose.yml); stop passing the schema owner's password to the app."
+        );
         let owner = PgPoolOptions::new()
             .max_connections(2)
             .connect(owner_url)
             .await?;
-        sqlx::migrate!("../../migrations").run(&owner).await?;
+        let migrated = schema::migrate(&owner).await;
         owner.close().await;
-        PgPoolOptions::new()
-            .max_connections(20)
-            .connect(&config.database_url)
-            .await
-    } else {
-        let db = PgPoolOptions::new()
-            .max_connections(20)
-            .connect(&config.database_url)
-            .await?;
-        sqlx::migrate!("../../migrations").run(&db).await?;
-        Ok(db)
+        migrated?;
     }
+    let db = PgPoolOptions::new()
+        .max_connections(20)
+        .connect(&config.database_url)
+        .await?;
+    if config.database_migrate_url.is_none() && config.dev_single_role {
+        schema::migrate(&db).await?;
+    }
+    match schema::check(&db).await {
+        Ok(at) => tracing::info!(
+            migration = at,
+            "PostgreSQL connected; the schema is current"
+        ),
+        Err(e) => {
+            tracing::error!("{e}");
+            return Err(e.into());
+        }
+    }
+    Ok(db)
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -198,6 +216,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if std::env::args().nth(1).as_deref() == Some("admin") {
         let args: Vec<String> = std::env::args().skip(2).collect();
         std::process::exit(tokio::runtime::Runtime::new()?.block_on(local_admin_cli::run(&args)));
+    }
+    if std::env::args().nth(1).as_deref() == Some("migrate") {
+        // The schema owner's step: Compose's migrate service, the installer and bare metal.
+        std::process::exit(tokio::runtime::Runtime::new()?.block_on(schema::cli()));
     }
     if std::env::args().nth(1).as_deref() == Some("mfa-reset") {
         // Character names can hold spaces; quoting is optional.
@@ -276,7 +298,6 @@ async fn async_main(
         .build()?;
 
     let db = connect_database(&config).await?;
-    tracing::info!("PostgreSQL connected and migrations verified");
     first_setup::log_status(&db, &config.public_url, config.setup_token.as_deref()).await;
     emergency::interrupt_running(&db).await;
     let maintenance = Arc::new(AtomicBool::new(emergency::read_maintenance(&db).await?));
