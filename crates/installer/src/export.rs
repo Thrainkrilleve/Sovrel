@@ -76,13 +76,14 @@ pub fn run(ctx: &Ctx, name: &str, folder: Option<&str>, r: &dyn Report) -> Res<S
     r.step(&format!("Copying {name} to {host}"));
     // $1 is the checked file name. cp -n never overwrites; cmp checks the copy byte for byte.
     // The backup container runs as root, so the copy gets the target folder's owner (and
-    // stays readable by that owner only, like the backups themselves).
+    // stays readable by that owner only, like the backups themselves). chmod comes first:
+    // once the file is someone else's, root without FOWNER can't change its mode.
     let script = "set -e; umask 077; \
         if [ -e \"/export/$1\" ]; then echo \"$1 is already in that folder; nothing was copied\" >&2; exit 3; fi; \
         cp -n \"/backups/$1\" \"/export/$1\"; \
         cmp \"/backups/$1\" \"/export/$1\"; \
-        chown \"$(stat -c %u:%g /export)\" \"/export/$1\" 2>/dev/null || true; \
         chmod 600 \"/export/$1\"; \
+        chown \"$(stat -c %u:%g /export)\" \"/export/$1\" 2>/dev/null || true; \
         stat -c %s \"/export/$1\"";
     let out = docker::capture(ctx.compose()?.args([
         "run",
