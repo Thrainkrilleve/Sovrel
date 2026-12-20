@@ -84,6 +84,15 @@ SHA256SUMS.sigstore.json        cosign sign-blob bundle, same workflow identity 
 A tarball holds the `sovrel` binary (today's `core-api`, renamed for the host), the systemd unit
 files, the Caddy and cloudflared snippets, `manual-step.txt`, `LICENSE`, `NOTICE` and an SBOM.
 
+**Built (slice 7):** `docker/linux/Dockerfile` writes the tarball, not an image, on the bookworm
+builder: `sovrel`, `sovrel-backup`, `age` and `age-keygen` (with age's licence),
+`manual-step.txt`, `LICENSE`, `NOTICE` and a `VERSION` file, all owned by root, with fixed times
+and order so two builds of one commit match. The unit files and snippets arrive with
+`sovrel setup` (slice 8), which writes them; the SBOM is still to do. The release workflow builds
+one per architecture on native runners, lists both and `install.sh` in `SHA256SUMS`, and signs
+it with `cosign sign-blob`. `sovrel serve` and `sovrel --version` are new; `serve` is the same as
+no command, and any other unknown word now exits 2 instead of starting the server.
+
 **Open (D2): tarball managed by `sovrel`, or our own apt repository.**
 
 | | Signed tarball + `sovrel` (recommended) | Our own `.deb` packages and apt repository |
@@ -282,8 +291,9 @@ Either way it runs as `sovrel-backup.service` with a `sovrel-backup.timer` (dail
 to `/var/lib/sovrel/backups`. The app's user can't read backups.
 
 `age` 1.4 isn't in Debian or Ubuntu yet (trixie has 1.2), so the release tarball carries the
-official `age` and `age-keygen` binaries for its platform, checked against age's published
-checksums in the release job. `sovrel doctor` checks the version.
+official `age` and `age-keygen` binaries for its platform. The build pins their SHA-256 and
+checks each download's Sigsum proof against age's published keys (age's `SIGSUM.md`).
+`sovrel doctor` checks the version.
 
 ## Windows
 
@@ -407,6 +417,15 @@ irm https://github.com/Thrainkrilleve/Sovrel/releases/latest/download/install.ps
 
 Either script can be downloaded and read first. It downloads the release for this machine,
 verifies `SHA256SUMS` against its Sigstore bundle, unpacks it, and hands over to `sovrel setup`.
+
+**Built for Linux (slice 7), `docker/linux/install.sh`:** it checks the architecture and glibc
+before downloading anything, and refuses root-less runs except `--dry-run`. The Sigstore check
+needs `cosign` (3 or newer) on the host, with the same identity rule as `release-verify`; without
+it the script says so and relies on HTTPS from GitHub (`SOVREL_REQUIRE_SIGNATURE=1` makes it
+refuse instead). Either way the tarball must match `SHA256SUMS`, and every entry must sit in its
+one top folder. It never replaces an install: once `/opt/sovrel/current` points at another
+release, it sends the operator to `sovrel update`. A release without `sovrel setup` (until slice
+8) stops after unpacking and says so.
 Setup offers the same three ways in as the installer image: menus in the terminal, the browser
 page on `localhost` (with its token link), or flags for scripts. Then setup, as root or
 Administrator:
@@ -666,7 +685,7 @@ and start from it.
 
 | # | Slice | Delivers | Tested by | Size |
 |---|---|---|---|---|
-| 7 | **Linux release artifacts** | `linux-amd64` and `linux-arm64` tarballs from the bookworm builder, `age` included, `SHA256SUMS` signed with a Sigstore bundle, `install.sh` as a release asset | CI starts the binary and runs `--health` against Postgres on Debian 12/13 and Ubuntu 24.04/26.04, both architectures; the release workflow's dry run | M |
+| 7 | **Linux release artifacts** (built: `docker/linux`, `scripts/test-linux-tarball.sh`) | `linux-amd64` and `linux-arm64` tarballs from the bookworm builder, `age` included, `SHA256SUMS` signed with a Sigstore bundle, `install.sh` as a release asset | CI starts the binary and runs `--health` against Postgres on Debian 12/13 and Ubuntu 24.04/26.04, both architectures; the release workflow's dry run | M |
 | 8 | **`sovrel setup` on Linux** | The one-line install: checks, questions (terminal, browser page, flags), apt repos, users, PostgreSQL with peer auth, systemd units, Caddy or the tunnel (created by API or from a token), backup timer, first backup, `doctor`, setup link. `--dry-run` | On GitHub's Ubuntu runner (a real VM with systemd): fresh install to healthy, local admin sign-in, first backup, `doctor` clean. Debian 12/13 in a systemd container. Run twice to prove it's safe to repeat | L |
 | 9 | **Linux operations** | `update` (staged release, migrate, switch, health, rollback in the run), `rollback` after a finished update (switch back, or restore the backup when migrations ran), `restore`, `upgrade postgres` (`pg_upgradecluster`), `status`, `logs`, `doctor` in full, `update policy` and `update auto` with a systemd timer, the `update.last` record | End to end: install the previous release's tarball, update to the tree's build; a deliberately broken release must roll back with data intact; `rollback` after a migrating update and after a non-migrating one; `update auto` outside and inside the window; restore round trip; PostgreSQL 18 to 19 and back; the IT page shows the record | L |
 | 10 | **IT page and Linux docs** | Install kind on the IT page and in telemetry; the cheat sheet shows bare-metal commands; install guide page for Linux, Requirements, the Docker-to-bare-metal move; de/ru/zh drafts | Docs site build and links check; a UI test for the cheat sheet per install kind | M |

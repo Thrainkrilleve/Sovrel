@@ -55,6 +55,18 @@ def _hits(path: str) -> set[str]:
         ".github/workflows/ci.yml",
     }:
         hit.add("installer")
+    # The bare-metal tarball: its build, install.sh, and what most often breaks a binary on an
+    # older distribution (dependencies, the start-up commands). Other Rust changes are covered
+    # by the app job here and by the release workflow's own build.
+    if path.startswith(("docker/linux/", "docker/postgres/", "migrations/")) or path in {
+        "Cargo.toml",
+        "Cargo.lock",
+        "crates/core-api/src/main.rs",
+        "scripts/test-linux-tarball.sh",
+        ".github/workflows/ci.yml",
+        ".github/workflows/release.yml",
+    }:
+        hit.add("linux")
     if path in {".github/workflows/codeql.yml", ".github/workflows/trivy.yml"}:
         hit.add("docker")
     if path.startswith(RUST_PREFIXES) or path in RUST_FILES:
@@ -103,13 +115,19 @@ def self_test() -> None:
     assert job_needed("installer", ["crates/installer/src/update.rs"])
     assert job_needed("installer", ["crates/setup/src/lib.rs"])
     assert job_needed("installer", ["scripts/test-installer-update.sh"])
+    assert job_needed("linux", ["docker/linux/install.sh"])
+    assert job_needed("linux", ["Cargo.lock"])
+    assert job_needed("linux", ["scripts/test-linux-tarball.sh"])
+    assert job_needed("linux", [".github/workflows/release.yml"])
+    assert not job_needed("linux", ["web/src/pages/Groups.tsx"])
+    assert not job_needed("linux", ["docs/wiki/Installation.md"])
     assert job_needed("app", [])
     print("ci_scope self-test ok")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--job", choices=("app", "deps", "docker", "backup", "installer"))
+    parser.add_argument("--job", choices=("app", "deps", "docker", "backup", "installer", "linux"))
     parser.add_argument("--all", action="store_true")
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
