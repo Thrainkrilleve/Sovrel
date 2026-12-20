@@ -230,10 +230,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 | "superadmin"
                 | "setup"
                 | "doctor"
+                | "update"
+                | "rollback"
+                | "restore"
+                | "status"
+                | "logs"
         )
     {
         eprintln!(
-            "sovrel: unknown command {other}. Commands: serve (the default), setup, doctor, migrate, admin, superadmin, mfa-reset, addon, --health, --version"
+            "sovrel: unknown command {other}. Commands: serve (the default), setup, doctor, update, rollback, restore, status, logs, migrate, admin, superadmin, mfa-reset, addon, --health, --version"
         );
         std::process::exit(2);
     }
@@ -241,6 +246,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         // Installs Sovrel on this Linux host as a service, or repairs the install.
         let args: Vec<String> = std::env::args().skip(2).collect();
         std::process::exit(host::setup_main(&args));
+    }
+    if let Some(cmd @ ("update" | "rollback" | "restore" | "status" | "logs")) =
+        std::env::args().nth(1).as_deref()
+    {
+        // Operating a Linux install: updates, rollback, restore, status, logs.
+        let args: Vec<String> = std::env::args().skip(2).collect();
+        std::process::exit(host::operate_main(cmd, &args));
     }
     if std::env::args().nth(1).as_deref() == Some("doctor") {
         let args: Vec<String> = std::env::args().skip(2).collect();

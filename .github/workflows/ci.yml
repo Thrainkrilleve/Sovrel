@@ -615,6 +615,13 @@ jobs:
           CASES: ${{ matrix.setup_cases }}
         run: scripts/test-linux-setup.sh "${RUNNER_TEMP}/dist"
 
+      # Two test builds (core-api/test-unsigned, so an unsigned SHA256SUMS from the test server is
+      # accepted) served as releases: a failing update, a migrating one and its rollback, one
+      # without migrations, restore, and automatic updates in and out of their window.
+      - name: sovrel update, rollback and restore in a container with systemd
+        if: steps.scope.outputs.run == 'true' && matrix.arch == 'amd64'
+        run: scripts/test-linux-update.sh
+
       # The runner is a real Ubuntu host with systemd and PostgreSQL 16 already installed:
       # setup must leave that cluster alone and put its own 18 on the next port.
       - name: sovrel setup on the runner itself

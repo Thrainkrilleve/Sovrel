@@ -2,19 +2,26 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 //! Sovrel on a Linux host without Docker (docs/design/bare-metal.md): `sovrel setup` installs it
-//! as a systemd service, `sovrel doctor` checks the install.
+//! as a systemd service, `sovrel doctor` checks the install, and `update`, `rollback`, `restore`,
+//! `status` and `logs` operate it.
 
 // Linux only: Windows and macOS run Sovrel in Docker.
 #[cfg(unix)]
 pub mod doctor;
 #[cfg(unix)]
+pub mod ops;
+#[cfg(unix)]
 pub mod pgp;
+#[cfg(unix)]
+pub mod release;
 #[cfg(unix)]
 pub mod render;
 #[cfg(unix)]
 pub mod setup;
 #[cfg(unix)]
 pub mod sys;
+#[cfg(unix)]
+pub mod update;
 #[cfg(unix)]
 pub mod web;
 
@@ -45,6 +52,28 @@ pub fn doctor_main(args: &[String]) -> i32 {
         let _ = args;
         eprintln!(
             "sovrel doctor checks a Linux install; for Docker, use the installer image's doctor"
+        );
+        2
+    }
+}
+
+/// `sovrel update | rollback | restore | status | logs …`
+pub fn operate_main(command: &str, args: &[String]) -> i32 {
+    #[cfg(unix)]
+    {
+        match command {
+            "update" => update::update_main(args),
+            "rollback" => update::rollback_main(args),
+            "restore" => update::restore_main(args),
+            "status" => update::status_main(args),
+            _ => update::logs_main(args),
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = args;
+        eprintln!(
+            "sovrel {command} operates a Linux install; for Docker, use the installer image's {command}"
         );
         2
     }

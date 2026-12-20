@@ -33,9 +33,11 @@ COPY Cargo.toml Cargo.lock ./
 COPY crates crates
 COPY migrations migrations
 COPY --from=web /src/web/dist web/dist
+# Test builds only (scripts/test-linux-update.sh): core-api/test-unsigned. Releases leave it empty.
+ARG CARGO_FEATURES=
 RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,target=/src/target,id=sovrel-linux-target-$TARGETPLATFORM \
-    cargo build --release --locked -p core-api -p sovrel-backup \
+    cargo build --release --locked -p core-api -p sovrel-backup ${CARGO_FEATURES:+--features "$CARGO_FEATURES"} \
  && mkdir -p /out \
  && cp target/release/core-api /out/sovrel \
  && cp target/release/sovrel-backup /out/sovrel-backup

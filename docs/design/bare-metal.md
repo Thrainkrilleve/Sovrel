@@ -3,7 +3,7 @@
 
 # Bare-metal install
 
-Status: **draft plan, 2026-12-20, with the full build plan.** Built so far: slices 1 (secrets from files), 2 (migrations as a step), 3 (listeners and per-listener trust), 4 (release verification library), 5 (shared setup), 6 (backups in Rust), 7 (release tarballs) and 8 (`sovrel setup` and `sovrel doctor` on Linux). Phase 0 spikes 0.1 and 0.5 are answered (see [Phase 0](#phase-0-check-the-unknowns-no-product-code)). The decisions marked **Open** wait for
+Status: **draft plan, 2026-12-20, with the full build plan.** Built so far: slices 1 (secrets from files), 2 (migrations as a step), 3 (listeners and per-listener trust), 4 (release verification library), 5 (shared setup), 6 (backups in Rust), 7 (release tarballs), 8 (`sovrel setup` and `sovrel doctor` on Linux) and 9 (operating a Linux install, without `upgrade postgres`). Phase 0 spikes 0.1 and 0.5 are answered (see [Phase 0](#phase-0-check-the-unknowns-no-product-code)). The decisions marked **Open** wait for
 the owner. It extends [IT operations](it-operations.md), which defines the host commands and the
 update steps, [Installer](installer.md), which built the first of them for Docker, and
 [Keeping every component current](upgrades.md).
@@ -511,6 +511,50 @@ the installer image also uses. What changed from the plan above, and what it doe
   install's backup onto a new host (`--restore`, see
   [Moving between Docker and bare metal](#moving-between-docker-and-bare-metal)), Windows, and
   the update, rollback and logs commands (slice 9).
+
+**Built for Linux (slice 9), `crates/core-api/src/host/{release,ops,update}.rs`:** `sovrel update`,
+`update policy`, `update auto`, `rollback`, `restore`, `status` and `logs`, as designed below,
+with these choices:
+
+- **Finding a release.** `SHA256SUMS` from `…/releases/latest/download/` (or
+  `…/download/<tag>/`), checked against its Sigstore bundle with the built-in trusted root
+  (`release-verify`); a tag signature must name the version the list holds. The version comes
+  from the signed list. The tarball must match its hash before it is unpacked into
+  `releases/<version>/`, marked with that hash so `update auto` can hand a staged release to its
+  own binary without downloading it again. `SOVREL_RELEASES_URL` points at another server laid
+  out the same way; only a test build (`--features core-api/test-unsigned`) accepts an unsigned
+  list from it.
+- **A manual step** (`manual-step.txt` in the new tarball) stops the update and shows the step;
+  `update auto` tells Discord once instead.
+- **The run.** A backup (`sovrel-backup.service`, so the offsite copy too), then the rollback
+  copy (`pg_dump` encrypted to a key made for the run, the key in `/dev/shm`), always, as the
+  installer does. Sovrel stops, the new binary migrates as `sovrel_owner`, `current` switches in
+  one rename, and the new binary's `sovrel setup --units` writes the unit files it expects. The
+  health check gives up after three minutes or three restarts by systemd.
+- **Rollback in the run, and `rollback` later.** A database restore puts the database aside
+  (renamed), restores the dump whole with `pg_restore --create` as `postgres`, and drops the
+  old one only once that worked; on failure it is renamed back. Restoring whole means tables a
+  newer release added go too, which `pg_restore --clean` would leave behind. `rollback` needs
+  the backup secret key when it restores (`--key-file`, or pasted in the terminal into a file in
+  `/dev/shm`). If the old release then fails to start, the new one is put back.
+- **Records.** `last-update.json` and `updates.log` in `/var/lib/sovrel/state`, and
+  `system_config` 'update.last' in the installer's shape (shared now: `sovrel_setup::updates`),
+  so the IT page reads both kinds of install the same way. `update policy` saves
+  `update-policy.json` there and writes and enables `sovrel-update.timer` (hourly, up to 15
+  minutes late at random). Two releases stay on disk.
+- **`restore`** lists the backups, or backs up the database as it is now and restores one,
+  then migrates it with the current release (an older backup can be behind).
+- **`sovrel doctor`** also checks the unit files against what the running release writes, the
+  last update, and that the update timer matches the policy.
+- **Tests.** `scripts/test-linux-update.sh` builds two test releases from the tree (the second
+  with one extra migration), makes a broken third and a renamed fourth, serves them as GitHub
+  does, and runs: a failing update (rolled back in the run, data intact), a migrating update and
+  its rollback (the backup restored, later writes gone, the role rules intact), an update without
+  migrations and its rollback (nothing lost), a restore round trip, and `update auto` outside and
+  inside its window. CI runs it on amd64.
+- **Not in this slice:** `upgrade postgres` (PostgreSQL 18 to 19 and back). It touches every
+  place that assumes 18 (the package names, the backup unit's `PATH`, the doctor) and nothing
+  needs it before PostgreSQL 18 nears its end; it gets a slice of its own.
 
 ### `sovrel update`
 

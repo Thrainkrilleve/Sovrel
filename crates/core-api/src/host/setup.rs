@@ -59,7 +59,11 @@ pub struct Options {
     pub web_port: u16,
     pub port: Option<u16>,
     pub backup_hour: u8,
+    /// `--backup-hour` was given; a repair otherwise keeps the installed hour.
+    pub backup_hour_given: bool,
     pub replace_dns: bool,
+    /// `--units`: only write the unit files (run by `sovrel update`).
+    pub units: bool,
     /// Answers given as flags, by their environment variable name.
     pub given: Vec<(String, String)>,
 }
@@ -88,11 +92,14 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
             "--dry-run" => o.dry_run = true,
             "-y" | "--yes" => o.yes = true,
             "--web" => o.web = true,
+            // For `sovrel update`; not in the help.
+            "--units" => o.units = true,
             "--replace-dns" => o.replace_dns = true,
             "--web-port" => o.web_port = port_value(flag, &value(flag)?)?,
             "--port" => o.port = Some(port_value(flag, &value(flag)?)?),
             "--backup-hour" => {
                 let v = value(flag)?;
+                o.backup_hour_given = true;
                 o.backup_hour = v
                     .parse()
                     .ok()
@@ -472,6 +479,53 @@ pub fn installed_site() -> Result<Site, String> {
     })
 }
 
+/// The hour of the installed backup timer.
+pub fn installed_backup_hour() -> Option<u8> {
+    let t = std::fs::read_to_string(format!("{}/sovrel-backup.timer", r::UNITS)).ok()?;
+    t.lines()
+        .find_map(|l| l.strip_prefix("OnCalendar=*-*-* "))
+        .and_then(|h| h.get(0..2)?.parse().ok())
+        .filter(|h| *h < 24)
+}
+
+/// The unit files for a site: Sovrel, the backup and its timer, and the tunnel's connector.
+pub fn unit_files(site: &Site, backup_hour: u8) -> Vec<(&'static str, String)> {
+    let mut units = vec![
+        ("sovrel.service", r::sovrel_service(site)),
+        ("sovrel-backup.service", r::backup_service()),
+        ("sovrel-backup.timer", r::backup_timer(backup_hour)),
+    ];
+    if site.https == Https::Tunnel {
+        units.push(("sovrel-cloudflared.service", r::cloudflared_service()));
+    }
+    units
+}
+
+/// `sovrel setup --units`: writes this release's unit files for the installed site and reloads
+/// systemd. `sovrel update` runs it with the release it switches to, so the units match it.
+pub fn write_units() -> Res<Vec<String>> {
+    if !sys::is_root() {
+        return Err("run it as root (sudo)".into());
+    }
+    let site = installed_site()?;
+    let mut changed = Vec::new();
+    for (name, text) in unit_files(&site, installed_backup_hour().unwrap_or(3)) {
+        let wrote = sys::write_file(
+            &format!("{}/{name}", r::UNITS),
+            text.as_bytes(),
+            "root",
+            "root",
+            0o644,
+            true,
+        )?;
+        if !matches!(wrote, sys::Wrote::Same) {
+            changed.push(name.to_string());
+        }
+    }
+    sys::systemctl(&["daemon-reload"])?;
+    Ok(changed)
+}
+
 /// Decides the run: a first install from the answers, or a repair of what is installed.
 pub fn decide(o: &Options, ask: &mut dyn Ask, out: &Out) -> Result<Decided, String> {
     let first = !sys::exists(r::ENV_FILE);
@@ -510,7 +564,11 @@ pub fn decide(o: &Options, ask: &mut dyn Ask, out: &Out) -> Result<Decided, Stri
         codename: String::new(),
         tunnel,
         secrets,
-        backup_hour: o.backup_hour,
+        backup_hour: if first || o.backup_hour_given {
+            o.backup_hour
+        } else {
+            installed_backup_hour().unwrap_or(o.backup_hour)
+        },
     })
 }
 
@@ -879,14 +937,7 @@ pub fn steps(d: &Decided) -> Vec<Step> {
     }
 
     // 7. Units.
-    let mut units = vec![
-        ("sovrel.service", r::sovrel_service(&site)),
-        ("sovrel-backup.service", r::backup_service()),
-        ("sovrel-backup.timer", r::backup_timer(d.backup_hour)),
-    ];
-    if https == Https::Tunnel {
-        units.push(("sovrel-cloudflared.service", r::cloudflared_service()));
-    }
+    let units = unit_files(&site, d.backup_hour);
     let names: Vec<String> = units.iter().map(|(n, _)| n.to_string()).collect();
     s.push(step(
         "systemd units",
@@ -1333,6 +1384,19 @@ pub fn main(args: &[String]) -> i32 {
             return 2;
         }
     };
+    if o.units {
+        return match write_units() {
+            Ok(changed) if changed.is_empty() => 0,
+            Ok(changed) => {
+                println!("unit files written: {}", changed.join(", "));
+                0
+            }
+            Err(e) => {
+                eprintln!("sovrel setup --units: {e}");
+                1
+            }
+        };
+    }
     if o.web {
         return super::web::serve(o);
     }

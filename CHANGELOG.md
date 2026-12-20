@@ -7,6 +7,15 @@
 
 ### Added
 
+- **Operating a Linux install** (bare-metal slice 9, a preview). `sovrel update [VERSION]`
+  checks the release's signature (built in, no `cosign` needed) and hash, backs up, takes a
+  rollback copy, migrates with the new release and switches to it; if it doesn't come up, the
+  database and the old release are put back in the same run. `sovrel rollback` undoes the last
+  update once (restoring the backup taken before it when it ran migrations), `sovrel restore`
+  lists or restores backups, `sovrel update policy off|patch|all [--window]` turns on automatic
+  updates with an hourly timer, and `sovrel status` and `sovrel logs` show how it runs. Updates
+  are recorded for the IT page the same way as on Docker. CI runs every path end to end in a
+  container with systemd.
 - **`sovrel setup` on Linux** (bare-metal slice 8, a preview). After `install.sh` unpacks a
   release, `sovrel setup` installs Sovrel as a systemd service on Debian 12/13 or Ubuntu
   24.04/26.04: PostgreSQL 18 from its own apt repository, with no database passwords (the

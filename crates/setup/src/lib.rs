@@ -17,6 +17,7 @@
 //! 5. [`save_screen`] and [`setup_link`] are what the operator sees once.
 
 pub mod envfile;
+pub mod updates;
 
 use std::process::Command;
 

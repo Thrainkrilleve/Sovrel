@@ -31,68 +31,7 @@ use crate::update;
 
 pub const INSTALLER: &str = "ghcr.io/thrainkrilleve/sovrel-installer";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Policy {
-    Off,
-    Patch,
-    All,
-}
-
-impl Policy {
-    pub fn parse(s: &str) -> Option<Self> {
-        match s.trim() {
-            "off" | "" => Some(Policy::Off),
-            "patch" => Some(Policy::Patch),
-            "all" => Some(Policy::All),
-            _ => None,
-        }
-    }
-    pub fn name(self) -> &'static str {
-        match self {
-            Policy::Off => "off",
-            Policy::Patch => "patch",
-            Policy::All => "all",
-        }
-    }
-    /// Whether this policy lets an install on `current` move to `target` by itself.
-    pub fn allows(self, current: &semver::Version, target: &semver::Version) -> bool {
-        match self {
-            Policy::Off => false,
-            Policy::Patch => current.major == target.major && current.minor == target.minor,
-            Policy::All => true,
-        }
-    }
-}
-
-/// `HH:MM-HH:MM` as minutes after midnight, UTC. The end may be before the start, for a window
-/// across midnight.
-pub fn parse_window(s: &str) -> Option<(u32, u32)> {
-    let (a, b) = s.trim().split_once('-')?;
-    let m = |t: &str| {
-        let (h, m) = t.trim().split_once(':')?;
-        let (h, m): (u32, u32) = (h.parse().ok()?, m.parse().ok()?);
-        (h < 24 && m < 60 && t.trim().len() == 5).then_some(h * 60 + m)
-    };
-    let (a, b) = (m(a)?, m(b)?);
-    (a != b).then_some((a, b))
-}
-
-pub fn in_window(window: (u32, u32), minute: u32) -> bool {
-    let (a, b) = window;
-    if a < b {
-        (a..b).contains(&minute)
-    } else {
-        minute >= a || minute < b
-    }
-}
-
-fn minute_now_utc() -> u32 {
-    let secs = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-    ((secs % 86_400) / 60) as u32
-}
+pub use sovrel_setup::updates::{Policy, in_window, minute_now_utc, parse_window};
 
 /// The policy and window saved in `.env`.
 pub fn saved(env: &str) -> (Policy, Option<(u32, u32)>) {
@@ -384,37 +323,6 @@ fn tell_once(ctx: &Ctx, version: &str, message: &str, r: &dyn Report) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn v(s: &str) -> semver::Version {
-        semver::Version::parse(s).unwrap()
-    }
-
-    #[test]
-    fn policies() {
-        assert!(Policy::Patch.allows(&v("0.6.8"), &v("0.6.9")));
-        assert!(!Policy::Patch.allows(&v("0.6.8"), &v("0.7.0")));
-        assert!(!Policy::Patch.allows(&v("0.6.8"), &v("1.6.9")));
-        assert!(Policy::All.allows(&v("0.6.8"), &v("1.0.0")));
-        assert!(!Policy::Off.allows(&v("0.6.8"), &v("0.6.9")));
-        assert_eq!(Policy::parse("patch"), Some(Policy::Patch));
-        assert_eq!(Policy::parse(""), Some(Policy::Off));
-        assert_eq!(Policy::parse("weekly"), None);
-    }
-
-    #[test]
-    fn windows() {
-        assert_eq!(parse_window("03:00-05:00"), Some((180, 300)));
-        assert_eq!(parse_window("23:30-01:00"), Some((1410, 60)));
-        assert_eq!(parse_window("3:00-05:00"), None);
-        assert_eq!(parse_window("03:00-03:00"), None);
-        assert_eq!(parse_window("25:00-05:00"), None);
-        assert_eq!(parse_window("03:00"), None);
-        assert!(in_window((180, 300), 200));
-        assert!(!in_window((180, 300), 300));
-        assert!(in_window((1410, 60), 1430));
-        assert!(in_window((1410, 60), 30));
-        assert!(!in_window((1410, 60), 600));
-    }
 
     #[test]
     fn run_line_quotes_paths() {

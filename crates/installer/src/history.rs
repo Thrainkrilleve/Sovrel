@@ -17,47 +17,15 @@
 //! way the backup service reports to it.
 
 use std::path::PathBuf;
-use std::process::Command;
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use crate::docker::{self, Ctx, Res};
 use crate::ops;
 use crate::report::Report;
 use crate::restore;
 
-/// What the last update did.
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
-#[serde(default)]
-pub struct LastUpdate {
-    pub from: String,
-    pub to: String,
-    /// UTC, `2026-12-20T03:12:09Z`.
-    pub at: String,
-    /// `updated`, `rolled back` (failed and put back in the same run), or `undone` (a
-    /// rollback afterwards).
-    pub result: String,
-    /// `hand` or `auto`.
-    pub by: String,
-    /// The services whose image changed.
-    pub recreated: Vec<String>,
-    /// The backup taken just before the update.
-    pub backup: Option<String>,
-    /// `count|highest` from `_sqlx_migrations`, before and after.
-    pub migrations_before: String,
-    pub migrations_after: String,
-    /// When `rollback` undid it.
-    pub undone_at: Option<String>,
-    /// Why the update failed, when it did.
-    pub message: String,
-}
-
-impl LastUpdate {
-    /// The update changed the database, so undoing it means restoring the backup.
-    pub fn ran_migrations(&self) -> bool {
-        self.migrations_before != self.migrations_after
-    }
-}
+pub use sovrel_setup::updates::{LastUpdate, days_from_civil, now_utc, parse_utc};
 
 fn dir(ctx: &Ctx) -> PathBuf {
     ctx.work.join(".sovrel")
@@ -67,13 +35,6 @@ fn record_file(ctx: &Ctx) -> PathBuf {
 }
 fn previous(ctx: &Ctx) -> PathBuf {
     dir(ctx).join("previous")
-}
-
-/// UTC now, as the logs write it.
-pub fn now_utc() -> String {
-    docker::capture(Command::new("date").args(["-u", "+%Y-%m-%dT%H:%M:%SZ"]))
-        .map(|s| s.trim().to_string())
-        .unwrap_or_default()
 }
 
 pub fn load(ctx: &Ctx) -> Option<LastUpdate> {
@@ -218,40 +179,8 @@ pub fn rollback_plan(ctx: &Ctx) -> Res<RollbackPlan> {
     })
 }
 
-/// Hours between `at` (`YYYY-MM-DDTHH:MM:SSZ`) and now.
 fn hours_since(at: &str) -> Option<i64> {
-    let then = parse_utc(at)?;
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .ok()?
-        .as_secs() as i64;
-    Some((now - then) / 3600)
-}
-
-/// `YYYY-MM-DDTHH:MM:SSZ` as seconds since 1970.
-pub fn parse_utc(at: &str) -> Option<i64> {
-    let b = at.as_bytes();
-    if b.len() != 20 || b[4] != b'-' || b[10] != b'T' || b[19] != b'Z' {
-        return None;
-    }
-    let n = |r: std::ops::Range<usize>| at.get(r)?.parse::<i64>().ok();
-    Some(
-        days_from_civil(n(0..4)?, n(5..7)?, n(8..10)?) * 86400
-            + n(11..13)? * 3600
-            + n(14..16)? * 60
-            + n(17..19)?,
-    )
-}
-
-/// Days since 1970-01-01 for a date in the proleptic Gregorian calendar.
-pub fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
-    let y = if m <= 2 { y - 1 } else { y };
-    let era = y.div_euclid(400);
-    let yoe = y - era * 400;
-    let mp = (m + 9) % 12;
-    let doy = (153 * mp + 2) / 5 + d - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    era * 146_097 + doe - 719_468
+    sovrel_setup::updates::hours_since(at)
 }
 
 /// Puts the release before the last update back. `key` is the backup secret key, needed when

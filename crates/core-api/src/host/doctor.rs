@@ -219,6 +219,71 @@ pub fn checks() -> Vec<Check> {
             "clock: not synchronised (timedatectl); EVE sign-in needs the right time",
         ),
     }
+    // The release, its units and updates.
+    if let Ok(site) = super::setup::installed_site() {
+        let hour = super::setup::installed_backup_hour().unwrap_or(3);
+        let stale: Vec<&str> = super::setup::unit_files(&site, hour)
+            .into_iter()
+            .filter(|(name, text)| {
+                std::fs::read_to_string(format!("{}/{name}", r::UNITS))
+                    .ok()
+                    .as_ref()
+                    != Some(text)
+            })
+            .map(|(name, _)| name)
+            .collect();
+        if stale.is_empty() {
+            ok(&mut v, "unit files: as this release writes them");
+        } else {
+            warn(
+                &mut v,
+                format!(
+                    "unit files: {} differ from what this release writes (sovrel setup puts them back)",
+                    stale.join(", ")
+                ),
+            );
+        }
+    }
+    let releases = super::release::on_disk();
+    ok(&mut v, format!("releases on disk: {}", releases.join(", ")));
+    match super::ops::load_record() {
+        Some(l) if l.result == "rolled back" => warn(
+            &mut v,
+            format!(
+                "last update: {} → {} failed and was rolled back at {}: {}",
+                l.from, l.to, l.at, l.message
+            ),
+        ),
+        Some(l) => ok(
+            &mut v,
+            format!(
+                "last update: {} → {}, {} ({}, {})",
+                l.from, l.to, l.result, l.by, l.at
+            ),
+        ),
+        None => {}
+    }
+    let policy = std::fs::read_to_string(super::ops::POLICY)
+        .ok()
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        .and_then(|j| j.get("policy")?.as_str().map(str::to_string))
+        .unwrap_or_else(|| "off".into());
+    let timer = sys::unit_enabled("sovrel-update.timer");
+    match (policy.as_str(), timer) {
+        ("off", false) => ok(&mut v, "automatic updates: off"),
+        ("off", true) => warn(
+            &mut v,
+            "automatic updates: off, but sovrel-update.timer is enabled (sovrel update policy off)",
+        ),
+        (p, true) => ok(&mut v, format!("automatic updates: {p}")),
+        (p, false) => warn(
+            &mut v,
+            format!(
+                "automatic updates: {p}, but sovrel-update.timer isn't enabled (sovrel update policy {p})"
+            ),
+        ),
+    }
+
     match sys::free_bytes(r::VAR) {
         Some(b) if b < 2 << 30 => fail(
             &mut v,
