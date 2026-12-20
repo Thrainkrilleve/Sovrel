@@ -81,7 +81,7 @@ docker run -d --name "$WEB" --network "$NET" -v "$WORK/www:/www:ro" \
     "$WEB_IMAGE" httpd -f -p 8000 -h /www >/dev/null
 
 # Run a command in the box; its output shown, its exit code kept.
-in() { docker exec -e DEBIAN_FRONTEND=noninteractive "$box" "$@"; }
+on_box() { docker exec -e DEBIAN_FRONTEND=noninteractive "$box" "$@"; }
 
 n=0
 for case_ in $CASES; do
@@ -105,7 +105,7 @@ EOF
         --tmpfs /run --tmpfs /run/lock "$tag" >/dev/null
     boxes+=("$box")
     for _ in $(seq 1 60); do
-        state=$(in systemctl is-system-running 2>/dev/null || true)
+        state=$(on_box systemctl is-system-running 2>/dev/null || true)
         case "$state" in running|degraded) break ;; esac
         sleep 1
     done
@@ -120,13 +120,13 @@ EOF
     esac
 
     step "$image: --dry-run changes nothing"
-    in sh -c "curl -fsSL http://$WEB:8000/install.sh | SOVREL_RELEASE_URL=http://$WEB:8000 sh -s -- --no-setup"
-    in env EVE_CLIENT_SECRET="$EVE_SECRET" sovrel setup --dry-run \
+    on_box sh -c "curl -fsSL http://$WEB:8000/install.sh | SOVREL_RELEASE_URL=http://$WEB:8000 sh -s -- --no-setup"
+    on_box env EVE_CLIENT_SECRET="$EVE_SECRET" sovrel setup --dry-run \
         --eve-client-id "$EVE_ID" --public-url "$url" --https "$https" </dev/null
-    if in test -e /etc/sovrel; then fail "--dry-run made /etc/sovrel"; fi
+    if on_box test -e /etc/sovrel; then fail "--dry-run made /etc/sovrel"; fi
 
     step "$image: install.sh hands over to sovrel setup"
-    in sh -c "curl -fsSL http://$WEB:8000/install.sh | EVE_CLIENT_ID=$EVE_ID EVE_CLIENT_SECRET=$EVE_SECRET \
+    on_box sh -c "curl -fsSL http://$WEB:8000/install.sh | EVE_CLIENT_ID=$EVE_ID EVE_CLIENT_SECRET=$EVE_SECRET \
         SOVREL_RELEASE_URL=http://$WEB:8000 sh -s -- --public-url $url --https $https --yes" \
         </dev/null | tee "$WORK/setup-$n.txt"
     grep -q "SAVE THESE NOW" "$WORK/setup-$n.txt" || fail "setup didn't show the keys to save"
@@ -134,58 +134,58 @@ EOF
     if grep -q "$EVE_SECRET" "$WORK/setup-$n.txt"; then fail "setup printed the EVE secret"; fi
 
     step "$image: the install"
-    in sovrel doctor
-    in sh -c 'ls /var/lib/sovrel/backups | grep -q "^sovrel-"' || fail "no first backup"
-    in sh -c 'stat -c "%a %U %G %n" /etc/sovrel/sovrel.env /etc/sovrel/backup.env /etc/sovrel/credentials /etc/sovrel/credentials/*'
+    on_box sovrel doctor
+    on_box sh -c 'ls /var/lib/sovrel/backups | grep -q "^sovrel-"' || fail "no first backup"
+    on_box sh -c 'stat -c "%a %U %G %n" /etc/sovrel/sovrel.env /etc/sovrel/backup.env /etc/sovrel/credentials /etc/sovrel/credentials/*'
     # Nothing secret in the settings Sovrel's user can read.
-    if in grep -Eq "$EVE_SECRET|VAULT_MASTER_KEYS|SETUP_TOKEN" /etc/sovrel/sovrel.env; then
+    if on_box grep -Eq "$EVE_SECRET|VAULT_MASTER_KEYS|SETUP_TOKEN" /etc/sovrel/sovrel.env; then
         fail "sovrel.env holds a secret"
     fi
-    if in grep -q AGE-SECRET-KEY /etc/sovrel/backup.env; then fail "backup.env holds the backup secret key"; fi
+    if on_box grep -q AGE-SECRET-KEY /etc/sovrel/backup.env; then fail "backup.env holds the backup secret key"; fi
     # The sovrel user is sovrel_app only: no password, and no way to be the schema owner.
-    in runuser -u sovrel -- psql -X -At "postgresql:///sovrel?host=/run/postgresql&user=sovrel_app" \
+    on_box runuser -u sovrel -- psql -X -At "postgresql:///sovrel?host=/run/postgresql&user=sovrel_app" \
         -c "SELECT current_user" | grep -qx sovrel_app || fail "the sovrel user can't sign in as sovrel_app"
-    if in runuser -u sovrel -- psql -X -At "postgresql:///sovrel?host=/run/postgresql&user=sovrel_owner" \
+    if on_box runuser -u sovrel -- psql -X -At "postgresql:///sovrel?host=/run/postgresql&user=sovrel_owner" \
         -c "SELECT 1" >/dev/null 2>&1; then
         fail "the sovrel user signed in as the schema owner"
     fi
-    if in runuser -u sovrel -- psql -X -At "postgresql:///sovrel?host=/run/postgresql&user=sovrel_app" \
+    if on_box runuser -u sovrel -- psql -X -At "postgresql:///sovrel?host=/run/postgresql&user=sovrel_app" \
         -c "CREATE TABLE setuptest (x int)" >/dev/null 2>&1; then
         fail "sovrel_app could create a table"
     fi
     # No TCP for a cluster setup made.
-    if in sh -c 'command -v ss >/dev/null && ss -ltn | grep -q ":5432 "'; then
+    if on_box sh -c 'command -v ss >/dev/null && ss -ltn | grep -q ":5432 "'; then
         fail "PostgreSQL listens on TCP"
     fi
     case "$https" in
         caddy)
-            in stat -c "%a %U %G" /run/sovrel/caddy | grep -qx "2750 sovrel caddy" || fail "the Caddy socket folder"
-            in curl -fsS --resolve sovrel.localhost:443:127.0.0.1 -k https://sovrel.localhost/api/v1/health \
+            on_box stat -c "%a %U %G" /run/sovrel/caddy | grep -qx "2750 sovrel caddy" || fail "the Caddy socket folder"
+            on_box curl -fsS --resolve sovrel.localhost:443:127.0.0.1 -k https://sovrel.localhost/api/v1/health \
                 || fail "Caddy doesn't reach Sovrel"
             ;;
         tunnel)
-            in stat -c "%a %U %G" /run/sovrel/tunnel | grep -qx "2750 sovrel sovrel-tunnel" || fail "the tunnel socket folder"
-            in test -x /usr/bin/cloudflared || fail "cloudflared isn't installed"
+            on_box stat -c "%a %U %G" /run/sovrel/tunnel | grep -qx "2750 sovrel sovrel-tunnel" || fail "the tunnel socket folder"
+            on_box test -x /usr/bin/cloudflared || fail "cloudflared isn't installed"
             ;;
     esac
 
     step "$image: running it again repairs, asks nothing and keeps the secrets"
-    before=$(in sh -c 'sha256sum /etc/sovrel/credentials/* /etc/sovrel/sovrel.env /etc/sovrel/backup.env')
-    in chmod 644 /etc/sovrel/credentials/vault-master-keys
-    in sovrel setup --yes </dev/null | tee "$WORK/repair-$n.txt"
+    before=$(on_box sh -c 'sha256sum /etc/sovrel/credentials/* /etc/sovrel/sovrel.env /etc/sovrel/backup.env')
+    on_box chmod 644 /etc/sovrel/credentials/vault-master-keys
+    on_box sovrel setup --yes </dev/null | tee "$WORK/repair-$n.txt"
     if grep -q "SAVE THESE NOW" "$WORK/repair-$n.txt"; then fail "the repair showed new keys"; fi
-    after=$(in sh -c 'sha256sum /etc/sovrel/credentials/* /etc/sovrel/sovrel.env /etc/sovrel/backup.env')
+    after=$(on_box sh -c 'sha256sum /etc/sovrel/credentials/* /etc/sovrel/sovrel.env /etc/sovrel/backup.env')
     [ "$before" = "$after" ] || fail "the repair changed a secret or a setting"
-    in stat -c "%a" /etc/sovrel/credentials/vault-master-keys | grep -qx 600 || fail "the repair didn't put the mode back"
-    in sovrel doctor
+    on_box stat -c "%a" /etc/sovrel/credentials/vault-master-keys | grep -qx 600 || fail "the repair didn't put the mode back"
+    on_box sovrel doctor
 
     step "$image: a restart keeps it up"
-    in systemctl restart sovrel
+    on_box systemctl restart sovrel
     for _ in $(seq 1 60); do
-        if in sh -c 'curl -fsS http://127.0.0.1:8080/api/v1/health >/dev/null'; then break; fi
+        if on_box sh -c 'curl -fsS http://127.0.0.1:8080/api/v1/health >/dev/null'; then break; fi
         sleep 1
     done
-    in curl -fsS http://127.0.0.1:8080/api/v1/health >/dev/null || fail "not healthy after a restart"
+    on_box curl -fsS http://127.0.0.1:8080/api/v1/health >/dev/null || fail "not healthy after a restart"
 
     docker rm -f "$box" >/dev/null
 done
