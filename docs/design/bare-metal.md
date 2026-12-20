@@ -3,7 +3,7 @@
 
 # Bare-metal install
 
-Status: **draft plan, 2026-12-20, with the full build plan.** Built so far: slice 1 (secrets from files) and slice 2 (migrations as a step). The decisions marked **Open** wait for
+Status: **draft plan, 2026-12-20, with the full build plan.** Built so far: slice 1 (secrets from files) and slice 2 (migrations as a step). Phase 0 spikes 0.1 and 0.5 are answered (see [Phase 0](#phase-0-check-the-unknowns-no-product-code)). The decisions marked **Open** wait for
 the owner. It extends [IT operations](it-operations.md), which defines the host commands and the
 update steps, [Installer](installer.md), which built the first of them for Docker, and
 [Keeping every component current](upgrades.md).
@@ -252,9 +252,8 @@ address:
 **Code change:** listeners from config (`LISTEN=unix:/run/sovrel/caddy.sock?trust=xff,…`), each
 with its own trust; axum 0.8 serves a `UnixListener`. Windows has no Unix-socket listener in
 Tokio, so it uses one loopback port per edge instead (see [Windows](#windows)). **To verify:** that a remotely managed
-tunnel (token from the dashboard) accepts a `unix:` origin. If it doesn't, the connector gets a
-dedicated loopback port, and the doc says plainly that local users can then spoof the tunnel's
-header. A single-purpose server has no other local users, so that's an acceptable fallback.
+tunnel (token from the dashboard) accepts a `unix:` origin. **Verified (spike 0.1):** it does, so
+the loopback-port fallback isn't needed on Linux.
 
 ### Backups
 
@@ -551,7 +550,7 @@ repository or past its vendor's support date.
 IT operations' open question 1, which bare metal makes concrete.
 
 **Open (D7): build Sigstore verification into `sovrel`, or require `cosign` on the host.**
-Recommended: built in, using the `sigstore` crate's bundle verification (Fulcio certificate,
+Recommended: built in, using `sigstore-verify` (sigstore-rust; chosen in spike 0.5) for bundle verification (Fulcio certificate,
 Rekor inclusion, the workflow identity and issuer), with tests against real bundles from our
 releases. `cosign` stays a documented manual check. The bootstrap script is the one place that
 can't use the built-in check before the binary exists; it verifies with `cosign` if present, and
@@ -617,6 +616,32 @@ Short experiments, each answered in this doc before the slice that depends on it
 | 0.4 | Does cloudflared's Windows service update itself? Does it take the token from a file? | Slice 13 | Read the source and try it |
 | 0.5 | Does the `sigstore` crate verify our existing `docker-compose.yml.sigstore.json` against the release identity? | Slice 4 (D7) | A small test program on the v0.6.8 assets |
 
+**0.1, answered (2026-12-20): yes.** A remotely managed tunnel was created through the API with the
+ingress service `unix:/sock/app.sock`. The API stored it as given; the connector, run with only its
+token, logged the configuration and served a public request over the socket (HTTP 200). The origin
+received `CF-Connecting-IP` and `X-Forwarded-For`, so per-socket trust works as planned. The test
+tunnel and its DNS record were deleted afterwards. Cloudflare's API reference lists `unix://` too;
+the docs use `unix:/path`, which is the form tested.
+
+**0.5, answered (2026-12-20): yes, with a different crate.** Both crates verified the v0.6.8
+`docker-compose.yml` against its bundle (Sigstore bundle v0.3) and refused a tampered file and a
+wrong identity:
+
+| | `sigstore-verify` 0.18 (sigstore-rust) | `sigstore` 0.16 (sigstore-rs) |
+|---|---|---|
+| Checks | Certificate chain, SCT, Rekor entry, identity and issuer; the result says which ran | The same, as one pass/fail |
+| Offline | Production trusted root built in; TUF refresh optional | Fetches the root through TUF |
+| Size | 183 crates, `aws-lc-rs`, no OpenSSL, builds on `windows-msvc` | 358 crates, marked "experimental" |
+| Identity | Exact match only; a prefix is checked on the result | Exact match |
+
+Slice 4 uses **`sigstore-verify`**, with the built-in root and an optional TUF refresh.
+
+**Found on the way:** releases made with the Release button (v0.6.6 to v0.6.8) are signed as
+`release.yml@refs/heads/main`, because the button runs the workflow on `main`; only tag pushes give
+`@refs/tags/v…`. The installer's `update` accepts only the tag form, so slice 4 (and a fix to the
+installer before then) must accept the identity the button produces, or the button must sign from
+the tag.
+
 ### Phase 1: foundations, shared with Docker
 
 | # | Slice | Delivers | Tested by | Size |
@@ -624,7 +649,7 @@ Short experiments, each answered in this doc before the slice that depends on it
 | 1 | **Secrets from files** (built) | Every secret readable from `$CREDENTIALS_DIRECTORY/<name>` or `<NAME>_FILE`, falling back to the variable. Docker can move secrets out of `.env` later | Unit tests for the order of precedence; Docker CI unchanged | S |
 | 2 | **Migrations as a step** (built: `core-api migrate`, Compose's `migrate` service) | `sovrel migrate` as the schema owner; the app starts without migrating and without the owner password (IT operations slice 2). The installer's `update` calls `migrate`. On start the app compares the schema with what it knows: older refuses ("run `sovrel migrate`"), newer refuses ("restore the pre-update backup, or update"), both with a clear message | Existing upgrade and installer-update tests; tests for a schema older and a schema newer than the binary; `rollback` after a migrating update still restores the backup and starts | M |
 | 3 | **Listeners and per-listener trust** | `LISTEN=` with several listeners, Unix sockets on Linux, ports on Windows, each with its own header trust. Docker defaults keep today's behaviour | Integration tests: each listener honours only its own header; a spoofed header on the others is ignored | M |
-| 4 | **Release verification library** | A small crate that checks a Sigstore bundle against the release workflow's identity, used later by `update` on both installs | Real bundles from past releases pass; a tampered file, another identity, and a wrong bundle fail | M |
+| 4 | **Release verification library** (on `sigstore-verify`, see 0.5) | A small crate that checks a Sigstore bundle against the release workflow's identity, used later by `update` on both installs | Real bundles from past releases pass; a tampered file, another identity, and a wrong bundle fail | M |
 | 5 | **Shared setup library** | The installer's questions, `.env` writing, key and setup-link generation moved into a crate both the installer and `sovrel setup` use | Installer tests unchanged and green | M |
 | 6 | **Backups in Rust** (D5) | `sovrel backup run/now/prune/fetch/health/list/export` and `restore`: `pg_dump`, `age`, S3 through a Rust client, the same status row and file names. The backup image switches to it | The existing backup round-trip job, plus: old script's files restore with the new code; S3 against MinIO; Discord notice against a stub | L |
 
@@ -693,5 +718,5 @@ Phase 0 ──┬─> 1, 2*, 3, 4, 5*, 6        (* after the current installer w
 | D4 | HTTPS | Caddy from its vendor, or the Cloudflare Tunnel (**decided 2026-12-20:** offered by setup on both). No ACME inside Sovrel |
 | D5 | Backups | Port `backup.sh` to Rust, shared with the Docker image |
 | D6 | OS-level updates | Linux: `unattended-upgrades` applies Postgres minors, Caddy and cloudflared. Windows: `sovrel components update` in the update window |
-| D7 | Signature checks | Built into `sovrel` (sigstore crate) |
+| D7 | Signature checks | Built into `sovrel` (`sigstore-verify`, spike 0.5) |
 | D8 | Windows code signing | Azure Artifact Signing if the owner qualifies, otherwise unsigned at first with the SmartScreen warning documented |
