@@ -5,6 +5,11 @@ edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
 
+[features]
+# Test builds only: `sovrel update` accepts an unsigned SHA256SUMS from SOVREL_RELEASES_URL, so
+# scripts/test-linux-update.sh can serve releases built from the tree. Releases never enable it.
+test-unsigned = []
+
 [dependencies]
 shared-models = { path = "../shared-models" }
 esi-engine = { path = "../esi-engine" }
@@ -60,6 +65,9 @@ toml.workspace = true
 [target.'cfg(unix)'.dependencies]
 # `sovrel setup` and `sovrel doctor` on a Linux host: geteuid and statvfs.
 libc = "0.2"
+# `sovrel update` on Linux: the release signature check, and the backup crate's Discord notice.
+sovrel-release-verify = { path = "../release-verify" }
+sovrel-backup = { path = "../backup" }
 
 [dev-dependencies]
 # Paused clocks for timing tests (buyback pricing deadline).
