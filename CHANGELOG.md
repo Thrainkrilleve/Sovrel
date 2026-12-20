@@ -7,6 +7,10 @@
 
 ### Added
 
+- **Release signatures checked in Rust** (`crates/release-verify`, bare-metal slice 4). It checks a
+  release file's Sigstore bundle offline, against Sigstore's built-in trusted root, and accepts only
+  the release workflow on a `v*` tag or on `main`. Tested on the real v0.6.6–v0.6.8 files. Nothing
+  uses it yet; `update` will, in place of calling cosign.
 - **Migrations are a step of their own.** `core-api migrate` applies them as the schema owner
   and exits; `docker-compose.yml` runs it as a one-off `migrate` service before `sovrel` starts,
   so the running app no longer holds the owner's password (`DATABASE_MIGRATE_URL` moved from

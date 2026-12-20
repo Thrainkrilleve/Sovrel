@@ -16,10 +16,11 @@ use crate::history;
 use crate::ops;
 use crate::report::Report;
 
-/// The release signing identity. Images, the installer and the compose file are signed by the
-/// release workflow, keyless, through GitHub's OIDC issuer. The workflow runs on a pushed `v*` tag
-/// (`@refs/tags/v…`) or from the Release button, which only runs on main (`@refs/heads/main`;
-/// v0.6.6 to v0.6.8 were released that way). A run on any other branch is refused.
+/// The release signing identity, the same rule as `release_verify::IDENTITY_REGEXP`. Images, the
+/// installer and the compose file are signed by the release workflow, keyless, through GitHub's
+/// OIDC issuer. The workflow runs on a pushed `v*` tag (`@refs/tags/v…`) or from the Release
+/// button, which only runs on main (`@refs/heads/main`; v0.6.6 to v0.6.8 were released that way).
+/// A run on any other branch is refused.
 const ISSUER: &str = "https://token.actions.githubusercontent.com";
 const IDENTITY: &str = r"^https://github\.com/Thrainkrilleve/Sovrel/\.github/workflows/release\.yml@refs/(heads/main|tags/v[0-9][^/]*)$";
 const OUR_IMAGES: &str = "ghcr.io/thrainkrilleve/";

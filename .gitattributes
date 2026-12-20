@@ -2,3 +2,5 @@
 # checkouts would otherwise make the same migration look modified to an existing database.
 * text=auto eol=lf
 *.docx binary
+# Signed release files: their bytes must match the signatures, so never convert line endings.
+crates/release-verify/tests/fixtures/** -text

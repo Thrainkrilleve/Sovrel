@@ -16,6 +16,8 @@ crates/
                   name resolution
   shared-models/  Shared SQLx / serde types
   addon-kit/      The sovrel-addon kit: templates, build, pack, sign, dev
+  installer/      The installer (the sovrel-installer image): setup, update, backups, doctor
+  release-verify/ Checks that a file was signed by the release workflow (Sigstore, offline)
 migrations/       SQLx migrations, applied by `core-api migrate`
 web/              React 19 + Vite + Tailwind 4 (built into core-api)
 examples/addons/  Example add-ons (hello, zkill-feed)
