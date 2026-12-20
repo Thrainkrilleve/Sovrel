@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Copy, RotateCcw, Terminal, Wrench } from "lucide-react";
 import { apiGet, apiSend, errorMessage } from "../lib/api";
 import { hasPermission, useMe } from "../lib/me";
+import { commandsFor, type Install } from "../lib/hostCommands";
 
 /** Mirrors `Overview` in crates/core-api/src/it.rs. */
 interface ItOverview {
@@ -16,6 +17,7 @@ interface ItOverview {
     commit: string | null;
     kind: "release" | "local" | "source";
   };
+  install: Install;
   /** Present when TUNNEL_METRICS_URL is set. */
   tunnel: {
     state: "connected" | "down" | "unreachable";
@@ -66,12 +68,16 @@ function when(iso: string | null): string {
   return iso ? new Date(iso).toLocaleString() : "never";
 }
 
-function buildText(b: ItOverview["build"]): string {
+function buildText(b: ItOverview["build"], install: Install): string {
   const kind =
     b.kind === "release"
-      ? "signed release image"
+      ? install === "bare-metal"
+        ? "signed release, Linux without Docker"
+        : "signed release image"
       : b.kind === "local"
-        ? "image built on this server"
+        ? install === "bare-metal"
+          ? "Linux build made outside the release workflow"
+          : "image built on this server"
         : "built from source";
   const commit = b.commit ? ` from ${b.commit.slice(0, 7)}` : "";
   return `${b.version}, ${kind}${commit}`;
@@ -257,7 +263,7 @@ export function ItOperations({ onChanged }: { onChanged: () => void }) {
           value={data.maintenance ? "on" : "off"}
           good={!data.maintenance}
         />
-        <Row label="Build" value={buildText(data.build)} />
+        <Row label="Build" value={buildText(data.build, data.install)} />
         {data.tunnel && (
           <Row
             label="Tunnel"
@@ -427,79 +433,9 @@ export function ItOperations({ onChanged }: { onChanged: () => void }) {
   );
 }
 
-/** The installer, run in the install folder (Linux shell; in PowerShell, ${PWD} works as is). */
-const INSTALLER =
-  'docker run --rm -it -v "${PWD}:/work" -v /var/run/docker.sock:/var/run/docker.sock ghcr.io/thrainkrilleve/sovrel-installer:latest';
-
-/** Host commands, run in the install folder. Restore, export and updates live here, not on the web. */
-const COMMANDS: { group: string; items: { what: string; cmd: string }[] }[] = [
-  {
-    group: "Installer (installs made with it)",
-    items: [
-      { what: "Menus for everything below", cmd: INSTALLER },
-      { what: "Check this install", cmd: `${INSTALLER} doctor` },
-      { what: "Update to the newest release", cmd: `${INSTALLER.replace("--rm -it", "--rm -it --pull always")} update` },
-      { what: "Undo the last update", cmd: `${INSTALLER} rollback` },
-      { what: "Automatic updates: patch releases, at night", cmd: `${INSTALLER} update policy patch --window 03:00-05:00` },
-      { what: "List the backups", cmd: `${INSTALLER} backup list` },
-      { what: "Copy a backup out, still encrypted", cmd: `${INSTALLER} backup export <file>.dump.age /mnt/usb` },
-      { what: "Restore a backup", cmd: `${INSTALLER} restore <file>.dump.age` },
-    ],
-  },
-  {
-    group: "Status and logs",
-    items: [
-      { what: "What's running", cmd: "docker compose ps" },
-      {
-        what: "Sovrel's log, last hour",
-        cmd: "docker compose logs --since 1h sovrel",
-      },
-      { what: "Follow Sovrel's log", cmd: "docker compose logs -f sovrel" },
-      { what: "Backup log", cmd: "docker compose logs backup" },
-      { what: "Tunnel log", cmd: "docker compose logs cloudflared" },
-    ],
-  },
-  {
-    group: "Backups",
-    items: [
-      {
-        what: "Back up now",
-        cmd: "docker compose exec backup sh /usr/local/bin/backup.sh now",
-      },
-      {
-        what: "Stop Sovrel before a restore",
-        cmd: "docker compose stop sovrel",
-      },
-      {
-        what: "Restore an encrypted backup",
-        cmd: "docker compose run --rm --no-deps -v /path/to/backup.key:/run/secrets/backup.key:ro --entrypoint /usr/local/bin/restore.sh backup /backups/<file>.dump.age",
-      },
-    ],
-  },
-  {
-    group: "Updates",
-    items: [
-      { what: "Get the new release", cmd: "docker compose pull" },
-      { what: "Start it", cmd: "docker compose up -d" },
-    ],
-  },
-  {
-    group: "Accounts",
-    items: [
-      {
-        what: "Local admin account",
-        cmd: "docker compose exec sovrel core-api admin status",
-      },
-      {
-        what: "Clear an admin's second factor",
-        cmd: 'docker compose exec sovrel core-api mfa-reset "Character Name"',
-      },
-    ],
-  },
-];
-
-/** A pop-out cheat sheet of today's host commands. */
-export function CommandSheet() {
+/** A pop-out cheat sheet of this install's host commands (lib/hostCommands.ts). */
+export function CommandSheet({ install }: { install: Install }) {
+  const sheet = commandsFor(install);
   const [copied, setCopied] = useState<string | null>(null);
   const copy = (cmd: string) => {
     void navigator.clipboard?.writeText(cmd).then(() => {
@@ -512,14 +448,8 @@ export function CommandSheet() {
       <summary className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-100">
         <Terminal className="h-4 w-4" /> Host commands
       </summary>
-      <p className="mt-2 text-xs text-slate-400">
-        Restores, backup copies and updates are done on the server, not here.
-        Run these in the folder that holds Sovrel&apos;s{" "}
-        <code>docker-compose.yml</code>, over SSH or on the server itself.
-        They&apos;re the same on Linux and Windows. Restoring a backup is step
-        by step in the Operations guide, under Backups.
-      </p>
-      {COMMANDS.map((g) => (
+      <p className="mt-2 text-xs text-slate-400">{sheet.intro}</p>
+      {sheet.groups.map((g) => (
         <div key={g.group} className="mt-3">
           <h3 className="mb-1 text-xs font-semibold text-slate-300">
             {g.group}

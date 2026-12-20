@@ -7,6 +7,13 @@
 
 ### Added
 
+- **The IT page and docs for Linux without Docker** (bare-metal slice 10, a preview). The IT
+  page knows whether Sovrel runs in Docker or on Linux without it: the build line says so, the
+  **Host commands** cheat sheet lists `sudo sovrel …` commands on a Linux install, and the
+  warnings and server messages name that install's commands. On a Linux install, `sovrel admin`,
+  `sovrel mfa-reset` and `sovrel superadmin` work as root with no settings to pass. The daily
+  usage report, when turned on, also sends the install kind (`docker`, `bare-metal` or
+  `other`). New guide: [Linux without Docker](docs/wiki/Linux.md), with the move from Docker.
 - **Operating a Linux install** (bare-metal slice 9, a preview). `sovrel update [VERSION]`
   checks the release's signature (built in, no `cosign` needed) and hash, backs up, takes a
   rollback copy, migrates with the new release and switches to it; if it doesn't come up, the

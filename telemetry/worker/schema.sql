@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS reports (
     install_id         TEXT    NOT NULL,
     day                TEXT    NOT NULL,  -- YYYY-MM-DD (UTC)
     version            TEXT    NOT NULL,
+    install            TEXT,              -- docker, bare-metal, other; NULL from schema 1 reports
     server_errors      INTEGER NOT NULL,
     job_failures       INTEGER NOT NULL,
     jobs_dead_lettered INTEGER NOT NULL,

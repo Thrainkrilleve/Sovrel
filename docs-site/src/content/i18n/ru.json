@@ -5,6 +5,7 @@
   "sidebar.overview": "Обзор",
   "sidebar.requirements": "Требования",
   "sidebar.installation": "Установка",
+  "sidebar.linux": "Linux без Docker",
   "sidebar.configuration": "Настройка",
   "sidebar.operations": "Эксплуатация",
   "sidebar.upgrading": "Обновление",

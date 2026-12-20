@@ -229,6 +229,15 @@ pub fn backups() -> Vec<Backup> {
 pub fn backup_now(out: &Out) -> Res<String> {
     out.say("    backing up the database");
     let before = backups().first().map(|b| b.name.clone());
+    // Backup names go down to the second, and a second backup within the same second would
+    // replace the first (and look like no backup at all). Wait for the next second.
+    for _ in 0..15 {
+        let stamp = sovrel_setup::updates::now_utc().replace(':', "");
+        if !before.as_deref().is_some_and(|b| b.contains(&stamp)) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
     sys::systemctl(&["start", "sovrel-backup.service"]).map_err(|e| {
         format!("the backup failed, so nothing was changed: {e}\n(journalctl -u sovrel-backup)")
     })?;

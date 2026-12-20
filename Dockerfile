@@ -53,6 +53,8 @@ RUN apt-get update \
 COPY --from=server /usr/local/bin/core-api /usr/local/bin/core-api
 USER sovrel
 ENV BIND_ADDR=0.0.0.0:8080
+# Which commands the IT page shows (crates/core-api/src/install.rs).
+ENV SOVREL_INSTALL=docker
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
   CMD ["/usr/local/bin/core-api", "--health"]

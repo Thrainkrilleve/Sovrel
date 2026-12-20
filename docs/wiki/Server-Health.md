@@ -46,7 +46,8 @@ Point an uptime monitor (UptimeRobot, Uptime Kuma, Healthchecks…) at `https://
 
 **Admin → IT** shows how the install is doing. It reads; restores, backup copies and updates are
 done on the server with the commands in this guide, never from a web page. Its **Host commands**
-section lists the common ones, ready to copy.
+section lists the common ones, ready to copy: Docker's, or on a [Linux install without
+Docker](Linux.md), the `sudo sovrel …` ones.
 
 > **v0.6.0.** The build line (version, commit, and whether the image is the signed release), the
 > tunnel connector's connection count, **Recent IT actions**, free space on the backup disk, and
@@ -60,7 +61,7 @@ section lists the common ones, ready to copy.
   attempts is listed under **Failed jobs** with its last error, and deleted after a week.
 - **Server:** the database schema (the newest migration applied), when the EVE static data was
   last checked, maintenance mode, and the build: its version, the commit it came from, and whether
-  it's the signed release image or an image built on the server. With a Cloudflare tunnel, also
+  it's a signed release (the image, or the Linux release without Docker) or built on the server. With a Cloudflare tunnel, also
   whether the connector is connected to Cloudflare, with how many connections, and how often it
   has restarted since Sovrel started.
 - **Recent IT actions:** the last ten uses of the actions below, and of maintenance mode on Admin →

@@ -21,10 +21,13 @@ const MAX_COUNT = 1_000_000_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const VERSION = /^[0-9A-Za-z.+-]{1,32}$/;
 const COUNT_KEYS = ["server_errors", "job_failures", "jobs_dead_lettered"] as const;
+const INSTALLS = ["docker", "bare-metal", "other"] as const;
 
 export interface Report {
   install_id: string;
   version: string;
+  /** Schema 2 and later; null from installs that still send schema 1. */
+  install: (typeof INSTALLS)[number] | null;
   counts: Record<(typeof COUNT_KEYS)[number], number>;
 }
 
@@ -39,8 +42,16 @@ const sameKeys = (o: Record<string, unknown>, keys: readonly string[]) => {
 
 /** Returns the report, or null when anything about it is unexpected. */
 export function parseReport(body: unknown): Report | null {
-  if (!isObject(body) || !sameKeys(body, ["schema", "install_id", "version", "counts"])) return null;
-  if (body.schema !== 1) return null;
+  if (!isObject(body)) return null;
+  // Schema 1 (up to Sovrel 0.6) has no install kind; schema 2 adds it.
+  if (body.schema === 1) {
+    if (!sameKeys(body, ["schema", "install_id", "version", "counts"])) return null;
+  } else if (body.schema === 2) {
+    if (!sameKeys(body, ["schema", "install_id", "version", "install", "counts"])) return null;
+    if (!INSTALLS.includes(body.install as (typeof INSTALLS)[number])) return null;
+  } else {
+    return null;
+  }
   if (typeof body.install_id !== "string" || !UUID.test(body.install_id)) return null;
   if (typeof body.version !== "string" || !VERSION.test(body.version)) return null;
   const counts = body.counts;
@@ -52,6 +63,7 @@ export function parseReport(body: unknown): Report | null {
   return {
     install_id: body.install_id,
     version: body.version,
+    install: body.schema === 2 ? (body.install as Report["install"]) : null,
     counts: counts as Report["counts"],
   };
 }
@@ -77,10 +89,11 @@ export default {
 
     const now = new Date().toISOString();
     await env.DB.prepare(
-      `INSERT INTO reports (install_id, day, version, server_errors, job_failures, jobs_dead_lettered, received_at)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+      `INSERT INTO reports (install_id, day, version, install, server_errors, job_failures, jobs_dead_lettered, received_at)
+       VALUES (?1, ?2, ?3, ?8, ?4, ?5, ?6, ?7)
        ON CONFLICT (install_id, day) DO UPDATE SET
          version = excluded.version,
+         install = excluded.install,
          server_errors = excluded.server_errors,
          job_failures = excluded.job_failures,
          jobs_dead_lettered = excluded.jobs_dead_lettered,
@@ -94,6 +107,7 @@ export default {
         report.counts.job_failures,
         report.counts.jobs_dead_lettered,
         now,
+        report.install,
       )
       .run();
     return reply(204);

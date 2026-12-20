@@ -27,6 +27,7 @@ mod groups;
 mod home;
 mod host;
 mod hr_snapshot;
+mod install;
 mod installer_update;
 mod it;
 mod jobs;
@@ -257,6 +258,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if std::env::args().nth(1).as_deref() == Some("doctor") {
         let args: Vec<String> = std::env::args().skip(2).collect();
         std::process::exit(host::doctor_main(&args));
+    }
+    if matches!(
+        std::env::args().nth(1).as_deref(),
+        Some("admin" | "mfa-reset" | "superadmin")
+    ) {
+        // On a Linux install, root reaches the database the way `sovrel update` does.
+        for (k, v) in host::account_env() {
+            // SAFETY: no other thread exists yet; the runtime starts below.
+            unsafe { std::env::set_var(k, v) }
+        }
     }
     if std::env::args().nth(1).as_deref() == Some("addon") {
         let args: Vec<String> = std::env::args().skip(2).collect();

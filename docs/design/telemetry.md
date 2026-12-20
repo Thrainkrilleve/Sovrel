@@ -29,9 +29,10 @@ answers those three questions and nothing else.
 
 ```json
 {
-  "schema": 1,
+  "schema": 2,
   "install_id": "5f0c6c1e-8a43-4f61-9d3c-2a7b9b4f2c11",
   "version": "0.2.0",
+  "install": "docker",
   "counts": {
     "server_errors": 0,
     "job_failures": 3,
@@ -44,6 +45,7 @@ answers those three questions and nothing else.
 |---|---|
 | `install_id` | Random UUID made the first time telemetry is turned on, kept in `system_config`. Not derived from anything about the install. Turning telemetry off and on again keeps it. |
 | `version` | `CARGO_PKG_VERSION` of the running `core-api`. |
+| `install` | `docker`, `bare-metal` or `other`: how Sovrel is installed (`SOVREL_INSTALL`, set by the image and by the unit `sovrel setup` writes). Added in schema 2; the receiver still takes schema 1 without it. |
 | `server_errors` | Responses with a 5xx status since the last report. |
 | `job_failures` | Background job attempts that returned an error since the last report. |
 | `jobs_dead_lettered` | Jobs that ran out of retries in the last 24 hours (from `background_jobs.failed_at`). |
@@ -88,7 +90,7 @@ A Cloudflare Worker with a D1 database.
   bad UUID or a count outside 0–1,000,000,000 gets `400`.
 - One row per install per UTC day (`INSERT … ON CONFLICT DO UPDATE`), so a chatty or replayed
   install can't inflate the numbers beyond one row a day.
-- Stored: install ID, day, version, the three counts, time received. Not stored: IP address,
+- Stored: install ID, day, version, install kind, the three counts, time received. Not stored: IP address,
   headers, country. Workers logs stay off.
 - A daily cron deletes reports older than a year.
 - Anyone can post a fake report. The numbers are a guide, not an audit.

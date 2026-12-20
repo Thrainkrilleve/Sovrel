@@ -158,6 +158,10 @@ jobs:
         if: steps.scope.outputs.run == 'true'
         run: npm run i18n:check
 
+      - name: Cheat sheet per install kind
+        if: steps.scope.outputs.run == 'true'
+        run: npm test
+
       - name: Type-check and build
         if: steps.scope.outputs.run == 'true'
         run: npm run build

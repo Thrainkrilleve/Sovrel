@@ -183,6 +183,7 @@ pub fn sovrel_service(site: &Site) -> String {
          User={USER}\n\
          Group={USER}\n\
          EnvironmentFile={ENV_FILE}\n\
+         Environment=SOVREL_INSTALL=bare-metal\n\
          LoadCredential={CRED_VAULT}:{CREDS}/{CRED_VAULT}\n\
          LoadCredential={CRED_EVE_SECRET}:{CREDS}/{CRED_EVE_SECRET}\n\
          LoadCredential={CRED_SETUP_TOKEN}:{CREDS}/{CRED_SETUP_TOKEN}\n\

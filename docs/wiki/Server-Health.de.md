@@ -45,7 +45,8 @@ Richte einen Uptime-Monitor (UptimeRobot, Uptime Kuma, Healthchecks…) auf `htt
 
 **Admin → IT** zeigt, wie es der Installation geht. Sie liest nur; Wiederherstellungen,
 Backup-Kopien und Updates laufen auf dem Server mit den Befehlen aus dieser Anleitung, nie über
-eine Webseite. Ihr Abschnitt **Host commands** listet die gängigen, zum Kopieren bereit.
+eine Webseite. Ihr Abschnitt **Host commands** listet die gängigen, zum Kopieren bereit:
+die für Docker oder, bei [Linux ohne Docker](Linux.md), die `sudo sovrel …`-Befehle.
 
 > **v0.6.0.** Die Build-Zeile, der Verbindungsstatus des Tunnels, **Recent IT actions**, der freie
 > Platz auf der Backup-Platte und ob das letzte Backup verschlüsselt und extern kopiert wurde,

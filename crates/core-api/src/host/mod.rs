@@ -78,3 +78,49 @@ pub fn operate_main(command: &str, args: &[String]) -> i32 {
         2
     }
 }
+
+/// What `admin`, `mfa-reset` and `superadmin` need on a Linux install made by `sovrel setup`, when
+/// root runs them without their own settings: the database as its owner over the socket (root's
+/// `peer` mapping), the vault key's credential file, and `PUBLIC_URL`. Returns the variables to
+/// set; nothing on Docker, for other users, or when `DATABASE_URL` is already given.
+pub fn account_env() -> Vec<(&'static str, String)> {
+    #[cfg(unix)]
+    {
+        let given = |k: &str| {
+            std::env::var_os(k).is_some() || std::env::var_os(format!("{k}_FILE")).is_some()
+        };
+        if !sys::is_root() || given("DATABASE_URL") {
+            return Vec::new();
+        }
+        let Ok(text) = std::fs::read_to_string(render::ENV_FILE) else {
+            return Vec::new();
+        };
+        let Ok(port) = ops::pg_port() else {
+            return Vec::new();
+        };
+        let mut v = vec![
+            (
+                "DATABASE_URL",
+                render::database_url(render::OWNER_ROLE, port),
+            ),
+            // So the commands' own hints name `sudo sovrel …`, as the service's unit does.
+            ("SOVREL_INSTALL", "bare-metal".to_string()),
+        ];
+        if !given("VAULT_MASTER_KEYS") {
+            v.push((
+                "VAULT_MASTER_KEYS_FILE",
+                format!("{}/{}", render::CREDS, render::CRED_VAULT),
+            ));
+        }
+        if std::env::var_os("PUBLIC_URL").is_none()
+            && let Some(url) = sovrel_setup::envfile::get(&text, "PUBLIC_URL")
+        {
+            v.push(("PUBLIC_URL", url));
+        }
+        v
+    }
+    #[cfg(not(unix))]
+    {
+        Vec::new()
+    }
+}
