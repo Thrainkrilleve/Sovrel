@@ -18,9 +18,9 @@ name = "release_verify"
 
 [dependencies]
 # sigstore-rust, chosen in spike 0.5 (docs/design/bare-metal.md): verification only, no HTTP
-# client and no async runtime with default features, and Sigstore's production trusted root
+# client and no async runtime (the TUF feature is off), and Sigstore's production trusted root
 # built in. Crypto through aws-lc-rs.
-sigstore-trust-root = "0.18"
+sigstore-trust-root = { version = "0.18", default-features = false, features = ["aws-lc-rs"] }
 sigstore-types = "0.18"
 sigstore-verify = "0.18"
 thiserror.workspace = true
