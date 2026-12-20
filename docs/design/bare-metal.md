@@ -461,7 +461,10 @@ the installer image also uses. What changed from the plan above, and what it doe
   variables `init` reads (`sovrel setup --help`), or `--web`: a page on `127.0.0.1` only, opened
   by a token link that becomes a cookie, refusing other `Host` names and cross-site posts. From
   another computer: `ssh -L 9000:127.0.0.1:9000 <host>`. `install.sh` hands setup the terminal
-  (`/dev/tty`) when it runs as `curl … | sudo sh`. Discord and the off-site copy aren't asked;
+  (`/dev/tty`) when it runs as `curl … | sudo sh`, and passes on any option it doesn't know
+  itself, so a scripted install is one line: `curl … | sudo sh -s -- --https caddy --public-url
+  https://auth.example.com --yes` (with `EVE_CLIENT_ID` and `EVE_CLIENT_SECRET` in the
+  environment). `--yes` asks nothing: optional answers stay empty and defaults apply. Discord and the off-site copy aren't asked;
   `backup.env` has the `BACKUP_S3_*` lines ready to fill in.
 - **Plan first.** Every run prints its plan (repositories with their key fingerprints, packages,
   users, files, units). `--dry-run` stops there; otherwise it asks before changing anything,

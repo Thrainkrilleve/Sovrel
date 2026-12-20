@@ -47,7 +47,7 @@ Other options:
   --port PORT                       Sovrel's local port on 127.0.0.1 (8080)
   --backup-hour HOUR                the daily backup's hour, 0 to 23 (3)
   --web-port PORT                   the setup page's port (9000)
-  -y, --yes                         don't ask before installing
+  -y, --yes                         ask nothing: no confirmation, defaults for the rest
   --dry-run                         check and show the plan only
 ";
 
@@ -313,11 +313,21 @@ pub fn check_host(dry_run: bool, first: bool, https: Option<Https>, port: u16) -
 // ---------------------------------------------------------------------------------------------
 
 /// Questions in the terminal. Without one, it says which flags to give.
-struct Tty;
+struct Tty {
+    /// `--yes`: ask nothing, even with a terminal.
+    quiet: bool,
+}
 
 impl Ask for Tty {
     fn ask(&mut self, q: &Question) -> Result<String, String> {
-        if !std::io::stdin().is_terminal() {
+        if self.quiet || !std::io::stdin().is_terminal() {
+            // A script gives what it needs; the rest takes its default or stays empty.
+            if let Some(d) = &q.default {
+                return Ok(d.clone());
+            }
+            if q.optional {
+                return Ok(String::new());
+            }
             return Err(format!(
                 "{} isn't given and there's no terminal to ask in. Give it as a flag (sovrel setup --help), or use --web",
                 q.key
@@ -766,6 +776,12 @@ pub fn steps(d: &Decided) -> Vec<Step> {
                 if !sys::exists(&path) {
                     return Err(format!("{path} is missing; Sovrel can't start without it"));
                 }
+                // Kept as it is; only its owner and mode are put right.
+                sys::write_file(&path, b"", "root", "root", 0o600, false)?;
+            }
+            let tunnel = format!("{}/{}", r::CREDS, r::CRED_TUNNEL);
+            if sys::exists(&tunnel) {
+                sys::write_file(&tunnel, b"", "root", "root", 0o600, false)?;
             }
             let env = r::Site {
                 pg_port: cx.pg_port,
@@ -958,9 +974,10 @@ fn postgres(cx: &mut Ctx) -> Res<()> {
             "show",
             "-s",
             "listen_addresses",
-        ]))
-        .unwrap_or_default();
-        if !now.trim().trim_matches('\'').is_empty() {
+        ]));
+        // Not set in the file (an error here) means the default, `localhost`.
+        let off = now.is_ok_and(|v| v.trim().trim_matches('\'').is_empty());
+        if !off {
             sys::run(Command::new("pg_conftool").args([
                 &major.to_string(),
                 "main",
@@ -1321,7 +1338,7 @@ pub fn main(args: &[String]) -> i32 {
 }
 
 fn run_terminal(o: &Options, out: &Out) -> Res<()> {
-    let mut d = decide(o, &mut Tty, out)?;
+    let mut d = decide(o, &mut Tty { quiet: o.yes }, out)?;
     let c = check_host(o.dry_run, d.first, Some(d.site.https), d.site.port);
     d.codename = c.codename.clone();
     for w in &c.warnings {
