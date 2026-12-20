@@ -17,6 +17,7 @@ interface AdminHealth {
   affiliation_interval_minutes: number;
   affiliation_worst_case_minutes: number;
   edge_diagnostics: {
+    listener?: string | null;
     peer_ip: string | null;
     resolved_client_ip: string | null;
     detected_proto: string;
@@ -183,7 +184,14 @@ function HealthView({ data }: { data: AdminHealth }) {
       </Section>
 
       <Section title="Network edge (this request)">
-        <Row label="Connecting peer" value={edge.peer_ip ?? "unknown"} />
+        {edge.listener && <Row label="Listener" value={edge.listener} />}
+        <Row
+          label="Connecting peer"
+          value={
+            edge.peer_ip ??
+            (edge.listener?.startsWith("unix:") ? "a program on this server (Unix socket)" : "unknown")
+          }
+        />
         <Row label="Resolved client IP" value={edge.resolved_client_ip ?? "unknown"} />
         <Row label="Detected protocol" value={edge.detected_proto} />
         <Row label="Peer is a trusted proxy" value={edge.peer_is_trusted_proxy ? "yes" : "no"} />

@@ -113,13 +113,25 @@ pub fn tunnel_target(tunnel_id: &str) -> String {
 }
 
 /// Where the connector should send traffic. `TUNNEL_ORIGIN` wins (compose sets
-/// `http://sovrel:8080`); otherwise the bind address, which is loopback when Sovrel listens
-/// on every interface.
+/// `http://sovrel:8080`); then the listener with `trust=cf` (a `unix:` socket on Linux, which a
+/// remotely managed tunnel accepts); otherwise the first TCP listener, on loopback when Sovrel
+/// listens on every interface.
 pub fn service_origin(config: &crate::config::AppConfig) -> String {
+    use crate::listen::Trust;
     config
         .tunnel_origin
         .clone()
-        .filter(|s| s.starts_with("http://") || s.starts_with("https://"))
+        .filter(|s| {
+            s.starts_with("http://") || s.starts_with("https://") || s.starts_with("unix:/")
+        })
+        .or_else(|| {
+            config
+                .listen
+                .iter()
+                .find(|l| l.trust == Trust::Cloudflare)
+                .or_else(|| config.listen.iter().find(|l| !l.is_unix()))
+                .map(crate::listen::Listen::tunnel_origin)
+        })
         .unwrap_or_else(|| origin_for(&config.bind_addr))
 }
 

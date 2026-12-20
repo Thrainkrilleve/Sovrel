@@ -47,6 +47,7 @@ Sovrel 从环境变量读取设置。使用 Docker Compose 时，把它们写在
 | `PUBLIC_URL` | **是** | — | 飞行员使用的确切地址（本地测试用 `http://localhost:8080`），末尾不带斜杠。它决定 SSO 回调（`PUBLIC_URL/sso/callback`）、OIDC issuer、安全 cookie（以 `https://` 开头时开启），以及登出和同意时的跨站检查。 |
 | `SOURCE_URL` | 否 | `https://github.com/Thrainkrilleve/Sovrel` | 网页界面中链接的仓库，让使用这个安装的人可以获取其源代码（AGPL 第 13 条）。必须是不含用户名和密码的 `http` 或 `https` URL。否则该值会被忽略。 |
 | `BIND_ADDR` | 否 | 由 Compose 设置 | Sovrel 在容器内监听的地址和端口。Compose 设为 `0.0.0.0:8080`，并只在 `127.0.0.1` 上发布端口（见 `SOVREL_PORT`）。 |
+| `LISTEN` | 否 | 未设置 | 裸机安装（预览）。逗号分隔的监听器，每个都有自己信任的请求头，取代 `BIND_ADDR`：`unix:/run/sovrel/caddy.sock?trust=xff,unix:/run/sovrel/tunnel.sock?trust=cf,127.0.0.1:8080`。`trust=proxies`（TCP 的默认值）按现在的方式使用 `TRUSTED_PROXIES`；`none`（套接字的默认值）不信任任何请求头；`xff` 从 `X-Forwarded-For` 取客户端，`cf` 从 `CF-Connecting-IP` 取，各自忽略另一个。TCP 上的 `xff` 和 `cf` 需要回环地址。`mode=660`（八进制）设置套接字权限。除非设置了 `TUNNEL_ORIGIN`，隧道的源地址跟随 `cf` 监听器。Docker 不使用它。 |
 | `TRUSTED_PROXIES` | 否 | 由 Compose 设置 | 允许设置 `X-Forwarded-For` / `X-Forwarded-Proto` 的 IP 范围（CIDR），用逗号分隔。Compose 信任回环地址、内置的 Caddy（`172.31.250.10`）和 `cloudflared` 连接器（`172.31.250.11`），再加上 `TRUSTED_PROXIES_EXTRA`。条目可以是单个地址（`10.0.0.5` 表示 `10.0.0.5/32`）。 |
 | `TRUSTED_PROXIES_EXTRA` | 否 | 空 | Docker Compose：为你自己的代理添加到 `TRUSTED_PROXIES` 的地址或范围，用逗号分隔。见[安装，方案 C](Installation.md#option-c-a-reverse-proxy-you-already-run)。 |
 | `TRUST_CLOUDFLARE_IPS` | 否 | `false` | 流量经由 Cloudflare 到达时设为 `true`。这样 Sovrel 会信任 `CF-Connecting-IP` 作为真实的客户端 IP，并每天更新 Cloudflare 公布的 IP 范围。 |
