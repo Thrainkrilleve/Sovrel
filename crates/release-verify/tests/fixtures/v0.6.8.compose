@@ -1,0 +1,276 @@
+# SPDX-FileCopyrightText: 2026 Thrainkrilleve
+# SPDX-License-Identifier: AGPL-3.0-only
+
+# Sovrel with Docker Compose. See docs/wiki/Installation.md. Needs Docker Compose 2.23.1 or
+# newer (the inline `configs:` entry below).
+#
+# This is a release's copy: every image is pulled and pinned by digest, and no checkout is
+# needed. The release workflow made it from the repository's docker-compose.yml and signed it
+# (docker-compose.yml.sigstore.json on the release page). To update, run the next release's
+# installer with `upgrade` in this folder (docs/wiki/Upgrading.md).
+#
+# COMPOSE_PROFILES=caddy in .env adds Caddy with automatic HTTPS for SOVREL_DOMAIN.
+# Cloudflare Tunnel is a separate service (no compose profile). Set CLOUDFLARE_TUNNEL_TOKEN
+# to the connector token from the dashboard install command (the long eyJ... string, not the
+# tunnel id). The public hostname's service must be http://sovrel:8080. An empty token leaves
+# the connector idle.
+#
+# Image tags are pinned on purpose: change them deliberately, not by accident on a pull.
+# The three ghcr.io/thrainkrilleve tags below must name the same release (the release
+# workflow checks).
+
+name: sovrel
+
+services:
+  postgres:
+    # Postgres 18. This major's data lives in 18/docker under the volume mount. A new major
+    # can't read that folder. Don't change the major by editing this tag alone.
+    image: postgres:18.7-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: sovrel_owner
+      POSTGRES_DB: sovrel
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (letters and digits only)}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?Set POSTGRES_APP_PASSWORD in .env (letters and digits only)}
+    volumes:
+      # One mount for the data directory. Postgres 18 keeps this major's files in 18/docker.
+      - pgdata:/var/lib/postgresql
+    # Creates the role Sovrel connects as, on the first start of an empty volume. The text is
+    # docker/postgres/init-app-role.sh with each $ written $$ (CI checks they match).
+    configs:
+      - source: init_app_role
+        target: /docker-entrypoint-initdb.d/10-app-role.sh
+    # No ports: Postgres is only reachable on the sovrel network.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sovrel_owner -d sovrel"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks:
+      - internal
+
+  sovrel:
+    image: ${SOVREL_IMAGE:-ghcr.io/thrainkrilleve/sovrel:v0.6.8@sha256:f06338a6b615dff6d884584e8ae32cb0a6124205573a210e1d838bd2e3e38622}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://sovrel_app:${POSTGRES_APP_PASSWORD}@postgres:5432/sovrel
+      DATABASE_MIGRATE_URL: postgres://sovrel_owner:${POSTGRES_PASSWORD}@postgres:5432/sovrel
+      VAULT_MASTER_KEYS: ${VAULT_MASTER_KEYS:?Set VAULT_MASTER_KEYS in .env (see .env.example) and back it up}
+      EVE_CLIENT_ID: ${EVE_CLIENT_ID:?Set EVE_CLIENT_ID in .env (developers.eveonline.com)}
+      EVE_CLIENT_SECRET: ${EVE_CLIENT_SECRET:?Set EVE_CLIENT_SECRET in .env (developers.eveonline.com)}
+      PUBLIC_URL: ${PUBLIC_URL:?Set PUBLIC_URL in .env (the address pilots use)}
+      # The one-time setup link that makes the first superadmin (init writes it).
+      SOVREL_SETUP_TOKEN: ${SOVREL_SETUP_TOKEN:-}
+      SOURCE_URL: ${SOURCE_URL:-https://github.com/Thrainkrilleve/Sovrel}
+      BIND_ADDR: 0.0.0.0:8080
+      # Caddy (.10) and the cloudflared connector (.11) may set forwarding headers. Not the
+      # whole network: connections to the published port arrive from the network's gateway.
+      # TRUSTED_PROXIES_EXTRA adds a proxy of your own, such as nginx on this host (Admin → IT
+      # shows its address as "Connecting peer").
+      TRUSTED_PROXIES: 127.0.0.1/32,${SOVREL_EDGE_NET:-172.31.250}.10/32,${SOVREL_EDGE_NET:-172.31.250}.11/32,${TRUSTED_PROXIES_EXTRA:-}
+      # CF-Connecting-IP is accepted from the connector, not from Caddy (.10).
+      CF_HEADER_PEERS: 127.0.0.1/32,::1/128,${SOVREL_EDGE_NET:-172.31.250}.11/32
+      # Set when a connector token is configured. The token itself is not passed in.
+      TUNNEL_CONNECTOR: ${CLOUDFLARE_TUNNEL_TOKEN:+external}
+      TUNNEL_ORIGIN: http://sovrel:8080
+      # Where the IT page asks the connector whether it's connected (its /ready).
+      TUNNEL_METRICS_URL: ${CLOUDFLARE_TUNNEL_TOKEN:+http://cloudflared:20241}
+      TRUST_CLOUDFLARE_IPS: ${TRUST_CLOUDFLARE_IPS:-false}
+      HSTS_INCLUDE_SUBDOMAINS: ${HSTS_INCLUDE_SUBDOMAINS:-false}
+      CONSENT_POLICY_VERSION: ${CONSENT_POLICY_VERSION:-4}
+      AFFILIATION_INTERVAL_MINUTES: ${AFFILIATION_INTERVAL_MINUTES:-}
+      DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:-}
+      DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:-}
+      DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN:-}
+      DISCORD_GUILD_ID: ${DISCORD_GUILD_ID:-}
+      DISCORD_SET_NICKNAMES: ${DISCORD_SET_NICKNAMES:-true}
+      # Empty uses Sovrel's defaults (30, 120, 60, 60 per minute).
+      OIDC_AUTHORIZE_PER_MINUTE: ${OIDC_AUTHORIZE_PER_MINUTE:-}
+      OIDC_TOKEN_PER_MINUTE: ${OIDC_TOKEN_PER_MINUTE:-}
+      OIDC_TOKEN_IP_PER_MINUTE: ${OIDC_TOKEN_IP_PER_MINUTE:-}
+      OIDC_JWKS_PER_MINUTE: ${OIDC_JWKS_PER_MINUTE:-}
+      # Empty: the project's receiver. "off" disables the report for this install.
+      TELEMETRY_URL: ${TELEMETRY_URL:-}
+      # "off" stops the daily check for a newer Sovrel release.
+      UPDATE_CHECK: ${UPDATE_CHECK:-on}
+      # Optional background-check thresholds. Set them on Admin → Background Checks.
+      # A value saved on the page wins over these. Unset keys use the starting values.
+      REPORTER_THRESHOLDS_FILE: ${REPORTER_THRESHOLDS_FILE:-}
+      REPORTER_THRESHOLD_ISK_MEDIUM_AMOUNT: ${REPORTER_THRESHOLD_ISK_MEDIUM_AMOUNT:-}
+      REPORTER_THRESHOLD_HOSTILE_STANDING_MAX: ${REPORTER_THRESHOLD_HOSTILE_STANDING_MAX:-}
+      REPORTER_THRESHOLD_FRIENDLY_STANDING_MIN: ${REPORTER_THRESHOLD_FRIENDLY_STANDING_MIN:-}
+      REPORTER_THRESHOLD_HOSTILE_MAIL_DAYS: ${REPORTER_THRESHOLD_HOSTILE_MAIL_DAYS:-}
+      REPORTER_THRESHOLD_MEMBER_REPORT_DAYS: ${REPORTER_THRESHOLD_MEMBER_REPORT_DAYS:-}
+      REPORTER_THRESHOLD_APPLICANT_BACKGROUND_DAYS: ${REPORTER_THRESHOLD_APPLICANT_BACKGROUND_DAYS:-}
+      REPORTER_THRESHOLD_CORP_HOP_DAYS: ${REPORTER_THRESHOLD_CORP_HOP_DAYS:-}
+      REPORTER_THRESHOLD_LOOKUP_BATCH: ${REPORTER_THRESHOLD_LOOKUP_BATCH:-}
+      REPORTER_THRESHOLD_LOOKUP_REFRESH_DAYS: ${REPORTER_THRESHOLD_LOOKUP_REFRESH_DAYS:-}
+      REPORTER_THRESHOLD_CORP_CLUSTER_MIN_CHARACTERS: ${REPORTER_THRESHOLD_CORP_CLUSTER_MIN_CHARACTERS:-}
+      RUST_LOG: ${RUST_LOG:-core_api=info,esi_engine=info,tower_http=info,sqlx=warn}
+    ports:
+      # This machine only. Put Caddy or a tunnel in front for anything else.
+      - "127.0.0.1:${SOVREL_PORT:-8080}:8080"
+    user: "10001:10001"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    networks:
+      - internal
+      - edge
+
+  # Daily database backups into BACKUP_DIR (./backups by default). Each dump is checked,
+  # encrypted to BACKUP_AGE_RECIPIENT, and pruned. An optional S3-compatible copy
+  # (Cloudflare R2 included) uploads only the encrypted file. The age secret key and
+  # VAULT_MASTER_KEYS both stay off the server. See docs/wiki/Backups.md.
+  # A checkout builds it here; a release's compose file pulls the signed image instead.
+  # Keep its Postgres tag identical to `postgres` above.
+  backup:
+    image: ghcr.io/thrainkrilleve/sovrel-backup:v0.6.8@sha256:c8fac27d24e7c8c1a31e02c8c55750a3778068c97eb650874f524f203c0fd94e
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGUSER: sovrel_owner
+      PGDATABASE: sovrel
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      # Used only when a restore creates a missing sovrel_app role. The owner password
+      # above can already do that; this sets the role's password to the one Sovrel uses.
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?Set POSTGRES_APP_PASSWORD in .env (letters and digits only)}
+      BACKUP_HOUR: ${BACKUP_HOUR:-3}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:-}
+      BACKUP_AGE_RECIPIENT_FILE: ${BACKUP_AGE_RECIPIENT_FILE:-}
+      BACKUP_ALLOW_PLAINTEXT: ${BACKUP_ALLOW_PLAINTEXT:-}
+      BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}
+      BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-}
+      BACKUP_S3_PREFIX: ${BACKUP_S3_PREFIX:-}
+      BACKUP_S3_REGION: ${BACKUP_S3_REGION:-auto}
+      BACKUP_S3_ACCESS_KEY_ID: ${BACKUP_S3_ACCESS_KEY_ID:-}
+      BACKUP_S3_SECRET_ACCESS_KEY: ${BACKUP_S3_SECRET_ACCESS_KEY:-}
+      BACKUP_S3_KEEP_DAYS: ${BACKUP_S3_KEEP_DAYS:-}
+      BACKUP_S3_KEEP_COUNT: ${BACKUP_S3_KEEP_COUNT:-}
+      BACKUP_S3_ALLOW_HTTP: ${BACKUP_S3_ALLOW_HTTP:-}
+      OPS_DISCORD_WEBHOOK: ${OPS_DISCORD_WEBHOOK:-}
+    volumes:
+      - ${BACKUP_DIR:-./backups}:/backups
+    # Unhealthy when encryption is not set up, the last run failed, or the newest daily
+    # backup is over 36 hours old. A new install with a key and no backup yet is healthy.
+    healthcheck:
+      test: ["CMD", "/bin/sh", "/usr/local/bin/backup.sh", "health"]
+      interval: 1m
+      timeout: 10s
+      retries: 2
+      start_period: 2m
+    # Runs as root with no capabilities except writing into the backup folder, whoever owns it.
+    # Dumps are written readable by their owner only.
+    read_only: true
+    cap_drop:
+      - ALL
+    cap_add:
+      - DAC_OVERRIDE
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    networks:
+      - internal
+
+  # Connector only. No vault key, no database password, no Discord token.
+  # Edge network only: it can reach sovrel and cannot reach Postgres.
+  cloudflared:
+    image: ghcr.io/thrainkrilleve/sovrel-cloudflared:v0.6.8@sha256:87fa9fd9af7597717d1bd3abcdbe3236debe399b144ff80d4c9dc2efc9c0b3e1
+    restart: unless-stopped
+    depends_on:
+      - sovrel
+    user: "65532:65532"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+      TUNNEL_URL: http://sovrel:8080
+      # cloudflared reads this itself and listens on every interface. Sovrel asks
+      # http://cloudflared:20241/ready and /metrics on the edge network. No port is published.
+      TUNNEL_METRICS: 0.0.0.0:20241
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+      - /var/lib/cloudflared:size=8m,mode=700,uid=65532,gid=65532
+    networks:
+      edge:
+        ipv4_address: ${SOVREL_EDGE_NET:-172.31.250}.11
+
+  caddy:
+    profiles: [caddy]
+    image: caddy:2.11-alpine
+    restart: unless-stopped
+    depends_on: [sovrel]
+    command: caddy reverse-proxy --from ${SOVREL_DOMAIN:-localhost} --to sovrel:8080
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - caddy_data:/data
+    networks:
+      edge:
+        ipv4_address: ${SOVREL_EDGE_NET:-172.31.250}.10
+
+# The two networks' address ranges. A second install on the same computer (the installer's
+# test install) sets SOVREL_EDGE_NET and SOVREL_INTERNAL_NET to other ranges.
+networks:
+  # Postgres and the API. The connector is not on this network.
+  internal:
+    ipam:
+      config:
+        - subnet: ${SOVREL_INTERNAL_NET:-172.31.251}.0/24
+  # Caddy, cloudflared, and the API. Postgres is not on this network.
+  edge:
+    ipam:
+      config:
+        - subnet: ${SOVREL_EDGE_NET:-172.31.250}.0/24
+
+volumes:
+  pgdata:
+  caddy_data:
+
+configs:
+  init_app_role:
+    # Generated from docker/postgres/init-app-role.sh: python3 scripts/compose_inline.py --write
+    content: |
+      #!/bin/sh
+      # SPDX-FileCopyrightText: 2026 Thrainkrilleve
+      # SPDX-License-Identifier: AGPL-3.0-only
+
+      # Creates the non-owner role the API connects as. The image's POSTGRES_USER is the
+      # schema owner and is used only for migrations (DATABASE_MIGRATE_URL).
+      # The password is letters and digits (it is also placed in a URL) and is passed to
+      # psql as a quoted literal, not interpolated into the script text.
+      set -eu
+      case "$${POSTGRES_APP_PASSWORD:-}" in
+        ""|*[!A-Za-z0-9]*)
+          echo "POSTGRES_APP_PASSWORD must be letters and digits only" >&2
+          exit 1
+          ;;
+      esac
+      case "$${POSTGRES_DB:-}" in
+        ""|*[!A-Za-z0-9_]*)
+          echo "POSTGRES_DB must be letters, digits, or underscore" >&2
+          exit 1
+          ;;
+      esac
+      psql -v ON_ERROR_STOP=1 --username "$$POSTGRES_USER" --dbname "$$POSTGRES_DB" \
+        -v app_pass="$$POSTGRES_APP_PASSWORD" -v dbname="$$POSTGRES_DB" <<'SQL'
+      CREATE ROLE sovrel_app LOGIN PASSWORD :'app_pass';
+      GRANT CONNECT ON DATABASE :"dbname" TO sovrel_app;
+      SQL
