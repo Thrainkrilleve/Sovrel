@@ -29,7 +29,11 @@ pub const TUNNEL_SOCK_DIR: &str = "/run/sovrel/tunnel";
 pub const TUNNEL_SOCK: &str = "/run/sovrel/tunnel/sovrel.sock";
 pub const TUNNEL_METRICS: &str = "127.0.0.1:20241";
 
+/// The PostgreSQL major a new install gets. An install keeps its own in `sovrel.env`
+/// ([`KEY_PG_MAJOR`]); `sovrel upgrade postgres` moves it.
 pub const PG_MAJOR: u32 = 18;
+/// The newest major Sovrel is tested with, and the default target of `sovrel upgrade postgres`.
+pub const PG_NEWEST: u32 = 19;
 pub const DB: &str = "sovrel";
 pub const APP_ROLE: &str = "sovrel_app";
 pub const OWNER_ROLE: &str = "sovrel_owner";
@@ -48,6 +52,7 @@ pub const CRED_TUNNEL: &str = "tunnel-token";
 /// ignores them.
 pub const KEY_HTTPS: &str = "SOVREL_SETUP_HTTPS";
 pub const KEY_PORT: &str = "SOVREL_SETUP_PORT";
+pub const KEY_PG_MAJOR: &str = "SOVREL_SETUP_PG_MAJOR";
 
 /// The answers that decide the files.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -60,6 +65,8 @@ pub struct Site {
     pub port: u16,
     /// The PostgreSQL cluster's port (its socket is `/run/postgresql/.s.PGSQL.<port>`).
     pub pg_port: u16,
+    /// The PostgreSQL major of the cluster `<major>/main` Sovrel uses.
+    pub pg_major: u32,
     /// The tunnel's connector token came from the dashboard, not from Admin → Tunnel.
     pub tunnel_from_token: bool,
     /// For the privacy page (checked by `sovrel_setup::check_site_text`; may be empty).
@@ -97,7 +104,8 @@ pub fn sovrel_env(site: &Site) -> String {
          # Read by sovrel setup and sovrel doctor; Sovrel itself ignores them.\n",
     );
     s.push_str(&format!("{KEY_HTTPS}={}\n", site.https.as_str()));
-    s.push_str(&format!("{KEY_PORT}={}\n\n", site.port));
+    s.push_str(&format!("{KEY_PORT}={}\n", site.port));
+    s.push_str(&format!("{KEY_PG_MAJOR}={}\n\n", site.pg_major));
     s.push_str(&format!("PUBLIC_URL={}\n", site.public_url));
     s.push_str(&format!("EVE_CLIENT_ID={}\n", site.eve_client_id));
     s.push_str(&format!("LISTEN={}\n", listen(site)));
@@ -210,7 +218,7 @@ pub fn sovrel_service(site: &Site) -> String {
     )
 }
 
-pub fn backup_service() -> String {
+pub fn backup_service(pg_major: u32) -> String {
     format!(
         "# Written by `sovrel setup`; running it again puts this file back.\n\
          [Unit]\n\
@@ -222,7 +230,7 @@ pub fn backup_service() -> String {
          User={BACKUP_USER}\n\
          Group={BACKUP_USER}\n\
          EnvironmentFile={BACKUP_ENV}\n\
-         Environment=PATH=/usr/lib/postgresql/{PG_MAJOR}/bin:{PREFIX}/current:/usr/bin:/bin\n\
+         Environment=PATH=/usr/lib/postgresql/{pg_major}/bin:{PREFIX}/current:/usr/bin:/bin\n\
          ExecStart={PREFIX}/current/sovrel-backup now\n\
          ReadWritePaths={BACKUPS} {BACKUP_STATE}\n\
          UMask=0077\n\
@@ -348,6 +356,7 @@ mod tests {
             https,
             port: 8080,
             pg_port: 5432,
+            pg_major: 18,
             tunnel_from_token: false,
             site_operator: "the directors of Example Alliance".into(),
             site_contact: String::new(),
@@ -410,7 +419,7 @@ mod tests {
         assert!(!caddy.contains("/run/sovrel/tunnel"));
         let none = sovrel_service(&site(Https::None));
         assert!(!none.contains("ExecStartPre"));
-        assert!(backup_service().contains("User=sovrel-backup\n"));
+        assert!(backup_service(19).contains("User=sovrel-backup\n"));
         assert!(backup_timer(3).contains("OnCalendar=*-*-* 03:00:00\n"));
         assert!(cloudflared_service().contains("run --token-file %d/tunnel-token\n"));
         assert!(

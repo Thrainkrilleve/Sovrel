@@ -3,7 +3,7 @@
 
 //! Sovrel on a Linux host without Docker (docs/design/bare-metal.md): `sovrel setup` installs it
 //! as a systemd service, `sovrel doctor` checks the install, and `update`, `rollback`, `restore`,
-//! `status` and `logs` operate it.
+//! `status`, `logs` and `upgrade postgres` operate it.
 
 // Linux only: Windows and macOS run Sovrel in Docker.
 #[cfg(unix)]
@@ -12,6 +12,8 @@ pub mod doctor;
 pub mod ops;
 #[cfg(unix)]
 pub mod pgp;
+#[cfg(unix)]
+pub mod pgupgrade;
 #[cfg(unix)]
 pub mod release;
 #[cfg(unix)]
@@ -57,11 +59,20 @@ pub fn doctor_main(args: &[String]) -> i32 {
     }
 }
 
-/// `sovrel update | rollback | restore | status | logs …`
+/// `sovrel update | rollback | restore | status | logs | upgrade …`
 pub fn operate_main(command: &str, args: &[String]) -> i32 {
     #[cfg(unix)]
     {
+        let help = args.iter().any(|a| a == "-h" || a == "--help");
+        if matches!(command, "update" | "rollback" | "restore")
+            && !help
+            && let Err(e) = pgupgrade::guard()
+        {
+            eprintln!("sovrel: {e}");
+            return 1;
+        }
         match command {
+            "upgrade" => pgupgrade::main(args),
             "update" => update::update_main(args),
             "rollback" => update::rollback_main(args),
             "restore" => update::restore_main(args),

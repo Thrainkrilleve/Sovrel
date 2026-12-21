@@ -93,7 +93,7 @@ geänderte Dienste, Ordner und Rechte wieder her und fragt nichts.
 | `/var/lib/sovrel/state` | Das Update-Protokoll |
 | `sovrel.service` | Sovrel, als Benutzer `sovrel`, von systemd abgeschottet |
 | `sovrel-backup.timer` | Das tägliche Backup |
-| `postgresql@18-main` | PostgreSQL 18, nur über seinen lokalen Socket erreichbar, ohne Passwörter |
+| `postgresql@18-main` | PostgreSQL 18 (oder die Version, auf die du gewechselt hast, siehe unten), nur über seinen lokalen Socket erreichbar, ohne Passwörter |
 | `caddy.service` oder `sovrel-cloudflared.service` | HTTPS, wenn du es gewählt hast |
 
 ## Alltägliche Befehle
@@ -163,6 +163,35 @@ sudo sovrel restore <file>.dump.age --key-file /path/to/backup.key
 Es sichert zuerst die Datenbank, wie sie jetzt ist, setzt das Backup an ihre Stelle, bringt es
 auf den Stand des laufenden Releases und startet Sovrel wieder. Mehr zu Schlüsseln:
 [Schlüssel](Keys.md).
+
+## PostgreSQL-Versionen
+
+Neue Installationen bekommen PostgreSQL 18. Wechsel auf eine neuere Version, die Sovrel
+unterstützt (19):
+
+```bash
+sudo sovrel upgrade postgres --check   # zeigt, was passieren würde
+sudo sovrel upgrade postgres
+```
+
+Sovrel ist während des Kopierens nicht erreichbar, bei den meisten Seiten etwa eine Minute. Es
+sichert zuerst, kopiert die Datenbank in die neue Version neben der alten und vergleicht jede
+Tabelle Zeile für Zeile, bevor irgendetwas umgeschaltet wird. Weicht etwas ab oder ist Sovrel auf
+der neuen Version nicht gesund, startet es wieder unverändert auf der alten. Einstellungen im
+Ordner `conf.d` der alten Version werden übernommen; andere Änderungen an ihrer
+`postgresql.conf` werden aufgelistet, damit du sie wieder einträgst.
+
+Die alte Version bleibt gestoppt erhalten, damit du zurück kannst:
+
+| Um… | Ausführen |
+|---|---|
+| Zur alten Version zurückzukehren, mit allem, was seitdem geschrieben wurde | `sudo sovrel upgrade postgres --rollback` |
+| Die alte Version zu entfernen und ihren Platz freizugeben | `sudo sovrel upgrade postgres --forget-old` |
+| Einen unterbrochenen Lauf abzuschließen | `sudo sovrel upgrade postgres --resume` |
+| Einen unterbrochenen Lauf rückgängig zu machen | `sudo sovrel upgrade postgres --abort` |
+
+Bis ein unterbrochener Lauf abgeschlossen oder rückgängig gemacht ist, starten `update`,
+`rollback`, `restore` und `setup` nicht.
 
 ## Eine Einstellung ändern
 

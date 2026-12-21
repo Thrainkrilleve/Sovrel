@@ -884,6 +884,7 @@ pub fn status_main(args: &[String]) -> i32 {
             "newest_backup": newest.as_ref().map(|b| &b.name),
             "last_update": last,
             "policy": p.name(),
+            "postgres": super::pgupgrade::summary(),
             "window": w.map(|(a, b)| format!("{:02}:{:02}-{:02}:{:02}", a / 60, a % 60, b / 60, b % 60)),
         });
         println!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
@@ -908,6 +909,9 @@ pub fn status_main(args: &[String]) -> i32 {
         );
     }
     println!("  automatic updates           {}", p.name());
+    if let Some(pg) = super::pgupgrade::summary() {
+        println!("  postgres                    {pg}");
+    }
     if healthy { 0 } else { 1 }
 }
 

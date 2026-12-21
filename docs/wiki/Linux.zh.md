@@ -64,7 +64,7 @@ curl -fsSL https://github.com/Thrainkrilleve/Sovrel/releases/latest/download/ins
 | `/var/lib/sovrel/state` | 更新记录和日志 |
 | `sovrel.service` | Sovrel，以 `sovrel` 用户运行，由 systemd 隔离 |
 | `sovrel-backup.timer` | 每日备份 |
-| `postgresql@18-main` | PostgreSQL 18，只能通过本地套接字访问，无需密码 |
+| `postgresql@18-main` | PostgreSQL 18（或你换到的版本，见下文），只能通过本地套接字访问，无需密码 |
 | `caddy.service` 或 `sovrel-cloudflared.service` | HTTPS（如果你选择了） |
 
 ## 日常命令
@@ -116,6 +116,31 @@ sudo sovrel restore <file>.dump.age --key-file /path/to/backup.key
 ```
 
 它会先备份当前的数据库，再用备份替换它，把它更新到正在运行的版本，然后重新启动 Sovrel。关于密钥的更多内容：[密钥](Keys.md)。
+
+## PostgreSQL 版本
+
+新安装使用 PostgreSQL 18。要换到 Sovrel 支持的更新版本（19）：
+
+```bash
+sudo sovrel upgrade postgres --check   # 显示将要做什么
+sudo sovrel upgrade postgres
+```
+
+复制期间 Sovrel 无法访问，大多数站点约一分钟。它先备份，再把数据库复制到旧版本旁边的新版本中，
+在切换之前逐行比较每张表。只要有任何不同，或 Sovrel 在新版本上不健康，它就会在旧版本上重新启动，
+一切照旧。旧版本 `conf.d` 文件夹中的设置会被带过去；对其 `postgresql.conf` 的其他修改会列出来，
+供你重新添加。
+
+旧版本会保留并停止运行，以便回退：
+
+| 要… | 运行 |
+|---|---|
+| 回到旧版本，并保留此后写入的所有内容 | `sudo sovrel upgrade postgres --rollback` |
+| 删除旧版本并释放其磁盘空间 | `sudo sovrel upgrade postgres --forget-old` |
+| 完成一次被中断的运行 | `sudo sovrel upgrade postgres --resume` |
+| 撤销一次被中断的运行 | `sudo sovrel upgrade postgres --abort` |
+
+在被中断的运行完成或撤销之前，`update`、`rollback`、`restore` 和 `setup` 不会启动。
 
 ## 修改设置
 

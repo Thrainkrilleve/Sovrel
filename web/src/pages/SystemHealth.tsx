@@ -64,6 +64,8 @@ interface AdminHealth {
       undone_at: string | null;
       message: string;
     } | null;
+    /** A Linux install after `sovrel upgrade postgres`: its major, and the old one kept. */
+    postgres: { major: number; kept: number | null } | null;
   };
 }
 
@@ -162,6 +164,16 @@ function HealthView({ data }: { data: AdminHealth }) {
           </>
         )}
         <Row label="Database" value={data.database} good={data.database === "connected"} />
+        {data.installer_update.postgres && (
+          <Row
+            label="PostgreSQL"
+            value={
+              data.installer_update.postgres.kept === null
+                ? `${data.installer_update.postgres.major}`
+                : `${data.installer_update.postgres.major}; ${data.installer_update.postgres.kept} is kept, stopped, using disk (remove it: sudo sovrel upgrade postgres --forget-old)`
+            }
+          />
+        )}
         <Row label="EVE static data (SDE)" value={data.sde_release ?? "not imported yet"} good={data.sde_release !== null} />
         <Row label="Public URL" value={data.public_url} />
         <Row label="EVE SSO callback" value={data.eve_sso_callback} />

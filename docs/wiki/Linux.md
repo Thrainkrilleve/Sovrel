@@ -86,7 +86,7 @@ folders and permissions back, and asks nothing.
 | `/var/lib/sovrel/state` | The update record and log |
 | `sovrel.service` | Sovrel, as the `sovrel` user, sandboxed by systemd |
 | `sovrel-backup.timer` | The daily backup |
-| `postgresql@18-main` | PostgreSQL 18, reached only through its local socket, without passwords |
+| `postgresql@18-main` | PostgreSQL 18 (or the version you moved to, below), reached only through its local socket, without passwords |
 | `caddy.service` or `sovrel-cloudflared.service` | HTTPS, when you chose it |
 
 ## Everyday commands
@@ -103,6 +103,7 @@ The IT page (Admin → IT, **Host commands**) shows these too, with copy buttons
 | List the backups | `sudo sovrel restore` |
 | See the local admin account | `sudo sovrel admin status` ([Local admin](Local-Admin.md)) |
 | Clear an admin's second factor | `sudo sovrel mfa-reset "Character Name"` |
+| Move to a newer PostgreSQL | `sudo sovrel upgrade postgres` ([below](#postgresql-versions)) |
 
 Every command explains itself with `--help`.
 
@@ -153,6 +154,33 @@ sudo sovrel restore <file>.dump.age --key-file /path/to/backup.key
 
 It backs up the database as it is now first, puts the backup in its place, updates it to the
 running release, and starts Sovrel again. More about keys: [Keys](Keys.md).
+
+## PostgreSQL versions
+
+New installs get PostgreSQL 18. To move to a newer version Sovrel supports (19):
+
+```bash
+sudo sovrel upgrade postgres --check   # what it would do
+sudo sovrel upgrade postgres
+```
+
+Sovrel is down while it copies, about a minute for most sites. It backs up first, copies the
+database into the new version beside the old one, and compares every table row by row before
+anything switches. If anything differs, or Sovrel isn't healthy on the new version, it starts
+again on the old one, unchanged. Settings you put in the old version's `conf.d` folder are
+carried over; other changes to its `postgresql.conf` are listed for you to add again.
+
+The old version is kept, stopped, so you can go back:
+
+| To… | Run |
+|---|---|
+| Go back to the old version, keeping everything written since | `sudo sovrel upgrade postgres --rollback` |
+| Remove the old version and free its disk | `sudo sovrel upgrade postgres --forget-old` |
+| Finish a run that was interrupted | `sudo sovrel upgrade postgres --resume` |
+| Undo a run that was interrupted | `sudo sovrel upgrade postgres --abort` |
+
+Until an interrupted run is finished or undone, `update`, `rollback`, `restore` and `setup` refuse
+to start.
 
 ## Changing a setting
 

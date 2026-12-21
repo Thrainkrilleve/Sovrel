@@ -107,6 +107,7 @@ const BARE_METAL: CommandSheetText = {
         { what: "Update to the newest release", cmd: "sudo sovrel update" },
         { what: "Show what an update would do", cmd: "sudo sovrel update --check" },
         { what: "Undo the last update", cmd: "sudo sovrel rollback" },
+        { what: "Move the database to a newer PostgreSQL", cmd: "sudo sovrel upgrade postgres" },
         {
           what: "Automatic updates: patch releases, at night",
           cmd: "sudo sovrel update policy patch --window 03:00-05:00",

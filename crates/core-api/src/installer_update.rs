@@ -36,6 +36,15 @@ pub struct InstallerUpdate {
     /// `HH:MM-HH:MM`, UTC.
     pub window: Option<String>,
     pub last: Option<LastUpdate>,
+    /// A Linux install's PostgreSQL major, and the one kept after `sovrel upgrade postgres`.
+    pub postgres: Option<Postgres>,
+}
+
+#[derive(Serialize, Deserialize, Default, Debug, PartialEq)]
+#[serde(default)]
+pub struct Postgres {
+    pub major: u32,
+    pub kept: Option<u32>,
 }
 
 fn parse(v: serde_json::Value) -> InstallerUpdate {
@@ -76,6 +85,21 @@ mod tests {
         let last = u.last.unwrap();
         assert_eq!(last.by, "auto");
         assert_eq!(last.recreated, vec!["sovrel", "backup"]);
+        assert_eq!(u.postgres, None);
+    }
+
+    #[test]
+    fn reads_what_upgrade_postgres_writes() {
+        let u = parse(serde_json::json!({ "postgres": { "major": 19, "kept": 18 } }));
+        assert_eq!(
+            u.postgres,
+            Some(Postgres {
+                major: 19,
+                kept: Some(18)
+            })
+        );
+        let u = parse(serde_json::json!({ "postgres": { "major": 19, "kept": null } }));
+        assert_eq!(u.postgres.unwrap().kept, None);
     }
 
     #[test]

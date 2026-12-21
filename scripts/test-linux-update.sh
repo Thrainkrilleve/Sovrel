@@ -15,7 +15,8 @@
 # v9.9.1 is installed, then: the broken update must roll back with the data intact; the
 # migrating update must work and `rollback` must restore the backup taken before it; a
 # non-migrating update and its rollback must lose nothing; `restore` must round-trip; automatic
-# updates must wait outside their window and update inside it; and old releases are removed.
+# updates must wait outside their window and update inside it; PostgreSQL must go 18 → 19 → 18
+# with nothing lost (`sovrel upgrade postgres`); and old releases are removed.
 #
 #   scripts/test-linux-update.sh [old dist folder] [new dist folder]
 #
@@ -162,6 +163,19 @@ record() { on_box sh -c "sed -n 's/^  \"$1\": \"\(.*\)\",\{0,1\}$/\1/p' /var/lib
 has_table() { [ "$(sql "SELECT count(*) FROM pg_tables WHERE tablename = 'update_test'")" = 1 ]; }
 marker() { sql "SELECT value #>> '{}' FROM system_config WHERE key = 'test.marker.$1'"; }
 set_marker() { sql "INSERT INTO system_config (key, value) VALUES ('test.marker.$1', '\"$1\"')" >/dev/null; }
+pg_major() { sql "SELECT current_setting('server_version_num')::int / 10000"; }
+# The roles as setup made them: the app role signs in only as the sovrel user, and can't create.
+roles_ok() { # <after what>
+    if on_box runuser -u sovrel -- psql -X -h /run/postgresql -p "$PGP" -U sovrel_app -d sovrel \
+        -c 'CREATE TABLE app_may_not (id INT)' 2>/dev/null; then
+        fail "after $1, the app role can create tables"
+    fi
+    on_box runuser -u sovrel -- psql -X -h /run/postgresql -p "$PGP" -U sovrel_app -d sovrel -c 'SELECT 1' >/dev/null \
+        || fail "after $1, the app role can't sign in"
+    if on_box runuser -u nobody -- psql -X -h /run/postgresql -p "$PGP" -U sovrel_app -d sovrel -c 'SELECT 1' 2>/dev/null; then
+        fail "after $1, anyone can sign in as the app role"
+    fi
+}
 
 step "install v9.9.1"
 on_box sh -c "curl -fsSL $URL/download/v9.9.1/install.sh | EVE_CLIENT_ID=$EVE_ID EVE_CLIENT_SECRET=$EVE_SECRET \
@@ -232,15 +246,7 @@ on_box sovrel restore
 on_box sovrel restore "$name" --yes --key-file /root/backup.key
 [ -z "$(marker gone)" ] || fail "the restore kept data written after the backup"
 [ "$(marker kept)" = kept ] || fail "the restore lost data in the backup"
-if on_box runuser -u sovrel -- psql -X -h /run/postgresql -p "$PGP" -U sovrel_app -d sovrel \
-    -c 'CREATE TABLE app_may_not (id INT)' 2>/dev/null; then
-    fail "after a restore, the app role can create tables"
-fi
-on_box runuser -u sovrel -- psql -X -h /run/postgresql -p "$PGP" -U sovrel_app -d sovrel -c 'SELECT 1' >/dev/null \
-    || fail "after a restore, the app role can't sign in"
-if on_box runuser -u nobody -- psql -X -h /run/postgresql -p "$PGP" -U sovrel_app -d sovrel -c 'SELECT 1' 2>/dev/null; then
-    fail "after a restore, anyone can sign in as the app role"
-fi
+roles_ok "a restore"
 
 step "automatic updates wait for their window, then update"
 now=$(date -u +%H)
@@ -255,6 +261,29 @@ on_box sovrel update auto
 [ "$(record by)" = auto ] || fail "record by: $(record by)"
 on_box sovrel update policy off
 if on_box systemctl is-enabled sovrel-update.timer; then fail "the timer is still enabled"; fi
+
+step "PostgreSQL 18 to 19 and back, nothing lost"
+[ "$(pg_major)" = 18 ] || fail "not on PostgreSQL 18: $(pg_major)"
+set_marker pg
+on_box sovrel upgrade postgres --check
+on_box sovrel upgrade postgres 19 --yes
+[ "$(pg_major)" = 19 ] || fail "not on PostgreSQL 19 after the upgrade"
+[ "$(marker pg)" = pg ] || fail "the upgrade lost data"
+roles_ok "the upgrade"
+on_box sovrel status | grep -q 'PostgreSQL 18 kept' || fail "status doesn't show the kept cluster"
+on_box systemctl start sovrel-backup.service
+on_box sovrel doctor
+if on_box sovrel upgrade postgres 19 --yes; then fail "upgraded again with 18 still kept"; fi
+set_marker on19
+on_box sovrel upgrade postgres --rollback --yes
+[ "$(pg_major)" = 18 ] || fail "not back on PostgreSQL 18"
+[ "$(marker on19)" = on19 ] || fail "the rollback lost data written on 19"
+[ "$(marker pg)" = pg ] || fail "the rollback lost older data"
+roles_ok "the rollback"
+on_box sovrel upgrade postgres --forget-old --yes
+if on_box sh -c 'pg_lsclusters --no-header | grep -q "^19 "'; then fail "PostgreSQL 19 is still there"; fi
+on_box systemctl start sovrel-backup.service
+on_box sovrel doctor
 
 step "old releases are removed"
 releases=$(on_box ls /opt/sovrel/releases | tr '\n' ' ')
