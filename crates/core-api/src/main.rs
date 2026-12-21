@@ -237,12 +237,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 | "status"
                 | "logs"
                 | "upgrade"
+                | "service"
         )
     {
         eprintln!(
-            "sovrel: unknown command {other}. Commands: serve (the default), setup, doctor, update, rollback, restore, status, logs, upgrade, migrate, admin, superadmin, mfa-reset, addon, --health, --version"
+            "sovrel: unknown command {other}. Commands: serve (the default), setup, doctor, update, rollback, restore, status, logs, upgrade, service, migrate, admin, superadmin, mfa-reset, addon, --health, --version"
         );
         std::process::exit(2);
+    }
+    if std::env::args().nth(1).as_deref() == Some("service") {
+        let args: Vec<String> = std::env::args().skip(2).collect();
+        std::process::exit(service_cli(&args));
+    }
+    #[cfg(windows)]
+    if std::env::args().nth(1).as_deref() == Some("serve")
+        && std::env::args().nth(2).as_deref() == Some("--service")
+    {
+        windows_service();
     }
     if std::env::args().nth(1).as_deref() == Some("setup") {
         // Installs Sovrel on this Linux host as a service, or repairs the install.
@@ -299,11 +310,87 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // SAFETY: no other thread exists yet. `remove_var` is unsafe because it races with
     // concurrent reads of the process environment; the runtime has not been created.
     unsafe { std::env::remove_var("CLOUDFLARE_TUNNEL_TOKEN") }
-    tokio::runtime::Runtime::new()?.block_on(async_main(dotenv_path))
+    tokio::runtime::Runtime::new()?.block_on(async_main(dotenv_path, std::future::pending(), false))
 }
 
+/// `sovrel serve --service`: the Windows service. Its settings come from
+/// `C:\ProgramData\Sovrel\sovrel.env` and its secrets from `credentials\sovrel\`
+/// (sovrel-winsvc), not from `.env`.
+#[cfg(windows)]
+fn windows_service() -> ! {
+    let ran = sovrel_winsvc::run(&sovrel_winsvc::APP, env!("CARGO_PKG_VERSION"), |stop| {
+        // SAFETY: the service's settings are in place and no runtime thread exists yet.
+        unsafe { std::env::remove_var("CLOUDFLARE_TUNNEL_TOKEN") }
+        let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
+        let result = rt
+            .block_on(async_main(None, stop.wait(), true))
+            .map_err(|e| e.to_string());
+        // Background jobs don't hold up the stop.
+        rt.shutdown_timeout(Duration::from_secs(5));
+        result
+    });
+    match ran {
+        Ok(()) => std::process::exit(0),
+        Err(e) => {
+            eprintln!("sovrel: {e}");
+            std::process::exit(1)
+        }
+    }
+}
+
+/// `sovrel service install|remove`: registers or removes the Windows services.
+fn service_cli(args: &[String]) -> i32 {
+    #[cfg(windows)]
+    {
+        let usage = "usage: sovrel service install | remove\n  install  create C:\\ProgramData\\Sovrel with its permissions and register the Sovrel and\n           SovrelBackup services to run this release (doesn't start them)\n  remove   stop and remove both services; C:\\ProgramData\\Sovrel is kept";
+        let done = match args.first().map(String::as_str) {
+            Some("install") => std::env::current_exe()
+                .and_then(std::fs::canonicalize)
+                .map_err(|e| format!("can't find this program: {e}"))
+                .and_then(|exe| {
+                    // canonicalize gives \\?\C:\...; the service manager wants C:\...
+                    let shown = exe.display().to_string();
+                    let plain =
+                        std::path::PathBuf::from(shown.strip_prefix(r"\\?\").unwrap_or(&shown));
+                    let dir = plain
+                        .parent()
+                        .map(std::path::Path::to_path_buf)
+                        .unwrap_or_default();
+                    sovrel_winsvc::install(&dir)
+                }),
+            Some("remove") => sovrel_winsvc::remove(),
+            _ => {
+                eprintln!("{usage}");
+                return 2;
+            }
+        };
+        match done {
+            Ok(lines) => {
+                for l in lines {
+                    println!("{l}");
+                }
+                0
+            }
+            Err(e) => {
+                eprintln!("sovrel service: {e}");
+                1
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = args;
+        eprintln!("sovrel service is for Windows. On Linux, sovrel setup installs the services.");
+        2
+    }
+}
+
+/// The server. `shutdown` completing stops it cleanly (the Windows service's stop); `service`
+/// writes plain text, as the output goes to a log file.
 async fn async_main(
     dotenv_path: Option<std::path::PathBuf>,
+    shutdown: impl std::future::Future<Output = ()>,
+    service: bool,
 ) -> Result<(), Box<dyn std::error::Error>> {
     tracing_subscriber::registry()
         .with(
@@ -311,7 +398,7 @@ async fn async_main(
                 "core_api=debug,esi_engine=info,tower_http=info,sqlx=warn".into()
             }),
         )
-        .with(tracing_subscriber::fmt::layer())
+        .with(tracing_subscriber::fmt::layer().with_ansi(!service))
         .init();
 
     // Fail at boot, not on the first login, if the JWT crypto backend is misconfigured.
@@ -512,7 +599,7 @@ async fn async_main(
     }
     // Each request carries its listener; TCP listeners also carry the peer (ConnectInfo), so
     // client_ip can apply the listener's trust.
-    listen::serve(bound, app).await?;
+    listen::serve(bound, app, shutdown).await?;
     Ok(())
 }
 

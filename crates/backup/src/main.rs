@@ -22,7 +22,7 @@ use sovrel_backup::restore;
 use sovrel_backup::run::{self, Job, log};
 use sovrel_backup::settings::{Settings, process_env};
 
-const USAGE: &str = "usage: sovrel-backup [now | prune | fetch <name.dump.age> | health | list [--json] | export <name> <folder> | restore <file>]";
+const USAGE: &str = "usage: sovrel-backup [now | prune | fetch <name.dump.age> | health | list [--json] | export <name> <folder> | restore <file> | service]";
 
 fn main() -> ExitCode {
     // Dumps and keys are readable by their owner only.
@@ -34,6 +34,18 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let cmd = args.first().map(String::as_str).unwrap_or("");
     let env = &process_env;
+
+    if cmd == "service" {
+        #[cfg(windows)]
+        return windows_service();
+        #[cfg(not(windows))]
+        {
+            eprintln!(
+                "sovrel-backup service is the Windows service. On Linux a systemd timer runs `sovrel-backup now`."
+            );
+            return ExitCode::from(2);
+        }
+    }
 
     if cmd == "restore" {
         let (Some(file), None) = (args.get(1), args.get(2)) else {
@@ -156,6 +168,46 @@ fn main() -> ExitCode {
         _ => {
             eprintln!("{USAGE}");
             ExitCode::from(2)
+        }
+    }
+}
+
+/// `sovrel-backup service`: the SovrelBackup Windows service, which backs up at `BACKUP_HOUR`
+/// like the Docker backup container. Its settings come from `C:\ProgramData\Sovrel\backup.env`
+/// (sovrel-winsvc). The backup runs on its own thread, as it waits on `pg_dump`; a stop ends the
+/// service at once, and a backup it cut short is taken again at the next start.
+#[cfg(windows)]
+fn windows_service() -> ExitCode {
+    let ran = sovrel_winsvc::run(&sovrel_winsvc::BACKUP, env!("CARGO_PKG_VERSION"), |stop| {
+        let s = Settings::from_env(&process_env)?;
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|e| e.to_string())?;
+        std::thread::Builder::new()
+            .name("backup".into())
+            .spawn(move || {
+                let job = Job {
+                    s,
+                    env: &process_env,
+                };
+                match tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                {
+                    Ok(rt) => rt.block_on(job.daemon()),
+                    Err(e) => log(&e.to_string()),
+                }
+            })
+            .map_err(|e| e.to_string())?;
+        rt.block_on(stop.wait());
+        Ok(())
+    });
+    match ran {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("sovrel-backup: {e}");
+            ExitCode::FAILURE
         }
     }
 }

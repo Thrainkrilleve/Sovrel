@@ -9,6 +9,7 @@ members = [
     "crates/release-verify",
     "crates/setup",
     "crates/backup",
+    "crates/winsvc",
 ]
 
 [workspace.package]

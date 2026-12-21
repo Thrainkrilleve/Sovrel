@@ -7,6 +7,13 @@
 
 ### Added
 
+- **Sovrel as Windows services** (bare-metal slice 12, a preview). `sovrel service install`
+  registers two services, Sovrel and SovrelBackup, each under its own Windows service account
+  with no password, and creates `C:\ProgramData\Sovrel` so that only Administrators, SYSTEM and
+  the right service can read the settings, secrets, backups and logs. Windows restarts a service
+  that fails. Each writes a daily log file (14 days kept) and notes start, stop and failure in
+  the Windows Event Log. `sovrel service remove` takes them away and keeps the data. Setup on
+  Windows, which fills in the settings and the database, comes with a later release.
 - **A Windows release, files only for now** (bare-metal slice 11, a preview). Each release
   gains `sovrel-<version>-windows-x64.zip` (Sovrel, its backup program and age, built on Windows)
   and `install.ps1`, which checks the zip against the signed `SHA256SUMS` and unpacks it into

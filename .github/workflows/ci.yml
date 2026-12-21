@@ -652,10 +652,11 @@ jobs:
           fi
           curl -fsS http://127.0.0.1:8080/api/v1/health
 
-  # The bare-metal Windows release (docs/design/bare-metal.md, slice 11) on both supported
-  # Windows Server versions: the zip built as the release builds it, install.ps1 run against a
-  # local copy of the release, then migrate, serve and --health on PostgreSQL 18. Also the add-on
-  # engine on Windows: misbehaving code is contained and a real add-on compiles and links.
+  # The bare-metal Windows release (docs/design/bare-metal.md, slices 11 and 12) on both
+  # supported Windows Server versions: the zip built as the release builds it, install.ps1 run
+  # against a local copy of the release, then migrate, serve and --health on PostgreSQL 18, and
+  # both Windows services. Also the add-on engine on Windows: misbehaving code is contained and a
+  # real add-on compiles and links.
   windows:
     name: Windows zip (${{ matrix.runner }})
     strategy:
@@ -744,10 +745,15 @@ jobs:
           $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"$').Matches[0].Groups[1].Value
           ./packaging/windows/build.ps1 -Version "v$version" -Out "$env:RUNNER_TEMP\dist"
 
-      - name: Add-on engine on Windows
+      # sovrel-winsvc's Windows half compiles nowhere else, so it's linted here.
+      - name: Windows-only code, and the add-on engine on Windows
         if: steps.scope.outputs.run == 'true'
         shell: pwsh
         run: |
+          cargo clippy --release --locked -p sovrel-winsvc --all-targets -- -D warnings
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --release --locked -p sovrel-winsvc
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Push-Location addons/fleet-rewards
           cargo build --release --locked --target wasm32-wasip2
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -769,6 +775,16 @@ jobs:
         shell: powershell
         run: |
           ./scripts/test-windows-zip.ps1 -Dist "$env:RUNNER_TEMP\dist" -Cache "$env:RUNNER_TEMP\pgcache"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      # The runner is a throwaway machine with Administrator: the release installed for real,
+      # both services registered, started, killed, stopped and removed, and the ACLs tried as a
+      # normal user.
+      - name: Windows services
+        if: steps.scope.outputs.run == 'true'
+        shell: powershell
+        run: |
+          ./scripts/test-windows-services.ps1 -Dist "$env:RUNNER_TEMP\dist" -Cache "$env:RUNNER_TEMP\pgcache"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
   installer:

@@ -355,13 +355,19 @@ Same design as Linux; what differs is below. Windows Server 2022/2025 and Window
 | Path | Holds | Access |
 |---|---|---|
 | `C:\Program Files\Sovrel\releases\v0.7.0\` | One unpacked release: `sovrel.exe`, `age.exe`, `age-keygen.exe` | Administrators write, everyone read |
-| `C:\ProgramData\Sovrel\sovrel.env` | Settings that are not secret | Administrators, SYSTEM, `NT SERVICE\Sovrel` read |
-| `C:\ProgramData\Sovrel\credentials\` | One file per secret | Administrators, SYSTEM; each file also readable by the one service that needs it |
-| `C:\ProgramData\Sovrel\backups\` | Encrypted backups | Administrators, SYSTEM, `NT SERVICE\SovrelBackup` |
-| `C:\ProgramData\Sovrel\state\`, `logs\` | Update log, rollback copies, rolling log files | Administrators, SYSTEM; logs also the service |
+| `C:\ProgramData\Sovrel\sovrel.env` | Sovrel's settings that are not secret | Administrators, SYSTEM, `NT SERVICE\Sovrel` read |
+| `C:\ProgramData\Sovrel\backup.env` | The backup's settings | Administrators, SYSTEM, `NT SERVICE\SovrelBackup` read |
+| `C:\ProgramData\Sovrel\credentials\sovrel\`, `credentials\backup\` | One file per secret, a folder per service | Administrators, SYSTEM, and that folder's service, read |
+| `C:\ProgramData\Sovrel\backups\`, `backup-state\` | Encrypted backups, the backup's status | Administrators, SYSTEM, `NT SERVICE\SovrelBackup` modify |
+| `C:\ProgramData\Sovrel\logs\` | Daily log files, 14 days | Administrators, SYSTEM, both services modify |
+| `C:\ProgramData\Sovrel\state\` | Update log, rollback copies | Administrators, SYSTEM |
 
-Setup sets these ACLs explicitly (inheritance off), since `ProgramData` is readable by every user
-by default.
+These ACLs are set explicitly (inheritance off, nobody else), since `ProgramData` is readable by
+every user by default. A folder per service, rather than one folder with an ACL per file, keeps
+the secrets loader simple: each service's `CREDENTIALS_DIRECTORY` holds only files it may read.
+**Built (slice 12):** `crates/winsvc` holds the layout as SDDL, with the service SIDs computed
+from the names (`S-1-5-80-` and the SHA-1 of the upper-case name), and `sovrel service install`
+applies it.
 
 ### Services
 
@@ -376,6 +382,34 @@ by default.
   [Automatic updates](#automatic-updates)).
 - **Logs** go to the Windows Event Log (start, stop, errors) and to rolling files in `logs\`;
   `sovrel logs` reads the files.
+
+**Built (slice 12), `crates/winsvc`:** shared by `sovrel.exe serve --service` and
+`sovrel-backup.exe service`.
+- **Registering:** `sovrel service install` creates `C:\ProgramData\Sovrel` with the ACLs above
+  (keeping what's there) and registers or updates both services to run the release folder's
+  programs. They start automatically (delayed), and the service manager restarts them 5 s after
+  a failure (twice, then every 60 s; the count resets after a day), including when the program
+  stops with an error rather than crashing. `sovrel service remove` stops and removes them and
+  keeps the data. Setup (slice 13) calls the same code.
+- **Settings:** the service manager passes none, so each service reads its own file
+  (`sovrel.env`, `backup.env`), points `CREDENTIALS_DIRECTORY` at its credentials folder, and
+  puts its own folder (for `age.exe`) and `SOVREL_PATH` (PostgreSQL's tools) before `PATH`. The
+  backup's folders default to `backups\` and `backup-state\`.
+- **Stopping:** a stop or shutdown makes Sovrel take no new connections and gives open ones up to
+  10 s; background jobs get 5 s. The backup service ends at once; a backup it cut short is taken
+  at the next start, as the daemon already does when the newest daily backup is over a day old.
+- **Logs:** standard output and error (so the log lines, and a panic's message) go to
+  `logs\sovrel-<day>.log` or `logs\backup-<day>.log`, a new file each UTC day, 14 kept. Start,
+  stop and failure also go to the Application log under the sources `Sovrel` and `SovrelBackup`,
+  registered with .NET's generic message file so Event Viewer shows the text.
+- **Edges:** nothing new: `LISTEN` already takes one loopback port per edge with its own trust
+  (slice 3). Setup writes it.
+- **Tested** on GitHub's Windows Server 2022 and 2025 runners (`scripts/test-windows-services.ps1`):
+  the release installed in `C:\Program Files\Sovrel`, both services registered (twice), Sovrel
+  started as `NT SERVICE\Sovrel` to `--health`, its log file and events; killed and restarted by
+  the service manager; stopped cleanly; SovrelBackup took a backup that decrypts and lists; a
+  normal user (a network logon, impersonated) could read none of the settings, credentials,
+  backups or logs; `service remove` kept the data.
 
 ### Updates and rollback
 
@@ -951,7 +985,7 @@ Slices 11 and 12 can start once slice 3 is in, in parallel with phase 2.
 | # | Slice | Delivers | Tested by | Size |
 |---|---|---|---|---|
 | 11 | **Windows release artifacts** (built: `packaging/windows`, `scripts/test-windows-zip.ps1`) | `windows-x64` zip, `age.exe`, `install.ps1`, in `SHA256SUMS`; unsigned per D8. No OpenSSL build | CI builds on `windows-2022` and `windows-2025` runners and runs `--health` | M |
-| 12 | **Windows service mode** | `sovrel.exe serve` as a native service under `NT SERVICE\Sovrel`, the `SovrelBackup` service, ACLs on `ProgramData`, Event Log and rolling files, loopback listeners per edge | On the Windows runners: register, start, stop, crash restart; ACL check that a normal user can't read credentials or backups | M |
+| 12 | **Windows service mode** (built: `crates/winsvc`, `sovrel service`, `scripts/test-windows-services.ps1`) | `sovrel.exe serve` as a native service under `NT SERVICE\Sovrel`, the `SovrelBackup` service, ACLs on `ProgramData`, Event Log and rolling files, loopback listeners per edge | On the Windows runners: register, start, stop, crash restart; ACL check that a normal user can't read credentials or backups | M |
 | 13 | **`sovrel setup` on Windows** | EDB PostgreSQL unattended, SSPI or password sign-in (per 0.2), Caddy service and firewall rule, cloudflared service, the tunnel option as on Linux, first backup, `doctor`, setup link | Windows runners: fresh install to healthy, run twice, uninstall leaves the data folders | L |
 | 14 | **Windows operations** | `update`, `rollback`, `restore`, `upgrade postgres` side by side, `components update`, `update policy` and `update auto` as a Task Scheduler task | The same end-to-end test as slice 9, on Windows | L |
 | 15 | **Windows docs** | Install guide page for Windows, SmartScreen note if unsigned, de/ru/zh drafts | Docs build | S |
