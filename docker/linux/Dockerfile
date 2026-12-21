@@ -28,6 +28,12 @@ RUN npm run build
 # 2. The two programs, on the bookworm builder the Sovrel image uses.
 FROM rust:1.100-slim-bookworm@sha256:e7e97f5b70b6b2ddad4aa07a235d2cf56863618ea254483aebf9e93fbac6f3bc AS server
 ARG TARGETPLATFORM
+# cargo-auditable writes the crate list into the binary (a `.dep-v0` section), so image scanners
+# (Trivy, Syft, Grype) can match the shipped Rust crates against advisories. Pinned version,
+# built from crates.io with its own lockfile.
+ARG CARGO_AUDITABLE_VERSION=0.7.8
+RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
+    cargo install --locked cargo-auditable --version "$CARGO_AUDITABLE_VERSION"
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY crates crates
@@ -40,7 +46,7 @@ ARG SOVREL_COMMIT=""
 ARG SOVREL_BUILD=local
 RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,target=/src/target,id=sovrel-linux-target-$TARGETPLATFORM \
-    cargo build --release --locked -p core-api -p sovrel-backup ${CARGO_FEATURES:+--features "$CARGO_FEATURES"} \
+    cargo auditable build --release --locked -p core-api -p sovrel-backup ${CARGO_FEATURES:+--features "$CARGO_FEATURES"} \
  && mkdir -p /out \
  && cp target/release/core-api /out/sovrel \
  && cp target/release/sovrel-backup /out/sovrel-backup

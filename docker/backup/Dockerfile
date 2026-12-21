@@ -18,12 +18,18 @@
 FROM rust:1.100-alpine@sha256:2f8c15e04967a212aa08ed42123f793030e0db65b3d5da840b54cc48ef4bd51b AS build
 RUN apk add --no-cache musl-dev
 ARG TARGETPLATFORM
+# cargo-auditable writes the crate list into the binary (a `.dep-v0` section), so image scanners
+# (Trivy, Syft, Grype) can match the shipped Rust crates against advisories. Pinned version,
+# built from crates.io with its own lockfile.
+ARG CARGO_AUDITABLE_VERSION=0.7.8
+RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
+    cargo install --locked cargo-auditable --version "$CARGO_AUDITABLE_VERSION"
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY crates crates
 RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,target=/src/target,id=sovrel-backup-target-$TARGETPLATFORM \
-    cargo build --release --locked -p sovrel-backup \
+    cargo auditable build --release --locked -p sovrel-backup \
  && cp target/release/sovrel-backup /sovrel-backup
 
 FROM postgres:18.7-alpine@sha256:160c9d77c84f677c94b26bd4756374f9e5a482a2d225b727776e4d8ad864bf58

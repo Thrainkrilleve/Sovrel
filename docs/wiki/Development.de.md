@@ -43,15 +43,10 @@ cd web; npm install; npm run build; cd ..   # first: core-api embeds web/dist
 cargo build --release -p core-api
 ```
 
-Passkeys nutzen `webauthn-rs`, das OpenSSL einbindet. Unter Debian oder Ubuntu installiere
-`pkg-config` und `libssl-dev`. Unter Windows installiere OpenSSL für Windows (das volle
-Win64-Paket, nicht „Light“), richte den Build darauf aus und lege seine DLLs für die Tests in den
-`PATH`:
-
-```powershell
-$env:OPENSSL_DIR = "C:\Program Files\OpenSSL-Win64"
-$env:PATH = "C:\Program Files\OpenSSL-Win64;C:\Program Files\OpenSSL-Win64\bin;$env:PATH"
-```
+Systembibliotheken braucht es keine: TLS und die Passkey-Kryptografie sind reines Rust (rustls,
+RustCrypto), also muss weder unter Linux noch unter Windows OpenSSL installiert werden. Ein
+C-Compiler genügt (`build-essential` unter Debian oder Ubuntu, die Visual Studio Build Tools unter
+Windows).
 
 Das Release-Binary liefert die Web-App selbst aus. Es liest seine Einstellungen aus der Umgebung
 oder aus einer Datei `.env` im Ordner, in dem es startet (oder in einem übergeordneten Ordner).

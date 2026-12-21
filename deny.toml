@@ -14,7 +14,8 @@
 # not flagged by cargo-deny.
 
 [advisories]
-yanked = "warn"
+# A yanked crate fails CI: its author pulled it, usually for a bug or a broken build.
+yanked = "deny"
 unmaintained = "all"
 ignore = [
     # chrono 0.4 is unmaintained and has no upgrade that clears the advisory.
@@ -48,7 +49,10 @@ allow = [
 
 [bans]
 multiple-versions = "warn"
-wildcards = "allow"
+# No `*` versions. The workspace's own crates depend on each other by path without a version;
+# they are never published (publish = false), so those path dependencies are allowed.
+wildcards = "deny"
+allow-wildcard-paths = true
 highlight = "all"
 
 [sources]

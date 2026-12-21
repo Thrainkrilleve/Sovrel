@@ -41,13 +41,7 @@ cd web; npm install; npm run build; cd ..   # first: core-api embeds web/dist
 cargo build --release -p core-api
 ```
 
-通行密钥使用 `webauthn-rs`，它会链接 OpenSSL。在 Debian 或 Ubuntu 上安装 `pkg-config` 和 `libssl-dev`。
-在 Windows 上安装 OpenSSL for Windows（完整的 Win64 包，不是“Light”），然后让构建指向它，并为测试把它的 DLL 加入 `PATH`：
-
-```powershell
-$env:OPENSSL_DIR = "C:\Program Files\OpenSSL-Win64"
-$env:PATH = "C:\Program Files\OpenSSL-Win64;C:\Program Files\OpenSSL-Win64\bin;$env:PATH"
-```
+不需要任何系统库：TLS 和通行密钥的加密都是纯 Rust（rustls、RustCrypto），所以在 Linux 和 Windows 上都不用安装 OpenSSL。有 C 编译器就够了（Debian 或 Ubuntu 上是 `build-essential`，Windows 上是 Visual Studio Build Tools）。
 
 发布版二进制文件自己提供网页应用。它从环境变量读取设置，或从启动目录（或任一上级目录）中的 `.env` 文件读取。
 

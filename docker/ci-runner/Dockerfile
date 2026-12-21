@@ -17,7 +17,7 @@ ARG NODE_SHA256=9d71dc178e15eb59247e7acfc863b1ad501d0c8feffbec81ff775d43cfb0e8f1
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       ca-certificates curl git tar xz-utils python3 \
-      build-essential pkg-config libssl-dev \
+      build-essential \
       postgresql-client \
  && rm -rf /var/lib/apt/lists/*
 

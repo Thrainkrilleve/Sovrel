@@ -17,10 +17,6 @@ RUN npm run build
 
 # 2. Server. Migrations are compiled in, too.
 FROM rust:1.100-slim-bookworm@sha256:e7e97f5b70b6b2ddad4aa07a235d2cf56863618ea254483aebf9e93fbac6f3bc AS server
-# OpenSSL for webauthn-rs (passkeys and security keys, admin MFA).
-RUN apt-get update \
- && apt-get install -y --no-install-recommends pkg-config libssl-dev \
- && rm -rf /var/lib/apt/lists/*
 # One target cache per platform, so amd64 and arm64 builds never share build output.
 ARG TARGETPLATFORM
 # What the IT page shows as this build: the commit it came from, and `release` for the signed
@@ -30,6 +26,12 @@ ARG SOVREL_BUILD=local
 # Retired. Detection rules are data, built under Admin → Background Checks → Rules.
 # If this is still set, the build prints a warning and does not compile the file in.
 ARG SOVREL_REPORTER_CHECKS=""
+# cargo-auditable writes the crate list into the binary (a `.dep-v0` section), so image scanners
+# (Trivy, Syft, Grype) can match the shipped Rust crates against advisories. Pinned version,
+# built from crates.io with its own lockfile.
+ARG CARGO_AUDITABLE_VERSION=0.7.8
+RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
+    cargo install --locked cargo-auditable --version "$CARGO_AUDITABLE_VERSION"
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY crates crates
@@ -37,17 +39,17 @@ COPY migrations migrations
 COPY --from=web /src/web/dist web/dist
 RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,target=/src/target,id=sovrel-target-$TARGETPLATFORM \
-    cargo build --release --locked -p core-api \
+    cargo auditable build --release --locked -p core-api \
  && cp target/release/core-api /usr/local/bin/core-api
 
-# 3. Runtime: CA certificates for HTTPS to CCP, Discord and Cloudflare, and libssl3 for
-#    webauthn-rs (admin MFA). Nothing else.
+# 3. Runtime: CA certificates for HTTPS to CCP, Discord and Cloudflare. Nothing else: TLS and
+#    the passkey crypto are pure Rust (rustls, RustCrypto), so no OpenSSL.
 #    bookworm-slim lags the security archive, so upgrade before installing anything.
 #    That picks up the fixed libpam, zlib, and zstd packages.
 FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
 RUN apt-get update \
  && apt-get upgrade -y --no-install-recommends \
- && apt-get install -y --no-install-recommends ca-certificates libssl3 \
+ && apt-get install -y --no-install-recommends ca-certificates \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --system --uid 10001 --no-create-home sovrel
 COPY --from=server /usr/local/bin/core-api /usr/local/bin/core-api
