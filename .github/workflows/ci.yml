@@ -715,6 +715,7 @@ jobs:
         with:
           toolchain: "1.100.1"
           targets: wasm32-wasip2
+          components: clippy
 
       - name: Cache Rust build
         if: steps.scope.outputs.run == 'true'
