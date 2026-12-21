@@ -97,6 +97,9 @@ services:
       # The one-time setup link that makes the first superadmin (init writes it).
       SOVREL_SETUP_TOKEN: ${SOVREL_SETUP_TOKEN:-}
       SOURCE_URL: ${SOURCE_URL:-https://github.com/Thrainkrilleve/Sovrel}
+      # Who runs this site and how to reach them, for the privacy page.
+      SITE_OPERATOR: ${SITE_OPERATOR:-}
+      SITE_CONTACT: ${SITE_CONTACT:-}
       BIND_ADDR: 0.0.0.0:8080
       # Caddy (.10) and the cloudflared connector (.11) may set forwarding headers. Not the
       # whole network: connections to the published port arrive from the network's gateway.

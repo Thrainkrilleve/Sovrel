@@ -12,6 +12,9 @@ import { useDisclosure } from "../components/Disclosure";
 export function Privacy() {
   const { info, error } = useDisclosure(false);
   const days = info?.report_retention_days;
+  // SITE_OPERATOR as given at install; otherwise the organisation at the top of Sovrel's tree.
+  const operator =
+    info?.site_operator ?? (info?.org_name ? `the administrators of ${info.org_name}` : "its administrators");
 
   return (
     <main className="min-h-screen bg-slate-950 px-4 py-10 text-slate-300">
@@ -31,12 +34,18 @@ export function Privacy() {
 
         <Section title="Who runs this site">
           <p>
-            This copy of Sovrel is run by its administrators on their own server. Your data is stored there. It is not sent
+            This copy of Sovrel is run by {operator} on their own server. Your data is stored there. It is not sent
             to the people who make Sovrel, or to anyone else. Signing in goes through EVE Online&apos;s own login page; Sovrel never sees your EVE password.
           </p>
+          {info?.site_contact && (
+            <p>
+              Questions about your data, or a request to see or remove it, go to them:{" "}
+              <strong className="text-slate-100">{info.site_contact}</strong>.
+            </p>
+          )}
           <p>
-            If an administrator turns on usage statistics, Sovrel sends one small report a day: a random install ID, the version
-            and three error counts. Nothing about you or your organisation is in it.
+            If an administrator turns on usage statistics, Sovrel sends one small report a day: a random install ID, the version,
+            whether Sovrel runs in Docker or straight on the server, and three error counts. Nothing about you or your organisation is in it.
           </p>
         </Section>
 

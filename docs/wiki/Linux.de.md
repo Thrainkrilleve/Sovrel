@@ -169,7 +169,9 @@ auf den Stand des laufenden Releases und startet Sovrel wieder. Mehr zu Schlüss
 Bearbeite `/etc/sovrel/sovrel.env` (die Einstellungen aus [Konfiguration](Configuration.md)),
 dann `sudo systemctl restart sovrel`. Geheimnisse sind Dateien in `/etc/sovrel/credentials/`,
 eine pro Geheimnis; nach einer Änderung genauso neu starten. Hast du den Cloudflare-Tunnel ohne
-Token gewählt, gib ihm später eins mit `sudo sovrel setup --tunnel-token <token>`.
+Token gewählt, gib ihm später eins mit `sudo sovrel setup --tunnel-token <token>`. Wer die Seite
+betreibt und wie man sie erreicht, für die Datenschutzerklärung, sind `SITE_OPERATOR` und
+`SITE_CONTACT` in derselben Datei.
 
 ## Umzug von Docker
 

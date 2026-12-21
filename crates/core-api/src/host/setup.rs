@@ -42,6 +42,8 @@ Answers (each can also be an environment variable of the same name in capitals):
                                     (Account: Cloudflare Tunnel Edit, Zone: DNS Edit, Zone Read)
   --tunnel-token TOKEN              tunnel: or run a tunnel made on the dashboard, by its token
   --replace-dns                     tunnel: replace a DNS record that already has the hostname
+  --site-operator TEXT              who runs this site, for the privacy page (optional)
+  --site-contact TEXT               how pilots reach them about their data (optional)
 
 Other options:
   --port PORT                       Sovrel's local port on 127.0.0.1 (8080)
@@ -120,6 +122,12 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
                 .given
                 .push((sovrel_setup::CLOUDFLARE_TUNNEL_TOKEN.into(), value(flag)?)),
             "--cloudflare-api-token" => o.given.push((CLOUDFLARE_API_TOKEN.into(), value(flag)?)),
+            "--site-operator" => o
+                .given
+                .push((sovrel_setup::SITE_OPERATOR.into(), value(flag)?)),
+            "--site-contact" => o
+                .given
+                .push((sovrel_setup::SITE_CONTACT.into(), value(flag)?)),
             other => return Err(format!("unknown option {other} (sovrel setup --help)")),
         }
     }
@@ -397,7 +405,23 @@ pub fn answers(
     given: &[(String, String)],
     ask: &mut dyn Ask,
 ) -> Result<(Site, Tunnel, String), String> {
-    let a = sovrel_setup::collect(|k| given_value(given, k), ask)?;
+    let mut a = sovrel_setup::collect(|k| given_value(given, k), ask)?;
+    // The Cloudflare API token is asked before the privacy page's questions.
+    let api_given = given_value(given, CLOUDFLARE_API_TOKEN);
+    let wants_api =
+        Https::parse(&a.https).ok() == Some(Https::Tunnel) && a.tunnel_token.trim().is_empty();
+    let api = match api_given {
+        Some(t) => t,
+        None if wants_api => ask.ask(&Question {
+            key: CLOUDFLARE_API_TOKEN,
+            prompt: "Cloudflare API token, to create the tunnel and DNS record now (or leave empty to add the tunnel later)",
+            default: None,
+            optional: true,
+            secret: true,
+        })?,
+        None => String::new(),
+    };
+    sovrel_setup::collect_site(&mut a, |k| given_value(given, k), ask)?;
     let i = a.check()?;
     if i.test.is_some() {
         return Err("INSTALL_NAME and INSTALL_PORT are for Docker test installs".into());
@@ -428,16 +452,6 @@ pub fn answers(
     } else if !i.tunnel_token.is_empty() {
         Tunnel::Token(i.tunnel_token.clone())
     } else {
-        let api = match given_value(given, CLOUDFLARE_API_TOKEN) {
-            Some(t) => t,
-            None => ask.ask(&Question {
-                key: CLOUDFLARE_API_TOKEN,
-                prompt: "Cloudflare API token, to create the tunnel and DNS record now (or leave empty to add the tunnel later)",
-                default: None,
-                optional: true,
-                secret: true,
-            })?,
-        };
         if api.is_empty() {
             Tunnel::Keep
         } else {
@@ -455,6 +469,8 @@ pub fn answers(
         port,
         pg_port: 0,
         tunnel_from_token: matches!(tunnel, Tunnel::Token(_)),
+        site_operator: i.site_operator.clone(),
+        site_contact: i.site_contact.clone(),
     };
     Ok((site, tunnel, i.eve_client_secret))
 }
@@ -476,6 +492,8 @@ pub fn installed_site() -> Result<Site, String> {
         port,
         pg_port: 0,
         tunnel_from_token: get("TUNNEL_CONNECTOR").eq_ignore_ascii_case("external"),
+        site_operator: get(sovrel_setup::SITE_OPERATOR),
+        site_contact: get(sovrel_setup::SITE_CONTACT),
     })
 }
 
@@ -1464,6 +1482,10 @@ mod tests {
     impl Ask for Script {
         fn ask(&mut self, q: &Question) -> Result<String, String> {
             if self.0.is_empty() {
+                // The privacy page's two questions are optional: left empty.
+                if q.key.starts_with("SITE_") {
+                    return Ok(String::new());
+                }
                 return Err(format!("asked {}", q.key));
             }
             Ok(self.0.remove(0).to_string())
@@ -1502,6 +1524,20 @@ mod tests {
         assert!(parse(&["--backup-hour".into(), "24".into()]).is_err());
         assert!(parse(&["--what".into()]).is_err());
         assert!(parse(&["--port".into()]).is_err());
+        let o = parse(&["--site-operator=the directors of Example Alliance".into()]).unwrap();
+        let g = [
+            ("EVE_CLIENT_ID", "id"),
+            ("EVE_CLIENT_SECRET", "s"),
+            ("PUBLIC_URL", "http://localhost:8080"),
+            ("HTTPS", "none"),
+        ];
+        let mut all = given(&g);
+        all.extend(o.given.clone());
+        let (site, _, _) = answers(&o, &all, &mut Script(vec![])).unwrap();
+        assert_eq!(site.site_operator, "the directors of Example Alliance");
+        assert_eq!(site.site_contact, "");
+        all.push(("SITE_CONTACT".into(), "$(reboot)".into()));
+        assert!(answers(&o, &all, &mut Script(vec![])).is_err());
     }
 
     #[test]
@@ -1573,6 +1609,8 @@ mod tests {
                 port: 8080,
                 pg_port: 0,
                 tunnel_from_token: false,
+                site_operator: String::new(),
+                site_contact: String::new(),
             },
             codename: "bookworm".into(),
             tunnel: if https == Https::Tunnel {

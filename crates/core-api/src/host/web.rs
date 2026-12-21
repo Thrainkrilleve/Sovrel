@@ -65,6 +65,10 @@ struct Form {
     port: String,
     #[serde(default)]
     replace_dns: bool,
+    #[serde(default)]
+    site_operator: String,
+    #[serde(default)]
+    site_contact: String,
 }
 
 impl Form {
@@ -88,6 +92,8 @@ impl Form {
             (sovrel_setup::HTTPS, &self.https),
             (sovrel_setup::CLOUDFLARE_TUNNEL_TOKEN, &self.tunnel_token),
             ("CLOUDFLARE_API_TOKEN", &self.cloudflare_api_token),
+            (sovrel_setup::SITE_OPERATOR, &self.site_operator),
+            (sovrel_setup::SITE_CONTACT, &self.site_contact),
         ] {
             if !v.trim().is_empty() {
                 o.given.push((key.to_string(), v.trim().to_string()));
@@ -417,6 +423,10 @@ const PAGE: &str = r#"<!DOCTYPE html>
       </div>
       <label>Local port <small>Sovrel listens on 127.0.0.1 at this port. Leave empty for 8080.</small></label>
       <input id="port" inputmode="numeric" autocomplete="off">
+      <label>Who runs this site <small>Optional. Shown on the privacy page, for example: the directors of Example Alliance.</small></label>
+      <input id="site_operator" maxlength="160" autocomplete="off">
+      <label>How pilots reach them about their data <small>Optional. An EVE character, a Discord server or an email address.</small></label>
+      <input id="site_contact" maxlength="160" autocomplete="off">
     </div>
     <p id="repair" class="hidden">Sovrel is installed here. This repairs it: units, folders, permissions and database access are put back. Settings and secrets stay as they are.</p>
     <p style="margin-top:20px"><button id="check">Check and show the plan</button></p>
@@ -438,7 +448,7 @@ const PAGE: &str = r#"<!DOCTYPE html>
 </main>
 <script>
 const $ = id => document.getElementById(id);
-const fields = ["eve_client_id","eve_client_secret","public_url","https","tunnel_token","cloudflare_api_token","port"];
+const fields = ["eve_client_id","eve_client_secret","public_url","https","tunnel_token","cloudflare_api_token","port","site_operator","site_contact"];
 function form() {
   const f = {};
   for (const k of fields) f[k] = $(k).value;

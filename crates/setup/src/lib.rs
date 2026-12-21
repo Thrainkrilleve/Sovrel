@@ -88,6 +88,35 @@ pub const EVE_CLIENT_SECRET: &str = "EVE_CLIENT_SECRET";
 pub const PUBLIC_URL: &str = "PUBLIC_URL";
 pub const HTTPS: &str = "HTTPS";
 pub const CLOUDFLARE_TUNNEL_TOKEN: &str = "CLOUDFLARE_TUNNEL_TOKEN";
+pub const SITE_OPERATOR: &str = "SITE_OPERATOR";
+pub const SITE_CONTACT: &str = "SITE_CONTACT";
+
+/// The longest `SITE_OPERATOR` or `SITE_CONTACT`, in characters.
+pub const SITE_TEXT_MAX: usize = 160;
+
+/// Checks `SITE_OPERATOR` or `SITE_CONTACT`: one line of plain text for the privacy page. It
+/// goes into `.env` and systemd's `EnvironmentFile`, unquoted, so the characters those read
+/// specially (`$`, quotes, `\`, `` ` ``, `#`) are refused rather than escaped.
+pub fn check_site_text(key: &str, value: &str) -> Result<String, String> {
+    let v = value.trim();
+    if v.chars().count() > SITE_TEXT_MAX {
+        return Err(format!("{key} is longer than {SITE_TEXT_MAX} characters"));
+    }
+    if let Some(c) = v
+        .chars()
+        .find(|c| c.is_control() || matches!(c, '$' | '"' | '\'' | '\\' | '`' | '#'))
+    {
+        return Err(format!(
+            "{key} can't hold {}: use plain text, such as \"the directors of Example Alliance\"",
+            if c.is_control() {
+                "a line break or control character".to_string()
+            } else {
+                format!("'{c}'")
+            }
+        ));
+    }
+    Ok(v.to_string())
+}
 
 /// The questions, in order. The HTTPS default and the tunnel question depend on the answers
 /// before them, so the list is built from the answers so far.
@@ -135,6 +164,26 @@ pub fn questions(public_url: Option<&str>, https: Option<Https>) -> Vec<Question
     q
 }
 
+/// The two questions for the privacy page's "Who runs this site", asked after the others.
+pub fn site_questions() -> [Question; 2] {
+    [
+        Question {
+            key: SITE_OPERATOR,
+            prompt: "Who runs this site, for the privacy page (such as: the directors of Example Alliance; empty to skip)",
+            default: None,
+            optional: true,
+            secret: false,
+        },
+        Question {
+            key: SITE_CONTACT,
+            prompt: "How pilots reach them about their data (an EVE character, a Discord server or an email address; empty to skip)",
+            default: None,
+            optional: true,
+            secret: false,
+        },
+    ]
+}
+
 /// The answers as given, before [`Answers::check`].
 #[derive(Clone, Default, PartialEq, Eq, serde::Deserialize)]
 pub struct Answers {
@@ -145,6 +194,11 @@ pub struct Answers {
     pub https: String,
     #[serde(default)]
     pub tunnel_token: String,
+    /// Who runs this site and how to reach them, for the privacy page. Optional.
+    #[serde(default)]
+    pub site_operator: String,
+    #[serde(default)]
+    pub site_contact: String,
     /// A separate test install next to another one: its own name, port and networks.
     #[serde(default)]
     pub install_name: String,
@@ -206,6 +260,30 @@ pub fn collect(
     Ok(a)
 }
 
+/// The privacy page's two questions, after everything else a front end asks (`collect` and
+/// its own questions), the same way: a value from `given`, otherwise `ask`.
+pub fn collect_site(
+    a: &mut Answers,
+    given: impl Fn(&str) -> Option<String>,
+    ask: &mut dyn Ask,
+) -> Result<(), String> {
+    for q in site_questions() {
+        let v = match given(q.key)
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty())
+        {
+            Some(v) => v,
+            None => ask.ask(&q)?,
+        };
+        let v = check_site_text(q.key, &v)?;
+        match q.key {
+            SITE_OPERATOR => a.site_operator = v,
+            _ => a.site_contact = v,
+        }
+    }
+    Ok(())
+}
+
 /// A checked, complete set of answers.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Install {
@@ -217,6 +295,9 @@ pub struct Install {
     pub host: String,
     pub https: Https,
     pub tunnel_token: String,
+    /// Checked by [`check_site_text`]; empty when not given.
+    pub site_operator: String,
+    pub site_contact: String,
     pub test: Option<TestInstall>,
 }
 
@@ -300,6 +381,8 @@ impl Answers {
             public_url,
             https,
             tunnel_token: self.tunnel_token.trim().to_string(),
+            site_operator: check_site_text(SITE_OPERATOR, &self.site_operator)?,
+            site_contact: check_site_text(SITE_CONTACT, &self.site_contact)?,
             test,
         })
     }
@@ -483,6 +566,8 @@ pub fn env_file(example: &str, i: &Install, g: &Generated, backup_recipient: &st
         (PUBLIC_URL, &i.public_url),
         ("BACKUP_AGE_RECIPIENT", backup_recipient),
         ("SOVREL_SETUP_TOKEN", &g.setup_token),
+        (SITE_OPERATOR, &i.site_operator),
+        (SITE_CONTACT, &i.site_contact),
     ] {
         env = set(&env, k, v);
     }
@@ -602,6 +687,28 @@ mod tests {
     }
 
     #[test]
+    fn site_text() {
+        assert_eq!(
+            check_site_text(SITE_CONTACT, "  Jane Doe (EVE mail), discord.gg/example ").unwrap(),
+            "Jane Doe (EVE mail), discord.gg/example"
+        );
+        assert_eq!(check_site_text(SITE_OPERATOR, "").unwrap(), "");
+        assert!(check_site_text(SITE_CONTACT, "ops@example.com").is_ok());
+        for bad in ["a\nb", "$HOME", "say \"hi\"", "it's", "a\\b", "`x`", "# no"] {
+            assert!(check_site_text(SITE_OPERATOR, bad).is_err(), "{bad}");
+        }
+        assert!(check_site_text(SITE_OPERATOR, &"x".repeat(SITE_TEXT_MAX)).is_ok());
+        assert!(check_site_text(SITE_OPERATOR, &"x".repeat(SITE_TEXT_MAX + 1)).is_err());
+        let e = Answers {
+            site_contact: "a#b".into(),
+            ..answers()
+        }
+        .check()
+        .unwrap_err();
+        assert!(e.contains("SITE_CONTACT"));
+    }
+
+    #[test]
     fn test_installs() {
         let t = Answers {
             install_name: "test".into(),
@@ -675,7 +782,24 @@ mod tests {
         assert_eq!(get("COMPOSE_PROFILES"), "caddy");
         assert_eq!(get("KEEP"), "1");
         assert!(env.starts_with("# The owner.\n"));
+        assert_eq!(get("SITE_OPERATOR"), "");
+        let named = Answers {
+            site_operator: "the directors of Example Alliance".into(),
+            site_contact: "ops@example.com".into(),
+            ..answers()
+        }
+        .check()
+        .unwrap();
         assert!(envfile::get(&env, "TRUST_CLOUDFLARE_IPS").is_none());
+        let named_env = env_file(example, &named, &g, "age1pq1abc");
+        assert_eq!(
+            envfile::get(&named_env, "SITE_OPERATOR").as_deref(),
+            Some("the directors of Example Alliance")
+        );
+        assert_eq!(
+            envfile::get(&named_env, "SITE_CONTACT").as_deref(),
+            Some("ops@example.com")
+        );
 
         let tunnel = answers().check().unwrap();
         let env = env_file(example, &tunnel, &g, "age1pq1abc");
@@ -735,19 +859,31 @@ mod tests {
     fn collects_in_order() {
         let given = |k: &str| (k == EVE_CLIENT_ID).then(|| "from-env".to_string());
         let mut s = Script(
-            vec!["sec", "https://auth.example.com/", "tunnel", "eyJtok"],
+            vec![
+                "sec",
+                "https://auth.example.com/",
+                "tunnel",
+                "eyJtok",
+                " the directors of Example Alliance ",
+                "",
+            ],
             vec![],
         );
-        let a = collect(given, &mut s).unwrap();
+        let mut a = collect(given, &mut s).unwrap();
+        collect_site(&mut a, given, &mut s).unwrap();
         assert_eq!(
             s.1,
             [
                 EVE_CLIENT_SECRET,
                 PUBLIC_URL,
                 HTTPS,
-                CLOUDFLARE_TUNNEL_TOKEN
+                CLOUDFLARE_TUNNEL_TOKEN,
+                SITE_OPERATOR,
+                SITE_CONTACT
             ]
         );
+        assert_eq!(a.site_operator, "the directors of Example Alliance");
+        assert_eq!(a.site_contact, "");
         assert_eq!(a.eve_client_id, "from-env");
         assert_eq!(a.public_url, "https://auth.example.com");
         assert_eq!(a.tunnel_token, "eyJtok");
@@ -755,6 +891,19 @@ mod tests {
         let mut s = Script(vec!["id", "sec", "http://localhost:8080", "none"], vec![]);
         collect(|_| None, &mut s).unwrap();
         assert_eq!(s.1.len(), 4);
+        // A refused answer stops with the reason; a given one isn't asked.
+        let mut a = Answers::default();
+        let mut s = Script(vec!["costs $5"], vec![]);
+        assert!(
+            collect_site(&mut a, |_| None, &mut s)
+                .unwrap_err()
+                .contains("'$'")
+        );
+        let mut s = Script(vec![], vec![]);
+        let given = |k: &str| (k == SITE_CONTACT).then(|| "ops@example.com".to_string());
+        collect_site(&mut a, given, &mut s).unwrap();
+        assert_eq!(s.1, [SITE_OPERATOR]);
+        assert_eq!(a.site_contact, "ops@example.com");
         assert_eq!(
             questions(Some("http://127.0.0.1:9"), None)[3]
                 .default

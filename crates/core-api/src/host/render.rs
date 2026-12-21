@@ -62,6 +62,9 @@ pub struct Site {
     pub pg_port: u16,
     /// The tunnel's connector token came from the dashboard, not from Admin → Tunnel.
     pub tunnel_from_token: bool,
+    /// For the privacy page (checked by `sovrel_setup::check_site_text`; may be empty).
+    pub site_operator: String,
+    pub site_contact: String,
 }
 
 pub fn database_url(role: &str, pg_port: u16) -> String {
@@ -98,6 +101,9 @@ pub fn sovrel_env(site: &Site) -> String {
     s.push_str(&format!("PUBLIC_URL={}\n", site.public_url));
     s.push_str(&format!("EVE_CLIENT_ID={}\n", site.eve_client_id));
     s.push_str(&format!("LISTEN={}\n", listen(site)));
+    s.push_str("# Who runs this site and how pilots reach them, for the privacy page.\n");
+    s.push_str(&format!("SITE_OPERATOR={}\n", site.site_operator));
+    s.push_str(&format!("SITE_CONTACT={}\n", site.site_contact));
     s.push_str("# Over the local socket as the sovrel user (peer authentication): no password.\n");
     s.push_str(&format!(
         "DATABASE_URL={}\n",
@@ -343,6 +349,8 @@ mod tests {
             port: 8080,
             pg_port: 5432,
             tunnel_from_token: false,
+            site_operator: "the directors of Example Alliance".into(),
+            site_contact: String::new(),
         }
     }
 
@@ -371,6 +379,7 @@ mod tests {
             "DATABASE_URL=postgresql:///sovrel?host=/run/postgresql&port=5432&user=sovrel_app\n"
         ));
         assert!(env.contains("TUNNEL_METRICS_URL=http://127.0.0.1:20241\n"));
+        assert!(env.contains("SITE_OPERATOR=the directors of Example Alliance\nSITE_CONTACT=\n"));
         assert!(!env.contains("TUNNEL_CONNECTOR"));
         for secret in [
             "VAULT_MASTER_KEYS",

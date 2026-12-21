@@ -81,7 +81,9 @@ Either way it asks for:
 - how HTTPS is provided: Cloudflare Tunnel, the built-in Caddy, your own proxy, or none for a
   test on this PC,
 - with the tunnel, the connector token if you already have one (leave it empty to create the
-  tunnel from Sovrel later).
+  tunnel from Sovrel later),
+- optionally, who runs the site and how pilots reach them about their data, for the privacy
+  page (`SITE_OPERATOR`, `SITE_CONTACT`; you can add them to `.env` later).
 
 It writes three things into the folder: `docker-compose.yml`, `.env` and an empty `backups/`.
 `.env` gets random database passwords, the vault key, the public half of a new backup key,

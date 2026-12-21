@@ -119,7 +119,7 @@ sudo sovrel restore <file>.dump.age --key-file /path/to/backup.key
 
 ## 修改设置
 
-编辑 `/etc/sovrel/sovrel.env`（设置项见[配置](Configuration.md)），然后运行 `sudo systemctl restart sovrel`。密钥是 `/etc/sovrel/credentials/` 中的文件，每个密钥一个文件；修改后同样重启。如果你选择了 Cloudflare Tunnel 但没有提供令牌，之后可以用 `sudo sovrel setup --tunnel-token <token>` 提供。
+编辑 `/etc/sovrel/sovrel.env`（设置项见[配置](Configuration.md)），然后运行 `sudo systemctl restart sovrel`。密钥是 `/etc/sovrel/credentials/` 中的文件，每个密钥一个文件；修改后同样重启。如果你选择了 Cloudflare Tunnel 但没有提供令牌，之后可以用 `sudo sovrel setup --tunnel-token <token>` 提供。隐私政策页面上的网站运营者及其联系方式是同一文件中的 `SITE_OPERATOR` 和 `SITE_CONTACT`。
 
 ## 从 Docker 迁移
 

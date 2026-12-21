@@ -88,7 +88,9 @@ So oder so fragt er nach:
 - wie HTTPS bereitgestellt wird: Cloudflare Tunnel, das eingebaute Caddy, ein eigener Proxy oder
   keins für einen Test auf diesem PC,
 - beim Tunnel nach dem Connector-Token, falls du schon einen hast (leer lassen, um den Tunnel
-  später aus Sovrel heraus anzulegen).
+  später aus Sovrel heraus anzulegen),
+- optional, wer die Seite betreibt und wie Piloten sie zu ihren Daten erreichen, für die
+  Datenschutzerklärung (`SITE_OPERATOR`, `SITE_CONTACT`; später in `.env` ergänzbar).
 
 Er schreibt drei Dinge in den Ordner: `docker-compose.yml`, `.env` und ein leeres `backups/`.
 `.env` bekommt zufällige Datenbankpasswörter, den Vault-Schlüssel, die öffentliche Hälfte eines

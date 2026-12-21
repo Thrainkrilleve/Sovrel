@@ -74,7 +74,8 @@ docker run --rm -it --pull always -p 127.0.0.1:9000:9000 -v "${PWD}:/work" -v /v
 - EVE 应用的 **Client ID** 和 **Secret Key**（第 1 步），
 - 飞行员将使用的地址（`PUBLIC_URL`），
 - HTTPS 的提供方式：Cloudflare Tunnel、内置 Caddy、你自己的代理，或者不用（在这台电脑上试用），
-- 使用隧道时，如果已有连接器令牌则填入（留空可稍后在 Sovrel 中创建隧道）。
+- 使用隧道时，如果已有连接器令牌则填入（留空可稍后在 Sovrel 中创建隧道），
+- 可选：谁在运营这个网站，以及飞行员如何就自己的数据联系他们，显示在隐私政策页面上（`SITE_OPERATOR`、`SITE_CONTACT`；之后也可以在 `.env` 中添加）。
 
 它会在文件夹中写入三样东西：`docker-compose.yml`、`.env` 和一个空的 `backups/`。`.env`
 中包含随机生成的数据库密码、保管库密钥、新备份密钥的公钥部分，以及一次性的设置令牌。使用

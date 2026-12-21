@@ -1622,6 +1622,8 @@ mod link_flow {
             oidc_jwks_per_minute: 30,
             eve_revoke_url: "http://eve.test/revoke".into(),
             telemetry_url: None,
+            site_operator: None,
+            site_contact: None,
             update_check: false,
         });
         let limiter = esi_engine::rate_limit::RateLimitTracker::default();
