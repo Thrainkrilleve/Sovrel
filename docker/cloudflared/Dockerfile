@@ -5,7 +5,7 @@
 # The tunnel connector, separate from the API. It has the connector token and nothing else:
 # no vault key, no database URL, no Discord token.
 # 2026.12.0 is the first release whose binary is not flagged for golang.org/x/net CVE-2026-78661.
-FROM cloudflare/cloudflared:2026.12.1@sha256:f982e967f083fdb1c6da08954f21e839e117c269f914ec84bfb364f944788cc7 AS cloudflared
+FROM cloudflare/cloudflared:2026.12.2@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4 AS cloudflared
 
 FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
 RUN apt-get update \
