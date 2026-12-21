@@ -124,7 +124,8 @@ pub fn checks() -> Vec<Check> {
     let port: u16 = get(r::KEY_PORT).parse().unwrap_or(8080);
 
     // Services.
-    let pg = format!("postgresql@{}-main.service", r::PG_MAJOR);
+    let pg_major: u32 = get(r::KEY_PG_MAJOR).parse().unwrap_or(r::PG_MAJOR);
+    let pg = format!("postgresql@{pg_major}-main.service");
     let mut units = vec![
         ("sovrel.service", true),
         (pg.as_str(), true),

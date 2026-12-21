@@ -7,6 +7,15 @@
 
 ### Added
 
+- **`sovrel upgrade postgres`: a newer PostgreSQL without losing a row** (Linux without Docker,
+  a preview). It stops Sovrel, backs up, copies the database into a new PostgreSQL 19 cluster
+  beside the old one and compares every table row by row before anything switches; any
+  difference, or a new version that isn't healthy, and Sovrel starts again on the old one,
+  unchanged. The old version is kept, stopped, until `--forget-old`; `--rollback` moves back by
+  copying today's data, so nothing written since is lost. An interrupted run is finished with
+  `--resume` or undone with `--abort`. The installed version is now a setting
+  (`SOVREL_SETUP_PG_MAJOR`), which the backup, `doctor` and `setup` follow. `sovrel status` and
+  the IT page show the version and a kept old one ([Linux](docs/wiki/Linux.md)).
 - **Who runs this site, on the privacy page.** Both installers (the Docker installer and
   `sovrel setup`) ask, optionally, who runs the site and how pilots reach them about their data.
   The privacy page's "Who runs this site" names them (`SITE_OPERATOR`) and gives the contact

@@ -197,12 +197,62 @@ The app role keeps its narrow grants; migrations run as `sovrel_owner` as a step
 **Minor updates** (18.x) come from the apt repository like any other package (see
 [Updates](#updates-and-security-fixes)).
 
-**Major upgrades** (`sovrel upgrade postgres`): `apt install postgresql-19`, then
-`pg_upgradecluster --method=dump 18 main`, which builds a new cluster from a dump and swaps the
-ports, leaving the 18 cluster stopped and intact. `sovrel upgrade postgres --rollback` swaps
-back; `--forget-old` drops it. Same shape as the Docker upgrade script that moved 17 to 18:
-dump and restore (checksums differ between initdb defaults, and a dump is the path we've
-tested), old data kept until the operator lets it go. A backup is taken first, as always.
+**Major upgrades** (`sovrel upgrade postgres [MAJOR]`, `crates/core-api/src/host/pgupgrade.rs`).
+The rule: **no step may lose a committed row, and every failure leaves a working database
+behind.** One path does both directions; built 2026-12-21:
+
+1. **Checks before anything stops.** The target is between the major new installs get (18) and the
+   newest Sovrel is tested with (19), and in the configured apt repositories; free disk under
+   `/var/lib/postgresql` is at least twice the database plus 1 GB; Sovrel's cluster is running on
+   the port `DATABASE_URL` names; no old cluster is still kept from the last move. It prints the
+   plan and asks, unless `-y`.
+2. **Stop every writer.** Sovrel, the backup timer and the update timer stop, and it waits until
+   no session is left on the database. A record in `/var/lib/sovrel/state/pg-upgrade.json` makes
+   `update`, `rollback`, `restore` and `setup` refuse until the run ends. (A read-only database
+   setting was the first plan; it would travel into the copy with the dump.)
+3. **A backup**, encrypted as usual.
+4. **Build the new cluster beside the old one**: `apt install postgresql-<MAJOR>` (an empty
+   `<MAJOR>/main` the package creates is dropped), then a cluster `<MAJOR>/upgrade` on a spare
+   port, set up as setup sets up `main` (`listen_addresses = ''`, the `pg_ident`/`pg_hba` blocks,
+   the two roles) with the old cluster's `conf.d` files. Other settings changed in the old
+   `postgresql.conf` are listed, not copied. A plain `pg_dump --create` from the newer of the two
+   majors' tools is loaded with `psql -v ON_ERROR_STOP=1`; going down, `SET` lines for session
+   settings the older server doesn't know are left out (they only tune the restore).
+5. **Prove the copy before the switch.** For every table: the row count and the sum of md5 hashes
+   of its rows (read once, in any order); the sequences; the two roles' attributes and
+   memberships; owners and grants of every relation and schema; extensions; the database's owner,
+   grants and settings. Rows are printed with the same `TimeZone`, `DateStyle` and float settings
+   on both sides. One difference and the new cluster is dropped, Sovrel starts again on the old
+   one, which was never changed.
+6. **Switch and check health.** The old cluster stops, moves to the spare port and is set to
+   start only by hand; the new one becomes `<MAJOR>/main` on the original port (`DATABASE_URL`
+   doesn't change) and starts at boot. `SOVREL_SETUP_PG_MAJOR` in `sovrel.env` moves, and the
+   unit files are written again (the backup's `pg_dump` path follows it). Sovrel starts; if it
+   isn't healthy in time, the switch is undone. The timers come back and a first backup runs.
+7. **Keep the old cluster** stopped until `sovrel upgrade postgres --forget-old`, which drops it
+   and removes its packages. `sovrel status` and the IT page say it is kept.
+
+**Rollback** (`--rollback`) is the same path towards the kept major: it copies today's data into
+a new cluster of the kept major, compares, and only then drops the stale kept cluster and
+switches. Nothing written since the upgrade is lost. If PostgreSQL won't take the dump (a newer
+major's feature the older can't read), it stops before the switch and Sovrel stays as it was.
+
+**Undoing after the switch** (a failed health check, or `--abort`): the old cluster goes back on
+the original port and Sovrel starts on it first. Then the copy is compared with it: identical, it
+is dropped (or, for an undone rollback, kept as the kept cluster); different, Sovrel may have
+written to it, so it is kept, stopped, as `<MAJOR>/failed` for the admin to look at, and the next
+move refuses until it is dropped. Files a dropped cluster leaves behind (an admin's `conf.d`
+files) are moved aside, not deleted.
+
+**Interrupted runs** (power loss, a killed terminal): `--resume` starts the copy over if it was
+cut off before the switch (the old cluster is untouched), or finishes the switch; `--abort` ends
+on the old cluster. Both were tested by killing the command in each stage.
+
+Why dump and restore, not `pg_upgrade --link`: it rebuilds every page under the new major's
+defaults (data checksums, collation versions), works in both directions, the Docker 17 to 18
+upgrade used it, and Sovrel's database is small enough that the extra minutes don't matter (a
+37 MB database moves in about 20 seconds). The Linux update job tests 18 to 19, `--rollback` to
+18, and `--forget-old`.
 
 ### HTTPS: Caddy
 

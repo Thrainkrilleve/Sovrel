@@ -468,6 +468,7 @@ pub fn answers(
         https: i.https,
         port,
         pg_port: 0,
+        pg_major: r::PG_MAJOR,
         tunnel_from_token: matches!(tunnel, Tunnel::Token(_)),
         site_operator: i.site_operator.clone(),
         site_contact: i.site_contact.clone(),
@@ -491,6 +492,7 @@ pub fn installed_site() -> Result<Site, String> {
         https,
         port,
         pg_port: 0,
+        pg_major: get(r::KEY_PG_MAJOR).parse().unwrap_or(r::PG_MAJOR),
         tunnel_from_token: get("TUNNEL_CONNECTOR").eq_ignore_ascii_case("external"),
         site_operator: get(sovrel_setup::SITE_OPERATOR),
         site_contact: get(sovrel_setup::SITE_CONTACT),
@@ -510,7 +512,7 @@ pub fn installed_backup_hour() -> Option<u8> {
 pub fn unit_files(site: &Site, backup_hour: u8) -> Vec<(&'static str, String)> {
     let mut units = vec![
         ("sovrel.service", r::sovrel_service(site)),
-        ("sovrel-backup.service", r::backup_service()),
+        ("sovrel-backup.service", r::backup_service(site.pg_major)),
         ("sovrel-backup.timer", r::backup_timer(backup_hour)),
     ];
     if site.https == Https::Tunnel {
@@ -598,6 +600,7 @@ pub fn decide(o: &Options, ask: &mut dyn Ask, out: &Out) -> Result<Decided, Stri
 pub struct Ctx<'a> {
     pub out: &'a Out,
     pub pg_port: u16,
+    pub pg_major: u32,
     pub cluster_existed: bool,
     pub backup_key: Option<BackupKey>,
 }
@@ -648,6 +651,7 @@ fn vendors(https: Https) -> Vec<(Vendor, &'static str, &'static str, &'static st
 pub fn steps(d: &Decided) -> Vec<Step> {
     let site = d.site.clone();
     let https = site.https;
+    let major = site.pg_major;
     let mut s = Vec::new();
 
     // 1. Repositories and packages.
@@ -674,8 +678,8 @@ pub fn steps(d: &Decided) -> Vec<Step> {
         ));
     }
     let mut packages = vec![
-        format!("postgresql-{}", r::PG_MAJOR),
-        format!("postgresql-client-{}", r::PG_MAJOR),
+        format!("postgresql-{major}"),
+        format!("postgresql-client-{major}"),
     ];
     if https == Https::Caddy {
         packages.push("caddy".into());
@@ -720,7 +724,7 @@ pub fn steps(d: &Decided) -> Vec<Step> {
                 )?;
             }
             sys::apt(&["update"])?;
-            cx.cluster_existed = sys::cluster_port(r::PG_MAJOR).is_some();
+            cx.cluster_existed = sys::cluster_port(major).is_some();
             let mut args = vec!["install", "--no-install-recommends"];
             args.extend(packages.iter().map(String::as_str));
             sys::apt(&args)?;
@@ -772,11 +776,10 @@ pub fn steps(d: &Decided) -> Vec<Step> {
 
     // 3. PostgreSQL.
     s.push(step(
-        format!("PostgreSQL {}", r::PG_MAJOR),
+        format!("PostgreSQL {major}"),
         vec![
             format!(
-                "the cluster {}/main (created if missing; a cluster setup made gets listen_addresses = '', no TCP)",
-                r::PG_MAJOR
+                "the cluster {major}/main (created if missing; a cluster setup made gets listen_addresses = '', no TCP)"
             ),
             format!(
                 "pg_ident.conf: {} → {}, {} and root → {}",
@@ -1025,7 +1028,7 @@ pub fn steps(d: &Decided) -> Vec<Step> {
 }
 
 fn postgres(cx: &mut Ctx) -> Res<()> {
-    let major = r::PG_MAJOR;
+    let major = cx.pg_major;
     if sys::cluster_port(major).is_none() {
         sys::run(Command::new("pg_createcluster").args([&major.to_string(), "main", "--start"]))?;
     }
@@ -1345,6 +1348,7 @@ pub fn execute(d: Decided, out: &Out) -> Res<Outcome> {
     let mut cx = Ctx {
         out,
         pg_port: 0,
+        pg_major: d.site.pg_major,
         cluster_existed: true,
         backup_key: None,
     };
@@ -1402,6 +1406,12 @@ pub fn main(args: &[String]) -> i32 {
             return 2;
         }
     };
+    if !o.units
+        && let Err(e) = super::pgupgrade::guard()
+    {
+        eprintln!("sovrel setup: {e}");
+        return 1;
+    }
     if o.units {
         return match write_units() {
             Ok(changed) if changed.is_empty() => 0,
@@ -1608,6 +1618,7 @@ mod tests {
                 https,
                 port: 8080,
                 pg_port: 0,
+                pg_major: r::PG_MAJOR,
                 tunnel_from_token: false,
                 site_operator: String::new(),
                 site_contact: String::new(),

@@ -236,10 +236,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 | "restore"
                 | "status"
                 | "logs"
+                | "upgrade"
         )
     {
         eprintln!(
-            "sovrel: unknown command {other}. Commands: serve (the default), setup, doctor, update, rollback, restore, status, logs, migrate, admin, superadmin, mfa-reset, addon, --health, --version"
+            "sovrel: unknown command {other}. Commands: serve (the default), setup, doctor, update, rollback, restore, status, logs, upgrade, migrate, admin, superadmin, mfa-reset, addon, --health, --version"
         );
         std::process::exit(2);
     }
@@ -248,10 +249,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let args: Vec<String> = std::env::args().skip(2).collect();
         std::process::exit(host::setup_main(&args));
     }
-    if let Some(cmd @ ("update" | "rollback" | "restore" | "status" | "logs")) =
+    if let Some(cmd @ ("update" | "rollback" | "restore" | "status" | "logs" | "upgrade")) =
         std::env::args().nth(1).as_deref()
     {
-        // Operating a Linux install: updates, rollback, restore, status, logs.
+        // Operating a Linux install: updates, rollback, restore, status, logs, PostgreSQL upgrades.
         let args: Vec<String> = std::env::args().skip(2).collect();
         std::process::exit(host::operate_main(cmd, &args));
     }
