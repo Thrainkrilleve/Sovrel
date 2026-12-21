@@ -14,20 +14,22 @@ use std::time::Duration;
 use windows_service::service::{
     ServiceAccess, ServiceAction, ServiceActionType, ServiceControl, ServiceControlAccept,
     ServiceErrorControl, ServiceExitCode, ServiceFailureActions, ServiceFailureResetPeriod,
-    ServiceInfo, ServiceStartType, ServiceState, ServiceStatus, ServiceType,
+    ServiceInfo, ServiceSidType, ServiceStartType, ServiceState, ServiceStatus, ServiceType,
 };
 use windows_service::service_control_handler::{self, ServiceControlHandlerResult};
 use windows_service::service_manager::{ServiceManager, ServiceManagerAccess};
 use windows_service::{define_windows_service, service_dispatcher};
 use windows_sys::Win32::Foundation::{GetLastError, LocalFree};
 use windows_sys::Win32::Security::Authorization::{
-    ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1, SE_FILE_OBJECT,
-    SetNamedSecurityInfoW,
+    ConvertStringSecurityDescriptorToSecurityDescriptorW, ConvertStringSidToSidW,
+    EXPLICIT_ACCESS_W, GetNamedSecurityInfoW, SDDL_REVISION_1, SE_FILE_OBJECT, SET_ACCESS,
+    SetEntriesInAclW, SetNamedSecurityInfoW, TRUSTEE_IS_SID, TRUSTEE_IS_USER, TRUSTEE_W,
 };
 use windows_sys::Win32::Security::{
     ACL, DACL_SECURITY_INFORMATION, GetSecurityDescriptorDacl, PROTECTED_DACL_SECURITY_INFORMATION,
-    PSECURITY_DESCRIPTOR,
+    PSECURITY_DESCRIPTOR, PSID, SUB_CONTAINERS_AND_OBJECTS_INHERIT,
 };
+use windows_sys::Win32::Storage::FileSystem::{FILE_GENERIC_EXECUTE, FILE_GENERIC_READ};
 use windows_sys::Win32::System::Console::{STD_ERROR_HANDLE, STD_OUTPUT_HANDLE, SetStdHandle};
 use windows_sys::Win32::System::EventLog::{
     DeregisterEventSource, EVENTLOG_ERROR_TYPE, EVENTLOG_INFORMATION_TYPE, RegisterEventSourceW,
@@ -38,7 +40,10 @@ use windows_sys::Win32::System::Registry::{
     RegCloseKey, RegCreateKeyExW, RegDeleteTreeW, RegSetValueExW,
 };
 
-use crate::{SERVICES, Service, data_root, layout, log_name, parse_env, service_path, stale_logs};
+use crate::{
+    SERVICES, Service, data_root, file_sddl, layout, log_file_sddl, log_name, parse_env,
+    release_root, service_path, service_sid, stale_logs,
+};
 
 /// The Event Log's generic message file (every event id is "%1"), the one .NET's own
 /// `EventLog.CreateEventSource` registers. Without it events still log, with a note that the
@@ -216,12 +221,10 @@ pub fn prepare(svc: &Service) -> Result<(), String> {
                 std::env::set_var(k, root.join(rel));
             }
         }
-        if std::env::var_os("CREDENTIALS_DIRECTORY").is_none() {
-            std::env::set_var(
-                "CREDENTIALS_DIRECTORY",
-                root.join("credentials").join(svc.key),
-            );
-        }
+        std::env::set_var(
+            "CREDENTIALS_DIRECTORY",
+            root.join("credentials").join(svc.key),
+        );
         let own = std::env::current_exe()
             .ok()
             .and_then(|p| p.parent().map(Path::to_path_buf))
@@ -275,6 +278,7 @@ fn roll(key: &str, dir: &Path) -> Result<(), String> {
         .append(true)
         .open(&path)
         .map_err(|e| format!("can't open {}: {e}", path.display()))?;
+    set_acl(&path, &log_file_sddl(key))?;
     let raw = file.as_raw_handle();
     // SAFETY: the handle stays open in LOGS for at least a day after it stops being current.
     unsafe {
@@ -433,6 +437,158 @@ fn set_acl(path: &Path, sddl: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Adds read and execute for both service accounts on the install prefix, keeping the rights
+/// already there (Administrators write, Users read). Virtual accounts are not in `BUILTIN\Users`.
+fn grant_release_rx(prefix: &Path) -> Result<(), String> {
+    let sids = [
+        service_sid(crate::APP.name),
+        service_sid(crate::BACKUP.name),
+    ];
+    grant_access(
+        prefix,
+        &sids,
+        FILE_GENERIC_READ | FILE_GENERIC_EXECUTE,
+        SUB_CONTAINERS_AND_OBJECTS_INHERIT,
+    )
+}
+
+fn grant_access(path: &Path, sids: &[String], rights: u32, inherit: u32) -> Result<(), String> {
+    let p = wide(&path.display().to_string());
+    // SAFETY: NUL-terminated path; descriptors, SIDs and the new ACL are freed below.
+    unsafe {
+        let mut sd: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
+        let mut dacl: *mut ACL = std::ptr::null_mut();
+        let rc = GetNamedSecurityInfoW(
+            p.as_ptr(),
+            SE_FILE_OBJECT,
+            DACL_SECURITY_INFORMATION,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            &mut dacl,
+            std::ptr::null_mut(),
+            &mut sd,
+        );
+        if rc != 0 {
+            return Err(format!(
+                "can't read the permissions on {}: {}",
+                path.display(),
+                std::io::Error::from_raw_os_error(rc as i32)
+            ));
+        }
+        let mut sid_wide: Vec<Vec<u16>> = Vec::new();
+        let mut sid_ptrs: Vec<PSID> = Vec::new();
+        for sid in sids {
+            sid_wide.push(wide(sid));
+            let mut psid: PSID = std::ptr::null_mut();
+            if ConvertStringSidToSidW(sid_wide.last().unwrap().as_ptr(), &mut psid) == 0 {
+                LocalFree(sd);
+                for p in sid_ptrs {
+                    LocalFree(p);
+                }
+                return Err(format!("{sid}: {}", last_error()));
+            }
+            sid_ptrs.push(psid);
+        }
+        let entries: Vec<EXPLICIT_ACCESS_W> = sid_ptrs
+            .iter()
+            .map(|&psid| EXPLICIT_ACCESS_W {
+                grfAccessPermissions: rights,
+                grfAccessMode: SET_ACCESS,
+                grfInheritance: inherit,
+                Trustee: TRUSTEE_W {
+                    pMultipleTrustee: std::ptr::null_mut(),
+                    MultipleTrusteeOperation: 0,
+                    TrusteeForm: TRUSTEE_IS_SID,
+                    TrusteeType: TRUSTEE_IS_USER,
+                    ptstrName: psid as _,
+                },
+            })
+            .collect();
+        let mut new_dacl: *mut ACL = std::ptr::null_mut();
+        let built = SetEntriesInAclW(entries.len() as u32, entries.as_ptr(), dacl, &mut new_dacl);
+        let rc = if built == 0 {
+            SetNamedSecurityInfoW(
+                p.as_ptr(),
+                SE_FILE_OBJECT,
+                DACL_SECURITY_INFORMATION,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                new_dacl,
+                std::ptr::null(),
+            )
+        } else {
+            built
+        };
+        LocalFree(sd);
+        if !new_dacl.is_null() {
+            LocalFree(new_dacl.cast());
+        }
+        for p in sid_ptrs {
+            LocalFree(p);
+        }
+        if rc != 0 {
+            return Err(format!(
+                "can't grant the services access to {}: {}",
+                path.display(),
+                std::io::Error::from_raw_os_error(rc as i32)
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Re-applies this folder's rights to files (and nested folders that aren't their own layout
+/// entries) already inside it, so a second install tightens anything left looser.
+fn tighten_existing(dir: &Path, rel: &str, dir_acl: &str) -> Result<(), String> {
+    let layout_children: Vec<&str> = layout()
+        .iter()
+        .filter_map(|e| {
+            if rel.is_empty() {
+                (!e.path.is_empty() && !e.path.contains('\\')).then_some(e.path)
+            } else {
+                e.path
+                    .strip_prefix(rel)
+                    .and_then(|rest| rest.strip_prefix('\\'))
+                    .filter(|rest| !rest.is_empty() && !rest.contains('\\'))
+            }
+        })
+        .collect();
+    let entries =
+        std::fs::read_dir(dir).map_err(|e| format!("can't list {}: {e}", dir.display()))?;
+    for entry in entries {
+        let entry = entry.map_err(|e| format!("can't list {}: {e}", dir.display()))?;
+        let name = entry.file_name();
+        let name_str = name.to_string_lossy();
+        if layout_children
+            .iter()
+            .any(|c| c.eq_ignore_ascii_case(&name_str))
+        {
+            continue;
+        }
+        let path = entry.path();
+        let is_dir = entry
+            .file_type()
+            .map_err(|e| format!("can't read {}: {e}", path.display()))?
+            .is_dir();
+        if is_dir {
+            set_acl(&path, dir_acl)?;
+            tighten_existing(&path, rel, dir_acl)?;
+        } else if rel == "logs" {
+            let acl = if name_str.starts_with("sovrel-") {
+                log_file_sddl("sovrel")
+            } else if name_str.starts_with("backup-") {
+                log_file_sddl("backup")
+            } else {
+                "D:P(A;;FA;;;SY)(A;;FA;;;BA)".into()
+            };
+            set_acl(&path, &acl)?;
+        } else {
+            set_acl(&path, &file_sddl(dir_acl))?;
+        }
+    }
+    Ok(())
+}
+
 fn template(svc: &Service) -> String {
     format!(
         "# Settings for the {} service, KEY=value per line. Only Administrators, SYSTEM and that\n\
@@ -452,8 +608,8 @@ const ACCESS: ServiceAccess = ServiceAccess::QUERY_CONFIG
     .union(ServiceAccess::DELETE);
 
 /// Creates the data folder with its ACLs (keeping what's in it), and registers or updates both
-/// services to run the programs in `bin`, the release folder. Doesn't start them. As
-/// Administrator. Returns what it did, one line each.
+/// services to run the programs in `bin` (`current\` when that junction exists). Doesn't start
+/// them. As Administrator. Returns what it did, one line each.
 pub fn install(bin: &Path) -> Result<Vec<String>, String> {
     let mut done = Vec::new();
     for svc in SERVICES {
@@ -481,7 +637,11 @@ pub fn install(bin: &Path) -> Result<Vec<String>, String> {
                 .map_err(|err| format!("can't write {}: {err}", path.display()))?;
         }
         set_acl(&path, &e.sddl)?;
+        if e.dir {
+            tighten_existing(&path, e.path, &e.sddl)?;
+        }
     }
+    grant_release_rx(&release_root(bin))?;
     done.push(format!("{}: folders and permissions set", root.display()));
 
     let mgr = ServiceManager::local_computer(
@@ -520,6 +680,7 @@ pub fn install(bin: &Path) -> Result<Vec<String>, String> {
         };
         s.set_description(svc.description)
             .and_then(|()| s.set_delayed_auto_start(true))
+            .and_then(|()| s.set_config_service_sid_info(ServiceSidType::Unrestricted))
             .and_then(|()| {
                 s.update_failure_actions(ServiceFailureActions {
                     reset_period: ServiceFailureResetPeriod::After(Duration::from_secs(86_400)),

@@ -13,8 +13,10 @@
 //! and `LoadCredential=`: `sovrel.env` or `backup.env`, and secrets from its own folder under
 //! `credentials\`. Its output goes to daily files in `logs\` (14 days kept), and start, stop and
 //! failure also to the Windows Event Log. `sovrel service install` creates the folders with
-//! explicit ACLs (inheritance off, since `ProgramData` is readable by every user) and registers
-//! both services; setup (slice 13) calls the same code.
+//! explicit ACLs (inheritance off, since `ProgramData` is readable by every user), grants the
+//! two service accounts read and execute on the release (virtual accounts are not in
+//! `BUILTIN\Users`, and `Program Files` grants execute only to that group), and registers both
+//! services to run `current\`; setup (slice 13) calls the same code.
 //!
 //! The rules that need no Windows (SIDs, the settings file, log names) build everywhere, so their
 //! tests run on Linux CI too.
@@ -25,6 +27,66 @@ use std::path::{Path, PathBuf};
 mod sys;
 #[cfg(windows)]
 pub use sys::{Stop, install, prepare, remove, report_event, run};
+
+/// The folder the services should run from. Prefer `...\Sovrel\current` when that junction
+/// exists, so a later `sovrel update` that repoints it is enough; otherwise the folder of
+/// this program.
+pub fn programs_dir(exe_dir: &Path) -> PathBuf {
+    let name = exe_dir.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    if name.eq_ignore_ascii_case("current") {
+        return exe_dir.to_path_buf();
+    }
+    if exe_dir
+        .parent()
+        .and_then(|p| p.file_name())
+        .and_then(|n| n.to_str())
+        .is_some_and(|n| n.eq_ignore_ascii_case("releases"))
+        && let Some(prefix) = exe_dir.parent().and_then(Path::parent)
+    {
+        let current = prefix.join("current");
+        if current.is_dir() {
+            return current;
+        }
+    }
+    exe_dir.to_path_buf()
+}
+
+/// The install prefix (`C:\Program Files\Sovrel`) when `bin` is `current` or a versioned
+/// release folder; otherwise `bin` itself.
+pub fn release_root(bin: &Path) -> PathBuf {
+    let name = bin.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    if name.eq_ignore_ascii_case("current") {
+        return bin.parent().unwrap_or(bin).to_path_buf();
+    }
+    if bin
+        .parent()
+        .and_then(|p| p.file_name())
+        .and_then(|n| n.to_str())
+        .is_some_and(|n| n.eq_ignore_ascii_case("releases"))
+    {
+        return bin
+            .parent()
+            .and_then(Path::parent)
+            .unwrap_or(bin)
+            .to_path_buf();
+    }
+    bin.to_path_buf()
+}
+
+/// The same rights as a directory SDDL, without inheritance flags, for a file inside it.
+pub fn file_sddl(dir_sddl: &str) -> String {
+    dir_sddl.replace("OICI", "")
+}
+
+/// One service's daily log file: Administrators and SYSTEM full, that service modify.
+pub fn log_file_sddl(key: &str) -> String {
+    let sid = if key == BACKUP.key {
+        service_sid(BACKUP.name)
+    } else {
+        service_sid(APP.name)
+    };
+    format!("D:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;{MODIFY};;;{sid})")
+}
 
 /// One of Sovrel's services.
 #[derive(Debug)]
@@ -133,7 +195,14 @@ pub fn layout() -> Vec<Entry> {
         sddl: sddl("", extra),
     };
     vec![
-        dir("", &[]),
+        // Services may list and traverse the data folder; children keep their own protected ACLs.
+        Entry {
+            path: "",
+            dir: true,
+            sddl: format!(
+                "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;;{READ};;;{app})(A;;{READ};;;{backup})"
+            ),
+        },
         file(APP.env_file, &[(READ, &app)]),
         file(BACKUP.env_file, &[(READ, &backup)]),
         dir("credentials", &[]),
@@ -142,7 +211,15 @@ pub fn layout() -> Vec<Entry> {
         dir("backups", &[(MODIFY, &backup)]),
         dir("backup-state", &[(MODIFY, &backup)]),
         dir("state", &[]),
-        dir("logs", &[(MODIFY, &app), (MODIFY, &backup)]),
+        // Both services may list the folder and create their own files. Rights on a log file
+        // itself are set per file ([`log_file_sddl`]), so one service cannot rewrite the other's.
+        Entry {
+            path: "logs",
+            dir: true,
+            sddl: format!(
+                "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;;FRFWFX;;;{app})(A;;FRFWFX;;;{backup})"
+            ),
+        },
     ]
 }
 
@@ -258,8 +335,23 @@ mod tests {
         assert!(get(r"credentials\backup").sddl.contains(&backup));
         assert!(!get(r"credentials\backup").sddl.contains(&app));
         assert!(!get("backups").sddl.contains(&app));
-        assert!(!get("").sddl.contains(&app) && !get("").sddl.contains(&backup));
+        assert!(get("").sddl.contains(&app) && get("").sddl.contains(&backup));
+        assert!(
+            !get("").sddl.contains("OICI;FR;;;")
+                && !get("").sddl.contains(&format!("OICI;{READ};;;"))
+        );
         assert!(!get("credentials").sddl.contains("S-1-5-80"));
+        assert!(get("logs").sddl.contains("FRFWFX") && !get("logs").sddl.contains(MODIFY));
+        assert!(
+            log_file_sddl("sovrel").contains(&app) && !log_file_sddl("sovrel").contains(&backup)
+        );
+        assert!(
+            log_file_sddl("backup").contains(&backup) && !log_file_sddl("backup").contains(&app)
+        );
+        assert_eq!(
+            file_sddl(&get("backups").sddl),
+            get("backups").sddl.replace("OICI", "")
+        );
         assert!(get(APP.env_file).sddl.contains(&app) && !get(APP.env_file).dir);
         // Parents before children.
         let pos = |p: &str| l.iter().position(|e| e.path == p).unwrap();
@@ -320,5 +412,31 @@ mod tests {
             service_path(None, own, None),
             r"C:\Program Files\Sovrel\releases\v0.7.0"
         );
+    }
+
+    #[test]
+    fn programs_dir_prefers_the_current_junction() {
+        let tmp = std::env::temp_dir().join(format!(
+            "sovrel-winsvc-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let release = tmp.join("releases").join("v0.7.0");
+        std::fs::create_dir_all(&release).unwrap();
+        assert_eq!(programs_dir(&release), release);
+        let current = tmp.join("current");
+        std::fs::create_dir(&current).unwrap();
+        assert_eq!(programs_dir(&release), current);
+        assert_eq!(programs_dir(&current), current);
+        assert_eq!(release_root(&current), tmp);
+        assert_eq!(release_root(&release), tmp);
+        let other = tmp.join("elsewhere");
+        std::fs::create_dir(&other).unwrap();
+        assert_eq!(programs_dir(&other), other);
+        assert_eq!(release_root(&other), other);
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

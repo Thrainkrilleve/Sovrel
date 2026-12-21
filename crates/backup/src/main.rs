@@ -184,6 +184,7 @@ fn windows_service() -> ExitCode {
             .enable_all()
             .build()
             .map_err(|e| e.to_string())?;
+        let (died_tx, died_rx) = tokio::sync::oneshot::channel::<String>();
         std::thread::Builder::new()
             .name("backup".into())
             .spawn(move || {
@@ -191,17 +192,39 @@ fn windows_service() -> ExitCode {
                     s,
                     env: &process_env,
                 };
-                match tokio::runtime::Builder::new_current_thread()
-                    .enable_all()
-                    .build()
-                {
-                    Ok(rt) => rt.block_on(job.daemon()),
-                    Err(e) => log(&e.to_string()),
-                }
+                let msg = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    match tokio::runtime::Builder::new_current_thread()
+                        .enable_all()
+                        .build()
+                    {
+                        Ok(rt) => {
+                            rt.block_on(job.daemon());
+                        }
+                        Err(e) => e.to_string(),
+                    }
+                })) {
+                    Ok(e) => {
+                        log(&e);
+                        format!("the backup daemon exited: {e}")
+                    }
+                    Err(p) => {
+                        let what = p
+                            .downcast_ref::<&str>()
+                            .map(|s| (*s).to_string())
+                            .or_else(|| p.downcast_ref::<String>().cloned())
+                            .unwrap_or_else(|| "a panic".into());
+                        format!("the backup daemon crashed: {what}")
+                    }
+                };
+                let _ = died_tx.send(msg);
             })
             .map_err(|e| e.to_string())?;
-        rt.block_on(stop.wait());
-        Ok(())
+        rt.block_on(async {
+            tokio::select! {
+                _ = stop.wait() => Ok(()),
+                msg = died_rx => Err(msg.unwrap_or_else(|_| "the backup daemon exited".into())),
+            }
+        })
     });
     match ran {
         Ok(()) => ExitCode::SUCCESS,
