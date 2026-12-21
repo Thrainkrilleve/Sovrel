@@ -389,8 +389,8 @@ otherwise: pointing the service back at the old folder is enough only when no mi
 - **Installed by setup:** the EDB installer, which is the Windows download the PostgreSQL project
   lists, run unattended for major 18, listening on `127.0.0.1` only. Or bring your own.
 - **Sign-in without passwords:** SSPI in `pg_hba.conf`, with a map from the two service accounts
-  to `sovrel_app` and `sovrel_owner`. **To verify:** that a virtual service account's SSPI name
-  maps as expected. Fallback: `scram-sha-256` on `127.0.0.1`, passwords in the credential files.
+  to `sovrel_app` and `sovrel_owner`. Verified by experiment 0.2: a virtual account signs in
+  as `<service>@NT SERVICE`, so no passwords are needed.
 - **Minor updates:** Windows has no `unattended-upgrades`, so `sovrel` takes this job: `sovrel
   components update` (run by the update task in its window, or by hand) backs up, then runs the
   newer EDB installer for the same major.
@@ -408,8 +408,7 @@ otherwise: pointing the service back at the old folder is enough only when no mi
   metrics address, set up as on Linux (tunnel created by setup, or a connector token).
 - **Updates for both** come from `sovrel components update`, which checks each download against
   the vendor's published checksums or signature. With the tunnel option, cloudflared's own
-  self-updater is turned off, so only one thing moves it. **To verify:** whether the Windows
-  service build updates itself by default.
+  self-updater never runs on Windows (experiment 0.4), so only one thing moves it.
 
 ### Telling the edges apart
 
@@ -838,6 +837,59 @@ wrong identity:
 | Identity | Exact match only; a prefix is checked on the result | Exact match |
 
 Slice 4 uses **`sigstore-verify`**, with the built-in root and an optional TUF refresh.
+
+**0.2, answered (2026-12-21): yes.** On GitHub's Windows Server 2022 and 2025 runners
+(PostgreSQL 14 and 17 from the runner image; SSPI hasn't changed since), the server ran as a
+service under NetworkService, as the EDB installer sets it up, with `sspi map=sovrel
+include_realm=1` on `127.0.0.1`. Two throwaway services ran `psql` under the virtual accounts
+`NT SERVICE\SovrelProbe` and `NT SERVICE\SovrelProbeOwner`. PostgreSQL logged the identity as
+`NT SERVICE\SovrelProbe` and mapped the name `SovrelProbe@NT SERVICE`, so these `pg_ident.conf`
+lines are enough:
+
+```
+sovrel  "Sovrel@NT SERVICE"        sovrel_app
+sovrel  "SovrelBackup@NT SERVICE"  sovrel_owner
+```
+
+Each account signed in as its own role (`SELECT current_user` answered `sovrel_app` and
+`sovrel_owner`). Each was refused the other's role, and the administrator who ran the test, who
+signs in as `runneradmin@<host>`, was refused both. Slice 13 uses SSPI; the `scram-sha-256`
+fallback isn't needed. Notes for slice 13:
+- The roles must exist before the first sign-in: `CREATE DATABASE` can't share a transaction with
+  the `CREATE ROLE` statements.
+- Listen on `127.0.0.1` only, as planned.
+- With the server running as NetworkService, local SSPI works with no SPN to set up.
+- Administrators sign in as `<user>@<COMPUTERNAME>` (or `<user>@<DOMAIN>`). The commands they
+  run (`migrate`, `update`, `restore`) need `sovrel_owner`, as root has on Linux. Either setup
+  maps the admin who installs, or those commands run their database work in a short-lived
+  process under `NT SERVICE\SovrelBackup`. To decide in slice 13.
+
+**0.3, answered (2026-12-21): yes, both halves.**
+- **Windows:** the add-on runtime ran natively on `x86_64-pc-windows-msvc`, using Sovrel's own
+  Wasmtime engine and settings, in a temporary test that wasn't committed:
+  - The real fleet-rewards add-on (`wasm32-wasip2`, 518 kB) compiled and linked against
+    Sovrel's add-on interface in 0.57 s.
+  - Compiled code ran.
+  - A runaway loop was stopped by the epoch deadline after about 450 ms.
+  - An out-of-bounds read and unbounded recursion became clean traps (`MemoryOutOfBounds`,
+    `StackOverflow`), and the engine kept working afterwards.
+- **Linux:** slice 7's tarball test answers the other half. The bookworm-built binary runs on
+  Debian 12 and 13 and Ubuntu 24.04 and 26.04, and is refused with a clear message on Ubuntu
+  22.04 and Alpine (glibc 2.36 needed).
+- **Gap:** CI runs no add-on in Wasmtime on any OS. A small test that compiles fleet-rewards and
+  runs it belongs in slice 11's Windows CI and in the Linux job.
+
+**0.4, answered (2026-12-21) from cloudflared's source (December 2026):**
+- **Updates:** the Windows build never updates itself. `supportAutoUpdate` returns false on
+  Windows and logs that it doesn't. `sovrel components update` is the only thing that moves it,
+  as planned, with nothing to turn off.
+- **Token from a file:** `tunnel run --token-file <path>` has existed since 2025.4. Since
+  2026-07 (a security fix), cloudflared's own `service install <token>` writes the token to a file
+  that only Administrators and SYSTEM can read, and starts the service with `--token-file`.
+- **What Sovrel does instead:** that built-in install runs as LocalSystem. Sovrel registers its
+  own service under `NT SERVICE\SovrelTunnel`, running `cloudflared tunnel run --token-file
+  C:\ProgramData\Sovrel\credentials\tunnel-token --metrics 127.0.0.1:20241`, with the token
+  file readable by that account only.
 
 **Found on the way:** releases made with the Release button (v0.6.6 to v0.6.8) are signed as
 `release.yml@refs/heads/main`, because the button runs the workflow on `main`; only tag pushes give
