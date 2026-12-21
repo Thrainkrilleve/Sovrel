@@ -7,6 +7,13 @@
 
 ### Added
 
+- **Who runs this site, on the privacy page.** Both installers (the Docker installer and
+  `sovrel setup`) ask, optionally, who runs the site and how pilots reach them about their data.
+  The privacy page's "Who runs this site" names them (`SITE_OPERATOR`) and gives the contact
+  (`SITE_CONTACT`); unset, it names the organisation at the top of Sovrel's tree instead of "its
+  administrators". Existing installs can add both to `.env` or `/etc/sovrel/sovrel.env`
+  ([Configuration](docs/wiki/Configuration.md)). The page's usage-report sentence now also says
+  the report includes the install kind.
 - **The IT page and docs for Linux without Docker** (bare-metal slice 10, a preview). The IT
   page knows whether Sovrel runs in Docker or on Linux without it: the build line says so, the
   **Host commands** cheat sheet lists `sudo sovrel …` commands on a Linux install, and the

@@ -81,6 +81,24 @@ pub struct AppConfig {
     /// Look up the latest Sovrel release every six hours and on the IT page's Refresh
     /// (UPDATE_CHECK, on by default). See `update_check.rs`.
     pub update_check: bool,
+    /// Who runs this site and how to reach them (SITE_OPERATOR, SITE_CONTACT), for the
+    /// privacy page. `None` when unset or refused by `sovrel_setup::check_site_text`.
+    pub site_operator: Option<String>,
+    pub site_contact: Option<String>,
+}
+
+/// SITE_OPERATOR or SITE_CONTACT: checked as the installers check them. A value they would
+/// refuse is left out with a warning rather than stopping Sovrel over the privacy page.
+fn site_text(key: &str) -> Option<String> {
+    let raw = env::var(key).ok()?;
+    match sovrel_setup::check_site_text(key, &raw) {
+        Ok(v) if v.is_empty() => None,
+        Ok(v) => Some(v),
+        Err(e) => {
+            tracing::warn!("{e}; the privacy page leaves it out");
+            None
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -375,6 +393,8 @@ impl AppConfig {
             eve_revoke_url,
             telemetry_url,
             update_check,
+            site_operator: site_text(sovrel_setup::SITE_OPERATOR),
+            site_contact: site_text(sovrel_setup::SITE_CONTACT),
         })
     }
 
@@ -474,6 +494,8 @@ impl fmt::Debug for AppConfig {
             .field("eve_revoke_url", &self.eve_revoke_url)
             .field("telemetry_url", &self.telemetry_url)
             .field("update_check", &self.update_check)
+            .field("site_operator", &self.site_operator)
+            .field("site_contact", &self.site_contact)
             .field(
                 "discord",
                 &self.discord.as_ref().map(|d| {
@@ -620,6 +642,8 @@ mod tests {
             oidc_jwks_per_minute: 60,
             eve_revoke_url: crate::sso::EVE_REVOKE_URL.into(),
             telemetry_url: None,
+            site_operator: None,
+            site_contact: None,
             update_check: false,
         };
         let out = format!("{cfg:?}");

@@ -154,11 +154,10 @@ pub fn run(ctx: &Ctx, tty: bool, given: &[(&str, String)]) -> Res<()> {
             .map(|(_, v)| v.clone())
             .or_else(|| std::env::var(k).ok())
     };
-    let answers: Answers = if tty {
-        sovrel_setup::collect(lookup, &mut Terminal(ColorfulTheme::default()))?
-    } else {
-        sovrel_setup::collect(lookup, &mut NoTerminal)?
-    };
+    let mut terminal = Terminal(ColorfulTheme::default());
+    let ask: &mut dyn sovrel_setup::Ask = if tty { &mut terminal } else { &mut NoTerminal };
+    let mut answers: Answers = sovrel_setup::collect(lookup, ask)?;
+    sovrel_setup::collect_site(&mut answers, lookup, ask)?;
     let install = answers.check()?;
     let w = write(ctx, &install)?;
 

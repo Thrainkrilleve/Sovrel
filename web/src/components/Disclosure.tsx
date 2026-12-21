@@ -22,6 +22,9 @@ export interface AvailableCategory extends ScopeCategory {
 
 export interface DisclosureInfo {
   org_name: string | null;
+  /** SITE_OPERATOR and SITE_CONTACT, set at install. */
+  site_operator: string | null;
+  site_contact: string | null;
   policy_version: string;
   /** What this request asks EVE for. */
   categories: ScopeCategory[];

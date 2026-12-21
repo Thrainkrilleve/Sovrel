@@ -162,7 +162,9 @@ sudo sovrel restore <file>.dump.age --key-file /path/to/backup.key
 Отредактируй `/etc/sovrel/sovrel.env` (настройки описаны в [Конфигурации](Configuration.md)),
 затем `sudo systemctl restart sovrel`. Секреты — это файлы в `/etc/sovrel/credentials/`, по
 одному на секрет; после изменения перезапусти так же. Если ты выбрал Cloudflare Tunnel без
-токена, дай ему токен позже: `sudo sovrel setup --tunnel-token <token>`.
+токена, дай ему токен позже: `sudo sovrel setup --tunnel-token <token>`. Кто управляет сайтом
+и как с ними связаться (для политики конфиденциальности) — это `SITE_OPERATOR` и `SITE_CONTACT`
+в том же файле.
 
 ## Переезд с Docker
 

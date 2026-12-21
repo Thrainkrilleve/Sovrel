@@ -561,6 +561,9 @@ const VETTING: VettingNotice = VettingNotice {
 struct Disclosure {
     /// The coalition / alliance / corp this Sovrel serves, if set up.
     org_name: Option<String>,
+    /// Who runs this site and how to reach them (SITE_OPERATOR, SITE_CONTACT), if given.
+    site_operator: Option<String>,
+    site_contact: Option<String>,
     policy_version: String,
     /// What this request asks CCP for: the identity category for a sign-in, the chosen
     /// categories for a grant, every category that isn't off for an HR application.
@@ -641,6 +644,8 @@ async fn disclosure(
         headers,
         Json(Disclosure {
             org_name,
+            site_operator: state.config.site_operator.clone(),
+            site_contact: state.config.site_contact.clone(),
             policy_version: state.config.consent_policy_version.clone(),
             categories,
             available,

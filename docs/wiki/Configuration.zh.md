@@ -46,6 +46,7 @@ Sovrel 从环境变量读取设置。使用 Docker Compose 时，把它们写在
 | `EVE_CLIENT_SECRET` | **是** | — | 你的 EVE 应用的 Secret Key。没有它 Sovrel 不会启动。**机密。** |
 | `PUBLIC_URL` | **是** | — | 飞行员使用的确切地址（本地测试用 `http://localhost:8080`），末尾不带斜杠。它决定 SSO 回调（`PUBLIC_URL/sso/callback`）、OIDC issuer、安全 cookie（以 `https://` 开头时开启），以及登出和同意时的跨站检查。 |
 | `SOURCE_URL` | 否 | `https://github.com/Thrainkrilleve/Sovrel` | 网页界面中链接的仓库，让使用这个安装的人可以获取其源代码（AGPL 第 13 条）。必须是不含用户名和密码的 `http` 或 `https` URL。否则该值会被忽略。 |
+| `SITE_OPERATOR`、`SITE_CONTACT` | 否 | 未设置 | 谁在运营这个网站，以及飞行员如何就自己的数据联系他们，显示在隐私政策页面上：`the directors of Example Alliance`、`EVE mail to Example Director`。未设置时，页面会写出 Sovrel 树顶端的组织。一行纯文本，最多 160 个字符，不能包含 `$`、引号、`\`、`#` 或反引号；包含这些字符的值会被忽略，并在日志中给出警告。两个安装程序都会询问这两项。 |
 | `BIND_ADDR` | 否 | 由 Compose 设置 | Sovrel 在容器内监听的地址和端口。Compose 设为 `0.0.0.0:8080`，并只在 `127.0.0.1` 上发布端口（见 `SOVREL_PORT`）。 |
 | `LISTEN` | 否 | 未设置 | 裸机安装（预览）。逗号分隔的监听器，每个都有自己信任的请求头，取代 `BIND_ADDR`：`unix:/run/sovrel/caddy.sock?trust=xff,unix:/run/sovrel/tunnel.sock?trust=cf,127.0.0.1:8080`。`trust=proxies`（TCP 的默认值）按现在的方式使用 `TRUSTED_PROXIES`；`none`（套接字的默认值）不信任任何请求头；`xff` 从 `X-Forwarded-For` 取客户端，`cf` 从 `CF-Connecting-IP` 取，各自忽略另一个。TCP 上的 `xff` 和 `cf` 需要回环地址。`mode=660`（八进制）设置套接字权限。除非设置了 `TUNNEL_ORIGIN`，隧道的源地址跟随 `cf` 监听器。Docker 不使用它。 |
 | `TRUSTED_PROXIES` | 否 | 由 Compose 设置 | 允许设置 `X-Forwarded-For` / `X-Forwarded-Proto` 的 IP 范围（CIDR），用逗号分隔。Compose 信任回环地址、内置的 Caddy（`172.31.250.10`）和 `cloudflared` 连接器（`172.31.250.11`），再加上 `TRUSTED_PROXIES_EXTRA`。条目可以是单个地址（`10.0.0.5` 表示 `10.0.0.5/32`）。 |

@@ -159,7 +159,8 @@ running release, and starts Sovrel again. More about keys: [Keys](Keys.md).
 Edit `/etc/sovrel/sovrel.env` (the settings are those in [Configuration](Configuration.md)), then
 `sudo systemctl restart sovrel`. Secrets are files in `/etc/sovrel/credentials/`, one per secret;
 after changing one, restart the same way. If you chose the Cloudflare Tunnel without giving it a
-token, give it one later with `sudo sovrel setup --tunnel-token <token>`.
+token, give it one later with `sudo sovrel setup --tunnel-token <token>`. Who runs the site and
+how to reach them, for the privacy page, are `SITE_OPERATOR` and `SITE_CONTACT` in the same file.
 
 ## Moving from Docker
 
