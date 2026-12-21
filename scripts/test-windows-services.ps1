@@ -75,10 +75,18 @@ function Show-Service([string] $name, [string] $key) {
         ForEach-Object { Write-Host "[$($_.Name)]"; Get-Content $_.FullName -Tail 60 | Write-Host }
     Write-Host "--- $name`: Application log"
     Get-Events $name | Select-Object -First 10 | ForEach-Object { Write-Host "$($_.TimeCreated) $($_.LevelDisplayName): $($_.Message)" }
-    Write-Host "--- service manager (System log)"
-    @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Service Control Manager' } -MaxEvents 40 -ErrorAction SilentlyContinue) |
-        Where-Object { $_.Message -match $name } | Select-Object -First 10 |
-        ForEach-Object { Write-Host "$($_.TimeCreated) $($_.Id): $($_.Message)" }
+    $since = (Get-Date).AddMinutes(-15)
+    foreach ($logName in 'System', 'Application') {
+        Write-Host "--- $logName log, last 15 minutes, newest first (crashes show as Application Error)"
+        @(Get-WinEvent -FilterHashtable @{ LogName = $logName; StartTime = $since } -ErrorAction SilentlyContinue) |
+            Where-Object { $_.Level -le 3 -or $_.ProviderName -match 'Service Control|Sovrel|Application Error|Windows Error' } |
+            Select-Object -First 25 |
+            ForEach-Object { Write-Host "$($_.TimeCreated) [$($_.ProviderName) $($_.Id) $($_.LevelDisplayName)] $($_.Message)" }
+    }
+    Write-Host "--- sc.exe"
+    foreach ($q in 'queryex', 'qc', 'qsidtype', 'qfailure') { Get-ExitCode { sc.exe $q $name | Out-Host } | Out-Null }
+    Write-Host "--- $Data"
+    Get-ChildItem $Data -Recurse -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "$($_.FullName) $($_.Length)" }
 }
 
 $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
@@ -184,7 +192,7 @@ try {
         Start-Service Sovrel
         Wait-For 'sovrel --health' 90 { (Get-ExitCode { & $exe --health }) -eq 0 }
     } catch {
-        Write-Host "Sovrel didn't come up: $_"
+        Write-Host "Sovrel didn't come up: $_ ($($_.Exception.InnerException.Message), Win32 $($_.Exception.InnerException.NativeErrorCode))"
         Show-Service 'Sovrel' 'sovrel'
         throw
     }
