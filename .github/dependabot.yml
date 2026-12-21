@@ -13,6 +13,10 @@ updates:
     # Labels stay Dependabot's defaults: `dependencies` plus the ecosystem label.
     open-pull-requests-limit: 10
     groups:
+      # webauthn-rs and the test-only webauthn-authenticator-rs must move in one step.
+      webauthn:
+        patterns:
+          - "webauthn-*"
       cargo-minor-and-patch:
         update-types:
           - minor

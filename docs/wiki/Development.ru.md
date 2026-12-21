@@ -42,14 +42,9 @@ cd web; npm install; npm run build; cd ..   # first: core-api embeds web/dist
 cargo build --release -p core-api
 ```
 
-Ключи доступа используют `webauthn-rs`, который линкуется с OpenSSL. В Debian или Ubuntu установи `pkg-config` и
-`libssl-dev`. В Windows установи OpenSSL for Windows (полный пакет Win64, не «Light»), затем
-укажи его сборке и добавь его DLL в `PATH` для тестов:
-
-```powershell
-$env:OPENSSL_DIR = "C:\Program Files\OpenSSL-Win64"
-$env:PATH = "C:\Program Files\OpenSSL-Win64;C:\Program Files\OpenSSL-Win64\bin;$env:PATH"
-```
+Системные библиотеки не нужны: TLS и криптография ключей доступа написаны на чистом Rust (rustls,
+RustCrypto), так что OpenSSL не нужно ставить ни в Linux, ни в Windows. Достаточно компилятора C
+(`build-essential` в Debian или Ubuntu; Visual Studio Build Tools в Windows).
 
 Релизный бинарник сам отдаёт веб-приложение. Настройки он читает из окружения или
 из файла `.env` в папке, из которой запущен (или в любой родительской папке).
