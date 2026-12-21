@@ -237,9 +237,14 @@ grep -q "sovrel:v0.0.2@" "$INSTALL/docker-compose.yml" || fail "the refused upda
 step "restore"
 key=$(grep -oE 'AGE-SECRET-KEY-[0-9A-Z-]+' "$WORK/init.log" | head -n 1)
 [ -n "$key" ] || fail "init did not print the backup secret key"
+# Restore a backup taken here, not whichever is newest: the daily backup (BACKUP_HOUR, 03:00 UTC)
+# can fire during the broken update above, while its migration is in the database, and a
+# release without that migration won't start on it.
+installer v0.0.2 restore >"$WORK/backups-before.txt"
+installer v0.0.2 backup
 installer v0.0.2 restore >"$WORK/backups.txt"
-name=$(head -n 1 "$WORK/backups.txt" | cut -d' ' -f1)
-case "$name" in sovrel-*.dump.age) ;; *) cat "$WORK/backups.txt"; fail "restore lists no encrypted backup" ;; esac
+name=$(cut -d' ' -f1 "$WORK/backups.txt" | grep -vxF -f <(cut -d' ' -f1 "$WORK/backups-before.txt") | head -n 1) || true
+case "$name" in sovrel-*.dump.age) ;; *) cat "$WORK/backups.txt"; fail "restore lists no new encrypted backup" ;; esac
 before=$(wc -l <"$WORK/backups.txt")
 sql "UPDATE keep_me SET x = 7"
 
