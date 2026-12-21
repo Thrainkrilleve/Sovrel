@@ -197,12 +197,48 @@ The app role keeps its narrow grants; migrations run as `sovrel_owner` as a step
 **Minor updates** (18.x) come from the apt repository like any other package (see
 [Updates](#updates-and-security-fixes)).
 
-**Major upgrades** (`sovrel upgrade postgres`): `apt install postgresql-19`, then
-`pg_upgradecluster --method=dump 18 main`, which builds a new cluster from a dump and swaps the
-ports, leaving the 18 cluster stopped and intact. `sovrel upgrade postgres --rollback` swaps
-back; `--forget-old` drops it. Same shape as the Docker upgrade script that moved 17 to 18:
-dump and restore (checksums differ between initdb defaults, and a dump is the path we've
-tested), old data kept until the operator lets it go. A backup is taken first, as always.
+**Major upgrades** (`sovrel upgrade postgres [MAJOR]`). The rule: **no step may lose a committed
+row, and every failure leaves a working database behind.** Planned 2026-12-21:
+
+1. **Checks before anything stops.** The new major is in apt.postgresql.org for this release of the
+   OS; free disk is at least twice the database plus 1 GB; no `sovrel update` or restore is
+   running; the last backup is healthy. It prints what will happen and the expected downtime
+   (minutes for a Sovrel-sized database) and asks, unless `-y`.
+2. **Stop every writer.** Sovrel, the backup timer and the update timer stop, and
+   `default_transaction_read_only` is set on the old cluster's database, so nothing can write
+   between the dump and the switch. Nothing is ever dumped from a database that is still taking
+   writes.
+3. **A backup**, encrypted as usual, plus a plain dump kept in `/var/lib/sovrel/state/`.
+4. **Build the new cluster beside the old one**: `apt install postgresql-<MAJOR>
+   postgresql-client-<MAJOR>`, then `pg_upgradecluster --method=dump <OLD> main`, which leaves the
+   old cluster stopped and untouched on its own port.
+5. **Prove the copy before the switch.** For every table in the `sovrel` database, the row count
+   and an md5 over its rows in primary-key order must match between the old and new cluster; so
+   must the migration version, roles, grants and `pg_ident`/`pg_hba` lines. One difference and
+   the new cluster is dropped, the old one is started again on its own port, and Sovrel comes back
+   on the old major as it was.
+6. **Switch and check health.** Sovrel and the backup client now use the new major (the backup
+   env's port and `pg_dump` path move with it). Sovrel starts; if `/api/v1/health` isn't green in
+   the usual time, step 5's revert runs. The update and backup timers come back; the first backup
+   on the new major runs at once.
+7. **Keep the old cluster** stopped until `sovrel upgrade postgres --forget-old`. `sovrel status`
+   and the IT page say an old cluster is kept and how much disk it holds.
+
+**Rollback after the switch** (`sovrel upgrade postgres --rollback`) never just swaps the old
+cluster back in, since rows written since the switch would be lost. It stops writers, backs up,
+dumps the new cluster and restores that dump into a fresh cluster of the old major, verifies it
+the same way as step 5, and switches. If the restore fails (a dump from a newer major uses
+something the older one can't read), it stops there and Sovrel stays on the new major, unchanged.
+
+**Interrupted runs** (power loss, a killed terminal): each step is recorded in
+`/var/lib/sovrel/state/upgrade-postgres` before it starts, and the next `sovrel` command that
+touches the database refuses to go on until `sovrel upgrade postgres --resume` or `--abort` is
+run. `--abort` always ends on the old cluster, which steps 1 to 5 never change.
+
+Why dump and restore, not `pg_upgrade --link`: it rebuilds every page under the new major's
+defaults (data checksums, collation versions), the Docker 17 to 18 upgrade used it, and Sovrel's
+database is small enough that the extra minutes don't matter. It is the path we test: 18 to 19,
+then `--rollback` to 18, in the Linux update job.
 
 ### HTTPS: Caddy
 
