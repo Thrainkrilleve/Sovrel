@@ -7,6 +7,13 @@
 
 ### Added
 
+- **A Windows release, files only for now** (bare-metal slice 11, a preview). Each release
+  gains `sovrel-<version>-windows-x64.zip` (Sovrel, its backup program and age, built on Windows)
+  and `install.ps1`, which checks the zip against the signed `SHA256SUMS` and unpacks it into
+  `C:\Program Files\Sovrel`. Setting Sovrel up as Windows services comes with a later release.
+  The zip isn't code-signed yet, so Windows SmartScreen may warn. CI now builds the zip and starts
+  it on Windows Server 2022 and 2025, and checks that the add-on engine contains misbehaving code
+  on Linux and Windows.
 - **`sovrel upgrade postgres`: a newer PostgreSQL without losing a row** (Linux without Docker,
   a preview). It stops Sovrel, backs up, copies the database into a new PostgreSQL 19 cluster
   beside the old one and compares every table row by row before anything switches; any

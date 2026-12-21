@@ -385,7 +385,7 @@ mod tests {
     #[test]
     fn tarball_in_sums() {
         let sums = format!(
-            "{HASH}  sovrel-v0.7.0-linux-arm64.tar.gz\n{}  sovrel-v0.7.0-linux-amd64.tar.gz\n{HASH}  install.sh\n",
+            "{HASH}  sovrel-v0.7.0-linux-arm64.tar.gz\n{HASH}  sovrel-v0.7.0-windows-x64.zip\n{}  sovrel-v0.7.0-linux-amd64.tar.gz\n{HASH}  install.sh\n{HASH}  install.ps1\n",
             HASH.to_uppercase()
         );
         assert_eq!(

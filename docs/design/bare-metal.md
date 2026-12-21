@@ -476,6 +476,25 @@ refuse instead). Either way the tarball must match `SHA256SUMS`, and every entry
 one top folder. It never replaces an install: once `/opt/sovrel/current` points at another
 release, it sends the operator to `sovrel update`. A release without `sovrel setup` (until slice
 8) stops after unpacking and says so. From slice 8 it hands over to `sovrel setup`.
+**Built for Windows (slice 11), `packaging/windows/install.ps1`:** the same rules for 64-bit
+Windows 10 22H2, Windows 11 and Windows Server 2022 or newer, run as Administrator (or
+`-DryRun`). It checks `SHA256SUMS` with `cosign` when that is installed, the zip against
+`SHA256SUMS`, and that every entry sits in its one top folder; unpacks into
+`C:\Program Files\Sovrel\releases\<version>`, points the `current` junction at it and puts
+that on the system PATH. Under `irm … | iex` it runs in its own scope, so nothing it sets stays
+in the administrator's session. Until slice 13 brings `sovrel setup` to Windows it stops after
+unpacking and says so.
+
+**The Windows zip (slice 11), `packaging/windows/build.ps1`:** built natively on a Windows runner
+(`x86_64-pc-windows-msvc`, `cargo auditable`). It holds `sovrel.exe`, `sovrel-backup.exe`, the
+official `age.exe` and `age-keygen.exe` (v1.4.0, hash pinned and Sigsum proof checked as in the
+Linux build), the licences, `manual-step.txt` and `VERSION`. Entries are sorted and carry the
+commit's time. Not Authenticode-signed (D8), so SmartScreen may warn; its hash is in the signed
+`SHA256SUMS`. CI (`scripts/test-windows-zip.ps1`) runs `install.ps1` against a local copy of the
+release on Windows Server 2022 and 2025, checks it refuses a bad hash, an entry outside the
+folder and a second install over another release, then migrates PostgreSQL 18 (EnterpriseDB's
+binaries, hash pinned), starts `sovrel serve` and waits for `--health`.
+
 Setup offers the same three ways in as the installer image: menus in the terminal, the browser
 page on `localhost` (with its token link), or flags for scripts. Then setup, as root or
 Administrator:
@@ -876,8 +895,11 @@ fallback isn't needed. Notes for slice 13:
 - **Linux:** slice 7's tarball test answers the other half. The bookworm-built binary runs on
   Debian 12 and 13 and Ubuntu 24.04 and 26.04, and is refused with a clear message on Ubuntu
   22.04 and Alpine (glibc 2.36 needed).
-- **Gap:** CI runs no add-on in Wasmtime on any OS. A small test that compiles fleet-rewards and
-  runs it belongs in slice 11's Windows CI and in the Linux job.
+- **Gap, closed in slice 11:** CI ran no add-on in Wasmtime on any OS. Now
+  `addons::runtime`'s tests build a small module that misbehaves (a runaway loop, a stray read,
+  unbounded recursion) and check each is contained, in every `cargo test` on Linux and in the
+  Windows job. The Windows job also compiles and links the real fleet-rewards build
+  (`SOVREL_TEST_ADDON_WASM`).
 
 **0.4, answered (2026-12-21) from cloudflared's source (December 2026):**
 - **Updates:** the Windows build never updates itself. `supportAutoUpdate` returns false on
@@ -928,7 +950,7 @@ Slices 11 and 12 can start once slice 3 is in, in parallel with phase 2.
 
 | # | Slice | Delivers | Tested by | Size |
 |---|---|---|---|---|
-| 11 | **Windows release artifacts** | `windows-x64` zip, `age.exe`, `install.ps1`, in `SHA256SUMS`; Authenticode signing per D8. No OpenSSL build | CI builds on `windows-2022` and `windows-2025` runners and runs `--health` | M |
+| 11 | **Windows release artifacts** (built: `packaging/windows`, `scripts/test-windows-zip.ps1`) | `windows-x64` zip, `age.exe`, `install.ps1`, in `SHA256SUMS`; unsigned per D8. No OpenSSL build | CI builds on `windows-2022` and `windows-2025` runners and runs `--health` | M |
 | 12 | **Windows service mode** | `sovrel.exe serve` as a native service under `NT SERVICE\Sovrel`, the `SovrelBackup` service, ACLs on `ProgramData`, Event Log and rolling files, loopback listeners per edge | On the Windows runners: register, start, stop, crash restart; ACL check that a normal user can't read credentials or backups | M |
 | 13 | **`sovrel setup` on Windows** | EDB PostgreSQL unattended, SSPI or password sign-in (per 0.2), Caddy service and firewall rule, cloudflared service, the tunnel option as on Linux, first backup, `doctor`, setup link | Windows runners: fresh install to healthy, run twice, uninstall leaves the data folders | L |
 | 14 | **Windows operations** | `update`, `rollback`, `restore`, `upgrade postgres` side by side, `components update`, `update policy` and `update auto` as a Task Scheduler task | The same end-to-end test as slice 9, on Windows | L |
