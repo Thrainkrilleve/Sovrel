@@ -136,9 +136,13 @@ try {
         $s = Get-Svc $name
         if (-not $s) { Fail "no $name service" }
         if ($s.StartName -ne "NT SERVICE\$name") { Fail "$name runs as $($s.StartName)" }
-        if ($s.PathName -notlike "*$releaseDir*") { Fail "$name runs $($s.PathName), not from $releaseDir" }
+        $currentDir = Join-Path $Prefix 'current'
+        if ($s.PathName -notlike "*$currentDir*") { Fail "$name runs $($s.PathName), not from $currentDir" }
+        if ($s.PathName -like "*$releaseDir*") { Fail "$name is pinned to $releaseDir instead of current\" }
         if ($s.StartMode -ne 'Auto') { Fail "$name starts $($s.StartMode)" }
         if ($s.State -ne 'Stopped') { Fail "$name is $($s.State) right after install" }
+        $sid = (sc.exe qsidtype $name | Out-String)
+        if ($sid -notmatch 'UNRESTRICTED') { Fail "$name SERVICE_SID_TYPE is not UNRESTRICTED: $sid" }
         Write-Host "$name`: $($s.PathName) as $($s.StartName)"
     }
     $acl = (Get-Acl (Join-Path $Data 'credentials\sovrel')).Access | ForEach-Object { "$($_.IdentityReference)" }
@@ -154,6 +158,10 @@ try {
     if ((Get-FileHash -Algorithm SHA256 $pgZip).Hash.ToLowerInvariant() -ne $PgZipSha256) { Fail 'the PostgreSQL zip hash' }
     Expand-Archive -Path $pgZip -DestinationPath $PgHome
     $pgBin = Join-Path $PgHome 'pgsql\bin'
+    # Virtual accounts are not in BUILTIN\Users; the backup must be able to run these tools.
+    Invoke-Native 'icacls PostgreSQL for the backup service' {
+        icacls $PgHome /grant 'NT SERVICE\SovrelBackup:(OI)(CI)RX' | Out-Null
+    }
     $pw = Join-Path $work 'pw.txt'
     [IO.File]::WriteAllText($pw, $OwnerPass)
     Invoke-Native 'initdb' { & (Join-Path $pgBin 'initdb.exe') -D $pgData -U sovrel_owner --pwfile=$pw -A scram-sha-256 -E UTF8 --no-locale }

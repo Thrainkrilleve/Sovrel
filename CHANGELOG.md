@@ -9,8 +9,10 @@
 
 - **Sovrel as Windows services** (bare-metal slice 12, a preview). `sovrel service install`
   registers two services, Sovrel and SovrelBackup, each under its own Windows service account
-  with no password, and creates `C:\ProgramData\Sovrel` so that only Administrators, SYSTEM and
-  the right service can read the settings, secrets, backups and logs. Windows restarts a service
+  with no password, running `C:\Program Files\Sovrel\current\`, and creates
+  `C:\ProgramData\Sovrel` so that only Administrators, SYSTEM and the right service can read
+  the settings, secrets, backups and logs. The service accounts get read and execute on the
+  release, which `Program Files` does not give them by default. Windows restarts a service
   that fails. Each writes a daily log file (14 days kept) and notes start, stop and failure in
   the Windows Event Log. `sovrel service remove` takes them away and keeps the data. Setup on
   Windows, which fills in the settings and the database, comes with a later release.

@@ -342,13 +342,14 @@ fn windows_service() -> ! {
 fn service_cli(args: &[String]) -> i32 {
     #[cfg(windows)]
     {
-        let usage = "usage: sovrel service install | remove\n  install  create C:\\ProgramData\\Sovrel with its permissions and register the Sovrel and\n           SovrelBackup services to run this release (doesn't start them)\n  remove   stop and remove both services; C:\\ProgramData\\Sovrel is kept";
+        let usage = "usage: sovrel service install | remove\n  install  create C:\\ProgramData\\Sovrel with its permissions and register the Sovrel and\n           SovrelBackup services to run current\\ (doesn't start them)\n  remove   stop and remove both services; C:\\ProgramData\\Sovrel is kept";
         let done = match args.first().map(String::as_str) {
             Some("install") => std::env::current_exe()
-                .and_then(std::fs::canonicalize)
                 .map_err(|e| format!("can't find this program: {e}"))
                 .and_then(|exe| {
-                    // canonicalize gives \\?\C:\...; the service manager wants C:\...
+                    // current_exe may give \\?\C:\...; the service manager wants C:\...
+                    // Do not canonicalize: that would resolve the `current` junction and pin
+                    // the services to one versioned release folder.
                     let shown = exe.display().to_string();
                     let plain =
                         std::path::PathBuf::from(shown.strip_prefix(r"\\?\").unwrap_or(&shown));
@@ -356,7 +357,7 @@ fn service_cli(args: &[String]) -> i32 {
                         .parent()
                         .map(std::path::Path::to_path_buf)
                         .unwrap_or_default();
-                    sovrel_winsvc::install(&dir)
+                    sovrel_winsvc::install(&sovrel_winsvc::programs_dir(&dir))
                 }),
             Some("remove") => sovrel_winsvc::remove(),
             _ => {

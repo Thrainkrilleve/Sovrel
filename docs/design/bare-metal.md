@@ -354,7 +354,7 @@ Same design as Linux; what differs is below. Windows Server 2022/2025 and Window
 
 | Path | Holds | Access |
 |---|---|---|
-| `C:\Program Files\Sovrel\releases\v0.7.0\` | One unpacked release: `sovrel.exe`, `age.exe`, `age-keygen.exe` | Administrators write, everyone read |
+| `C:\Program Files\Sovrel\releases\v0.7.0\` | One unpacked release: `sovrel.exe`, `age.exe`, `age-keygen.exe` | Administrators write, everyone read; `sovrel service install` also grants `NT SERVICE\Sovrel` and `NT SERVICE\SovrelBackup` read and execute (virtual accounts are not in `BUILTIN\Users`) |
 | `C:\ProgramData\Sovrel\sovrel.env` | Sovrel's settings that are not secret | Administrators, SYSTEM, `NT SERVICE\Sovrel` read |
 | `C:\ProgramData\Sovrel\backup.env` | The backup's settings | Administrators, SYSTEM, `NT SERVICE\SovrelBackup` read |
 | `C:\ProgramData\Sovrel\credentials\sovrel\`, `credentials\backup\` | One file per secret, a folder per service | Administrators, SYSTEM, and that folder's service, read |
@@ -386,37 +386,47 @@ applies it.
 **Built (slice 12), `crates/winsvc`:** shared by `sovrel.exe serve --service` and
 `sovrel-backup.exe service`.
 - **Registering:** `sovrel service install` creates `C:\ProgramData\Sovrel` with the ACLs above
-  (keeping what's there) and registers or updates both services to run the release folder's
-  programs. They start automatically (delayed), and the service manager restarts them 5 s after
-  a failure (twice, then every 60 s; the count resets after a day), including when the program
-  stops with an error rather than crashing. `sovrel service remove` stops and removes them and
-  keeps the data. Setup (slice 13) calls the same code.
+  (keeping what's there) and registers or updates both services to run
+  `C:\Program Files\Sovrel\current\…`. The service manager follows that junction, so a later
+  update only has to repoint `current` and restart. Install also grants the two virtual
+  accounts read and execute on the install prefix (`Program Files` otherwise lets only
+  `BUILTIN\Users` execute, and virtual accounts are not in that group), sets each service SID
+  type to unrestricted, and re-applies the folder ACLs to files already inside. They start
+  automatically (delayed), and the service manager restarts them 5 s after a failure (twice,
+  then every 60 s; the count resets after a day), including when the program stops with an
+  error rather than crashing. `sovrel service remove` stops and removes them and keeps the
+  data. Setup (slice 13) calls the same code.
 - **Settings:** the service manager passes none, so each service reads its own file
-  (`sovrel.env`, `backup.env`), points `CREDENTIALS_DIRECTORY` at its credentials folder, and
-  puts its own folder (for `age.exe`) and `SOVREL_PATH` (PostgreSQL's tools) before `PATH`. The
-  backup's folders default to `backups\` and `backup-state\`.
+  (`sovrel.env`, `backup.env`), always points `CREDENTIALS_DIRECTORY` at its credentials
+  folder, and puts its own folder (for `age.exe`) and `SOVREL_PATH` (PostgreSQL's tools)
+  before `PATH`. The backup's folders default to `backups\` and `backup-state\`.
 - **Stopping:** a stop or shutdown makes Sovrel take no new connections and gives open ones up to
   10 s; background jobs get 5 s. The backup service ends at once; a backup it cut short is taken
   at the next start, as the daemon already does when the newest daily backup is over a day old.
+  If the backup daemon thread panics or exits, the service stops with an error so the service
+  manager can restart it.
 - **Logs:** standard output and error (so the log lines, and a panic's message) go to
-  `logs\sovrel-<day>.log` or `logs\backup-<day>.log`, a new file each UTC day, 14 kept. Start,
-  stop and failure also go to the Application log under the sources `Sovrel` and `SovrelBackup`,
-  registered with .NET's generic message file so Event Viewer shows the text.
+  `logs\sovrel-<day>.log` or `logs\backup-<day>.log`, a new file each UTC day, 14 kept. Each
+  service may create files in `logs\`; each log file is readable and writable by its own
+  service only. Start, stop and failure also go to the Application log under the sources
+  `Sovrel` and `SovrelBackup`, registered with .NET's generic message file so Event Viewer
+  shows the text.
 - **Edges:** nothing new: `LISTEN` already takes one loopback port per edge with its own trust
   (slice 3). Setup writes it.
-- **Tested** on GitHub's Windows Server 2022 and 2025 runners (`scripts/test-windows-services.ps1`):
-  the release installed in `C:\Program Files\Sovrel`, both services registered (twice), Sovrel
-  started as `NT SERVICE\Sovrel` to `--health`, its log file and events; killed and restarted by
-  the service manager; stopped cleanly; SovrelBackup took a backup that decrypts and lists; a
-  normal user (a network logon, impersonated) could read none of the settings, credentials,
-  backups or logs; `service remove` kept the data.
+- **CI** runs `scripts/test-windows-services.ps1` on GitHub's Windows Server 2022 and 2025
+  runners: the release installed in `C:\Program Files\Sovrel`, both services registered
+  (twice) to run `current\`, Sovrel started as `NT SERVICE\Sovrel` to `--health`, its log file
+  and events; killed and restarted by the service manager; stopped cleanly; SovrelBackup took
+  a backup that decrypts and lists; a normal user (a network logon, impersonated) could read
+  none of the settings, credentials, backups or logs; `service remove` kept the data.
 
 ### Updates and rollback
 
 Each release has its own folder, so nothing running is overwritten. `sovrel update` stages the new
-folder, stops the service, points it at the new `sovrel.exe` (`sc.exe config Sovrel binPath=`),
-starts it and checks health. The same steps and the same [rollback](#rollback) rules as Linux
-otherwise: pointing the service back at the old folder is enough only when no migrations ran.
+folder, stops the service, points the `current` junction at the new release, starts it and
+checks health. The services keep running `current\…`, as Linux runs `/opt/sovrel/current`. The
+same steps and the same [rollback](#rollback) rules as Linux otherwise: pointing `current` back
+is enough only when no migrations ran.
 
 ### PostgreSQL
 
