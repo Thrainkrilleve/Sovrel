@@ -14,9 +14,11 @@
 //! `credentials\`. Its output goes to daily files in `logs\` (14 days kept), and start, stop and
 //! failure also to the Windows Event Log. `sovrel service install` creates the folders with
 //! explicit ACLs (inheritance off, since `ProgramData` is readable by every user), grants the
-//! two service accounts read and execute on the release (virtual accounts are not in
-//! `BUILTIN\Users`, and `Program Files` grants execute only to that group), and registers both
-//! services to run `current\`; setup (slice 13) calls the same code.
+//! two service accounts read and execute on every file of the release (an inheritable ACE on the
+//! folder does not reach files already unpacked; virtual accounts are not in `BUILTIN\Users`,
+//! and `Program Files` grants execute only to that group) and on `C:\Users\Default` (the first
+//! logon copies that template as the service account), and registers both services to run
+//! `current\`; setup (slice 13) calls the same code.
 //!
 //! The rules that need no Windows (SIDs, the settings file, log names) build everywhere, so their
 //! tests run on Linux CI too.

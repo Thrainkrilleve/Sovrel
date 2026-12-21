@@ -62,6 +62,34 @@ function Wait-For([string] $what, [int] $seconds, [scriptblock] $test) {
     Fail "$what (waited ${seconds}s)"
 }
 function Get-Svc([string] $name) { Get-CimInstance Win32_Service -Filter "Name='$name'" }
+# Start-Service wraps the Win32Exception in InvalidOperationException and then again in its own
+# exception, so the first InnerException has a message and no NativeErrorCode. Walk the chain.
+function Format-ErrorRecord($err) {
+    $lines = New-Object System.Collections.Generic.List[string]
+    $lines.Add([string]$err)
+    $ex = $err.Exception
+    $n = 0
+    while ($null -ne $ex -and $n -lt 10) {
+        $n++
+        $line = "$n. $($ex.GetType().FullName): $($ex.Message)"
+        $win32 = $ex -as [ComponentModel.Win32Exception]
+        if ($win32) { $line += " [Win32 $($win32.NativeErrorCode)]" }
+        $lines.Add($line)
+        $ex = $ex.InnerException
+    }
+    return ($lines -join "`n")
+}
+function Assert-ServiceAccounts([string] $path) {
+    $out = icacls $path | Out-String
+    if ($LASTEXITCODE -ne 0) { Fail "icacls $path failed ($LASTEXITCODE): $out" }
+    foreach ($name in 'NT SERVICE\Sovrel', 'NT SERVICE\SovrelBackup') {
+        $sid = ((New-Object Security.Principal.NTAccount($name)).Translate(
+                [Security.Principal.SecurityIdentifier])).Value
+        if ($out -notlike "*$name*" -and $out -notlike "*$sid*") {
+            Fail "$path doesn't grant $name ($sid) read and execute:`n$out"
+        }
+    }
+}
 function Get-Events([string] $source) {
     @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = $source } -ErrorAction SilentlyContinue)
 }
@@ -83,6 +111,10 @@ function Show-Service([string] $name, [string] $key) {
             Select-Object -First 25 |
             ForEach-Object { Write-Host "$($_.TimeCreated) [$($_.ProviderName) $($_.Id) $($_.LevelDisplayName)] $($_.Message)" }
     }
+    Write-Host "--- binary and service profile"
+    if ($exe) { icacls $exe }
+    $prof = Join-Path $env:SystemRoot "ServiceProfiles\$name"
+    Write-Host "profile $prof exists=$(Test-Path $prof)"
     Write-Host "--- sc.exe"
     foreach ($q in 'queryex', 'qc', 'qsidtype', 'qfailure') { Get-ExitCode { sc.exe $q $name | Out-Host } | Out-Null }
     Write-Host "--- $Data"
@@ -145,6 +177,10 @@ try {
         if ($sid -notmatch 'UNRESTRICTED') { Fail "$name SERVICE_SID_TYPE is not UNRESTRICTED: $sid" }
         Write-Host "$name`: $($s.PathName) as $($s.StartName)"
     }
+    Assert-ServiceAccounts $exe
+    Assert-ServiceAccounts (Join-Path $Prefix 'current\sovrel-backup.exe')
+    $defaultProfile = Join-Path $env:SystemDrive 'Users\Default'
+    if (Test-Path $defaultProfile) { Assert-ServiceAccounts $defaultProfile }
     $acl = (Get-Acl (Join-Path $Data 'credentials\sovrel')).Access | ForEach-Object { "$($_.IdentityReference)" }
     if ($acl -notcontains 'NT SERVICE\Sovrel') { Fail "credentials\sovrel doesn't name NT SERVICE\Sovrel: $acl" }
     if ($acl -match 'Users|Everyone|Authenticated') { Fail "credentials\sovrel lets others in: $acl" }
@@ -200,7 +236,7 @@ try {
         Start-Service Sovrel
         Wait-For 'sovrel --health' 90 { (Get-ExitCode { & $exe --health }) -eq 0 }
     } catch {
-        Write-Host "Sovrel didn't come up: $_ ($($_.Exception.InnerException.Message), Win32 $($_.Exception.InnerException.NativeErrorCode))"
+        Write-Host "Sovrel didn't come up:`n$(Format-ErrorRecord $_)"
         Show-Service 'Sovrel' 'sovrel'
         throw
     }
@@ -247,7 +283,7 @@ try {
         Start-Service SovrelBackup
         Wait-For 'an encrypted backup' 120 { @(Get-ChildItem $backups -Filter '*.dump.age' -ErrorAction SilentlyContinue).Count -gt 0 }
     } catch {
-        Write-Host "no backup: $_"
+        Write-Host "no backup:`n$(Format-ErrorRecord $_)"
         Show-Service 'SovrelBackup' 'backup'
         throw
     }

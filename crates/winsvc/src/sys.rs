@@ -29,7 +29,10 @@ use windows_sys::Win32::Security::{
     ACL, DACL_SECURITY_INFORMATION, GetSecurityDescriptorDacl, PROTECTED_DACL_SECURITY_INFORMATION,
     PSECURITY_DESCRIPTOR, PSID, SUB_CONTAINERS_AND_OBJECTS_INHERIT,
 };
-use windows_sys::Win32::Storage::FileSystem::{FILE_GENERIC_EXECUTE, FILE_GENERIC_READ};
+use windows_sys::Win32::Storage::FileSystem::{
+    FILE_ATTRIBUTE_REPARSE_POINT, FILE_GENERIC_EXECUTE, FILE_GENERIC_READ, GetFileAttributesW,
+    INVALID_FILE_ATTRIBUTES,
+};
 use windows_sys::Win32::System::Console::{STD_ERROR_HANDLE, STD_OUTPUT_HANDLE, SetStdHandle};
 use windows_sys::Win32::System::EventLog::{
     DeregisterEventSource, EVENTLOG_ERROR_TYPE, EVENTLOG_INFORMATION_TYPE, RegisterEventSourceW,
@@ -73,6 +76,13 @@ impl Stop {
 
 type Body = Box<dyn FnOnce(Stop) -> Result<(), String> + Send>;
 static START: Mutex<Option<(&'static Service, String, Body)>> = Mutex::new(None);
+/// How the service itself ended. `StartServiceCtrlDispatcher` returns success whenever the
+/// service has stopped, including after a failure, so [`run`] reports this instead.
+static OUTCOME: Mutex<Result<(), String>> = Mutex::new(Ok(()));
+
+fn set_outcome(result: Result<(), String>) {
+    *OUTCOME.lock().unwrap_or_else(|e| e.into_inner()) = result;
+}
 
 /// Runs `body` as the service `svc`: connects to the service manager, reads the service's
 /// settings ([`prepare`]), reports running, and stops when `body` returns. An error (or a panic)
@@ -84,15 +94,19 @@ pub fn run(
     version: &str,
     body: impl FnOnce(Stop) -> Result<(), String> + Send + 'static,
 ) -> Result<(), String> {
+    set_outcome(Ok(()));
     *START.lock().unwrap_or_else(|e| e.into_inner()) =
         Some((svc, version.to_string(), Box::new(body)));
     // The only way this fails in practice: not started by the service manager.
+    // A failure inside the service still makes the dispatcher return success, so the
+    // outcome recorded by `service_main` is what the process exits with.
     service_dispatcher::start(svc.name, ffi_service_main).map_err(|_| {
         format!(
             "{} is started by the Windows service manager, not by hand. `sovrel service install` registers it.",
             svc.args.join(" ")
         )
-    })
+    })?;
+    OUTCOME.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
 define_windows_service!(ffi_service_main, service_main);
@@ -141,11 +155,11 @@ fn service_main(_args: Vec<OsString>) {
     let h = match service_control_handler::register(svc.name, handler) {
         Ok(h) => h,
         Err(e) => {
-            report_event(
-                svc.name,
-                true,
-                &format!("{} couldn't start: {e}", svc.display),
-            );
+            // No status handle yet, so the service manager keeps its default stopped status:
+            // exit code 0 and a 2000 ms wait hint. The process must not exit 0.
+            let msg = format!("{} couldn't start: {e}", svc.display);
+            report_event(svc.name, true, &msg);
+            set_outcome(Err(msg));
             return;
         }
     };
@@ -187,6 +201,7 @@ fn service_main(_args: Vec<OsString>) {
             let failed = format!("{} stopped with an error: {e}", svc.display);
             eprintln!("{failed}");
             report_event(svc.name, true, &failed);
+            set_outcome(Err(e.clone()));
             ServiceExitCode::ServiceSpecific(1)
         }
     };
@@ -437,23 +452,104 @@ fn set_acl(path: &Path, sddl: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Adds read and execute for both service accounts on the install prefix, keeping the rights
-/// already there (Administrators write, Users read). Virtual accounts are not in `BUILTIN\Users`.
-fn grant_release_rx(prefix: &Path) -> Result<(), String> {
-    let sids = [
+fn service_account_sids() -> [String; 2] {
+    [
         service_sid(crate::APP.name),
         service_sid(crate::BACKUP.name),
-    ];
+    ]
+}
+
+/// `C:\Users\Default`. `Path::join` on `C:` drops the separator (`C:Users`), so the drive and
+/// the rest are one string.
+fn default_user_profile() -> PathBuf {
+    let drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
+    PathBuf::from(format!(r"{drive}\Users\Default"))
+}
+
+/// A path the file APIs won't stop at 260 characters, and won't rewrite.
+fn win_path(path: &Path) -> String {
+    let s = path.display().to_string();
+    if s.starts_with(r"\\?\") {
+        return s;
+    }
+    if let Some(unc) = s.strip_prefix(r"\\") {
+        return format!(r"\\?\UNC\{unc}");
+    }
+    format!(r"\\?\{s}")
+}
+
+fn is_reparse_point(path: &Path) -> bool {
+    let wide = wide(&win_path(path));
+    // SAFETY: a NUL-terminated path. The call only reads attributes.
+    let attrs = unsafe { GetFileAttributesW(wide.as_ptr()) };
+    attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_REPARSE_POINT) != 0
+}
+
+/// Adds `rights` for `sids` on `path` and everything under it. A reparse point (the `current`
+/// junction, or the junctions inside the default profile) is granted and not walked, so a link
+/// back to a parent can't loop; the files it names are reached through their own path.
+/// `depth` stops a loop if a junction is not reported as a reparse point.
+fn grant_tree(path: &Path, sids: &[String], rights: u32) -> Result<(), String> {
+    grant_tree_at(path, sids, rights, 0)
+}
+
+fn grant_tree_at(path: &Path, sids: &[String], rights: u32, depth: u32) -> Result<(), String> {
+    if depth > 64 {
+        return Err(format!(
+            "{} is too deep to set permissions on; a link may loop",
+            path.display()
+        ));
+    }
+    let directory = path.is_dir() && !is_reparse_point(path);
     grant_access(
-        prefix,
-        &sids,
-        FILE_GENERIC_READ | FILE_GENERIC_EXECUTE,
-        SUB_CONTAINERS_AND_OBJECTS_INHERIT,
-    )
+        path,
+        sids,
+        rights,
+        if directory {
+            SUB_CONTAINERS_AND_OBJECTS_INHERIT
+        } else {
+            0
+        },
+    )?;
+    if !directory {
+        return Ok(());
+    }
+    let entries =
+        std::fs::read_dir(path).map_err(|e| format!("can't list {}: {e}", path.display()))?;
+    for entry in entries {
+        let entry = entry.map_err(|e| format!("can't list {}: {e}", path.display()))?;
+        grant_tree_at(&entry.path(), sids, rights, depth + 1)?;
+    }
+    Ok(())
+}
+
+/// Read and execute for both service accounts on the whole install tree, keeping the rights
+/// already there. An inheritable ACE on the prefix alone does not reach `sovrel.exe`: the zip
+/// is unpacked before install. Virtual accounts are not in `BUILTIN\Users`.
+fn grant_release_rx(prefix: &Path) -> Result<(), String> {
+    let sids = service_account_sids();
+    grant_tree(prefix, &sids, FILE_GENERIC_READ | FILE_GENERIC_EXECUTE)
+}
+
+/// Read and execute for both service accounts on `C:\Users\Default`.
+///
+/// The first logon of `NT SERVICE\<name>` copies that template *as the service account*.
+/// Virtual accounts are not in `BUILTIN\Users`, so a file the template doesn't grant them
+/// (a GitHub-hosted runner's `Default\.cargo\bin\*.exe`, for one) fails the copy: Application
+/// event 1509, "Access is denied". The service manager then never creates the process. Nothing
+/// is written to the log or the Application log, and the service stays at the manager's default
+/// stopped status: exit code 0, wait hint 2000 ms (`0x7d0`), which this program does not set.
+fn grant_default_profile_read() -> Result<(), String> {
+    let path = default_user_profile();
+    if !path.is_dir() {
+        return Ok(());
+    }
+    let sids = service_account_sids();
+    grant_tree(&path, &sids, FILE_GENERIC_READ | FILE_GENERIC_EXECUTE)
 }
 
 fn grant_access(path: &Path, sids: &[String], rights: u32, inherit: u32) -> Result<(), String> {
-    let p = wide(&path.display().to_string());
+    let p = wide(&win_path(path));
     // SAFETY: NUL-terminated path; descriptors, SIDs and the new ACL are freed below.
     unsafe {
         let mut sd: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
@@ -642,6 +738,7 @@ pub fn install(bin: &Path) -> Result<Vec<String>, String> {
         }
     }
     grant_release_rx(&release_root(bin))?;
+    grant_default_profile_read()?;
     done.push(format!("{}: folders and permissions set", root.display()));
 
     let mgr = ServiceManager::local_computer(

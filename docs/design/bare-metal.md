@@ -354,7 +354,7 @@ Same design as Linux; what differs is below. Windows Server 2022/2025 and Window
 
 | Path | Holds | Access |
 |---|---|---|
-| `C:\Program Files\Sovrel\releases\v0.7.0\` | One unpacked release: `sovrel.exe`, `age.exe`, `age-keygen.exe` | Administrators write, everyone read; `sovrel service install` also grants `NT SERVICE\Sovrel` and `NT SERVICE\SovrelBackup` read and execute (virtual accounts are not in `BUILTIN\Users`) |
+| `C:\Program Files\Sovrel\releases\v0.7.0\` | One unpacked release: `sovrel.exe`, `age.exe`, `age-keygen.exe` | Administrators write, everyone read; `sovrel service install` also grants `NT SERVICE\Sovrel` and `NT SERVICE\SovrelBackup` read and execute on the files already there (an inheritable ACE on the folder does not reach them; virtual accounts are not in `BUILTIN\Users`) |
 | `C:\ProgramData\Sovrel\sovrel.env` | Sovrel's settings that are not secret | Administrators, SYSTEM, `NT SERVICE\Sovrel` read |
 | `C:\ProgramData\Sovrel\backup.env` | The backup's settings | Administrators, SYSTEM, `NT SERVICE\SovrelBackup` read |
 | `C:\ProgramData\Sovrel\credentials\sovrel\`, `credentials\backup\` | One file per secret, a folder per service | Administrators, SYSTEM, and that folder's service, read |
@@ -389,9 +389,12 @@ applies it.
   (keeping what's there) and registers or updates both services to run
   `C:\Program Files\Sovrel\current\…`. The service manager follows that junction, so a later
   update only has to repoint `current` and restart. Install also grants the two virtual
-  accounts read and execute on the install prefix (`Program Files` otherwise lets only
-  `BUILTIN\Users` execute, and virtual accounts are not in that group), sets each service SID
-  type to unrestricted, and re-applies the folder ACLs to files already inside. They start
+  accounts read and execute on every file of the install tree (`Program Files` otherwise lets
+  only `BUILTIN\Users` execute, and virtual accounts are not in that group; the grant has to
+  touch the files, because the zip is unpacked first) and on `C:\Users\Default`, which the
+  first logon copies as that account — a file it can't read (event 1509) stops the start
+  before the process exists. It sets each service SID type to unrestricted, and re-applies
+  the folder ACLs to files already inside. They start
   automatically (delayed), and the service manager restarts them 5 s after a failure (twice,
   then every 60 s; the count resets after a day), including when the program stops with an
   error rather than crashing. `sovrel service remove` stops and removes them and keeps the
