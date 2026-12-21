@@ -65,6 +65,21 @@ function Get-Svc([string] $name) { Get-CimInstance Win32_Service -Filter "Name='
 function Get-Events([string] $source) {
     @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = $source } -ErrorAction SilentlyContinue)
 }
+# What Windows knows about a service that didn't start or stay up: its own log files and events,
+# the service manager's entries in the System log, and its state and exit codes.
+function Show-Service([string] $name, [string] $key) {
+    Write-Host "--- $name`: state, exit codes"
+    Get-Svc $name | Format-List State, ExitCode, ServiceSpecificExitCode, ProcessId, PathName, StartName | Out-String | Write-Host
+    Write-Host "--- $name`: log files"
+    Get-ChildItem (Join-Path $Data 'logs') -Filter "$key-*" -ErrorAction SilentlyContinue |
+        ForEach-Object { Write-Host "[$($_.Name)]"; Get-Content $_.FullName -Tail 60 | Write-Host }
+    Write-Host "--- $name`: Application log"
+    Get-Events $name | Select-Object -First 10 | ForEach-Object { Write-Host "$($_.TimeCreated) $($_.LevelDisplayName): $($_.Message)" }
+    Write-Host "--- service manager (System log)"
+    @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Service Control Manager' } -MaxEvents 40 -ErrorAction SilentlyContinue) |
+        Where-Object { $_.Message -match $name } | Select-Object -First 10 |
+        ForEach-Object { Write-Host "$($_.TimeCreated) $($_.Id): $($_.Message)" }
+}
 
 $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
     [Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -165,12 +180,12 @@ try {
         "SOVREL_PATH=$pgBin")
 
     Step "Sovrel starts, passes --health, logs to its file and the Event Log"
-    Start-Service Sovrel
     try {
+        Start-Service Sovrel
         Wait-For 'sovrel --health' 90 { (Get-ExitCode { & $exe --health }) -eq 0 }
     } catch {
-        Get-ChildItem (Join-Path $Data 'logs') -ErrorAction SilentlyContinue | Get-Content -Tail 40 | Write-Host
-        Get-Events 'Sovrel' | Select-Object -First 5 | ForEach-Object { Write-Host $_.Message }
+        Write-Host "Sovrel didn't come up: $_"
+        Show-Service 'Sovrel' 'sovrel'
         throw
     }
     $s = Get-Svc 'Sovrel'
@@ -188,8 +203,13 @@ try {
     Step "killed, the service manager starts it again"
     $first = $s.ProcessId
     Stop-Process -Id $first -Force
-    Wait-For 'a new Sovrel process' 60 { $p = (Get-Svc 'Sovrel').ProcessId; $p -and $p -ne $first }
-    Wait-For 'sovrel --health after the restart' 90 { (Get-ExitCode { & $exe --health }) -eq 0 }
+    try {
+        Wait-For 'a new Sovrel process' 60 { $p = (Get-Svc 'Sovrel').ProcessId; $p -and $p -ne $first }
+        Wait-For 'sovrel --health after the restart' 90 { (Get-ExitCode { & $exe --health }) -eq 0 }
+    } catch {
+        Show-Service 'Sovrel' 'sovrel'
+        throw
+    }
     Write-Host "restarted: $first -> $((Get-Svc 'Sovrel').ProcessId)"
 
     Step "stopped, it stops cleanly"
@@ -206,13 +226,13 @@ try {
     Write-Host "stopped in $([math]::Round($t.Elapsed.TotalSeconds, 1))s"
 
     Step "SovrelBackup takes an encrypted backup"
-    Start-Service SovrelBackup
     $backups = Join-Path $Data 'backups'
     try {
+        Start-Service SovrelBackup
         Wait-For 'an encrypted backup' 120 { @(Get-ChildItem $backups -Filter '*.dump.age' -ErrorAction SilentlyContinue).Count -gt 0 }
     } catch {
-        Get-ChildItem (Join-Path $Data 'logs') -Filter 'backup-*' | Get-Content -Tail 40 | Write-Host
-        Get-Events 'SovrelBackup' | Select-Object -First 5 | ForEach-Object { Write-Host $_.Message }
+        Write-Host "no backup: $_"
+        Show-Service 'SovrelBackup' 'backup'
         throw
     }
     $b = Get-Svc 'SovrelBackup'
@@ -280,13 +300,18 @@ public static class SovrelLogon {
     if (-not (Test-Path $dump.FullName)) { Fail 'remove deleted the backups' }
     if (-not (Test-Path (Join-Path $creds 'sovrel\database-url'))) { Fail 'remove deleted the credentials' }
     Write-Host "`nAll Windows service checks passed for $rel."
+} catch {
+    # Said here, before the clean-up, so nothing there can hide it.
+    Write-Host "`n$_`n$($_.ScriptStackTrace)"
+    throw
 } finally {
+    $ErrorActionPreference = 'Continue'
     foreach ($name in 'Sovrel', 'SovrelBackup') {
         if (Get-Service $name -ErrorAction SilentlyContinue) { Stop-Service $name -Force -ErrorAction SilentlyContinue }
     }
     if (Test-Path (Join-Path $pgData 'postmaster.pid')) {
-        & (Join-Path $PgHome 'pgsql\bin\pg_ctl.exe') -D $pgData -m fast stop *> $null
+        Get-ExitCode { & (Join-Path $PgHome 'pgsql\bin\pg_ctl.exe') -D $pgData -m fast stop } | Out-Null
     }
     if ($web -and -not $web.HasExited) { Stop-Process -Id $web.Id -Force -ErrorAction SilentlyContinue }
-    net user $user /delete *> $null
+    if (Get-LocalUser $user -ErrorAction SilentlyContinue) { Get-ExitCode { net user $user /delete } | Out-Null }
 }
