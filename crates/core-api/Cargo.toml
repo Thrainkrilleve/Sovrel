@@ -77,3 +77,6 @@ tokio = { workspace = true, features = ["test-util"] }
 # Released together with webauthn-rs; the lockfile keeps both on the same version so the
 # credential types match, and Dependabot moves them together (the `webauthn` group).
 webauthn-authenticator-rs = { version = "0.6", features = ["softpasskey"] }
+# Builds the misbehaving WebAssembly the add-on runtime's tests run (addons/runtime.rs). The
+# version Wasmtime already uses, so nothing new is built.
+wasm-encoder = "0.263"

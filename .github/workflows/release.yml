@@ -258,9 +258,66 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # Bare metal on Windows: one zip, built natively by packaging/windows/build.ps1, the build CI
+  # installs and starts on Windows Server 2022 and 2025. Not Authenticode-signed (D8): its
+  # SHA-256 is in the signed SHA256SUMS like the tarballs'.
+  windows:
+    name: Build the Windows zip
+    needs: versions
+    runs-on: windows-2025
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out (SHA-256 repository)
+        env:
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          git init --quiet --object-format=sha256 .
+          git remote add origin "https://github.com/${REPO}"
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          git -c "http.extraheader=AUTHORIZATION: basic ${auth}" fetch --quiet --depth 1 origin "$SHA"
+          git checkout --quiet --detach FETCH_HEAD
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # stable
+        with:
+          toolchain: "1.100.1"
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27"
+          cache: false
+
+      - name: Build
+        shell: pwsh
+        run: |
+          # The commit's time, so the zip's entries carry it rather than the build's.
+          $env:SOURCE_DATE_EPOCH = (git log -1 --format=%ct)
+          ./packaging/windows/build.ps1 -Version $env:TAG -Out dist -Commit $env:GITHUB_SHA -Build release
+          Get-ChildItem dist
+          if (-not (Test-Path "dist/sovrel-$env:TAG-windows-x64.zip")) { throw "no zip for $env:TAG" }
+
+      - name: Keep the zip for publish
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-x64
+          path: dist/sovrel-*-windows-x64.zip
+          if-no-files-found: error
+          retention-days: 7
+
   publish:
     name: Publish images, installer and release
-    needs: [build-amd64, build-arm64, backup-amd64, backup-arm64, cloudflared-amd64, cloudflared-arm64, installer-tool-amd64, installer-tool-arm64, linux]
+    needs: [build-amd64, build-arm64, backup-amd64, backup-arm64, cloudflared-amd64, cloudflared-arm64, installer-tool-amd64, installer-tool-arm64, linux, windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -377,16 +434,26 @@ jobs:
           path: linux
           merge-multiple: true
 
-      # install.sh checks SHA256SUMS against this bundle, then each tarball against SHA256SUMS.
-      - name: SHA256SUMS for the Linux release, and sign it
+      - name: Fetch the Windows zip
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-x64
+          path: windows
+
+      # install.sh and install.ps1 check SHA256SUMS against this bundle, then the tarball or zip
+      # against SHA256SUMS.
+      - name: SHA256SUMS for the bare-metal releases, and sign it
         run: |
           set -euo pipefail
           for arch in amd64 arm64; do
             test -f "linux/sovrel-${TAG}-linux-${arch}.tar.gz"
             cp "linux/sovrel-${TAG}-linux-${arch}.tar.gz" release-assets/
           done
+          test -f "windows/sovrel-${TAG}-windows-x64.zip"
+          cp "windows/sovrel-${TAG}-windows-x64.zip" release-assets/
           cp docker/linux/install.sh release-assets/install.sh
-          (cd release-assets && sha256sum sovrel-*-linux-*.tar.gz install.sh > SHA256SUMS)
+          cp packaging/windows/install.ps1 release-assets/install.ps1
+          (cd release-assets && sha256sum sovrel-*-linux-*.tar.gz sovrel-*-windows-x64.zip install.sh install.ps1 > SHA256SUMS)
           cat release-assets/SHA256SUMS
           cosign sign-blob --yes --bundle release-assets/SHA256SUMS.sigstore.json \
             release-assets/SHA256SUMS
@@ -412,9 +479,12 @@ jobs:
             "" \
             "Keyless cosign signatures. Buildx attached an SBOM and a provenance attestation to each image. docker-compose.yml pins the first three by digest; docker-compose.yml.sigstore.json is its cosign bundle." \
             "" \
-            "Linux without Docker (preview): the sovrel-${TAG}-linux-*.tar.gz files and install.sh. SHA256SUMS lists their hashes; SHA256SUMS.sigstore.json is its cosign bundle.")
+            "Linux without Docker (preview): the sovrel-${TAG}-linux-*.tar.gz files and install.sh." \
+            "Windows without Docker (preview, files only until sovrel setup arrives on Windows): sovrel-${TAG}-windows-x64.zip and install.ps1. Not Authenticode-signed, so SmartScreen may warn." \
+            "SHA256SUMS lists the hashes of all of these; SHA256SUMS.sigstore.json is its cosign bundle.")
           assets=(release-assets/docker-compose.yml release-assets/docker-compose.yml.sigstore.json release-assets/env.example
             release-assets/sovrel-*-linux-*.tar.gz release-assets/install.sh
+            release-assets/sovrel-*-windows-x64.zip release-assets/install.ps1
             release-assets/SHA256SUMS release-assets/SHA256SUMS.sigstore.json)
           if [ "$EVENT" = workflow_dispatch ]; then
             # The button: tag this commit and publish the release whole. gh uploads the files

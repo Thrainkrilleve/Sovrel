@@ -77,6 +77,7 @@ STYLE = {
     ".yml": "hash",
     ".yaml": "hash",
     ".py": "hash",
+    ".ps1": "hash",
 }
 
 

@@ -755,6 +755,131 @@ pub fn forget(sha: &[u8; 32]) {
 mod tests {
     use super::*;
 
+    /// A module that adds, spins forever, reads outside its memory and recurses without end.
+    fn misbehaving_module() -> Vec<u8> {
+        use wasm_encoder::{
+            BlockType, CodeSection, ExportKind, ExportSection, Function, FunctionSection,
+            Instruction as I, MemArg, MemorySection, MemoryType, Module, TypeSection, ValType,
+        };
+        let mut types = TypeSection::new();
+        types
+            .ty()
+            .function([ValType::I32, ValType::I32], [ValType::I32]); // 0: add
+        types.ty().function([], []); // 1: spin
+        types.ty().function([], [ValType::I32]); // 2: oob
+        types.ty().function([ValType::I32], [ValType::I32]); // 3: deep
+        let mut funcs = FunctionSection::new();
+        for t in 0..4 {
+            funcs.function(t);
+        }
+        let mut memory = MemorySection::new();
+        memory.memory(MemoryType {
+            minimum: 1,
+            maximum: Some(1),
+            memory64: false,
+            shared: false,
+            page_size_log2: None,
+        });
+        let mut exports = ExportSection::new();
+        for (i, name) in ["add", "spin", "oob", "deep"].into_iter().enumerate() {
+            exports.export(name, ExportKind::Func, i as u32);
+        }
+        let mut code = CodeSection::new();
+        let body = |ins: &[I]| {
+            let mut f = Function::new([]);
+            for i in ins {
+                f.instruction(i);
+            }
+            f.instruction(&I::End);
+            f
+        };
+        code.function(&body(&[I::LocalGet(0), I::LocalGet(1), I::I32Add]));
+        code.function(&body(&[I::Loop(BlockType::Empty), I::Br(0), I::End]));
+        code.function(&body(&[
+            I::I32Const(0x7fff_fff0),
+            I::I32Load(MemArg {
+                offset: 0,
+                align: 2,
+                target: wasm_encoder::MemArgTarget::Memory(0),
+                ordering: None,
+            }),
+        ]));
+        code.function(&body(&[
+            I::LocalGet(0),
+            I::Call(3),
+            I::I32Const(1),
+            I::I32Add,
+        ]));
+        let mut m = Module::new();
+        m.section(&types)
+            .section(&funcs)
+            .section(&memory)
+            .section(&exports)
+            .section(&code);
+        m.finish()
+    }
+
+    /// The add-on engine contains code that misbehaves, on every platform Sovrel ships for
+    /// (Windows traps through its own exception handling): a runaway loop meets the deadline,
+    /// a stray read and unbounded recursion trap, and the engine keeps working.
+    #[test]
+    fn the_engine_contains_misbehaving_code() {
+        let engine = &runtime().engine;
+        let module = wasmtime::Module::new(engine, misbehaving_module()).expect("valid module");
+        let fresh = || {
+            let mut store = Store::new(engine, ());
+            store.set_epoch_deadline(5); // half a second at TICK
+            store.epoch_deadline_trap();
+            let instance = wasmtime::Instance::new(&mut store, &module, &[]).expect("instantiates");
+            (store, instance)
+        };
+        let trap = |e: wasmtime::Error| *e.downcast_ref::<wasmtime::Trap>().expect("a trap");
+
+        let (mut s, i) = fresh();
+        let add = i.get_typed_func::<(i32, i32), i32>(&mut s, "add").unwrap();
+        assert_eq!(add.call(&mut s, (2, 40)).unwrap(), 42);
+
+        let (mut s, i) = fresh();
+        let spin = i.get_typed_func::<(), ()>(&mut s, "spin").unwrap();
+        let started = std::time::Instant::now();
+        assert_eq!(
+            trap(spin.call(&mut s, ()).unwrap_err()),
+            wasmtime::Trap::Interrupt
+        );
+        assert!(started.elapsed() < std::time::Duration::from_secs(10));
+
+        let (mut s, i) = fresh();
+        let oob = i.get_typed_func::<(), i32>(&mut s, "oob").unwrap();
+        assert_eq!(
+            trap(oob.call(&mut s, ()).unwrap_err()),
+            wasmtime::Trap::MemoryOutOfBounds
+        );
+
+        let (mut s, i) = fresh();
+        let deep = i.get_typed_func::<i32, i32>(&mut s, "deep").unwrap();
+        assert_eq!(
+            trap(deep.call(&mut s, 1).unwrap_err()),
+            wasmtime::Trap::StackOverflow
+        );
+
+        let (mut s, i) = fresh();
+        let add = i.get_typed_func::<(i32, i32), i32>(&mut s, "add").unwrap();
+        assert_eq!(add.call(&mut s, (1, 1)).unwrap(), 2);
+    }
+
+    /// A real add-on, built for `wasm32-wasip2`, compiles and links against Sovrel's interface.
+    /// Runs when `SOVREL_TEST_ADDON_WASM` names the file (CI's Windows job builds fleet-rewards).
+    #[test]
+    fn a_real_addon_compiles_and_links() {
+        let Ok(path) = std::env::var("SOVREL_TEST_ADDON_WASM") else {
+            eprintln!("SOVREL_TEST_ADDON_WASM not set; skipping");
+            return;
+        };
+        let wasm = std::fs::read(&path).expect("read the add-on");
+        let pre = compile(&wasm).expect("the add-on compiles and links");
+        assert!(runs_jobs(&pre), "fleet-rewards has jobs");
+    }
+
     #[test]
     fn append_only_keys_cant_be_deleted_and_batches_have_limits() {
         let ao = vec!["ledger/".to_string()];

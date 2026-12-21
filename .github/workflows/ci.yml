@@ -652,6 +652,125 @@ jobs:
           fi
           curl -fsS http://127.0.0.1:8080/api/v1/health
 
+  # The bare-metal Windows release (docs/design/bare-metal.md, slice 11) on both supported
+  # Windows Server versions: the zip built as the release builds it, install.ps1 run against a
+  # local copy of the release, then migrate, serve and --health on PostgreSQL 18. Also the add-on
+  # engine on Windows: misbehaving code is contained and a real add-on compiles and links.
+  windows:
+    name: Windows zip (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.runner }}
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out (SHA-256 repository)
+        env:
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          git init --quiet --object-format=sha256 .
+          git remote add origin "https://github.com/${REPO}"
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          git -c "http.extraheader=AUTHORIZATION: basic ${auth}" fetch --quiet --depth 1 origin "$SHA"
+          git checkout --quiet --detach FETCH_HEAD
+
+      - name: Decide whether this job has work
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          SCOPE_JOB: windows
+        run: |
+          set -euo pipefail
+          run_job=true
+          if [ -n "${BASE_SHA}" ] && [ "${BASE_SHA}" != "0000000000000000000000000000000000000000" ]; then
+            git fetch --quiet --depth 1 origin "${BASE_SHA}" || true
+            if git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+              set +e
+              git diff --name-only "${BASE_SHA}" HEAD | python scripts/ci_scope.py --job "${SCOPE_JOB}"
+              code=$?
+              set -e
+              if [ "${code}" -eq 2 ]; then
+                run_job=false
+              elif [ "${code}" -ne 0 ]; then
+                exit "${code}"
+              fi
+            fi
+          fi
+          echo "run=${run_job}" >> "$GITHUB_OUTPUT"
+          if [ "${run_job}" = false ]; then
+            echo "No Windows zip inputs in this diff. The check stays green."
+          fi
+
+      - name: Install Rust toolchain
+        if: steps.scope.outputs.run == 'true'
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # stable
+        with:
+          toolchain: "1.100.1"
+          targets: wasm32-wasip2
+
+      - name: Cache Rust build
+        if: steps.scope.outputs.run == 'true'
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: |
+            .
+            addons/fleet-rewards
+
+      - name: Set up Node
+        if: steps.scope.outputs.run == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+
+      # For sigsum-verify, which checks age's Sigsum proof.
+      - name: Set up Go
+        if: steps.scope.outputs.run == 'true'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27"
+          cache: false
+
+      - name: Build the zip
+        if: steps.scope.outputs.run == 'true'
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"$').Matches[0].Groups[1].Value
+          ./packaging/windows/build.ps1 -Version "v$version" -Out "$env:RUNNER_TEMP\dist"
+
+      - name: Add-on engine on Windows
+        if: steps.scope.outputs.run == 'true'
+        shell: pwsh
+        run: |
+          Push-Location addons/fleet-rewards
+          cargo build --release --locked --target wasm32-wasip2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Pop-Location
+          $env:SOVREL_TEST_ADDON_WASM = (Resolve-Path addons/fleet-rewards/target/wasm32-wasip2/release/sovrel_addon_fleet_rewards.wasm).Path
+          cargo test --release --locked -p core-api --bin core-api addons::runtime -- --nocapture
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # EnterpriseDB's PostgreSQL 18 binaries; the test checks their pinned hash.
+      - name: Cache PostgreSQL 18
+        if: steps.scope.outputs.run == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/pgcache/postgresql-18.7-1-windows-x64-binaries.zip
+          key: edb-postgresql-18.7-1-windows-x64
+
+      - name: Install it, migrate, serve and check health
+        if: steps.scope.outputs.run == 'true'
+        shell: powershell
+        run: |
+          ./scripts/test-windows-zip.ps1 -Dist "$env:RUNNER_TEMP\dist" -Cache "$env:RUNNER_TEMP\pgcache"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
   installer:
     name: Installer
     runs-on: ubuntu-latest

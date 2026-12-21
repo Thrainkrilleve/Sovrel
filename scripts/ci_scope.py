@@ -70,6 +70,19 @@ def _hits(path: str) -> set[str]:
         ".github/workflows/release.yml",
     }:
         hit.add("linux")
+    # The Windows zip: its build, install.ps1, the add-on engine it tests, and what most often
+    # breaks a Windows build (dependencies, start-up, backups, platform code under host/).
+    if path.startswith(("packaging/windows/", "migrations/", "crates/core-api/src/host/", "crates/core-api/src/addons/", "crates/backup/", "addons/fleet-rewards/")) or path in {
+        "Cargo.toml",
+        "Cargo.lock",
+        ".gitattributes",
+        "crates/core-api/Cargo.toml",
+        "crates/core-api/src/main.rs",
+        "scripts/test-windows-zip.ps1",
+        ".github/workflows/ci.yml",
+        ".github/workflows/release.yml",
+    }:
+        hit.add("windows")
     if path in {".github/workflows/codeql.yml", ".github/workflows/trivy.yml"}:
         hit.add("docker")
     if path.startswith(RUST_PREFIXES) or path in RUST_FILES:
@@ -130,13 +143,20 @@ def self_test() -> None:
     assert job_needed("linux", [".github/workflows/release.yml"])
     assert not job_needed("linux", ["web/src/pages/Groups.tsx"])
     assert not job_needed("linux", ["docs/wiki/Installation.md"])
+    assert job_needed("windows", ["packaging/windows/install.ps1"])
+    assert job_needed("windows", ["scripts/test-windows-zip.ps1"])
+    assert job_needed("windows", ["crates/core-api/src/addons/runtime.rs"])
+    assert job_needed("windows", ["Cargo.lock"])
+    assert job_needed("windows", [".github/workflows/release.yml"])
+    assert not job_needed("windows", ["web/src/pages/Groups.tsx"])
+    assert not job_needed("windows", ["docs/wiki/Installation.md"])
     assert job_needed("app", [])
     print("ci_scope self-test ok")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--job", choices=("app", "deps", "docker", "backup", "installer", "linux"))
+    parser.add_argument("--job", choices=("app", "deps", "docker", "backup", "installer", "linux", "windows"))
     parser.add_argument("--all", action="store_true")
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
