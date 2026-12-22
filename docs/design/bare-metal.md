@@ -392,9 +392,10 @@ applies it.
   `C:\Program Files\Sovrel\current\…`. The service manager follows that junction, so a later
   update only has to repoint `current` and restart. Both services log on as
   `NT AUTHORITY\LocalService` with an empty password; a re-install moves an existing service
-  that had a different account. Install also grants the two service SIDs read and execute on
-  every file of the install tree (the grant has to touch the files, because the zip is
-  unpacked first). It sets each service SID type to unrestricted, and re-applies
+  that had a different account. Install also grants Users and the two service SIDs read and
+  execute on every file of the install tree (the grant has to touch the files, because the zip
+  is unpacked first). Users get no write. That repairs an install whose release still has the
+  temp folder's private ACL. It sets each service SID type to unrestricted, and re-applies
   the folder ACLs to files already inside. They start
   automatically (delayed), and the service manager restarts them 5 s after a failure (twice,
   then every 60 s; the count resets after a day), including when the program stops with an
@@ -425,8 +426,8 @@ applies it.
   `NT AUTHORITY\LocalService` with unrestricted SID type, Sovrel started to `--health`, its
   log file and events; killed and restarted by the service manager; stopped cleanly;
   SovrelBackup took a backup that decrypts and lists; a normal user (a network logon,
-  impersonated) could read none of the settings, credentials, backups or logs; `service remove`
-  kept the data.
+  impersonated) could read the release and none of the settings, credentials, backups or logs;
+  `service remove` kept the data.
 
 ### Updates and rollback
 
@@ -535,9 +536,11 @@ Windows 10 22H2, Windows 11 and Windows Server 2022 or newer, run as Administrat
 `-DryRun`). It checks `SHA256SUMS` with `cosign` when that is installed, the zip against
 `SHA256SUMS`, and that every entry sits in its one top folder; unpacks into
 `C:\Program Files\Sovrel\releases\<version>`, points the `current` junction at it and puts
-that on the system PATH. Under `irm … | iex` it runs in its own scope, so nothing it sets stays
-in the administrator's session. Until slice 13 brings `sovrel setup` to Windows it stops after
-unpacking and says so.
+that on the system PATH. A same-drive move out of the installer's temp folder would keep that
+folder's private ACL, so the unpacked release is reset to inherit this folder: Users can read
+and run it, and only Administrators can write. Under `irm … | iex` it runs in its own scope, so
+nothing it sets stays in the administrator's session. Until slice 13 brings `sovrel setup` to
+Windows it stops after unpacking and says so.
 
 **The Windows zip (slice 11), `packaging/windows/build.ps1`:** built natively on a Windows runner
 (`x86_64-pc-windows-msvc`, `cargo auditable`). It holds `sovrel.exe`, `sovrel-backup.exe`, the
