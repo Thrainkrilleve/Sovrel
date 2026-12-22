@@ -284,6 +284,18 @@ pub fn stale_logs<'a>(names: &'a [String], key: &str, today: chrono::NaiveDate) 
         .collect()
 }
 
+/// Whether the settings file itself set `PGPASSWORD`. A Windows service inherits the machine
+/// environment, and libpq uses `PGPASSWORD` without opening `PGPASSFILE`. GitHub's Windows
+/// runners set machine-wide `PGPASSWORD=root`, which is the wrong password for `sovrel_owner`.
+/// Keep `PGPASSWORD` only when `backup.env` (or `sovrel.env`) set it.
+pub fn settings_set_pgpassword<'a, I>(keys: I) -> bool
+where
+    I: IntoIterator<Item = &'a str>,
+{
+    keys.into_iter()
+        .any(|k| k.eq_ignore_ascii_case("PGPASSWORD"))
+}
+
 /// `PATH` for a service: `SOVREL_PATH`'s folders (PostgreSQL's tools, say), then the program's
 /// own folder (`age.exe` sits beside it), then what the service manager gave.
 pub fn service_path(extra: Option<&str>, own: &Path, path: Option<&str>) -> String {
@@ -405,6 +417,13 @@ mod tests {
             stale_logs(&names, "sovrel", day),
             vec!["sovrel-2026-12-07.log", "sovrel-2025-01-01.log"]
         );
+    }
+
+    #[test]
+    fn settings_pgpassword_is_opt_in() {
+        assert!(!settings_set_pgpassword(["PGHOST", "PGPASSFILE", "PGUSER"]));
+        assert!(settings_set_pgpassword(["PGPASSFILE", "PGPASSWORD"]));
+        assert!(settings_set_pgpassword(["pgpassword"]));
     }
 
     #[test]

@@ -404,6 +404,8 @@ applies it.
   (`sovrel.env`, `backup.env`), always points `CREDENTIALS_DIRECTORY` at its credentials
   folder, and puts its own folder (for `age.exe`) and `SOVREL_PATH` (PostgreSQL's tools)
   before `PATH`. The backup's folders default to `backups\` and `backup-state\`.
+  `PGPASSFILE` defaults to `credentials\backup\pgpass`. A machine-wide `PGPASSWORD` is
+  dropped unless the settings file set it: libpq would otherwise skip the password file.
 - **Stopping:** a stop or shutdown makes Sovrel take no new connections and gives open ones up to
   10 s; background jobs get 5 s. The backup service ends at once; a backup it cut short is taken
   at the next start, as the daemon already does when the newest daily backup is over a day old.

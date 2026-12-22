@@ -16,7 +16,9 @@
   and execute on the release's files. Windows restarts a service that fails. Each writes a
   daily log file (14 days kept) and notes start, stop and failure in the Windows Event Log.
   `sovrel service remove` takes them away and keeps the data. Setup on Windows, which fills in
-  the settings and the database, comes with a later release.
+  the settings and the database, comes with a later release. The backup service reads
+  `credentials\backup\pgpass` and ignores a machine-wide `PGPASSWORD`, which libpq would
+  otherwise prefer over the password file.
 - **A Windows release, files only for now** (bare-metal slice 11, a preview). Each release
   gains `sovrel-<version>-windows-x64.zip` (Sovrel, its backup program and age, built on Windows)
   and `install.ps1`, which checks the zip against the signed `SHA256SUMS` and unpacks it into

@@ -238,7 +238,10 @@ try {
     [IO.File]::WriteAllText((Join-Path $creds 'sovrel\eve-client-secret'), "svctest`n")
     Add-Content -Path (Join-Path $Data 'sovrel.env') -Encoding ascii -Value @(
         'PUBLIC_URL=http://localhost:8080', 'LISTEN=127.0.0.1:8080', 'EVE_CLIENT_ID=svctest')
-    [IO.File]::WriteAllText((Join-Path $creds 'backup\pgpass'), "127.0.0.1:${PgPort}:*:sovrel_owner:$OwnerPass`n")
+    # UTF-8 without a BOM, LF line ending: libpq's password-file format. The service drops a
+    # machine-wide PGPASSWORD (GitHub's runners set one) so pg_dump actually reads this file.
+    $utf8 = New-Object System.Text.UTF8Encoding $false
+    [IO.File]::WriteAllText((Join-Path $creds 'backup\pgpass'), "127.0.0.1:${PgPort}:*:sovrel_owner:$OwnerPass`n", $utf8)
     $ageKey = Join-Path $work 'age.key'
     Invoke-Native 'age-keygen' { & (Join-Path $Prefix 'current\age-keygen.exe') -o $ageKey }
     $recipient = (& (Join-Path $Prefix 'current\age-keygen.exe') -y $ageKey | Out-String).Trim()
