@@ -19,10 +19,10 @@
 //! and `LoadCredential=`: `sovrel.env` or `backup.env`, and secrets from its own folder under
 //! `credentials\`. Its output goes to daily files in `logs\` (14 days kept), and start, stop and
 //! failure also to the Windows Event Log. `sovrel service install` creates the folders with
-//! explicit ACLs (inheritance off, since `ProgramData` is readable by every user), grants the
-//! two service SIDs read and execute on every file of the release (an inheritable ACE on the
-//! folder does not reach files already unpacked), and registers both services to run
-//! `current\`; setup (slice 13) calls the same code.
+//! explicit ACLs (inheritance off, since `ProgramData` is readable by every user), grants
+//! Users and the two service SIDs read and execute on every file of the release (an
+//! inheritable ACE on the folder does not reach files already unpacked), and registers both
+//! services to run `current\`; setup (slice 13) calls the same code.
 //!
 //! The rules that need no Windows (SIDs, the settings file, log names) build everywhere, so their
 //! tests run on Linux CI too.

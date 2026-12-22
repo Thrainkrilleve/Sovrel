@@ -176,6 +176,13 @@ try {
             Move-Item "$tmp\x\$stem" "$dest.partial"
             Rename-Item "$dest.partial" (Split-Path -Leaf $dest)
         }
+        # A same-drive Move-Item keeps the temp folder's private ACL (SYSTEM, Administrators,
+        # the installing user). Reset so the release inherits this folder: Users can read and
+        # run it, and only Administrators can write. Also repairs a leftover folder from an
+        # earlier install that kept those private rights.
+        if ((Invoke-Quiet { icacls $dest /reset /T /C /Q }) -ne 0) {
+            Fail "couldn't restore the permissions on $dest"
+        }
         # A junction: no symlink privilege needed, and services see it like a folder.
         New-Item -ItemType Junction -Path $current -Target $dest | Out-Null
         Say "unpacked $rel into $dest"

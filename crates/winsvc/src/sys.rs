@@ -523,11 +523,18 @@ fn grant_tree_at(path: &Path, sids: &[String], rights: u32, depth: u32) -> Resul
     Ok(())
 }
 
-/// Read and execute for both service SIDs on the whole install tree, keeping the rights
-/// already there. An inheritable ACE on the prefix alone does not reach `sovrel.exe`: the zip
-/// is unpacked before install.
+/// BUILTIN\Users. Program Files grants this group read and execute; a same-drive move from
+/// the installer's temp folder can leave that ACE off.
+const USERS: &str = "S-1-5-32-545";
+
+/// Read and execute for Users and both service SIDs on the whole install tree, keeping the
+/// rights already there. An inheritable ACE on the prefix alone does not reach `sovrel.exe`:
+/// the zip is unpacked before install. Users get read and execute so a normal user can run
+/// the release from PATH, including an install whose files still have the temp folder's
+/// private ACL. Users do not get write.
 fn grant_release_rx(prefix: &Path) -> Result<(), String> {
-    let sids = service_account_sids();
+    let mut sids = service_account_sids().to_vec();
+    sids.push(USERS.into());
     grant_tree(prefix, &sids, FILE_GENERIC_READ | FILE_GENERIC_EXECUTE)
 }
 

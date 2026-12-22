@@ -82,9 +82,9 @@ scanned: the job builds the API, starts it on `127.0.0.1:8080` against the CI Po
   The only check is `not_a_server_error`. Afterwards the session must still work, so a run
   that signed itself out halfway fails instead of passing on 401s.
 - **Left out of the fuzzing** (`EXCLUDED` in the script): routes that reach EVE SSO or ESI,
-  Discord, Cloudflare or an outside URL, the emergency routes (the maintenance gate would stop
-  the scan), erasing the account and OIDC sign-out. The sweep still checks them without a
-  session, which stops at the sign-in check.
+  Discord, Cloudflare or an outside URL, the emergency routes and the IT maintenance switch
+  (the maintenance gate would stop the scan), erasing the account and OIDC sign-out. The
+  sweep still checks them without a session, which stops at the sign-in check.
 - **Pinning.** uv is checksum-pinned. Schemathesis and its dependencies are pinned by hash in
   `scripts/api-scan-requirements.txt`; the regenerate command is at the top of that file.
 - **On the self-hosted runner** it needs no Docker: Python 3 and `psql` from the image, and

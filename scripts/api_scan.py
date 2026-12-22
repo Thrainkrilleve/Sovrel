@@ -41,6 +41,7 @@ EXCLUDED = [
     (r"^/api/v1/universe/", "calls ESI"),
     (r"^/api/v1/admin/tunnel", "calls the Cloudflare API"),
     (r"^/api/v1/admin/emergency", "maintenance gate and mass revoke would stop the scan"),
+    (r"^/api/v1/admin/it/maintenance$", "maintenance gate would stop the scan"),
     (r"^/api/v1/me/erase$", "deletes the scan account"),
     (r"^/api/v1/characters/\{id\}$", "removing a character calls EVE SSO to revoke it"),
     (r"^/api/v1/admin/users/\{id\}/(delete|characters/)", "deleting an account or removing a character calls EVE SSO"),

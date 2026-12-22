@@ -5,6 +5,20 @@
 
 ## Unreleased
 
+### Fixed
+
+- **Windows release readable by a normal user.** `install.ps1` unpacks into a temp folder and
+  moves that folder into `C:\Program Files\Sovrel`. A same-drive move kept the temp folder's
+  private ACL, so `BUILTIN\Users` could not read or run the release the installer puts on
+  PATH. The installer now resets the unpacked release to inherit Program Files, and
+  `sovrel service install` grants Users read and execute on the files already there, which
+  also repairs an install that still has the old ACL. Users still cannot write the release,
+  and still cannot read the settings, secrets, backups or logs under `C:\ProgramData\Sovrel`.
+- **API scan stopped by maintenance mode.** Schemathesis runs as a superadmin and could
+  `PUT /api/v1/admin/it/maintenance`, which turns on the same gate as Admin → Emergency.
+  Later requests then answered 503. That path is left out of the fuzzing, as the emergency
+  routes already were.
+
 ### Added
 
 - **Sovrel as Windows services** (bare-metal slice 12, a preview). `sovrel service install`
