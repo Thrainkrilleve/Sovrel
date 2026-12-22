@@ -354,7 +354,7 @@ Same design as Linux; what differs is below. Windows Server 2022/2025 and Window
 
 | Path | Holds | Access |
 |---|---|---|
-| `C:\Program Files\Sovrel\releases\v0.7.0\` | One unpacked release: `sovrel.exe`, `age.exe`, `age-keygen.exe` | Administrators write, everyone read; `sovrel service install` also grants `NT SERVICE\Sovrel` and `NT SERVICE\SovrelBackup` read and execute on the files already there (an inheritable ACE on the folder does not reach them; virtual accounts are not in `BUILTIN\Users`) |
+| `C:\Program Files\Sovrel\releases\v0.7.0\` | One unpacked release: `sovrel.exe`, `age.exe`, `age-keygen.exe` | Administrators write, everyone read; `sovrel service install` also grants `NT SERVICE\Sovrel` and `NT SERVICE\SovrelBackup` read and execute on the files already there (an inheritable ACE on the folder does not reach them) |
 | `C:\ProgramData\Sovrel\sovrel.env` | Sovrel's settings that are not secret | Administrators, SYSTEM, `NT SERVICE\Sovrel` read |
 | `C:\ProgramData\Sovrel\backup.env` | The backup's settings | Administrators, SYSTEM, `NT SERVICE\SovrelBackup` read |
 | `C:\ProgramData\Sovrel\credentials\sovrel\`, `credentials\backup\` | One file per secret, a folder per service | Administrators, SYSTEM, and that folder's service, read |
@@ -372,11 +372,13 @@ applies it.
 ### Services
 
 - **Sovrel** is a native Windows service: `sovrel.exe serve` talks to the service manager itself
-  (the `windows-service` crate), so there is no NSSM or WinSW. It runs as the virtual account
-  `NT SERVICE\Sovrel`: no password to manage, and no rights beyond what the ACLs above grant.
-- **SovrelBackup** is a second service under its own virtual account, which wakes at
-  `BACKUP_HOUR` like the Docker backup container. A Windows service is simpler to keep least-
-  privileged than a Task Scheduler job.
+  (the `windows-service` crate), so there is no NSSM or WinSW. It logs on as
+  `NT AUTHORITY\LocalService` (no password). Its SID type is unrestricted, so the process token
+  also carries `NT SERVICE\Sovrel`, and the ACLs above grant that SID rather than LocalService.
+- **SovrelBackup** is a second service that logs on as the same `LocalService` account, with
+  `NT SERVICE\SovrelBackup` on its token, and wakes at `BACKUP_HOUR` like the Docker backup
+  container. A Windows service is simpler to keep least-privileged than a Task Scheduler job.
+  `LocalService` already has a profile, so the first start does not copy `C:\Users\Default`.
 - **Automatic updates** (when the policy is on) are an hourly Task Scheduler task that runs
   `sovrel update auto` as SYSTEM. It checks the policy and window itself (see
   [Automatic updates](#automatic-updates)).
@@ -388,12 +390,11 @@ applies it.
 - **Registering:** `sovrel service install` creates `C:\ProgramData\Sovrel` with the ACLs above
   (keeping what's there) and registers or updates both services to run
   `C:\Program Files\Sovrel\current\…`. The service manager follows that junction, so a later
-  update only has to repoint `current` and restart. Install also grants the two virtual
-  accounts read and execute on every file of the install tree (`Program Files` otherwise lets
-  only `BUILTIN\Users` execute, and virtual accounts are not in that group; the grant has to
-  touch the files, because the zip is unpacked first) and on `C:\Users\Default`, which the
-  first logon copies as that account — a file it can't read (event 1509) stops the start
-  before the process exists. It sets each service SID type to unrestricted, and re-applies
+  update only has to repoint `current` and restart. Both services log on as
+  `NT AUTHORITY\LocalService` with an empty password; a re-install moves an existing service
+  that had a different account. Install also grants the two service SIDs read and execute on
+  every file of the install tree (the grant has to touch the files, because the zip is
+  unpacked first). It sets each service SID type to unrestricted, and re-applies
   the folder ACLs to files already inside. They start
   automatically (delayed), and the service manager restarts them 5 s after a failure (twice,
   then every 60 s; the count resets after a day), including when the program stops with an
@@ -418,10 +419,12 @@ applies it.
   (slice 3). Setup writes it.
 - **CI** runs `scripts/test-windows-services.ps1` on GitHub's Windows Server 2022 and 2025
   runners: the release installed in `C:\Program Files\Sovrel`, both services registered
-  (twice) to run `current\`, Sovrel started as `NT SERVICE\Sovrel` to `--health`, its log file
-  and events; killed and restarted by the service manager; stopped cleanly; SovrelBackup took
-  a backup that decrypts and lists; a normal user (a network logon, impersonated) could read
-  none of the settings, credentials, backups or logs; `service remove` kept the data.
+  (twice, and again after a switch to LocalSystem) to run `current\` as
+  `NT AUTHORITY\LocalService` with unrestricted SID type, Sovrel started to `--health`, its
+  log file and events; killed and restarted by the service manager; stopped cleanly;
+  SovrelBackup took a backup that decrypts and lists; a normal user (a network logon,
+  impersonated) could read none of the settings, credentials, backups or logs; `service remove`
+  kept the data.
 
 ### Updates and rollback
 
@@ -436,8 +439,10 @@ is enough only when no migrations ran.
 - **Installed by setup:** the EDB installer, which is the Windows download the PostgreSQL project
   lists, run unattended for major 18, listening on `127.0.0.1` only. Or bring your own.
 - **Sign-in without passwords:** SSPI in `pg_hba.conf`, with a map from the two service accounts
-  to `sovrel_app` and `sovrel_owner`. Verified by experiment 0.2: a virtual account signs in
-  as `<service>@NT SERVICE`, so no passwords are needed.
+  to `sovrel_app` and `sovrel_owner`. Experiment 0.2 verified that a process logged on as a
+  virtual account signs in as `<service>@NT SERVICE`. Slice 12 now logs both services on as
+  `NT AUTHORITY\LocalService` and puts the service SID on the token; slice 13 has to confirm
+  which name SSPI presents before it writes `pg_ident.conf`.
 - **Minor updates:** Windows has no `unattended-upgrades`, so `sovrel` takes this job: `sovrel
   components update` (run by the update task in its window, or by hand) backs up, then runs the
   newer EDB installer for the same major.
@@ -929,6 +934,9 @@ fallback isn't needed. Notes for slice 13:
   run (`migrate`, `update`, `restore`) need `sovrel_owner`, as root has on Linux. Either setup
   maps the admin who installs, or those commands run their database work in a short-lived
   process under `NT SERVICE\SovrelBackup`. To decide in slice 13.
+- Slice 12 now logs Sovrel and SovrelBackup on as `NT AUTHORITY\LocalService` with
+  `SERVICE_SID_TYPE_UNRESTRICTED`, so the 0.2 mapping (`Sovrel@NT SERVICE`) may no longer be
+  the name SSPI presents. Slice 13 re-checks that before it writes `pg_hba.conf`.
 
 **0.3, answered (2026-12-21): yes, both halves.**
 - **Windows:** the add-on runtime ran natively on `x86_64-pc-windows-msvc`, using Sovrel's own
@@ -998,7 +1006,7 @@ Slices 11 and 12 can start once slice 3 is in, in parallel with phase 2.
 | # | Slice | Delivers | Tested by | Size |
 |---|---|---|---|---|
 | 11 | **Windows release artifacts** (built: `packaging/windows`, `scripts/test-windows-zip.ps1`) | `windows-x64` zip, `age.exe`, `install.ps1`, in `SHA256SUMS`; unsigned per D8. No OpenSSL build | CI builds on `windows-2022` and `windows-2025` runners and runs `--health` | M |
-| 12 | **Windows service mode** (built: `crates/winsvc`, `sovrel service`, `scripts/test-windows-services.ps1`) | `sovrel.exe serve` as a native service under `NT SERVICE\Sovrel`, the `SovrelBackup` service, ACLs on `ProgramData`, Event Log and rolling files, loopback listeners per edge | On the Windows runners: register, start, stop, crash restart; ACL check that a normal user can't read credentials or backups | M |
+| 12 | **Windows service mode** (built: `crates/winsvc`, `sovrel service`, `scripts/test-windows-services.ps1`) | `sovrel.exe serve` as a native service under `NT AUTHORITY\LocalService` with unrestricted SID `NT SERVICE\Sovrel`, the `SovrelBackup` service the same way, ACLs on `ProgramData`, Event Log and rolling files, loopback listeners per edge | On the Windows runners: register, start, stop, crash restart; ACL check that a normal user can't read credentials or backups | M |
 | 13 | **`sovrel setup` on Windows** | EDB PostgreSQL unattended, SSPI or password sign-in (per 0.2), Caddy service and firewall rule, cloudflared service, the tunnel option as on Linux, first backup, `doctor`, setup link | Windows runners: fresh install to healthy, run twice, uninstall leaves the data folders | L |
 | 14 | **Windows operations** | `update`, `rollback`, `restore`, `upgrade postgres` side by side, `components update`, `update policy` and `update auto` as a Task Scheduler task | The same end-to-end test as slice 9, on Windows | L |
 | 15 | **Windows docs** | Install guide page for Windows, SmartScreen note if unsigned, de/ru/zh drafts | Docs build | S |

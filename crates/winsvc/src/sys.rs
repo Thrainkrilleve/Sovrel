@@ -459,13 +459,6 @@ fn service_account_sids() -> [String; 2] {
     ]
 }
 
-/// `C:\Users\Default`. `Path::join` on `C:` drops the separator (`C:Users`), so the drive and
-/// the rest are one string.
-fn default_user_profile() -> PathBuf {
-    let drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
-    PathBuf::from(format!(r"{drive}\Users\Default"))
-}
-
 /// A path the file APIs won't stop at 260 characters, and won't rewrite.
 fn win_path(path: &Path) -> String {
     let s = path.display().to_string();
@@ -486,9 +479,9 @@ fn is_reparse_point(path: &Path) -> bool {
 }
 
 /// Adds `rights` for `sids` on `path` and everything under it. A reparse point (the `current`
-/// junction, or the junctions inside the default profile) is granted and not walked, so a link
-/// back to a parent can't loop; the files it names are reached through their own path.
-/// `depth` stops a loop if a junction is not reported as a reparse point.
+/// junction) is granted and not walked, so a link back to a parent can't loop; the files it
+/// names are reached through their own path. `depth` stops a loop if a junction is not reported
+/// as a reparse point.
 fn grant_tree(path: &Path, sids: &[String], rights: u32) -> Result<(), String> {
     grant_tree_at(path, sids, rights, 0)
 }
@@ -523,29 +516,12 @@ fn grant_tree_at(path: &Path, sids: &[String], rights: u32, depth: u32) -> Resul
     Ok(())
 }
 
-/// Read and execute for both service accounts on the whole install tree, keeping the rights
+/// Read and execute for both service SIDs on the whole install tree, keeping the rights
 /// already there. An inheritable ACE on the prefix alone does not reach `sovrel.exe`: the zip
-/// is unpacked before install. Virtual accounts are not in `BUILTIN\Users`.
+/// is unpacked before install.
 fn grant_release_rx(prefix: &Path) -> Result<(), String> {
     let sids = service_account_sids();
     grant_tree(prefix, &sids, FILE_GENERIC_READ | FILE_GENERIC_EXECUTE)
-}
-
-/// Read and execute for both service accounts on `C:\Users\Default`.
-///
-/// The first logon of `NT SERVICE\<name>` copies that template *as the service account*.
-/// Virtual accounts are not in `BUILTIN\Users`, so a file the template doesn't grant them
-/// (a GitHub-hosted runner's `Default\.cargo\bin\*.exe`, for one) fails the copy: Application
-/// event 1509, "Access is denied". The service manager then never creates the process. Nothing
-/// is written to the log or the Application log, and the service stays at the manager's default
-/// stopped status: exit code 0, wait hint 2000 ms (`0x7d0`), which this program does not set.
-fn grant_default_profile_read() -> Result<(), String> {
-    let path = default_user_profile();
-    if !path.is_dir() {
-        return Ok(());
-    }
-    let sids = service_account_sids();
-    grant_tree(&path, &sids, FILE_GENERIC_READ | FILE_GENERIC_EXECUTE)
 }
 
 fn grant_access(path: &Path, sids: &[String], rights: u32, inherit: u32) -> Result<(), String> {
@@ -703,6 +679,10 @@ const ACCESS: ServiceAccess = ServiceAccess::QUERY_CONFIG
     .union(ServiceAccess::STOP)
     .union(ServiceAccess::DELETE);
 
+/// Both services log on as this built-in account. It has no password, and its profile already
+/// exists, so the first start does not copy `C:\Users\Default`.
+const LOCAL_SERVICE: &str = r"NT AUTHORITY\LocalService";
+
 /// Creates the data folder with its ACLs (keeping what's in it), and registers or updates both
 /// services to run the programs in `bin` (`current\` when that junction exists). Doesn't start
 /// them. As Administrator. Returns what it did, one line each.
@@ -738,7 +718,6 @@ pub fn install(bin: &Path) -> Result<Vec<String>, String> {
         }
     }
     grant_release_rx(&release_root(bin))?;
-    grant_default_profile_read()?;
     done.push(format!("{}: folders and permissions set", root.display()));
 
     let mgr = ServiceManager::local_computer(
@@ -756,8 +735,11 @@ pub fn install(bin: &Path) -> Result<Vec<String>, String> {
             executable_path: bin.join(svc.exe),
             launch_arguments: svc.args.iter().map(OsString::from).collect(),
             dependencies: vec![],
-            account_name: Some(format!(r"NT SERVICE\{}", svc.name).into()),
-            account_password: None,
+            account_name: Some(LOCAL_SERVICE.into()),
+            // LocalService has no password. CreateServiceW accepts NULL or an empty string.
+            // ChangeServiceConfigW treats NULL as "leave the password unchanged", so an empty
+            // string is what actually clears a previous account's password on re-install.
+            account_password: Some("".into()),
         };
         let (s, verb) = match mgr.open_service(svc.name, ACCESS) {
             Ok(s) => {
@@ -790,7 +772,7 @@ pub fn install(bin: &Path) -> Result<Vec<String>, String> {
             .map_err(|e| format!("{}: {e}", svc.name))?;
         register_event_source(svc.name)?;
         done.push(format!(
-            "{}: {verb}, runs {} {} as NT SERVICE\\{}, restarts after a failure",
+            "{}: {verb}, runs {} {} as {LOCAL_SERVICE} (SID NT SERVICE\\{}), restarts after a failure",
             svc.name,
             bin.join(svc.exe).display(),
             svc.args.join(" "),
