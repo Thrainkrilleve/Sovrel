@@ -5,10 +5,10 @@
 # release in C:\Program Files\Sovrel, `sovrel service install` registers both services and sets
 # the ACLs on C:\ProgramData\Sovrel, then:
 #
-#   - Sovrel starts under NT SERVICE\Sovrel, passes --health, writes its log file and the Event Log;
+#   - Sovrel starts as NT AUTHORITY\LocalService, passes --health, writes its log file and the Event Log;
 #   - killed, the service manager starts it again;
 #   - stopped, it stops cleanly and lets the port go;
-#   - SovrelBackup starts under NT SERVICE\SovrelBackup and takes an encrypted backup;
+#   - SovrelBackup starts as NT AUTHORITY\LocalService and takes an encrypted backup;
 #   - a normal user can read none of the settings, credentials, backups or logs;
 #   - `sovrel service remove` takes both services away and keeps the data.
 #
@@ -36,8 +36,8 @@ $OwnerPass = 'svctestowner'
 $AppPass = 'svctestapp'
 $Data = Join-Path $env:ProgramData 'Sovrel'
 $Prefix = Join-Path $env:ProgramFiles 'Sovrel'
-# PostgreSQL's programs where the backup service's account can run them (it can't read the
-# runner's own folders).
+# PostgreSQL's programs where the backup service can run them (the runner's own folders
+# are not granted to LocalService or to the backup's service SID).
 $PgHome = 'C:\SovrelTestPg'
 
 function Step([string] $m) { Write-Host "`n=== $m" }
@@ -90,6 +90,27 @@ function Assert-ServiceAccounts([string] $path) {
         }
     }
 }
+function Test-LocalServiceStartName([string] $startName) {
+    return $startName -match '^(?i)NT AUTHORITY\\LocalService$'
+}
+function Test-LocalServiceProcessUser([string] $owner) {
+    return $owner -match '^(?i)NT AUTHORITY\\LOCAL SERVICE$'
+}
+function Assert-InstalledServices {
+    foreach ($name in 'Sovrel', 'SovrelBackup') {
+        $s = Get-Svc $name
+        if (-not $s) { Fail "no $name service" }
+        if (-not (Test-LocalServiceStartName $s.StartName)) { Fail "$name runs as $($s.StartName)" }
+        $currentDir = Join-Path $Prefix 'current'
+        if ($s.PathName -notlike "*$currentDir*") { Fail "$name runs $($s.PathName), not from $currentDir" }
+        if ($s.PathName -like "*$releaseDir*") { Fail "$name is pinned to $releaseDir instead of current\" }
+        if ($s.StartMode -ne 'Auto') { Fail "$name starts $($s.StartMode)" }
+        if ($s.State -ne 'Stopped') { Fail "$name is $($s.State) right after install" }
+        $sid = (sc.exe qsidtype $name | Out-String)
+        if ($sid -notmatch 'UNRESTRICTED') { Fail "$name SERVICE_SID_TYPE is not UNRESTRICTED: $sid" }
+        Write-Host "$name`: $($s.PathName) as $($s.StartName)"
+    }
+}
 function Get-Events([string] $source) {
     @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = $source } -ErrorAction SilentlyContinue)
 }
@@ -111,9 +132,9 @@ function Show-Service([string] $name, [string] $key) {
             Select-Object -First 25 |
             ForEach-Object { Write-Host "$($_.TimeCreated) [$($_.ProviderName) $($_.Id) $($_.LevelDisplayName)] $($_.Message)" }
     }
-    Write-Host "--- binary and service profile"
+    Write-Host "--- binary and LocalService profile"
     if ($exe) { icacls $exe }
-    $prof = Join-Path $env:SystemRoot "ServiceProfiles\$name"
+    $prof = Join-Path $env:SystemRoot 'ServiceProfiles\LocalService'
     Write-Host "profile $prof exists=$(Test-Path $prof)"
     Write-Host "--- sc.exe"
     foreach ($q in 'queryex', 'qc', 'qsidtype', 'qfailure') { Get-ExitCode { sc.exe $q $name | Out-Host } | Out-Null }
@@ -164,23 +185,17 @@ try {
     Step "sovrel service install (twice: it's safe to repeat)"
     Invoke-Native 'service install' { & $exe service install }
     Invoke-Native 'service install, again' { & $exe service install }
+    Assert-InstalledServices
+    # An existing service that still logs on as another account is moved to LocalService.
     foreach ($name in 'Sovrel', 'SovrelBackup') {
+        Invoke-Native "sc.exe config $name LocalSystem" { sc.exe config $name obj= LocalSystem | Out-Null }
         $s = Get-Svc $name
-        if (-not $s) { Fail "no $name service" }
-        if ($s.StartName -ne "NT SERVICE\$name") { Fail "$name runs as $($s.StartName)" }
-        $currentDir = Join-Path $Prefix 'current'
-        if ($s.PathName -notlike "*$currentDir*") { Fail "$name runs $($s.PathName), not from $currentDir" }
-        if ($s.PathName -like "*$releaseDir*") { Fail "$name is pinned to $releaseDir instead of current\" }
-        if ($s.StartMode -ne 'Auto') { Fail "$name starts $($s.StartMode)" }
-        if ($s.State -ne 'Stopped') { Fail "$name is $($s.State) right after install" }
-        $sid = (sc.exe qsidtype $name | Out-String)
-        if ($sid -notmatch 'UNRESTRICTED') { Fail "$name SERVICE_SID_TYPE is not UNRESTRICTED: $sid" }
-        Write-Host "$name`: $($s.PathName) as $($s.StartName)"
+        if ($s.StartName -notmatch '(?i)LocalSystem') { Fail "$name was not moved to LocalSystem: $($s.StartName)" }
     }
+    Invoke-Native 'service install, after LocalSystem' { & $exe service install }
+    Assert-InstalledServices
     Assert-ServiceAccounts $exe
     Assert-ServiceAccounts (Join-Path $Prefix 'current\sovrel-backup.exe')
-    $defaultProfile = Join-Path $env:SystemDrive 'Users\Default'
-    if (Test-Path $defaultProfile) { Assert-ServiceAccounts $defaultProfile }
     $acl = (Get-Acl (Join-Path $Data 'credentials\sovrel')).Access | ForEach-Object { "$($_.IdentityReference)" }
     if ($acl -notcontains 'NT SERVICE\Sovrel') { Fail "credentials\sovrel doesn't name NT SERVICE\Sovrel: $acl" }
     if ($acl -match 'Users|Everyone|Authenticated') { Fail "credentials\sovrel lets others in: $acl" }
@@ -194,7 +209,8 @@ try {
     if ((Get-FileHash -Algorithm SHA256 $pgZip).Hash.ToLowerInvariant() -ne $PgZipSha256) { Fail 'the PostgreSQL zip hash' }
     Expand-Archive -Path $pgZip -DestinationPath $PgHome
     $pgBin = Join-Path $PgHome 'pgsql\bin'
-    # Virtual accounts are not in BUILTIN\Users; the backup must be able to run these tools.
+    # The backup's unrestricted service SID is on the process token; grant that SID so the
+    # other LocalService processes still cannot run these tools.
     Invoke-Native 'icacls PostgreSQL for the backup service' {
         icacls $PgHome /grant 'NT SERVICE\SovrelBackup:(OI)(CI)RX' | Out-Null
     }
@@ -243,7 +259,7 @@ try {
     $s = Get-Svc 'Sovrel'
     if ($s.State -ne 'Running') { Fail "Sovrel is $($s.State)" }
     $owner = (Get-Process -Id $s.ProcessId -IncludeUserName).UserName
-    if ($owner -ne 'NT SERVICE\Sovrel') { Fail "the process runs as $owner" }
+    if (-not (Test-LocalServiceProcessUser $owner)) { Fail "the process runs as $owner" }
     $day = (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd')
     $log = Join-Path $Data "logs\sovrel-$day.log"
     Wait-For "$log mentions listening" 10 { (Test-Path $log) -and ((Get-Content $log -Raw) -match 'listening') }
@@ -290,7 +306,7 @@ try {
     $b = Get-Svc 'SovrelBackup'
     if ($b.State -ne 'Running') { Fail "SovrelBackup is $($b.State)" }
     $owner = (Get-Process -Id $b.ProcessId -IncludeUserName).UserName
-    if ($owner -ne 'NT SERVICE\SovrelBackup') { Fail "the backup runs as $owner" }
+    if (-not (Test-LocalServiceProcessUser $owner)) { Fail "the backup runs as $owner" }
     $dump = Get-ChildItem $backups -Filter '*.dump.age' | Select-Object -First 1
     $plain = Join-Path $work 'check.dump'
     Invoke-Native 'age -d' { & (Join-Path $Prefix 'current\age.exe') -d -i $ageKey -o $plain $dump.FullName }

@@ -3,10 +3,16 @@
 
 //! Sovrel's Windows services (docs/design/bare-metal.md, slice 12).
 //!
-//! Two native services, each under its own virtual account and so with no password to manage:
+//! Two native services, both logging on as `NT AUTHORITY\LocalService` (no password). Each
+//! service SID type is unrestricted, so the service manager still puts that service's own
+//! `NT SERVICE\<name>` SID on the process token:
 //!
-//! - **Sovrel**: `sovrel.exe serve --service`, as `NT SERVICE\Sovrel`.
-//! - **SovrelBackup**: `sovrel-backup.exe service`, as `NT SERVICE\SovrelBackup`.
+//! - **Sovrel**: `sovrel.exe serve --service`.
+//! - **SovrelBackup**: `sovrel-backup.exe service`.
+//!
+//! `LocalService` already has a profile (`C:\Windows\ServiceProfiles\LocalService`), so Windows
+//! never copies `C:\Users\Default` for these services. Isolation between the two services, and
+//! from other `LocalService` processes, is the per-service SID on `C:\ProgramData\Sovrel`.
 //!
 //! The service manager passes no settings, so a service reads its own file from
 //! `C:\ProgramData\Sovrel` ([`prepare`]), the Windows counterpart of systemd's `EnvironmentFile=`
@@ -14,10 +20,8 @@
 //! `credentials\`. Its output goes to daily files in `logs\` (14 days kept), and start, stop and
 //! failure also to the Windows Event Log. `sovrel service install` creates the folders with
 //! explicit ACLs (inheritance off, since `ProgramData` is readable by every user), grants the
-//! two service accounts read and execute on every file of the release (an inheritable ACE on the
-//! folder does not reach files already unpacked; virtual accounts are not in `BUILTIN\Users`,
-//! and `Program Files` grants execute only to that group) and on `C:\Users\Default` (the first
-//! logon copies that template as the service account), and registers both services to run
+//! two service SIDs read and execute on every file of the release (an inheritable ACE on the
+//! folder does not reach files already unpacked), and registers both services to run
 //! `current\`; setup (slice 13) calls the same code.
 //!
 //! The rules that need no Windows (SIDs, the settings file, log names) build everywhere, so their
@@ -93,7 +97,7 @@ pub fn log_file_sddl(key: &str) -> String {
 /// One of Sovrel's services.
 #[derive(Debug)]
 pub struct Service {
-    /// The service name, and so its account `NT SERVICE\<name>` and its Event Log source.
+    /// The service name, and so its SID `NT SERVICE\<name>` and its Event Log source.
     pub name: &'static str,
     pub display: &'static str,
     pub description: &'static str,
