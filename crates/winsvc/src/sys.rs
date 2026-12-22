@@ -44,8 +44,8 @@ use windows_sys::Win32::System::Registry::{
 };
 
 use crate::{
-    SERVICES, Service, data_root, file_sddl, layout, log_file_sddl, log_name, parse_env,
-    release_root, service_path, service_sid, stale_logs,
+    BACKUP, SERVICES, Service, data_root, file_sddl, layout, log_file_sddl, log_name, parse_env,
+    release_root, service_path, service_sid, settings_set_pgpassword, stale_logs,
 };
 
 /// The Event Log's generic message file (every event id is "%1"), the one .NET's own
@@ -224,6 +224,7 @@ pub fn prepare(svc: &Service) -> Result<(), String> {
     let text = std::fs::read_to_string(&file)
         .map_err(|e| format!("can't read {}: {e}", file.display()))?;
     let pairs = parse_env(&text).map_err(|e| format!("{}: {e}", file.display()))?;
+    let keep_pgpassword = settings_set_pgpassword(pairs.iter().map(|(k, _)| k.as_str()));
     // SAFETY: on Windows the process environment is guarded by a lock inside Windows and Rust's
     // own, so setting it while the service manager's threads exist is sound; none of them read
     // it. The service's own runtime starts after this.
@@ -236,10 +237,16 @@ pub fn prepare(svc: &Service) -> Result<(), String> {
                 std::env::set_var(k, root.join(rel));
             }
         }
-        std::env::set_var(
-            "CREDENTIALS_DIRECTORY",
-            root.join("credentials").join(svc.key),
-        );
+        let creds = root.join("credentials").join(svc.key);
+        std::env::set_var("CREDENTIALS_DIRECTORY", &creds);
+        // libpq prefers PGPASSWORD over PGPASSFILE. Drop a machine-wide leftover unless the
+        // settings file asked for it, so pg_dump reads credentials\backup\pgpass.
+        if !keep_pgpassword {
+            std::env::remove_var("PGPASSWORD");
+        }
+        if svc.key == BACKUP.key && std::env::var_os("PGPASSFILE").is_none() {
+            std::env::set_var("PGPASSFILE", creds.join("pgpass"));
+        }
         let own = std::env::current_exe()
             .ok()
             .and_then(|p| p.parent().map(Path::to_path_buf))
