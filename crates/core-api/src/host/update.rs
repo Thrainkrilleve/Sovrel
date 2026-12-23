@@ -902,7 +902,7 @@ mod tests {
 
     #[test]
     fn keys_from_files_and_pastes() {
-        let key = "AGE-SECRET-KEY-PQ-1ABC";
+        let key = "AGE-SECRET-KEY-PQ-1AAA";
         let file = format!("\u{feff}# created: today\r\n# public key: age1pq1x\r\n{key}\r\n");
         assert_eq!(secret_key(&file).as_deref(), Some(key));
         assert_eq!(secret_key(&format!("  {key}\n")).as_deref(), Some(key));
