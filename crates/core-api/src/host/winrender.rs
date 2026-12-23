@@ -8,6 +8,18 @@ use sovrel_setup::Https;
 
 pub use super::site::*;
 
+/// `--disable-components` for EnterpriseDB's installer of this major.
+///
+/// PostgreSQL 18 still lists `pgAdmin` as a component. 19 dropped it, and naming it makes that
+/// installer exit 1. Stack Builder is selected by default on both, so it is always listed.
+pub fn pg_disable_components(major: u32) -> &'static str {
+    if major >= PG_NEWEST {
+        "stackbuilder"
+    } else {
+        "pgAdmin,stackbuilder"
+    }
+}
+
 /// Windows has no Unix-socket listener in Tokio, so each edge gets a loopback port of its own,
 /// next to the local one: 8081 for Caddy and 8082 for the tunnel, beside 8080.
 pub fn edge_port(https: Https, port: u16) -> Option<u16> {
@@ -276,6 +288,13 @@ pub fn for_windows(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn installer_skips_pgadmin_and_stack_builder() {
+        assert_eq!(pg_disable_components(PG_MAJOR), "pgAdmin,stackbuilder");
+        assert_eq!(pg_disable_components(PG_NEWEST), "stackbuilder");
+        assert!(!pg_disable_components(PG_NEWEST).contains("pgAdmin"));
+    }
 
     #[test]
     fn server_settings_are_replaced() {

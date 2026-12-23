@@ -614,15 +614,18 @@ pub fn run_installer(
     // In a file, so it isn't in the process list. Only Administrators can read the folder.
     let options = root().join("downloads").join("postgresql-options");
     write(&options, &format!("superpassword={password}\n"))?;
-    let ran = cmd::run(
-        Command::new(installer)
-            .args(["--mode", "unattended", "--unattendedmodeui", "none"])
-            .args(["--serverport", &port.to_string()])
-            .args(["--enable-components", "server,commandlinetools"])
-            .args(["--disable-components", "pgAdmin,stackbuilder"])
-            .arg("--optionfile")
-            .arg(&options),
-    );
+    let mut installer_cmd = Command::new(installer);
+    installer_cmd
+        .args(["--mode", "unattended", "--unattendedmodeui", "none"])
+        .args(["--serverport", &port.to_string()])
+        .args(["--enable-components", "server,commandlinetools"])
+        .args(["--disable-components", r::pg_disable_components(major)]);
+    // PostgreSQL 19 no longer bundles pgAdmin. Unattended mode downloads it only when
+    // `--install-pgadmin` is set; keep that off. 18 has no such option.
+    if major >= r::PG_NEWEST {
+        installer_cmd.args(["--install-pgadmin", "0"]);
+    }
+    let ran = cmd::run(installer_cmd.arg("--optionfile").arg(&options));
     let _ = fs::remove_file(&options);
     let _ = fs::remove_file(installer);
     let log = std::env::temp_dir().join("install-postgresql.log");
