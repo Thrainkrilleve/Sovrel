@@ -271,28 +271,54 @@ fn bind_unix(path: &std::path::Path, mode: u32) -> io::Result<tokio::net::UnixLi
 }
 
 /// Serves `app` on every listener, each request tagged with its listener. Returns when one
-/// listener stops, which only happens on an error.
-pub async fn serve(bound: Vec<Bound>, app: Router) -> io::Result<()> {
+/// listener stops, which only happens on an error, or once `shutdown` completes: then no new
+/// connections are taken, and open ones get up to ten seconds to finish (the Windows service
+/// manager's stop; elsewhere `shutdown` never completes).
+pub async fn serve(
+    bound: Vec<Bound>,
+    app: Router,
+    shutdown: impl std::future::Future<Output = ()>,
+) -> io::Result<()> {
+    let (stop, stopped) = tokio::sync::watch::channel(false);
     let mut tasks = tokio::task::JoinSet::new();
     for Bound { listen, socket } in bound {
         let app = app.clone().layer(Extension(Arc::clone(&listen)));
+        let mut stopped = stopped.clone();
+        let signal = async move {
+            let _ = stopped.wait_for(|s| *s).await;
+        };
         match socket {
             Socket::Tcp(l) => {
                 tasks.spawn(async move {
-                    axum::serve(l, app.into_make_service_with_connect_info::<SocketAddr>()).await
+                    axum::serve(l, app.into_make_service_with_connect_info::<SocketAddr>())
+                        .with_graceful_shutdown(signal)
+                        .await
                 });
             }
             #[cfg(unix)]
             Socket::Unix(l) => {
-                tasks.spawn(async move { axum::serve(l, app.into_make_service()).await });
+                tasks.spawn(async move {
+                    axum::serve(l, app.into_make_service())
+                        .with_graceful_shutdown(signal)
+                        .await
+                });
             }
         }
     }
-    match tasks.join_next().await {
-        Some(Ok(result)) => result,
-        Some(Err(e)) => Err(io::Error::other(e)),
-        None => Ok(()),
+    tokio::select! {
+        first = tasks.join_next() => return match first {
+            Some(Ok(result)) => result,
+            Some(Err(e)) => Err(io::Error::other(e)),
+            None => Ok(()),
+        },
+        () = shutdown => {}
     }
+    let _ = stop.send(true);
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        while tasks.join_next().await.is_some() {}
+    })
+    .await;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -441,6 +467,32 @@ mod tests {
             Router::new().route("/", get(who)).layer(Extension(trust))
         }
 
+        /// The Windows service's stop: serving ends, and the port is let go.
+        #[tokio::test]
+        async fn shutdown_stops_serving() {
+            let b = bind(&parse("127.0.0.1:0").unwrap()).await.unwrap();
+            let port = b.tcp_port().unwrap();
+            let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+            let served = tokio::spawn(serve(vec![b], app(), async {
+                let _ = stopped.await;
+            }));
+            let conn = tokio::net::TcpStream::connect(("127.0.0.1", port))
+                .await
+                .unwrap();
+            assert_eq!(ask(conn, &[]).await, "127.0.0.1 -");
+            stop.send(()).unwrap();
+            let done = tokio::time::timeout(std::time::Duration::from_secs(5), served).await;
+            assert!(
+                matches!(done, Ok(Ok(Ok(())))),
+                "serve didn't stop: {done:?}"
+            );
+            assert!(
+                tokio::net::TcpStream::connect(("127.0.0.1", port))
+                    .await
+                    .is_err()
+            );
+        }
+
         #[tokio::test]
         async fn tcp_listeners() {
             let mut bound = Vec::new();
@@ -452,7 +504,7 @@ mod tests {
                 ports.push((trust, b.tcp_port().unwrap()));
                 bound.push(b);
             }
-            tokio::spawn(serve(bound, app()));
+            tokio::spawn(serve(bound, app(), std::future::pending()));
             let connect = |port| tokio::net::TcpStream::connect(("127.0.0.1", port));
             for (trust, port) in &ports {
                 let got = ask(connect(*port).await.unwrap(), BOTH).await;
@@ -511,7 +563,7 @@ mod tests {
                 |name: &str| std::fs::metadata(path(name)).unwrap().permissions().mode() & 0o777;
             assert_eq!(mode("xff.sock"), 0o660);
             assert_eq!(mode("cf.sock"), 0o600);
-            tokio::spawn(serve(bound, app()));
+            tokio::spawn(serve(bound, app(), std::future::pending()));
             let connect = |name: &str| tokio::net::UnixStream::connect(path(name));
             assert_eq!(
                 ask(connect("xff.sock").await.unwrap(), BOTH).await,

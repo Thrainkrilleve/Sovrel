@@ -63,6 +63,10 @@ zip.workspace = true
 semver.workspace = true
 toml.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+# `sovrel serve --service` and `sovrel service install|remove`: the Windows services.
+sovrel-winsvc = { path = "../winsvc" }
+
 [target.'cfg(unix)'.dependencies]
 # `sovrel setup` and `sovrel doctor` on a Linux host: geteuid and statvfs.
 libc = "0.2"

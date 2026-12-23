@@ -5,8 +5,34 @@
 
 ## Unreleased
 
+### Fixed
+
+- **Windows release readable by a normal user.** `install.ps1` unpacks into a temp folder and
+  moves that folder into `C:\Program Files\Sovrel`. A same-drive move kept the temp folder's
+  private ACL, so `BUILTIN\Users` could not read or run the release the installer puts on
+  PATH. The installer now resets the unpacked release to inherit Program Files, and
+  `sovrel service install` grants Users read and execute on the files already there, which
+  also repairs an install that still has the old ACL. Users still cannot write the release,
+  and still cannot read the settings, secrets, backups or logs under `C:\ProgramData\Sovrel`.
+- **API scan stopped by maintenance mode.** Schemathesis runs as a superadmin and could
+  `PUT /api/v1/admin/it/maintenance`, which turns on the same gate as Admin → Emergency.
+  Later requests then answered 503. That path is left out of the fuzzing, as the emergency
+  routes already were.
+
 ### Added
 
+- **Sovrel as Windows services** (bare-metal slice 12, a preview). `sovrel service install`
+  registers two services, Sovrel and SovrelBackup, both logging on as `NT AUTHORITY\LocalService`
+  with no password, running `C:\Program Files\Sovrel\current\`, and creates
+  `C:\ProgramData\Sovrel` so that only Administrators, SYSTEM and the right service SID can read
+  the settings, secrets, backups and logs. Each service SID type is unrestricted, so the
+  process still carries `NT SERVICE\Sovrel` or `NT SERVICE\SovrelBackup`. Those SIDs get read
+  and execute on the release's files. Windows restarts a service that fails. Each writes a
+  daily log file (14 days kept) and notes start, stop and failure in the Windows Event Log.
+  `sovrel service remove` takes them away and keeps the data. Setup on Windows, which fills in
+  the settings and the database, comes with a later release. The backup service reads
+  `credentials\backup\pgpass` and ignores a machine-wide `PGPASSWORD`, which libpq would
+  otherwise prefer over the password file.
 - **A Windows release, files only for now** (bare-metal slice 11, a preview). Each release
   gains `sovrel-<version>-windows-x64.zip` (Sovrel, its backup program and age, built on Windows)
   and `install.ps1`, which checks the zip against the signed `SHA256SUMS` and unpacks it into
