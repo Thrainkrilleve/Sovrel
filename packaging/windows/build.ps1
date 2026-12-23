@@ -88,6 +88,8 @@ try {
     # The C runtime linked in: a fresh Windows Server has no VCRUNTIME140.dll, and without it
     # neither program starts, `sovrel setup` included.
     $env:RUSTFLAGS = "$rustflags -C target-feature=+crt-static".Trim()
+    # GitHub's Windows images have no NASM. aws-lc-sys then links its prebuilt objects.
+    if (-not $env:AWS_LC_SYS_PREBUILT_NASM) { $env:AWS_LC_SYS_PREBUILT_NASM = '1' }
     $env:SOVREL_COMMIT = $Commit
     $env:SOVREL_BUILD = $Build
     $cargoArgs = @('auditable', 'build', '--release', '--locked', '-p', 'core-api', '-p', 'sovrel-backup')

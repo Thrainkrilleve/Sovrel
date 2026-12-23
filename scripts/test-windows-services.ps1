@@ -209,6 +209,12 @@ try {
     if ((Get-FileHash -Algorithm SHA256 $pgZip).Hash.ToLowerInvariant() -ne $PgZipSha256) { Fail 'the PostgreSQL zip hash' }
     Expand-Archive -Path $pgZip -DestinationPath $PgHome
     $pgBin = Join-Path $PgHome 'pgsql\bin'
+    # The runner ships its own PostgreSQL (14 on 2022, 17 on 2025). Keep this throwaway 18
+    # off that install's PATH and environment.
+    foreach ($v in @('PGDATA', 'PGPORT', 'PGHOST', 'PGUSER', 'PGDATABASE', 'PGSERVICE', 'PGBIN', 'PGROOT', 'PGPASSFILE')) {
+        Remove-Item "Env:$v" -ErrorAction SilentlyContinue
+    }
+    $env:PATH = "$pgBin;$env:PATH"
     # The backup's unrestricted service SID is on the process token; grant that SID so the
     # other LocalService processes still cannot run these tools.
     Invoke-Native 'icacls PostgreSQL for the backup service' {
@@ -217,7 +223,17 @@ try {
     $pw = Join-Path $work 'pw.txt'
     [IO.File]::WriteAllText($pw, $OwnerPass)
     Invoke-Native 'initdb' { & (Join-Path $pgBin 'initdb.exe') -D $pgData -U sovrel_owner --pwfile=$pw -A scram-sha-256 -E UTF8 --no-locale }
-    Invoke-Native 'pg_ctl start' { & (Join-Path $pgBin 'pg_ctl.exe') -D $pgData -l (Join-Path $work 'pg.log') -w -o "-p $PgPort -h 127.0.0.1" start }
+    $pgLog = Join-Path $work 'pg.log'
+    $eap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        & (Join-Path $pgBin 'pg_ctl.exe') -D $pgData -l $pgLog -w -o "-p $PgPort -h 127.0.0.1" start
+        $pgStart = $LASTEXITCODE
+    } finally { $ErrorActionPreference = $eap }
+    if ($pgStart -ne 0) {
+        if (Test-Path $pgLog) { Get-Content $pgLog | Write-Host }
+        Fail "pg_ctl start (exit $pgStart)"
+    }
     $env:PGPASSWORD = $OwnerPass
     $psql = Join-Path $pgBin 'psql.exe'
     Invoke-Native 'create database' { & $psql -h 127.0.0.1 -p $PgPort -U sovrel_owner -d postgres -v ON_ERROR_STOP=1 -c 'CREATE DATABASE sovrel' }

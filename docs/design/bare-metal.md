@@ -537,7 +537,8 @@ install guide says so.
 ### Building it
 
 `x86_64-pc-windows-msvc` on GitHub's Windows runners. Wasmtime supports Windows x64. There's no
-OpenSSL to build, so no Perl or NASM in CI. CI installs the zip on Windows Server 2022 and 2025 and runs the same install,
+OpenSSL to build, so no Perl or NASM in CI: `aws-lc-sys` links its prebuilt NASM objects when
+NASM isn't installed. CI installs the zip on Windows Server 2022 and 2025 and runs the same install,
 backup, restore and update test as Linux.
 
 **Open (D8): code signing.** An unsigned `sovrel.exe` downloaded from the internet gets a

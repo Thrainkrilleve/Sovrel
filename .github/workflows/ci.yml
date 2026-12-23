@@ -21,6 +21,8 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   RUSTFLAGS: "-D warnings"
+  # GitHub's Windows images have no NASM. aws-lc-sys then links its prebuilt objects.
+  AWS_LC_SYS_PREBUILT_NASM: "1"
 
 # Runs on GitHub-hosted ubuntu-latest until the repository variable CI_RUNS_ON is
 # set to ["self-hosted","linux","x64","sovrel"]. See docs/security/ci.md.
