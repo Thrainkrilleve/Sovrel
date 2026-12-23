@@ -66,6 +66,15 @@ function Wait-For([string] $what, [int] $seconds, [scriptblock] $test) {
     }
     Fail "$what (waited ${seconds}s)"
 }
+# What listens on ports 80 and 443, which Caddy needs: "<port> <process> <services>".
+function Get-WebListener {
+    Get-NetTCPConnection -State Listen -LocalPort 80, 443 -ErrorAction SilentlyContinue |
+        Sort-Object LocalPort, OwningProcess -Unique | ForEach-Object {
+            $id = $_.OwningProcess
+            $services = (Get-CimInstance Win32_Service -Filter "ProcessId=$id" | ForEach-Object Name) -join ','
+            "$($_.LocalPort) $((Get-Process -Id $id -ErrorAction SilentlyContinue).ProcessName) ($id) $services"
+        }
+}
 function Get-Secrets {
     Get-ChildItem $Creds -Recurse -File | Sort-Object FullName |
         ForEach-Object { "$($_.FullName) $((Get-FileHash -Algorithm SHA256 $_.FullName).Hash)" }
@@ -135,6 +144,23 @@ try {
     Step 'a dry run changes nothing'
     Get-Output { & powershell -NoProfile -ExecutionPolicy Bypass -File $install -NoSetup } | Out-Null
     if ($LASTEXITCODE -ne 0) { Fail "install.ps1 -NoSetup (exit $LASTEXITCODE)" }
+    if ($Https -eq 'caddy') {
+        # GitHub's Windows Server 2022 image has something on port 80, and setup rightly refuses
+        # then. That is checked where it happens, and the ports are freed for the rest.
+        $held = @(Get-WebListener)
+        if ($held) {
+            $held | ForEach-Object { Write-Host "in use: port $_" }
+            if ((Get-Output { & $exe setup --dry-run --https caddy }) -notmatch 'port (80|443) is taken') {
+                Fail 'setup did not refuse a port in use'
+            }
+            # IIS, and otherwise whatever else listens through Windows' own HTTP driver.
+            Get-Service W3SVC -ErrorAction SilentlyContinue | Stop-Service -Force
+            Start-Sleep -Seconds 2
+            if (Get-WebListener) { Get-Output { & net stop http /y } | Out-Null; Start-Sleep -Seconds 2 }
+            $held = @(Get-WebListener)
+            if ($held) { Fail "this machine still uses port $($held -join '; ')" }
+        }
+    }
     $out = Get-Output { & $exe setup --dry-run --https $Https }
     if ($LASTEXITCODE -ne 0) { Fail "the dry run (exit $LASTEXITCODE)" }
     if ($out -notmatch 'nothing was changed') { Fail 'the dry run did not say so' }
