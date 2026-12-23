@@ -460,7 +460,10 @@ is enough only when no migrations ran.
   newer EDB installer for the same major.
 - **Major upgrades:** `sovrel upgrade postgres` installs the new major beside the old one on
   another port, dumps and restores, swaps ports, and keeps the old one stopped until
-  `--forget-old`. Same shape as Linux.
+  `--forget-old`. Same shape as Linux, and the same code decides (`pgmove.rs`). There is one
+  server per major, so a rollback copies into the kept server, whose old copy is dropped only
+  once Sovrel runs there again. A server setup didn't install, or one that holds other
+  databases, isn't moved.
 
 ### Caddy and the tunnel
 
@@ -471,8 +474,8 @@ is enough only when no migrations ran.
 - **cloudflared:** the official Windows release, as the service `SovrelTunnel` with the token
   file and the metrics address, set up as on Linux (tunnel created by setup, or a connector
   token). Both services log on as `LocalService` with their own service SID, like Sovrel's.
-- **Updates for both** come from `sovrel components update`, which checks each download against
-  the vendor's published checksums or signature. With the tunnel option, cloudflared's own
+- **Updates for both** come from `sovrel components update`, which moves them to the versions the
+  Sovrel release names, each checked against the SHA-256 in that release. With the tunnel option, cloudflared's own
   self-updater never runs on Windows (experiment 0.4), so only one thing moves it.
 
 ### Setup on Windows (built, slice 13)
@@ -493,8 +496,34 @@ the Cloudflare API), `setup.rs` the Linux steps and `win.rs` the Windows ones.
 - **Removal:** `sovrel service remove` removes Sovrel's services and firewall rules.
   `C:\ProgramData\Sovrel` and PostgreSQL stay; setup brings the install back.
 - **Not yet:** the IT page's host commands and the server's hints still speak of Docker on
-  Windows (slice 15), and `update`, `restore` and `components update` are slice 14.
+  Windows (slice 15).
 - **CI** runs `scripts/test-windows-setup.ps1` on Windows Server 2022 (Caddy) and 2025 (tunnel).
+
+### Operating it on Windows (built, slice 14)
+
+The rules are the same code on both systems: `ops.rs`, `update.rs`, `release.rs` and `pgmove.rs`.
+What differs is in `osunix.rs` and `pgupgrade.rs` for Linux, and in `winops.rs`, `winpg.rs` and
+`wincomp.rs` for Windows.
+
+- **Switching a release** changes the target of the `current` junction in one step, so there is
+  no moment without it. The new release then registers the services itself, as its version
+  expects them. While an update runs, the Sovrel service is disabled: the service manager could
+  otherwise restart a crashed one in the middle of a restore.
+- **Backups during an update** run `sovrel-backup.exe now` with the backup service's settings
+  and credentials. Backup keys (the operator's, and the one-run key of the rollback copy) go to
+  `age` on its standard input and never to disk, on Linux too.
+- **Putting a database back** needs PostgreSQL's `postgres` user, so an update checks that it can
+  sign in before anything stops. For a server setup didn't install, give the password in
+  `SOVREL_POSTGRES_PASSWORD`, or keep it in `credentials\postgres\existing-server-password` for
+  automatic updates.
+- **Automatic updates** are the task `\Sovrel\Update` in Task Scheduler: hourly, as SYSTEM, up to
+  15 minutes late. Its output goes to `logs\update-<day>.log` (`sovrel logs --update`).
+- **`sovrel components update`** also runs after each finished `sovrel update`, and at each
+  scheduled check inside the window. A Caddy or cloudflared that doesn't stay up is replaced by
+  the one before. What failed isn't tried again by itself; `sovrel components update` does.
+- **CI** runs `scripts/test-windows-update.ps1` on Windows Server 2025: the Linux update test's
+  cases, an older PostgreSQL and Caddy brought up to date, the scheduled task itself, and an
+  upgrade to PostgreSQL 19 killed half-way and undone.
 
 ### Telling the edges apart
 
@@ -1044,7 +1073,7 @@ Slices 11 and 12 can start once slice 3 is in, in parallel with phase 2.
 | 11 | **Windows release artifacts** (built: `packaging/windows`, `scripts/test-windows-zip.ps1`) | `windows-x64` zip, `age.exe`, `install.ps1`, in `SHA256SUMS`; unsigned per D8. No OpenSSL build | CI builds on `windows-2022` and `windows-2025` runners and runs `--health` | M |
 | 12 | **Windows service mode** (built: `crates/winsvc`, `sovrel service`, `scripts/test-windows-services.ps1`) | `sovrel.exe serve` as a native service under `NT AUTHORITY\LocalService` with unrestricted SID `NT SERVICE\Sovrel`, the `SovrelBackup` service the same way, ACLs on `ProgramData`, Event Log and rolling files, loopback listeners per edge | On the Windows runners: register, start, stop, crash restart; ACL check that a normal user can't read credentials or backups | M |
 | 13 | **`sovrel setup` on Windows** (built: `host/win.rs`, `scripts/test-windows-setup.ps1`) | EDB PostgreSQL unattended, a password per role, Caddy service and firewall rule, cloudflared service, the tunnel option as on Linux, first backup, `doctor`, setup link | Windows runners: fresh install to healthy, run twice, uninstall leaves the data folders | L |
-| 14 | **Windows operations** | `update`, `rollback`, `restore`, `upgrade postgres` side by side, `components update`, `update policy` and `update auto` as a Task Scheduler task | The same end-to-end test as slice 9, on Windows | L |
+| 14 | **Windows operations** (built: `host/winops.rs`, `host/winpg.rs`, `host/wincomp.rs`, `scripts/test-windows-update.ps1`) | `update`, `rollback`, `restore`, `upgrade postgres` side by side, `components update`, `update policy` and `update auto` as a Task Scheduler task | The same end-to-end test as slice 9, on Windows | L |
 | 15 | **Windows docs** | Install guide page for Windows, SmartScreen note if unsigned, de/ru/zh drafts | Docs build | S |
 
 After slice 15, a release can say "Windows bare metal (preview)".

@@ -26,6 +26,15 @@
 
 ### Added
 
+- **Updating, rolling back and restoring on Windows** (bare-metal slice 14, a preview). `sovrel
+  update`, `rollback`, `restore`, `status`, `logs` and `upgrade postgres` now work on a Windows
+  install, with the same rules as on Linux: a backup first, and if the new release fails, the
+  database and the old release are put back in the same run. `sovrel update policy` sets up an
+  hourly task in Task Scheduler. `sovrel upgrade postgres` installs PostgreSQL 19 beside 18,
+  compares every table before it switches, and can move back without losing a row. The new
+  `sovrel components` shows PostgreSQL, Caddy and cloudflared, and `sovrel components update`
+  moves them to the versions the Sovrel release was tested with; a finished `sovrel update` does
+  that too. `sovrel doctor` on Windows now also reports on updates.
 - **`sovrel setup` on Windows** (bare-metal slice 13, a preview). `install.ps1` now hands over
   to setup, which asks the same questions as on Linux (in the terminal, by flags, or on a page
   with `--web`), shows its plan, and then installs PostgreSQL 18 with EnterpriseDB's installer,
@@ -36,7 +45,7 @@
   Firewall opens ports 80 and 443), or by a proxy you run. Every download is a fixed version
   checked against a hash in Sovrel itself. Running setup again repairs the install and keeps
   every secret. `sovrel service remove` takes the services and firewall rules away and keeps
-  the data. Updating and restoring on Windows come with a later release.
+  the data.
 - **Sovrel as Windows services** (bare-metal slice 12, a preview). `sovrel service install`
   registers two services, Sovrel and SovrelBackup, both logging on as `NT AUTHORITY\LocalService`
   with no password, running `C:\Program Files\Sovrel\current\`, and creates

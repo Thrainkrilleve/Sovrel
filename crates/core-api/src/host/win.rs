@@ -36,7 +36,7 @@ In an administrator PowerShell:
 pub const AS_ADMIN: &str = "run it in an administrator PowerShell: sovrel setup";
 
 /// The password of an existing PostgreSQL's `postgres` user, for a server setup didn't install.
-const PG_PASSWORD_VAR: &str = "SOVREL_POSTGRES_PASSWORD";
+pub const PG_PASSWORD_VAR: &str = "SOVREL_POSTGRES_PASSWORD";
 /// A folder with files downloaded beforehand, for a machine without internet access.
 const DOWNLOADS_VAR: &str = "SOVREL_DOWNLOADS";
 
@@ -48,11 +48,11 @@ pub fn root() -> PathBuf {
     sovrel_winsvc::data_root()
 }
 
-fn env_path() -> PathBuf {
+pub fn env_path() -> PathBuf {
     root().join(sovrel_winsvc::APP.env_file)
 }
 
-fn backup_env_path() -> PathBuf {
+pub fn backup_env_path() -> PathBuf {
     root().join(sovrel_winsvc::BACKUP.env_file)
 }
 
@@ -61,16 +61,16 @@ pub fn cred(folder: &str, name: &str) -> PathBuf {
     root().join("credentials").join(folder).join(name)
 }
 
-fn database_url_file() -> PathBuf {
+pub fn database_url_file() -> PathBuf {
     cred("sovrel", "database-url")
 }
 
-fn pgpass_file() -> PathBuf {
+pub fn pgpass_file() -> PathBuf {
     cred("backup", "pgpass")
 }
 
 /// Only there when setup installed PostgreSQL, so it also marks the server as setup's own.
-fn superuser_file() -> PathBuf {
+pub fn superuser_file() -> PathBuf {
     cred("postgres", "superuser-password")
 }
 
@@ -97,7 +97,7 @@ pub fn system32(exe: &str) -> PathBuf {
     windows.join("System32").join(exe)
 }
 
-fn read(path: &Path) -> Option<String> {
+pub fn read(path: &Path) -> Option<String> {
     fs::read_to_string(path)
         .ok()
         .map(|t| t.trim_start_matches('\u{feff}').trim().to_string())
@@ -105,7 +105,7 @@ fn read(path: &Path) -> Option<String> {
 }
 
 /// Writes in place, so a file keeps the permissions it has; a new one gets its folder's.
-fn write(path: &Path, text: &str) -> Res<()> {
+pub fn write(path: &Path, text: &str) -> Res<()> {
     fs::write(path, text).map_err(|e| format!("can't write {}: {e}", path.display()))
 }
 
@@ -144,11 +144,13 @@ pub fn is_admin() -> bool {
 }
 
 pub fn guard() -> Res<()> {
-    Ok(())
+    super::pgmove::guard()
 }
 
+/// `sovrel setup --units`, which an update runs in the release it switched to: the folders,
+/// their permissions and the services as this release expects them.
 pub fn write_units() -> Res<Vec<String>> {
-    Err("--units is for Linux".into())
+    sovrel_winsvc::install(&programs()?).map(|_| Vec::new())
 }
 
 pub fn doctor() -> Vec<super::check::Check> {
@@ -217,7 +219,7 @@ pub fn account_env() -> Vec<(&'static str, String)> {
 
 /// Something answers on this port, or holds it. A bind alone doesn't tell: Windows lets a
 /// program bind 127.0.0.1 while another has the same port on every address.
-fn port_taken(port: u16) -> bool {
+pub fn port_taken(port: u16) -> bool {
     let local = std::net::SocketAddr::from(([127, 0, 0, 1], port));
     std::net::TcpStream::connect_timeout(&local, Duration::from_millis(300)).is_ok()
         || !cmd::port_free("127.0.0.1", port)
@@ -319,14 +321,14 @@ pub fn check_host(dry_run: bool, first: bool, https: Option<Https>, port: u16) -
 // ---------------------------------------------------------------------------------------------
 
 /// One vendor file: this exact version, and nothing else.
-struct Download {
-    name: &'static str,
-    version: &'static str,
+pub struct Download {
+    pub name: &'static str,
+    pub version: &'static str,
     url: &'static str,
     sha256: &'static str,
 }
 
-/// For [`r::PG_MAJOR`].
+/// For [`r::PG_MAJOR`], which a new install gets.
 const POSTGRESQL: Download = Download {
     name: "PostgreSQL",
     version: "18.7-4",
@@ -334,14 +336,31 @@ const POSTGRESQL: Download = Download {
     sha256: "876970dc052a2d519510d746ad71f48950257f9311ee7884b85b5002e890b714",
 };
 
-const CADDY: Download = Download {
+/// For [`r::PG_NEWEST`], where `sovrel upgrade postgres` goes.
+const POSTGRESQL_NEWEST: Download = Download {
+    name: "PostgreSQL",
+    version: "19.0-4",
+    url: "https://get.enterprisedb.com/postgresql/postgresql-19.0-4-windows-x64.exe",
+    sha256: "2295d28cb6821e830dfd9593624e15dc178b3ce81a79fdc1e1daee5956f536ee",
+};
+
+/// The installer of one PostgreSQL major.
+pub fn postgresql(major: u32) -> Option<&'static Download> {
+    match major {
+        r::PG_MAJOR => Some(&POSTGRESQL),
+        r::PG_NEWEST => Some(&POSTGRESQL_NEWEST),
+        _ => None,
+    }
+}
+
+pub const CADDY: Download = Download {
     name: "Caddy",
     version: "2.11.9",
     url: "https://github.com/caddyserver/caddy/releases/download/v2.11.9/caddy_2.11.9_windows_amd64.zip",
     sha256: "ad93112d335ee687100c4c9f11bced16ca590377976b7fe7883882b9e797e472",
 };
 
-const CLOUDFLARED: Download = Download {
+pub const CLOUDFLARED: Download = Download {
     name: "cloudflared",
     version: "2026.12.2",
     url: "https://github.com/cloudflare/cloudflared/releases/download/2026.12.2/cloudflared-windows-amd64.exe",
@@ -353,7 +372,7 @@ impl Download {
         self.url.rsplit('/').next().unwrap_or(self.name)
     }
 
-    fn plan(&self) -> String {
+    pub fn plan(&self) -> String {
         format!(
             "{} {} from {} (SHA-256 {}…, checked before use)",
             self.name,
@@ -364,7 +383,7 @@ impl Download {
     }
 
     /// The checked file, in the downloads folder only Administrators can write to.
-    fn fetch(&self, out: &Out) -> Res<PathBuf> {
+    pub fn fetch(&self, out: &Out) -> Res<PathBuf> {
         let path = root().join("downloads").join(self.file());
         let given = std::env::var_os(DOWNLOADS_VAR).map(|d| PathBuf::from(d).join(self.file()));
         if let Some(from) = given.filter(|p| p.is_file()) {
@@ -421,7 +440,7 @@ impl Download {
     }
 }
 
-fn component_dir(d: &Download) -> Res<PathBuf> {
+pub fn component_dir(d: &Download) -> Res<PathBuf> {
     Ok(sovrel_winsvc::release_root(&programs()?)
         .join("components")
         .join(format!("{}-{}", d.name.to_lowercase(), d.version)))
@@ -471,6 +490,7 @@ async fn download(url: &str, path: &Path) -> Res<()> {
 /// A PostgreSQL that EnterpriseDB's installer put here, as it notes it in the registry.
 pub struct Pg {
     pub bin: PathBuf,
+    pub data: PathBuf,
     pub service: String,
     pub port: u16,
 }
@@ -487,26 +507,42 @@ impl Pg {
         )
         .and_then(|p| p.parse().ok())
         .unwrap_or(5432);
-        let bin = PathBuf::from(base).join("bin");
+        let base = PathBuf::from(base);
+        let data = sovrel_winsvc::registry_value(&install, "Data Directory")
+            .map_or_else(|| base.join("data"), PathBuf::from);
+        let bin = base.join("bin");
         // A leftover registry entry without its programs is not an install.
-        bin.join("psql.exe")
-            .is_file()
-            .then_some(Pg { bin, service, port })
+        bin.join("psql.exe").is_file().then_some(Pg {
+            bin,
+            data,
+            service,
+            port,
+        })
     }
 
-    /// Runs SQL through psql. The password goes in the environment and the SQL on standard
-    /// input, so neither shows in the process list.
-    fn sql(&self, role: &str, password: &str, db: &str, sql: &str) -> Res<String> {
-        let mut c = Command::new(self.bin.join("psql.exe"));
-        c.args(["-X", "-w", "-q", "-t", "-A", "-v", "ON_ERROR_STOP=1"])
-            .args(["-h", "127.0.0.1", "-p", &self.port.to_string()])
-            .args(["-U", role, "-d", db])
-            .env("PGPASSWORD", password)
-            .env("PGCONNECT_TIMEOUT", "15");
-        for v in ["PGSERVICE", "PGOPTIONS", "PGSSLMODE", "PGPASSFILE"] {
-            c.env_remove(v);
-        }
-        cmd::run_with_input(&mut c, sql)
+    /// One of its programs, pointed at this server as `role`. The password goes in the
+    /// environment, so it doesn't show in the process list.
+    pub fn command(&self, tool: &str, port: u16, role: &str, password: &str) -> Command {
+        let mut c = Command::new(self.bin.join(format!("{tool}.exe")));
+        connect(&mut c, port, role, password);
+        c
+    }
+
+    /// Runs SQL through psql, on its standard input.
+    pub fn sql(&self, role: &str, password: &str, db: &str, sql: &str) -> Res<String> {
+        cmd::run_with_input(
+            self.command("psql", self.port, role, password).args([
+                "-X",
+                "-q",
+                "-t",
+                "-A",
+                "-v",
+                "ON_ERROR_STOP=1",
+                "-d",
+                db,
+            ]),
+            sql,
+        )
     }
 
     fn signs_in(&self, role: &str, password: &str) -> bool {
@@ -515,10 +551,8 @@ impl Pg {
 
     /// Both roles sign in with the stored passwords.
     pub fn stored_passwords_work(&self) -> bool {
-        let app = read(&database_url_file()).and_then(|u| r::url_password(&u, r::APP_ROLE));
-        let owner = read(&pgpass_file()).and_then(|t| r::parse_pgpass(&t));
-        match (app, owner) {
-            (Some(app), Some((_, owner))) => {
+        match stored_passwords() {
+            Some((app, owner)) => {
                 self.signs_in(r::APP_ROLE, &app) && self.signs_in(r::OWNER_ROLE, &owner)
             }
             _ => false,
@@ -526,13 +560,27 @@ impl Pg {
     }
 }
 
-fn install_postgresql(cx: &Ctx, major: u32) -> Res<Pg> {
-    if major != r::PG_MAJOR {
-        return Err(format!(
-            "PostgreSQL {major} isn't here any more, and this release installs {}",
-            r::PG_MAJOR
-        ));
+/// The app's and the owner's passwords, as setup keeps them.
+pub fn stored_passwords() -> Option<(String, String)> {
+    let app = read(&database_url_file()).and_then(|u| r::url_password(&u, r::APP_ROLE))?;
+    let owner = read(&pgpass_file()).and_then(|t| r::parse_pgpass(&t))?.1;
+    Some((app, owner))
+}
+
+/// Points one of PostgreSQL's programs at the server on `port`, never asking for a password.
+pub fn connect(c: &mut Command, port: u16, role: &str, password: &str) {
+    c.args(["-w", "-h", "127.0.0.1", "-p", &port.to_string(), "-U", role])
+        .env("PGPASSWORD", password)
+        .env("PGCONNECT_TIMEOUT", "15");
+    for v in ["PGSERVICE", "PGOPTIONS", "PGSSLMODE", "PGPASSFILE"] {
+        c.env_remove(v);
     }
+}
+
+fn install_postgresql(cx: &Ctx, major: u32) -> Res<Pg> {
+    let d = postgresql(major).ok_or_else(|| {
+        format!("PostgreSQL {major} isn't here any more, and this release can't install it")
+    })?;
     // Kept from an earlier try, whose data folder may already have it.
     let password = match read(&superuser_file()) {
         Some(p) => p,
@@ -542,17 +590,32 @@ fn install_postgresql(cx: &Ctx, major: u32) -> Res<Pg> {
             p
         }
     };
-    let port = (5432..5500)
+    let port = free_pg_port()?;
+    let installer = d.fetch(cx.out)?;
+    run_installer(&installer, major, port, &password, cx.out)
+}
+
+pub fn free_pg_port() -> Res<u16> {
+    (5432..5500)
         .find(|p| !port_taken(*p))
-        .ok_or("no free port from 5432 to 5499 for PostgreSQL")?;
-    let installer = POSTGRESQL.fetch(cx.out)?;
-    cx.out
-        .say("    running EnterpriseDB's installer (a few minutes, no window)");
+        .ok_or_else(|| "no free port from 5432 to 5499 for PostgreSQL".into())
+}
+
+/// Runs EnterpriseDB's installer: a new server on `port`, or a newer minor version over the one
+/// that is there, which keeps its data. Deletes the installer afterwards.
+pub fn run_installer(
+    installer: &Path,
+    major: u32,
+    port: u16,
+    password: &str,
+    out: &Out,
+) -> Res<Pg> {
+    out.say("    running EnterpriseDB's installer (a few minutes, no window)");
     // In a file, so it isn't in the process list. Only Administrators can read the folder.
     let options = root().join("downloads").join("postgresql-options");
     write(&options, &format!("superpassword={password}\n"))?;
     let ran = cmd::run(
-        Command::new(&installer)
+        Command::new(installer)
             .args(["--mode", "unattended", "--unattendedmodeui", "none"])
             .args(["--serverport", &port.to_string()])
             .args(["--enable-components", "server,commandlinetools"])
@@ -561,7 +624,7 @@ fn install_postgresql(cx: &Ctx, major: u32) -> Res<Pg> {
             .arg(&options),
     );
     let _ = fs::remove_file(&options);
-    let _ = fs::remove_file(&installer);
+    let _ = fs::remove_file(installer);
     let log = std::env::temp_dir().join("install-postgresql.log");
     ran.map_err(|e| format!("{e}\n(its log: {})", log.display()))?;
     Pg::find(major).ok_or_else(|| {
@@ -653,7 +716,7 @@ fn postgres(cx: &mut Ctx) -> Res<()> {
     Ok(())
 }
 
-fn owner_url() -> Res<String> {
+pub fn owner_url() -> Res<String> {
     let (port, password) = read(&pgpass_file())
         .and_then(|t| r::parse_pgpass(&t))
         .ok_or_else(|| format!("can't read {}", pgpass_file().display()))?;
@@ -763,13 +826,20 @@ fn tunnel_step(cx: &mut Ctx, host: &str, origin: &str, tunnel: Tunnel) -> Res<()
             }
         }
     }
-    let exe = CLOUDFLARED.place("cloudflared.exe", cx.out, |from, to| {
+    register_tunnel(&place_cloudflared(cx.out)?)
+}
+
+pub fn place_cloudflared(out: &Out) -> Res<PathBuf> {
+    CLOUDFLARED.place("cloudflared.exe", out, |from, to| {
         fs::copy(from, to)
             .map(|_| ())
             .map_err(|e| format!("can't write {}: {e}", to.display()))
-    })?;
-    let args = tunnel_args(&root(), &token_file);
-    sovrel_winsvc::install_external(&sovrel_winsvc::TUNNEL, &exe, args)
+    })
+}
+
+pub fn register_tunnel(exe: &Path) -> Res<()> {
+    let args = tunnel_args(&root(), &tunnel_token_file());
+    sovrel_winsvc::install_external(&sovrel_winsvc::TUNNEL, exe, args)
 }
 
 fn tunnel_args(root: &Path, token_file: &Path) -> Vec<OsString> {
@@ -788,7 +858,18 @@ fn tunnel_args(root: &Path, token_file: &Path) -> Vec<OsString> {
 }
 
 fn caddy_step(cx: &mut Ctx, host: &str, upstream: u16) -> Res<()> {
-    let exe = CADDY.place("caddy.exe", cx.out, |from, to| {
+    let exe = place_caddy(cx.out)?;
+    let data = root().join("caddy").join("data").display().to_string();
+    write(&caddy_config(), &r::caddyfile(host, upstream, &data))?;
+    register_caddy(&exe)
+}
+
+fn caddy_config() -> PathBuf {
+    root().join("caddy").join("Caddyfile")
+}
+
+pub fn place_caddy(out: &Out) -> Res<PathBuf> {
+    CADDY.place("caddy.exe", out, |from, to| {
         let bad = |e: &dyn std::fmt::Display| format!("{}: {e}", from.display());
         let f = fs::File::open(from).map_err(|e| bad(&e))?;
         let mut z = zip::ZipArchive::new(f).map_err(|e| bad(&e))?;
@@ -798,22 +879,23 @@ fn caddy_step(cx: &mut Ctx, host: &str, upstream: u16) -> Res<()> {
         std::io::copy(&mut entry, &mut dst)
             .map(|_| ())
             .map_err(|e| format!("can't write {}: {e}", to.display()))
-    })?;
-    let caddy = root().join("caddy");
-    let config = caddy.join("Caddyfile");
-    let data = caddy.join("data").display().to_string();
-    write(&config, &r::caddyfile(host, upstream, &data))?;
+    })
+}
+
+/// Checks the Caddyfile that is there with this Caddy, and makes it the service's program and
+/// the one the firewall lets in.
+pub fn register_caddy(exe: &Path) -> Res<()> {
     let config_args = |verb: &str| -> Vec<OsString> {
         vec![
             verb.into(),
             "--adapter".into(),
             "caddyfile".into(),
             "--config".into(),
-            config.clone().into(),
+            caddy_config().into(),
         ]
     };
-    cmd::run(Command::new(&exe).args(config_args("validate")))?;
-    sovrel_winsvc::install_external(&sovrel_winsvc::CADDY, &exe, config_args("run"))?;
+    cmd::run(Command::new(exe).args(config_args("validate")))?;
+    sovrel_winsvc::install_external(&sovrel_winsvc::CADDY, exe, config_args("run"))?;
     remove_firewall_rules();
     for (name, protocol, ports) in FIREWALL {
         cmd::run(
@@ -858,10 +940,9 @@ pub fn remove_firewall_rules() -> Vec<&'static str> {
         .collect()
 }
 
-/// The last lines of a service's newest log file.
-fn log_tail(key: &str) -> String {
-    let dir = root().join("logs");
-    let newest = fs::read_dir(&dir)
+/// The newest of a log's daily files.
+pub fn newest_log(key: &str) -> Option<PathBuf> {
+    fs::read_dir(root().join("logs"))
         .into_iter()
         .flatten()
         .flatten()
@@ -870,9 +951,13 @@ fn log_tail(key: &str) -> String {
             name.starts_with(&format!("{key}-")) && name.ends_with(".log")
         })
         .map(|e| e.path())
-        .max();
-    let Some(path) = newest else {
-        return format!("(no {key} log in {})", dir.display());
+        .max()
+}
+
+/// The last lines of a service's newest log file.
+pub fn log_tail(key: &str) -> String {
+    let Some(path) = newest_log(key) else {
+        return format!("(no {key} log in {})", root().join("logs").display());
     };
     let bytes = fs::read(&path).unwrap_or_default();
     let text = String::from_utf8_lossy(&bytes);
@@ -894,7 +979,7 @@ pub fn newest_backup() -> Option<SystemTime> {
         .max()
 }
 
-fn restart(name: &str) -> Res<()> {
+pub fn restart(name: &str) -> Res<()> {
     sovrel_winsvc::stop(name, Duration::from_secs(60))?;
     sovrel_winsvc::start(name, Duration::from_secs(60))
 }
@@ -966,7 +1051,7 @@ pub fn steps(d: &Decided) -> Vec<Step> {
             pg.service, pg.port
         )],
         None => vec![
-            POSTGRESQL.plan(),
+            postgresql(major).unwrap_or(&POSTGRESQL).plan(),
             "installed with EnterpriseDB's own installer, without pgAdmin and Stack Builder; it listens on 127.0.0.1 only".into(),
         ],
     };
@@ -1150,7 +1235,7 @@ mod tests {
 
     #[test]
     fn downloads_are_pinned() {
-        for d in [&POSTGRESQL, &CADDY, &CLOUDFLARED] {
+        for d in [&POSTGRESQL, &POSTGRESQL_NEWEST, &CADDY, &CLOUDFLARED] {
             assert!(d.url.starts_with("https://"));
             assert!(d.url.contains(d.version), "{}", d.name);
             assert_eq!(d.sha256.len(), 64);
@@ -1160,7 +1245,10 @@ mod tests {
                     .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
             );
         }
-        assert!(POSTGRESQL.version.starts_with(&format!("{}.", r::PG_MAJOR)));
+        for major in r::PG_MAJOR..=r::PG_NEWEST {
+            let d = postgresql(major).unwrap();
+            assert!(d.version.starts_with(&format!("{major}.")));
+        }
     }
 
     #[test]

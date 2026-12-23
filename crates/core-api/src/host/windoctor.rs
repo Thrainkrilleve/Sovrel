@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 //! `sovrel doctor` on Windows: the programs, permissions, services, database, health, the edge,
-//! backups, clock and disk.
+//! updates, backups, clock and disk.
 
 use std::process::Command;
 use std::time::SystemTime;
@@ -165,6 +165,16 @@ pub fn checks() -> Vec<Check> {
                 );
             }
         }
+    }
+
+    // Updates.
+    super::update::checks(&mut v);
+    let old = super::wincomp::outdated();
+    if !old.is_empty() {
+        warn(
+            &mut v,
+            format!("{} (sovrel components update)", old.join(", ")),
+        );
     }
 
     // Backups, clock and disk.

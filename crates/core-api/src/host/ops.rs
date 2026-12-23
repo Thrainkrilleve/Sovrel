@@ -1,97 +1,68 @@
 // SPDX-FileCopyrightText: 2026 Thrainkrilleve
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! What `update`, `rollback` and `restore` share on a Linux host: the database, backups, the
-//! rollback copy, the update record and its log, the Discord notice, and starting Sovrel.
-//!
-//! Root reaches the database as `sovrel_owner` over the socket (peer authentication; setup maps
-//! root to that role), and as `postgres` (through `runuser`) only to swap whole databases in a
-//! restore.
+//! What `update`, `rollback` and `restore` share: the database, backups, the rollback copy, the
+//! update record and its log, the Discord notice, and starting Sovrel. What differs between
+//! Linux and Windows is in [`super::osunix`] and [`super::winops`].
 
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
+use sovrel_setup::BackupKey;
 use sovrel_setup::updates::{self, LastUpdate};
 
+use super::cmd::{self, Res};
 use super::flow::Out;
-use super::render as r;
-use super::sys::{self, Res};
+use super::os;
+pub use super::os::pg_port;
+use super::site as r;
 
-pub const RECORD: &str = "/var/lib/sovrel/state/last-update.json";
-pub const LOG: &str = "/var/lib/sovrel/state/updates.log";
-pub const POLICY: &str = "/var/lib/sovrel/state/update-policy.json";
-pub const NOTICE: &str = "/var/lib/sovrel/state/auto-notice";
+/// The last update, for `rollback` and the IT page.
+fn record_file() -> PathBuf {
+    os::state_dir().join("last-update.json")
+}
+fn log_file() -> PathBuf {
+    os::state_dir().join("updates.log")
+}
+pub fn policy_file() -> PathBuf {
+    os::state_dir().join("update-policy.json")
+}
+fn notice_file() -> PathBuf {
+    os::state_dir().join("auto-notice")
+}
 /// The database's name while a restore puts another in its place.
 const ASIDE: &str = "sovrel_before_restore";
 
-/// For commands that change the install: root, and an install to change.
+/// For commands that change the install: an administrator, and an install to change.
 pub fn require_install() -> Res<()> {
-    if !sys::is_root() {
-        return Err("run it as root (sudo)".into());
+    if !os::is_admin() {
+        return Err(os::AS_ADMIN.into());
     }
-    if !sys::exists(r::ENV_FILE) || super::release::current().is_none() {
+    if !os::env_file().exists() || super::release::current().is_none() {
         return Err(format!(
             "Sovrel isn't installed on this host ({} or {} is missing). Install it first: sovrel setup",
-            r::ENV_FILE,
-            super::release::CURRENT
+            os::env_file().display(),
+            os::current_link().display()
         ));
     }
     Ok(())
 }
 
-/// The PostgreSQL port, from `DATABASE_URL` in `sovrel.env`.
-pub fn pg_port() -> Res<u16> {
-    let text = std::fs::read_to_string(r::ENV_FILE)
-        .map_err(|e| format!("can't read {}: {e}", r::ENV_FILE))?;
-    let url = sovrel_setup::envfile::get(&text, "DATABASE_URL").unwrap_or_default();
-    port_in_url(&url).ok_or_else(|| format!("DATABASE_URL in {} names no port", r::ENV_FILE))
-}
-
-fn port_in_url(url: &str) -> Option<u16> {
-    url.split(['?', '&'])
-        .find_map(|p| p.strip_prefix("port="))
-        .and_then(|p| p.parse().ok())
-}
-
-/// A PostgreSQL program of the cluster on `port`, so its version matches the server's.
-pub fn pg_tool(port: u16, tool: &str) -> String {
-    let major = sys::run(Command::new("pg_lsclusters").arg("--no-header"))
-        .ok()
-        .and_then(|out| {
-            out.lines().find_map(|l| {
-                let f: Vec<&str> = l.split_whitespace().collect();
-                (f.get(2) == Some(&port.to_string().as_str()))
-                    .then(|| f.first().map(|s| s.to_string()))
-                    .flatten()
-            })
-        });
-    match major {
-        Some(m) if Path::new(&format!("/usr/lib/postgresql/{m}/bin/{tool}")).is_file() => {
-            format!("/usr/lib/postgresql/{m}/bin/{tool}")
-        }
-        _ => tool.to_string(),
-    }
-}
-
 /// psql as `sovrel_owner` on Sovrel's database; the SQL arrives on standard input.
 pub fn psql_owner(port: u16, sql: &str) -> Res<String> {
-    sys::run_with_input(
-        Command::new(pg_tool(port, "psql"))
-            .args([
-                "-X",
-                "-q",
-                "-A",
-                "-t",
-                "-v",
-                "ON_ERROR_STOP=1",
-                "-h",
-                "/run/postgresql",
-            ])
-            .arg("-p")
-            .arg(port.to_string())
-            .args(["-U", r::OWNER_ROLE, "-d", r::DB]),
+    let mut c = Command::new(os::pg_tool(port, "psql"));
+    c.args(["-X", "-q", "-A", "-t", "-v", "ON_ERROR_STOP=1"]);
+    os::as_owner(&mut c, port)?;
+    cmd::run_with_input(c.args(["-d", r::DB]), sql)
+}
+
+/// psql as the `postgres` superuser, on the database `postgres`.
+fn psql_superuser(port: u16, sql: &str) -> Res<String> {
+    let mut c = os::as_superuser(port, "psql")?;
+    cmd::run_with_input(
+        c.args(["-X", "-q", "-v", "ON_ERROR_STOP=1", "-d", "postgres"]),
         sql,
     )
 }
@@ -123,13 +94,13 @@ pub fn put_status(port: u16, value: &serde_json::Value) -> Res<()> {
 }
 
 pub fn load_record() -> Option<LastUpdate> {
-    serde_json::from_str(&std::fs::read_to_string(RECORD).ok()?).ok()
+    serde_json::from_str(&std::fs::read_to_string(record_file()).ok()?).ok()
 }
 
 /// Keeps the record, and hands it to the IT page. Failures only warn: the work is done.
 pub fn save_record(rec: &LastUpdate, out: &Out) {
     let text = serde_json::to_string_pretty(rec).unwrap_or_default();
-    if let Err(e) = sys::write_file(RECORD, text.as_bytes(), "root", "root", 0o600, true) {
+    if let Err(e) = os::write_private(&record_file(), text.as_bytes()) {
         out.say(format!("    warning: couldn't keep the update record: {e}"));
     }
     let shown = pg_port().and_then(|p| put_status(p, &serde_json::json!({ "last": rec })));
@@ -142,19 +113,19 @@ pub fn save_record(rec: &LastUpdate, out: &Out) {
 
 /// Adds a line to `updates.log`, as the installer writes it.
 pub fn log_line(line: &str) {
-    let mut text = std::fs::read_to_string(LOG).unwrap_or_default();
+    let mut text = std::fs::read_to_string(log_file()).unwrap_or_default();
     text.push_str(&format!("{} {line}\n", updates::now_utc()));
-    let _ = sys::write_file(LOG, text.as_bytes(), "root", "root", 0o600, true);
+    let _ = os::write_private(&log_file(), text.as_bytes());
 }
 
 /// Whether an update has finished on this host before.
 pub fn hand_update_done() -> bool {
-    std::fs::read_to_string(LOG).is_ok_and(|t| t.lines().any(|l| l.contains(": updated")))
+    std::fs::read_to_string(log_file()).is_ok_and(|t| t.lines().any(|l| l.contains(": updated")))
 }
 
 /// Tells the operations Discord webhook (`OPS_DISCORD_WEBHOOK` in `backup.env`), when one is set.
 pub fn notify(message: &str, out: &Out) {
-    let text = std::fs::read_to_string(r::BACKUP_ENV).unwrap_or_default();
+    let text = std::fs::read_to_string(os::backup_env()).unwrap_or_default();
     let Some(hook) =
         sovrel_setup::envfile::get(&text, "OPS_DISCORD_WEBHOOK").filter(|h| !h.is_empty())
     else {
@@ -173,11 +144,11 @@ pub fn notify(message: &str, out: &Out) {
 
 /// Sends `message` once per release, so the hourly check doesn't repeat it.
 pub fn notify_once(version: &str, message: &str, out: &Out) {
-    if std::fs::read_to_string(NOTICE).is_ok_and(|v| v.trim() == version) {
+    if std::fs::read_to_string(notice_file()).is_ok_and(|v| v.trim() == version) {
         return;
     }
     notify(message, out);
-    let _ = sys::write_file(NOTICE, version.as_bytes(), "root", "root", 0o600, true);
+    let _ = os::write_private(&notice_file(), version.as_bytes());
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -204,7 +175,7 @@ pub struct Backup {
 
 /// The backups in the backup folder, newest first.
 pub fn backups() -> Vec<Backup> {
-    let mut v: Vec<Backup> = std::fs::read_dir(r::BACKUPS)
+    let mut v: Vec<Backup> = std::fs::read_dir(os::backups_dir())
         .map(|d| {
             d.flatten()
                 .filter_map(|e| {
@@ -224,8 +195,7 @@ pub fn backups() -> Vec<Backup> {
     v
 }
 
-/// Runs the backup job now (`sovrel-backup.service`, which also copies it off the server when
-/// that is set up) and returns the new backup's name.
+/// Runs the backup job now and returns the new backup's name.
 pub fn backup_now(out: &Out) -> Res<String> {
     out.say("    backing up the database");
     let before = backups().first().map(|b| b.name.clone());
@@ -238,8 +208,11 @@ pub fn backup_now(out: &Out) -> Res<String> {
         }
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
-    sys::systemctl(&["start", "sovrel-backup.service"]).map_err(|e| {
-        format!("the backup failed, so nothing was changed: {e}\n(journalctl -u sovrel-backup)")
+    os::run_backup().map_err(|e| {
+        format!(
+            "the backup failed, so nothing was changed: {e}\n(its log: {})",
+            os::BACKUP_LOG
+        )
     })?;
     let newest = backups()
         .into_iter()
@@ -263,12 +236,15 @@ fn starts_with_age(path: &Path) -> bool {
 fn tool(name: &str) -> PathBuf {
     std::env::current_exe()
         .ok()
-        .and_then(|p| p.parent().map(|d| d.join(name)))
+        .and_then(|p| {
+            p.parent()
+                .map(|d| d.join(format!("{name}{}", std::env::consts::EXE_SUFFIX)))
+        })
         .filter(|p| p.is_file())
         .unwrap_or_else(|| PathBuf::from(name))
 }
 
-/// A file only root can read, removed when dropped.
+/// A file in the state folder, which only an administrator can read; removed when dropped.
 struct Scratch(PathBuf);
 
 impl Drop for Scratch {
@@ -281,34 +257,28 @@ impl Drop for Scratch {
 ///
 /// The database is restored whole (`pg_restore --create`), so tables a newer release added go
 /// too. The current one is renamed aside first and dropped only once the restore worked; if it
-/// fails, it is renamed back.
-pub fn restore_dump(file: &Path, key: Option<&Path>, port: u16, out: &Out) -> Res<()> {
+/// fails, it is renamed back. `key` is the age secret key itself: it goes to `age` on standard
+/// input and is never written to disk.
+pub fn restore_dump(file: &Path, key: Option<&str>, port: u16, out: &Out) -> Res<()> {
     let mut _plain = None;
     let dump: PathBuf = if starts_with_age(file) {
         let key = key.ok_or("this backup is encrypted: the backup secret key is needed")?;
-        let tmp = PathBuf::from(r::STATE).join(format!(".restore-{}.dump", std::process::id()));
+        let tmp = os::state_dir().join(format!(".restore-{}.dump", std::process::id()));
         _plain = Some(Scratch(tmp.clone()));
-        let done = Command::new(tool("age"))
-            .arg("-d")
-            .arg("-i")
-            .arg(key)
-            .arg("-o")
-            .arg(&tmp)
-            .arg(file)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .is_ok_and(|s| s.success());
-        if !done {
-            return Err("the backup didn't decrypt with that key".into());
-        }
+        cmd::run_with_input(
+            Command::new(tool("age"))
+                .args(["-d", "-i", "-", "-o"])
+                .arg(&tmp)
+                .arg(file),
+            &format!("{key}\n"),
+        )
+        .map_err(|_| "the backup didn't decrypt with that key")?;
         tmp
     } else {
         file.to_path_buf()
     };
-    if !sys::ok(
-        Command::new(pg_tool(port, "pg_restore"))
+    if !cmd::ok(
+        Command::new(os::pg_tool(port, "pg_restore"))
             .arg("--list")
             .arg(&dump),
     ) {
@@ -316,7 +286,7 @@ pub fn restore_dump(file: &Path, key: Option<&Path>, port: u16, out: &Out) -> Re
     }
 
     out.say("    putting the database aside");
-    sys::psql_postgres(
+    psql_superuser(
         port,
         &format!(
             "DROP DATABASE IF EXISTS {ASIDE} WITH (FORCE);\n\
@@ -327,11 +297,8 @@ pub fn restore_dump(file: &Path, key: Option<&Path>, port: u16, out: &Out) -> Re
     )?;
     out.say("    restoring");
     let input = std::fs::File::open(&dump).map_err(|e| format!("{}: {e}", dump.display()))?;
-    let restored = Command::new("runuser")
-        .args(["-u", "postgres", "--"])
-        .arg(pg_tool(port, "pg_restore"))
-        .args(["--create", "--exit-on-error", "-d", "postgres", "-p"])
-        .arg(port.to_string())
+    let restored = os::as_superuser(port, "pg_restore")?
+        .args(["--create", "--exit-on-error", "-d", "postgres"])
         .stdin(input)
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
@@ -342,7 +309,7 @@ pub fn restore_dump(file: &Path, key: Option<&Path>, port: u16, out: &Out) -> Re
         Err(e) => Some(e.to_string()),
     };
     if let Some(e) = err {
-        let back = sys::psql_postgres(
+        let back = psql_superuser(
             port,
             &format!(
                 "DROP DATABASE IF EXISTS {db} WITH (FORCE);\nALTER DATABASE {ASIDE} RENAME TO {db};\n",
@@ -361,7 +328,7 @@ pub fn restore_dump(file: &Path, key: Option<&Path>, port: u16, out: &Out) -> Re
             ),
         });
     }
-    sys::psql_postgres(
+    psql_superuser(
         port,
         &format!("DROP DATABASE IF EXISTS {ASIDE} WITH (FORCE);\n"),
     )?;
@@ -369,31 +336,22 @@ pub fn restore_dump(file: &Path, key: Option<&Path>, port: u16, out: &Out) -> Re
 }
 
 /// A copy of the database taken just before an update, encrypted to a key made for this run
-/// only. The key is in memory-backed storage (`/dev/shm`); both are gone when the run ends.
+/// only. The key is never written anywhere; it and the copy are gone when the run ends.
 pub struct RollbackCopy {
-    key: Scratch,
+    key: BackupKey,
     file: Scratch,
 }
 
 impl RollbackCopy {
     pub fn take(port: u16, out: &Out) -> Res<Self> {
         out.say("    taking a rollback copy of the database");
-        let shm = Path::new("/dev/shm");
-        let key_dir = if shm.is_dir() {
-            shm
-        } else {
-            Path::new(r::STATE)
-        };
         let pid = std::process::id();
-        let key = Scratch(key_dir.join(format!("sovrel-rollback-{pid}.key")));
-        let file = Scratch(PathBuf::from(r::STATE).join(format!("rollback-{pid}.dump.age")));
-        let made = sys::run(Command::new(tool("age-keygen")).arg("-o").arg(&key.0))
-            .and_then(|_| sys::run(Command::new(tool("age-keygen")).arg("-y").arg(&key.0)))?;
-        let recipient = made.trim().to_string();
-        let mut dump = Command::new(pg_tool(port, "pg_dump"))
-            .args(["-Fc", "-h", "/run/postgresql", "-p"])
-            .arg(port.to_string())
-            .args(["-U", r::OWNER_ROLE, "-d", r::DB])
+        let key = sovrel_setup::backup_key(&tool("age-keygen").to_string_lossy())?;
+        let file = Scratch(os::state_dir().join(format!("rollback-{pid}.dump.age")));
+        let mut dump = Command::new(os::pg_tool(port, "pg_dump"));
+        os::as_owner(&mut dump, port)?;
+        let mut dump = dump
+            .args(["-Fc", "-d", r::DB])
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -401,7 +359,7 @@ impl RollbackCopy {
             .map_err(|e| format!("pg_dump: {e}"))?;
         let encrypted = Command::new(tool("age"))
             .arg("-r")
-            .arg(&recipient)
+            .arg(&key.recipient)
             .arg("-o")
             .arg(&file.0)
             .stdin(dump.stdout.take().ok_or("pg_dump gave no output")?)
@@ -424,7 +382,7 @@ impl RollbackCopy {
     }
 
     pub fn restore(&self, port: u16, out: &Out) -> Res<()> {
-        restore_dump(&self.file.0, Some(&self.key.0), port, out)
+        restore_dump(&self.file.0, Some(&self.key.secret), port, out)
     }
 }
 
@@ -434,7 +392,7 @@ impl RollbackCopy {
 
 /// The local port Sovrel answers health checks on.
 pub fn local_port() -> u16 {
-    std::fs::read_to_string(r::ENV_FILE)
+    std::fs::read_to_string(os::env_file())
         .ok()
         .and_then(|t| sovrel_setup::envfile::get(&t, r::KEY_PORT))
         .and_then(|p| p.parse().ok())
@@ -443,38 +401,23 @@ pub fn local_port() -> u16 {
 
 /// Restarts Sovrel and waits until it is healthy.
 pub fn start(limit: Duration) -> Res<()> {
-    sys::systemctl(&["restart", "sovrel.service"])?;
+    let log = || format!("Its last log lines:\n{}", os::app_log_tail());
+    os::restart_app().map_err(|e| format!("{e}\n{}", log()))?;
     let port = local_port();
     let deadline = Instant::now() + limit;
-    while !sys::healthy(port) {
-        // systemd restarts a crashing Sovrel every few seconds; three times is enough to know.
-        let restarts: u32 = sys::run(Command::new("systemctl").args([
-            "show",
-            "-p",
-            "NRestarts",
-            "--value",
-            "sovrel.service",
-        ]))
-        .ok()
-        .and_then(|n| n.trim().parse().ok())
-        .unwrap_or(0);
-        if Instant::now() > deadline || restarts >= 3 {
-            let log = sys::run(Command::new("journalctl").args([
-                "-u",
-                "sovrel.service",
-                "-n",
-                "20",
-                "--no-pager",
-            ]))
-            .unwrap_or_default();
-            return Err(if restarts >= 3 {
-                format!("Sovrel stopped {restarts} times on start. Its last log lines:\n{log}")
-            } else {
-                format!(
-                    "Sovrel wasn't healthy within {} seconds. Its last log lines:\n{log}",
-                    limit.as_secs()
-                )
-            });
+    let mut crashes = os::Crashes::default();
+    while !cmd::healthy(port) {
+        // A crashing Sovrel is restarted every few seconds; three times is enough to know.
+        let n = crashes.count();
+        if n >= 3 {
+            return Err(format!("Sovrel stopped {n} times on start. {}", log()));
+        }
+        if Instant::now() > deadline {
+            return Err(format!(
+                "Sovrel wasn't healthy within {} seconds. {}",
+                limit.as_secs(),
+                log()
+            ));
         }
         std::thread::sleep(Duration::from_secs(2));
     }
@@ -482,22 +425,15 @@ pub fn start(limit: Duration) -> Res<()> {
 }
 
 pub fn stop() -> Res<()> {
-    sys::systemctl(&["stop", "sovrel.service"]).map(|_| ())
-}
-
-/// Has `release`'s own `sovrel setup --units` write the unit files it expects, so they match the
-/// binary that runs them.
-pub fn write_units(release: &str) -> Res<()> {
-    let exe = super::release::dir(release).join("sovrel");
-    sys::run(Command::new(exe).args(["setup", "--units"])).map(|_| ())
+    os::stop_app()
 }
 
 /// `sovrel migrate` with `release`'s binary, as the schema owner.
 pub fn migrate(release: &str, port: u16) -> Res<String> {
-    sys::run(
-        Command::new(super::release::dir(release).join("sovrel"))
+    cmd::run(
+        Command::new(super::release::dir(release).join(os::EXE))
             .arg("migrate")
-            .env("DATABASE_MIGRATE_URL", r::database_url(r::OWNER_ROLE, port))
+            .env("DATABASE_MIGRATE_URL", os::owner_url(port)?)
             .env_remove("DATABASE_URL"),
     )
 }
@@ -505,18 +441,6 @@ pub fn migrate(release: &str, port: u16) -> Res<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn port_from_url() {
-        assert_eq!(
-            port_in_url("postgresql:///sovrel?host=/run/postgresql&port=5433&user=sovrel_app"),
-            Some(5433)
-        );
-        assert_eq!(
-            port_in_url("postgresql:///sovrel?host=/run/postgresql"),
-            None
-        );
-    }
 
     #[test]
     fn backup_names() {

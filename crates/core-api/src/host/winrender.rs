@@ -123,16 +123,26 @@ pub fn parse_pgpass(text: &str) -> Option<(u16, String)> {
 }
 
 /// The roles and the database, with these passwords. Safe to run again: it puts the passwords
-/// back. The passwords are letters and digits ([`sovrel_setup::Generated`]).
+/// back.
 pub fn roles_sql(owner_password: &str, app_password: &str) -> String {
     let (o, a, d) = (OWNER_ROLE, APP_ROLE, DB);
+    format!(
+        "{}\
+         SELECT 'CREATE DATABASE {d} OWNER {o}' WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = '{d}')\\gexec\n\
+         GRANT CONNECT ON DATABASE {d} TO {a};\n",
+        only_roles_sql(owner_password, app_password)
+    )
+}
+
+/// The roles without the database, for a new server that gets the database from a dump. The
+/// passwords are letters and digits ([`sovrel_setup::Generated`]).
+pub fn only_roles_sql(owner_password: &str, app_password: &str) -> String {
+    let (o, a) = (OWNER_ROLE, APP_ROLE);
     format!(
         "SELECT 'CREATE ROLE {o} LOGIN' WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{o}')\\gexec\n\
          SELECT 'CREATE ROLE {a} LOGIN' WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{a}')\\gexec\n\
          ALTER ROLE {o} LOGIN PASSWORD '{owner_password}';\n\
-         ALTER ROLE {a} LOGIN PASSWORD '{app_password}';\n\
-         SELECT 'CREATE DATABASE {d} OWNER {o}' WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = '{d}')\\gexec\n\
-         GRANT CONNECT ON DATABASE {d} TO {a};\n"
+         ALTER ROLE {a} LOGIN PASSWORD '{app_password}';\n"
     )
 }
 
@@ -165,9 +175,161 @@ pub fn caddyfile(host: &str, upstream: u16, data: &str) -> String {
     )
 }
 
+/// `postgresql.auto.conf` with these settings, for a stopped server. PostgreSQL reads that file
+/// last, so it wins over `postgresql.conf`; a running server's `ALTER SYSTEM` writes it too.
+pub fn auto_conf(text: &str, set: &[(&str, &str)]) -> String {
+    let mut out = String::new();
+    for line in text.lines() {
+        let name = line.split(['=', ' ', '\t']).next().unwrap_or_default();
+        if !set.iter().any(|(k, _)| k.eq_ignore_ascii_case(name)) {
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+    for (k, v) in set {
+        out.push_str(&format!("{k} = '{v}'\n"));
+    }
+    out
+}
+
+/// Whether version `a` is newer than `b`. Vendors number differently ("18.7-4", "2.11.9",
+/// "2026.12.2"), but all with numbers, the most important first.
+pub fn newer(a: &str, b: &str) -> bool {
+    let parts = |v: &str| -> Vec<u32> {
+        v.split(|c: char| !c.is_ascii_digit())
+            .filter_map(|p| p.parse().ok())
+            .collect()
+    };
+    parts(a) > parts(b)
+}
+
+/// The Task Scheduler task that runs `sovrel update auto` hourly as SYSTEM, up to 15 minutes
+/// late so installs don't all ask at once. A run Windows was off for is made up after a start.
+pub fn update_task(exe: &str) -> String {
+    let exe = exe
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;");
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <Description>Hourly Sovrel update check, set by sovrel update policy. The policy's window decides whether it updates.</Description>
+  </RegistrationInfo>
+  <Triggers>
+    <TimeTrigger>
+      <Repetition>
+        <Interval>PT1H</Interval>
+      </Repetition>
+      <StartBoundary>2026-01-01T00:00:00</StartBoundary>
+      <RandomDelay>PT15M</RandomDelay>
+    </TimeTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id="System">
+      <UserId>S-1-5-18</UserId>
+      <RunLevel>HighestAvailable</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <StartWhenAvailable>true</StartWhenAvailable>
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+  </Settings>
+  <Actions Context="System">
+    <Exec>
+      <Command>{exe}</Command>
+      <Arguments>update auto --scheduled</Arguments>
+    </Exec>
+  </Actions>
+</Task>
+"#
+    )
+}
+
+/// Text written for Linux, as an administrator of a Windows host reads it.
+pub fn for_windows(text: &str) -> String {
+    // In a help text's table the second column stays where it is.
+    let text: String = text
+        .split_inclusive('\n')
+        .map(|l| match l.strip_prefix("  sudo sovrel ") {
+            Some(rest) => format!("  sovrel {}", rest.replacen("  ", "       ", 1)),
+            None => l.to_string(),
+        })
+        .collect();
+    [
+        ("sudo sovrel ", "sovrel "),
+        ("an hourly timer runs", "an hourly scheduled task runs"),
+        ("what the timer runs", "what the scheduled task runs"),
+        ("tarball's hash", "zip's hash"),
+        (
+            "(/etc/sovrel/credentials/vault-master-keys)",
+            r"(C:\ProgramData\Sovrel\credentials\sovrel\vault-master-keys)",
+        ),
+    ]
+    .iter()
+    .fold(text, |t, (from, to)| t.replace(from, to))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn server_settings_are_replaced() {
+        let old = "# Do not edit\nport = '5432'\nwork_mem = '8MB'\nportly = 1\n";
+        let new = auto_conf(old, &[("port", "5433")]);
+        assert_eq!(
+            new,
+            "# Do not edit\nwork_mem = '8MB'\nportly = 1\nport = '5433'\n"
+        );
+        assert_eq!(auto_conf(&new, &[("port", "5433")]), new);
+    }
+
+    #[test]
+    fn versions_compare_by_number() {
+        assert!(newer("18.10-1", "18.7-4"));
+        assert!(newer("18.7-4", "18.7-1"));
+        assert!(newer("2026.12.2", "2026.9.10"));
+        assert!(!newer("18.7-4", "18.7-4"));
+        assert!(!newer("2.11.8", "2.11.9"));
+        // One read from the program itself has no packaging number.
+        assert!(newer("18.7-4", "18.7"));
+    }
+
+    #[test]
+    fn the_task_runs_the_current_release() {
+        let t = update_task(r"C:\Program Files\Sovrel\current\sovrel.exe");
+        assert!(t.contains(r"<Command>C:\Program Files\Sovrel\current\sovrel.exe</Command>"));
+        assert!(t.contains("S-1-5-18"));
+        assert!(update_task(r"D:\R&D\sovrel.exe").contains(r"D:\R&amp;D\sovrel.exe"));
+    }
+
+    #[test]
+    fn help_columns_stay_aligned() {
+        let t = for_windows("  sudo sovrel update      new\n  sudo sovrel update v1   that\n");
+        assert_eq!(
+            t,
+            "  sovrel update           new\n  sovrel update v1        that\n"
+        );
+    }
+
+    #[test]
+    fn help_reads_as_windows() {
+        for text in [
+            super::super::update::UPDATE_HELP,
+            super::super::update::ROLLBACK_HELP,
+            super::super::update::RESTORE_HELP,
+            super::super::pgmove::HELP,
+        ] {
+            let t = for_windows(text);
+            for linux in ["sudo", "timer", "tarball", "/etc/", "root"] {
+                assert!(!t.contains(linux), "{linux} in:\n{t}");
+            }
+        }
+    }
 
     fn site(https: Https) -> Site {
         Site {

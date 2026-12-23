@@ -12,7 +12,6 @@ pub const TUNNEL_METRICS: &str = "127.0.0.1:20241";
 /// ([`KEY_PG_MAJOR`]); `sovrel upgrade postgres` moves it.
 pub const PG_MAJOR: u32 = 18;
 /// The newest major Sovrel is tested with, and the default target of `sovrel upgrade postgres`.
-#[cfg(unix)]
 pub const PG_NEWEST: u32 = 19;
 pub const DB: &str = "sovrel";
 pub const APP_ROLE: &str = "sovrel_app";

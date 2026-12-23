@@ -218,45 +218,7 @@ pub fn checks() -> Vec<Check> {
             );
         }
     }
-    let releases = super::release::on_disk();
-    ok(&mut v, format!("releases on disk: {}", releases.join(", ")));
-    match super::ops::load_record() {
-        Some(l) if l.result == "rolled back" => warn(
-            &mut v,
-            format!(
-                "last update: {} → {} failed and was rolled back at {}: {}",
-                l.from, l.to, l.at, l.message
-            ),
-        ),
-        Some(l) => ok(
-            &mut v,
-            format!(
-                "last update: {} → {}, {} ({}, {})",
-                l.from, l.to, l.result, l.by, l.at
-            ),
-        ),
-        None => {}
-    }
-    let policy = std::fs::read_to_string(super::ops::POLICY)
-        .ok()
-        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
-        .and_then(|j| j.get("policy")?.as_str().map(str::to_string))
-        .unwrap_or_else(|| "off".into());
-    let timer = sys::unit_enabled("sovrel-update.timer");
-    match (policy.as_str(), timer) {
-        ("off", false) => ok(&mut v, "automatic updates: off"),
-        ("off", true) => warn(
-            &mut v,
-            "automatic updates: off, but sovrel-update.timer is enabled (sovrel update policy off)",
-        ),
-        (p, true) => ok(&mut v, format!("automatic updates: {p}")),
-        (p, false) => warn(
-            &mut v,
-            format!(
-                "automatic updates: {p}, but sovrel-update.timer isn't enabled (sovrel update policy {p})"
-            ),
-        ),
-    }
+    super::update::checks(&mut v);
 
     match sys::free_bytes(r::VAR) {
         Some(b) if b < 2 << 30 => fail(
