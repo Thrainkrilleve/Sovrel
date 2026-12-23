@@ -64,6 +64,7 @@ $name = "sovrel-$Version-windows-x64"
 $work = Join-Path ([System.IO.Path]::GetTempPath()) ("sovrel-winbuild-" + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force $work | Out-Null
 $stage = Join-Path $work $name
+$rustflags = $env:RUSTFLAGS
 
 try {
     # 1. Web UI, embedded into the server.
@@ -84,6 +85,9 @@ try {
             cargo install --locked cargo-auditable --version $CargoAuditableVersion
         }
     }
+    # The C runtime linked in: a fresh Windows Server has no VCRUNTIME140.dll, and without it
+    # neither program starts, `sovrel setup` included.
+    $env:RUSTFLAGS = "$rustflags -C target-feature=+crt-static".Trim()
     $env:SOVREL_COMMIT = $Commit
     $env:SOVREL_BUILD = $Build
     $cargoArgs = @('auditable', 'build', '--release', '--locked', '-p', 'core-api', '-p', 'sovrel-backup')
@@ -93,6 +97,11 @@ try {
     New-Item -ItemType Directory -Force (Join-Path $stage 'licenses') | Out-Null
     Copy-Item (Join-Path $target 'release\core-api.exe') (Join-Path $stage 'sovrel.exe')
     Copy-Item (Join-Path $target 'release\sovrel-backup.exe') (Join-Path $stage 'sovrel-backup.exe')
+
+    foreach ($built in 'sovrel.exe', 'sovrel-backup.exe') {
+        $text = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes((Join-Path $stage $built)))
+        if ($text -match '(?i)vcruntime\d+\w*\.dll') { throw "$built needs $($Matches[0]), which a fresh Windows doesn't have" }
+    }
 
     # 3. age, the official Windows build: the hash pinned above, and its Sigsum proof.
     Write-Host "== age $AgeVersion"
@@ -167,6 +176,7 @@ try {
     Write-Host "== $zipPath"
     Write-Host "   $hash, $([math]::Round((Get-Item $zipPath).Length / 1MB, 1)) MB, $($files.Count) files"
 } finally {
+    $env:RUSTFLAGS = $rustflags
     Set-Location $repo
     Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
 }

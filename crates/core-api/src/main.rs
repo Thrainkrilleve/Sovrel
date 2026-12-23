@@ -256,7 +256,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         windows_service();
     }
     if std::env::args().nth(1).as_deref() == Some("setup") {
-        // Installs Sovrel on this Linux host as a service, or repairs the install.
+        // Installs Sovrel on this Linux or Windows host as a service, or repairs the install.
         let args: Vec<String> = std::env::args().skip(2).collect();
         std::process::exit(host::setup_main(&args));
     }
@@ -275,7 +275,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         std::env::args().nth(1).as_deref(),
         Some("admin" | "mfa-reset" | "superadmin")
     ) {
-        // On a Linux install, root reaches the database the way `sovrel update` does.
+        // On a bare-metal install, root or an administrator reaches the database as its owner.
         for (k, v) in host::account_env() {
             // SAFETY: no other thread exists yet; the runtime starts below.
             unsafe { std::env::set_var(k, v) }
@@ -338,28 +338,23 @@ fn windows_service() -> ! {
     }
 }
 
-/// `sovrel service install|remove`: registers or removes the Windows services.
+/// `sovrel service install|remove`: registers or removes the Windows services (`sovrel setup`
+/// does more: the database, settings and HTTPS).
 fn service_cli(args: &[String]) -> i32 {
     #[cfg(windows)]
     {
-        let usage = "usage: sovrel service install | remove\n  install  create C:\\ProgramData\\Sovrel with its permissions and register the Sovrel and\n           SovrelBackup services to run current\\ (doesn't start them)\n  remove   stop and remove both services; C:\\ProgramData\\Sovrel is kept";
+        let usage = "usage: sovrel service install | remove\n  install  create C:\\ProgramData\\Sovrel with its permissions and register the Sovrel and\n           SovrelBackup services to run current\\ (doesn't start them)\n  remove   stop and remove Sovrel's services and firewall rules; C:\\ProgramData\\Sovrel and\n           PostgreSQL are kept";
         let done = match args.first().map(String::as_str) {
-            Some("install") => std::env::current_exe()
-                .map_err(|e| format!("can't find this program: {e}"))
-                .and_then(|exe| {
-                    // current_exe may give \\?\C:\...; the service manager wants C:\...
-                    // Do not canonicalize: that would resolve the `current` junction and pin
-                    // the services to one versioned release folder.
-                    let shown = exe.display().to_string();
-                    let plain =
-                        std::path::PathBuf::from(shown.strip_prefix(r"\\?\").unwrap_or(&shown));
-                    let dir = plain
-                        .parent()
-                        .map(std::path::Path::to_path_buf)
-                        .unwrap_or_default();
-                    sovrel_winsvc::install(&sovrel_winsvc::programs_dir(&dir))
-                }),
-            Some("remove") => sovrel_winsvc::remove(),
+            Some("install") => host::win::programs().and_then(|dir| sovrel_winsvc::install(&dir)),
+            Some("remove") => sovrel_winsvc::remove().map(|mut lines| {
+                for rule in host::win::remove_firewall_rules() {
+                    lines.push(format!("firewall rule {rule}: removed"));
+                }
+                lines.push(
+                    "PostgreSQL was left alone; Windows Settings > Apps uninstalls it".to_string(),
+                );
+                lines
+            }),
             _ => {
                 eprintln!("{usage}");
                 return 2;

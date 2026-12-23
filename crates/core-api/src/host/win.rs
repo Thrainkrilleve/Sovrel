@@ -1,0 +1,1172 @@
+// SPDX-FileCopyrightText: 2026 Thrainkrilleve
+// SPDX-License-Identifier: AGPL-3.0-only
+
+//! `sovrel setup` on Windows (docs/design/bare-metal.md): the steps [`super::flow`] runs. It
+//! installs PostgreSQL 18 with EnterpriseDB's installer, gives each database role a password of
+//! its own in the credentials folder of the service that uses it, adds Caddy or cloudflared as a
+//! service when chosen, writes the settings, migrates the database, starts everything, waits for
+//! health and the first backup, and runs the doctor.
+//!
+//! Everything downloaded is a fixed version, checked against the SHA-256 in this file before it
+//! runs. Running setup again repairs the install and makes no secret again.
+
+use std::ffi::OsString;
+use std::fs;
+use std::io::{Read as _, Write as _};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::{Duration, Instant, SystemTime};
+
+use sha2::{Digest as _, Sha256};
+use sovrel_setup::{Generated, Https, envfile};
+
+use super::cmd::{self, Res};
+use super::flow::{Checked, Ctx, Decided, Out, Step, Tunnel, provision_tunnel, step};
+use super::winrender::{self as r, Site};
+
+pub const INTRO: &str = "\
+sovrel setup: install Sovrel on this Windows machine as services, or repair an install.
+
+In an administrator PowerShell:
+  sovrel setup                      questions in the terminal
+  sovrel setup --web                a page in the browser, on 127.0.0.1
+  sovrel setup --dry-run ...        check this machine and show the plan; change nothing
+";
+
+pub const AS_ADMIN: &str = "run it in an administrator PowerShell: sovrel setup";
+
+/// The password of an existing PostgreSQL's `postgres` user, for a server setup didn't install.
+const PG_PASSWORD_VAR: &str = "SOVREL_POSTGRES_PASSWORD";
+/// A folder with files downloaded beforehand, for a machine without internet access.
+const DOWNLOADS_VAR: &str = "SOVREL_DOWNLOADS";
+
+// ---------------------------------------------------------------------------------------------
+// Where things are
+// ---------------------------------------------------------------------------------------------
+
+pub fn root() -> PathBuf {
+    sovrel_winsvc::data_root()
+}
+
+fn env_path() -> PathBuf {
+    root().join(sovrel_winsvc::APP.env_file)
+}
+
+fn backup_env_path() -> PathBuf {
+    root().join(sovrel_winsvc::BACKUP.env_file)
+}
+
+/// A credential file: `credentials\<folder>\<name>`.
+pub fn cred(folder: &str, name: &str) -> PathBuf {
+    root().join("credentials").join(folder).join(name)
+}
+
+fn database_url_file() -> PathBuf {
+    cred("sovrel", "database-url")
+}
+
+fn pgpass_file() -> PathBuf {
+    cred("backup", "pgpass")
+}
+
+/// Only there when setup installed PostgreSQL, so it also marks the server as setup's own.
+fn superuser_file() -> PathBuf {
+    cred("postgres", "superuser-password")
+}
+
+pub fn tunnel_token_file() -> PathBuf {
+    cred("tunnel", r::CRED_TUNNEL)
+}
+
+/// The folder the services run Sovrel's programs from: `C:\Program Files\Sovrel\current`.
+pub fn programs() -> Res<PathBuf> {
+    let exe = std::env::current_exe().map_err(|e| format!("can't find this program: {e}"))?;
+    // current_exe may give \\?\C:\...; the service manager wants C:\...
+    // Do not canonicalize: that would resolve the `current` junction and pin the services to
+    // one versioned release folder.
+    let shown = exe.display().to_string();
+    let plain = PathBuf::from(shown.strip_prefix(r"\\?\").unwrap_or(&shown));
+    let dir = plain.parent().map(Path::to_path_buf).unwrap_or_default();
+    Ok(sovrel_winsvc::programs_dir(&dir))
+}
+
+/// A program of Windows itself, by its full path.
+pub fn system32(exe: &str) -> PathBuf {
+    let windows =
+        std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
+    windows.join("System32").join(exe)
+}
+
+fn read(path: &Path) -> Option<String> {
+    fs::read_to_string(path)
+        .ok()
+        .map(|t| t.trim_start_matches('\u{feff}').trim().to_string())
+        .filter(|t| !t.is_empty())
+}
+
+/// Writes in place, so a file keeps the permissions it has; a new one gets its folder's.
+fn write(path: &Path, text: &str) -> Res<()> {
+    fs::write(path, text).map_err(|e| format!("can't write {}: {e}", path.display()))
+}
+
+// ---------------------------------------------------------------------------------------------
+// The install that is there
+// ---------------------------------------------------------------------------------------------
+
+/// Setup finished its settings here before: this run is a repair. `sovrel service install` alone
+/// writes an empty settings file, which doesn't count.
+pub fn installed() -> bool {
+    match fs::read_to_string(env_path()) {
+        Ok(text) => envfile::get(&text, r::KEY_HTTPS).is_some(),
+        // There, but not for this user: reading it back says so.
+        Err(e) => e.kind() == std::io::ErrorKind::PermissionDenied,
+    }
+}
+
+pub fn env_file() -> String {
+    env_path().display().to_string()
+}
+
+pub fn credentials() -> String {
+    root().join("credentials").display().to_string()
+}
+
+pub fn vault_key() -> Option<String> {
+    read(&cred("sovrel", r::CRED_VAULT))
+}
+
+pub fn setup_token() -> String {
+    read(&cred("sovrel", r::CRED_SETUP_TOKEN)).unwrap_or_default()
+}
+
+pub fn is_admin() -> bool {
+    sovrel_winsvc::is_admin()
+}
+
+pub fn guard() -> Res<()> {
+    Ok(())
+}
+
+pub fn write_units() -> Res<Vec<String>> {
+    Err("--units is for Linux".into())
+}
+
+pub fn doctor() -> Vec<super::check::Check> {
+    super::windoctor::checks()
+}
+
+pub fn installed_site() -> Res<Site> {
+    let text = fs::read_to_string(env_path())
+        .map_err(|e| format!("can't read {}: {e} ({AS_ADMIN})", env_file()))?;
+    let get = |k: &str| envfile::get(&text, k).unwrap_or_default();
+    let public_url = get("PUBLIC_URL");
+    let https = Https::parse(&get(r::KEY_HTTPS))
+        .map_err(|e| format!("{} in {}: {e}", r::KEY_HTTPS, env_file()))?;
+    Ok(Site {
+        host: sovrel_setup::url_host(&public_url),
+        public_url,
+        eve_client_id: get("EVE_CLIENT_ID"),
+        https,
+        port: get(r::KEY_PORT).parse().unwrap_or(8080),
+        pg_port: 0,
+        pg_major: get(r::KEY_PG_MAJOR).parse().unwrap_or(r::PG_MAJOR),
+        tunnel_from_token: get("TUNNEL_CONNECTOR").eq_ignore_ascii_case("external"),
+        site_operator: get(sovrel_setup::SITE_OPERATOR),
+        site_contact: get(sovrel_setup::SITE_CONTACT),
+    })
+}
+
+pub fn installed_backup_hour() -> Option<u8> {
+    let text = fs::read_to_string(backup_env_path()).ok()?;
+    envfile::get(&text, "BACKUP_HOUR")?
+        .parse()
+        .ok()
+        .filter(|h| *h < 24)
+}
+
+/// What `admin`, `mfa-reset` and `superadmin` need: the database as its owner, the vault key and
+/// `PUBLIC_URL`. Empty for anyone who can't read the credentials (they aren't an administrator).
+pub fn account_env() -> Vec<(&'static str, String)> {
+    let given =
+        |k: &str| std::env::var_os(k).is_some() || std::env::var_os(format!("{k}_FILE")).is_some();
+    if given("DATABASE_URL") {
+        return Vec::new();
+    }
+    let Some((port, password)) = read(&pgpass_file()).and_then(|t| r::parse_pgpass(&t)) else {
+        return Vec::new();
+    };
+    let mut v = vec![(
+        "DATABASE_URL",
+        r::database_url(r::OWNER_ROLE, &password, port),
+    )];
+    if !given("VAULT_MASTER_KEYS") {
+        let file = cred("sovrel", r::CRED_VAULT);
+        v.push(("VAULT_MASTER_KEYS_FILE", file.display().to_string()));
+    }
+    if std::env::var_os("PUBLIC_URL").is_none()
+        && let Some(url) = read(&env_path()).and_then(|t| envfile::get(&t, "PUBLIC_URL"))
+    {
+        v.push(("PUBLIC_URL", url));
+    }
+    v
+}
+
+// ---------------------------------------------------------------------------------------------
+// Checks
+// ---------------------------------------------------------------------------------------------
+
+/// Something answers on this port, or holds it. A bind alone doesn't tell: Windows lets a
+/// program bind 127.0.0.1 while another has the same port on every address.
+fn port_taken(port: u16) -> bool {
+    let local = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+    std::net::TcpStream::connect_timeout(&local, Duration::from_millis(300)).is_ok()
+        || !cmd::port_free("127.0.0.1", port)
+        || !cmd::port_free("0.0.0.0", port)
+}
+
+pub fn check_host(dry_run: bool, first: bool, https: Option<Https>, port: u16) -> Checked {
+    let mut c = Checked {
+        codename: String::new(),
+        warnings: Vec::new(),
+        errors: Vec::new(),
+    };
+    if !is_admin() && !dry_run {
+        c.errors.push(AS_ADMIN.into());
+    }
+    if std::env::consts::ARCH != "x86_64" {
+        c.errors.push(format!(
+            "{} isn't supported on Windows (x64 is)",
+            std::env::consts::ARCH
+        ));
+    }
+    let data = root();
+    let volume = data.parent().unwrap_or(&data);
+    match sovrel_winsvc::free_bytes(volume) {
+        Some(b) if b < 3 << 30 => c.errors.push(format!(
+            "only {} MiB free on the drive of {}; setup needs at least 3 GiB",
+            b >> 20,
+            volume.display()
+        )),
+        Some(b) if b < 8 << 30 => c.warnings.push(format!(
+            "{} MiB free on the drive of {}; backups and the database will want more",
+            b >> 20,
+            volume.display()
+        )),
+        _ => {}
+    }
+    match programs() {
+        Ok(dir) => {
+            for need in ["sovrel-backup.exe", "age.exe", "age-keygen.exe"] {
+                if !dir.join(need).is_file() {
+                    c.errors.push(format!(
+                        "{} is missing: install the release with install.ps1 first",
+                        dir.join(need).display()
+                    ));
+                }
+            }
+        }
+        Err(e) => c.errors.push(e),
+    }
+    if !first {
+        return c;
+    }
+    if cmd::run(Command::new("docker").args(["ps", "--format", "{{.Image}}"]))
+        .is_ok_and(|o| o.lines().any(|l| l.contains("thrainkrilleve/sovrel")))
+    {
+        c.errors.push(
+            "Sovrel already runs in Docker on this machine. Moving it to bare metal (backup, then restore here) isn't built yet; use another machine"
+                .into(),
+        );
+    }
+    if Pg::find(r::PG_MAJOR).is_some()
+        && !superuser_file().exists()
+        && std::env::var_os(PG_PASSWORD_VAR).is_none()
+    {
+        c.errors.push(format!(
+            "PostgreSQL {} is already installed here, and setup doesn't know its postgres password. \
+             To let setup add Sovrel's database to it, put the password in the environment variable {PG_PASSWORD_VAR} for this run (it isn't stored)",
+            r::PG_MAJOR
+        ));
+    }
+    if port > u16::MAX - 2 {
+        c.errors
+            .push("--port must be 65533 or lower: the next two ports are used too".into());
+        return c;
+    }
+    let running = sovrel_winsvc::state(sovrel_winsvc::APP.name).is_some_and(|s| s.running);
+    let edge = https.and_then(|h| r::edge_port(h, port));
+    for p in [Some(port), edge].into_iter().flatten() {
+        if !running && port_taken(p) {
+            c.errors.push(format!(
+                "127.0.0.1:{p} is taken; choose another port with --port"
+            ));
+        }
+    }
+    if https == Some(Https::Caddy) && sovrel_winsvc::state(sovrel_winsvc::CADDY.name).is_none() {
+        for p in [80, 443] {
+            if port_taken(p) {
+                c.errors.push(format!(
+                    "port {p} is taken (by IIS?), and Caddy needs it; stop what uses it, or choose another HTTPS option"
+                ));
+            }
+        }
+    }
+    c
+}
+
+// ---------------------------------------------------------------------------------------------
+// Downloads
+// ---------------------------------------------------------------------------------------------
+
+/// One vendor file: this exact version, and nothing else.
+struct Download {
+    name: &'static str,
+    version: &'static str,
+    url: &'static str,
+    sha256: &'static str,
+}
+
+/// For [`r::PG_MAJOR`].
+const POSTGRESQL: Download = Download {
+    name: "PostgreSQL",
+    version: "18.7-4",
+    url: "https://get.enterprisedb.com/postgresql/postgresql-18.7-4-windows-x64.exe",
+    sha256: "876970dc052a2d519510d746ad71f48950257f9311ee7884b85b5002e890b714",
+};
+
+const CADDY: Download = Download {
+    name: "Caddy",
+    version: "2.11.9",
+    url: "https://github.com/caddyserver/caddy/releases/download/v2.11.9/caddy_2.11.9_windows_amd64.zip",
+    sha256: "ad93112d335ee687100c4c9f11bced16ca590377976b7fe7883882b9e797e472",
+};
+
+const CLOUDFLARED: Download = Download {
+    name: "cloudflared",
+    version: "2026.12.2",
+    url: "https://github.com/cloudflare/cloudflared/releases/download/2026.12.2/cloudflared-windows-amd64.exe",
+    sha256: "6957105acaf646bd45a85f651057bde93738a7124dc41d6324f8abfe530a7264",
+};
+
+impl Download {
+    fn file(&self) -> &'static str {
+        self.url.rsplit('/').next().unwrap_or(self.name)
+    }
+
+    fn plan(&self) -> String {
+        format!(
+            "{} {} from {} (SHA-256 {}…, checked before use)",
+            self.name,
+            self.version,
+            self.url,
+            &self.sha256[..12]
+        )
+    }
+
+    /// The checked file, in the downloads folder only Administrators can write to.
+    fn fetch(&self, out: &Out) -> Res<PathBuf> {
+        let path = root().join("downloads").join(self.file());
+        let given = std::env::var_os(DOWNLOADS_VAR).map(|d| PathBuf::from(d).join(self.file()));
+        if let Some(from) = given.filter(|p| p.is_file()) {
+            out.say(format!("    {} from {}", self.name, from.display()));
+            let mut src =
+                fs::File::open(&from).map_err(|e| format!("can't read {}: {e}", from.display()))?;
+            let mut dst = fs::File::create(&path)
+                .map_err(|e| format!("can't write {}: {e}", path.display()))?;
+            std::io::copy(&mut src, &mut dst).map_err(|e| format!("{}: {e}", path.display()))?;
+        } else {
+            out.say(format!("    downloading {} {}", self.name, self.version));
+            let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
+            rt.block_on(download(self.url, &path)).map_err(|e| {
+                format!(
+                    "couldn't download {}: {e}. Setup can also take it from a folder: put {} there and set {DOWNLOADS_VAR} to it",
+                    self.url,
+                    self.file()
+                )
+            })?;
+        }
+        // Checked on the copy that is used, after the last write to it.
+        let got = sha256(&path)?;
+        if got != self.sha256 {
+            let _ = fs::remove_file(&path);
+            return Err(format!(
+                "{} has the SHA-256 {got}, not {}. It was deleted and not run",
+                self.file(),
+                self.sha256
+            ));
+        }
+        Ok(path)
+    }
+
+    /// `C:\Program Files\Sovrel\components\<name>-<version>\<exe>`: a folder per version, so a
+    /// running program is never overwritten. `unpack` writes the program to the path it gets.
+    fn place(
+        &self,
+        exe: &str,
+        out: &Out,
+        unpack: impl FnOnce(&Path, &Path) -> Res<()>,
+    ) -> Res<PathBuf> {
+        let dir = component_dir(self)?;
+        let path = dir.join(exe);
+        if path.is_file() {
+            return Ok(path);
+        }
+        let file = self.fetch(out)?;
+        fs::create_dir_all(&dir).map_err(|e| format!("can't create {}: {e}", dir.display()))?;
+        let part = dir.join(format!("{exe}.partial"));
+        unpack(&file, &part)?;
+        fs::rename(&part, &path).map_err(|e| format!("can't write {}: {e}", path.display()))?;
+        let _ = fs::remove_file(&file);
+        Ok(path)
+    }
+}
+
+fn component_dir(d: &Download) -> Res<PathBuf> {
+    Ok(sovrel_winsvc::release_root(&programs()?)
+        .join("components")
+        .join(format!("{}-{}", d.name.to_lowercase(), d.version)))
+}
+
+fn sha256(path: &Path) -> Res<String> {
+    let mut f = fs::File::open(path).map_err(|e| format!("can't read {}: {e}", path.display()))?;
+    let mut h = Sha256::new();
+    let mut buf = vec![0u8; 1 << 20];
+    loop {
+        let n = f
+            .read(&mut buf)
+            .map_err(|e| format!("can't read {}: {e}", path.display()))?;
+        if n == 0 {
+            return Ok(hex::encode(h.finalize()));
+        }
+        h.update(&buf[..n]);
+    }
+}
+
+async fn download(url: &str, path: &Path) -> Res<()> {
+    let http = reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(30))
+        // Per read, not in total: PostgreSQL is hundreds of megabytes.
+        .read_timeout(Duration::from_secs(60))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let mut answer = http
+        .get(url)
+        .send()
+        .await
+        .and_then(reqwest::Response::error_for_status)
+        .map_err(|e| e.to_string())?;
+    let mut f =
+        fs::File::create(path).map_err(|e| format!("can't write {}: {e}", path.display()))?;
+    while let Some(chunk) = answer.chunk().await.map_err(|e| e.to_string())? {
+        f.write_all(&chunk)
+            .map_err(|e| format!("can't write {}: {e}", path.display()))?;
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// PostgreSQL
+// ---------------------------------------------------------------------------------------------
+
+/// A PostgreSQL that EnterpriseDB's installer put here, as it notes it in the registry.
+pub struct Pg {
+    pub bin: PathBuf,
+    pub service: String,
+    pub port: u16,
+}
+
+impl Pg {
+    pub fn find(major: u32) -> Option<Pg> {
+        let id = format!("postgresql-x64-{major}");
+        let install = format!(r"SOFTWARE\PostgreSQL\Installations\{id}");
+        let base = sovrel_winsvc::registry_value(&install, "Base Directory")?;
+        let service = sovrel_winsvc::registry_value(&install, "Service ID").unwrap_or(id);
+        let port = sovrel_winsvc::registry_value(
+            &format!(r"SOFTWARE\PostgreSQL\Services\{service}"),
+            "Port",
+        )
+        .and_then(|p| p.parse().ok())
+        .unwrap_or(5432);
+        let bin = PathBuf::from(base).join("bin");
+        // A leftover registry entry without its programs is not an install.
+        bin.join("psql.exe")
+            .is_file()
+            .then_some(Pg { bin, service, port })
+    }
+
+    /// Runs SQL through psql. The password goes in the environment and the SQL on standard
+    /// input, so neither shows in the process list.
+    fn sql(&self, role: &str, password: &str, db: &str, sql: &str) -> Res<String> {
+        let mut c = Command::new(self.bin.join("psql.exe"));
+        c.args(["-X", "-w", "-q", "-t", "-A", "-v", "ON_ERROR_STOP=1"])
+            .args(["-h", "127.0.0.1", "-p", &self.port.to_string()])
+            .args(["-U", role, "-d", db])
+            .env("PGPASSWORD", password)
+            .env("PGCONNECT_TIMEOUT", "15");
+        for v in ["PGSERVICE", "PGOPTIONS", "PGSSLMODE", "PGPASSFILE"] {
+            c.env_remove(v);
+        }
+        cmd::run_with_input(&mut c, sql)
+    }
+
+    fn signs_in(&self, role: &str, password: &str) -> bool {
+        self.sql(role, password, r::DB, "SELECT 1;\n").is_ok()
+    }
+
+    /// Both roles sign in with the stored passwords.
+    pub fn stored_passwords_work(&self) -> bool {
+        let app = read(&database_url_file()).and_then(|u| r::url_password(&u, r::APP_ROLE));
+        let owner = read(&pgpass_file()).and_then(|t| r::parse_pgpass(&t));
+        match (app, owner) {
+            (Some(app), Some((_, owner))) => {
+                self.signs_in(r::APP_ROLE, &app) && self.signs_in(r::OWNER_ROLE, &owner)
+            }
+            _ => false,
+        }
+    }
+}
+
+fn install_postgresql(cx: &Ctx, major: u32) -> Res<Pg> {
+    if major != r::PG_MAJOR {
+        return Err(format!(
+            "PostgreSQL {major} isn't here any more, and this release installs {}",
+            r::PG_MAJOR
+        ));
+    }
+    // Kept from an earlier try, whose data folder may already have it.
+    let password = match read(&superuser_file()) {
+        Some(p) => p,
+        None => {
+            let p = Generated::new().postgres_password;
+            write(&superuser_file(), &p)?;
+            p
+        }
+    };
+    let port = (5432..5500)
+        .find(|p| !port_taken(*p))
+        .ok_or("no free port from 5432 to 5499 for PostgreSQL")?;
+    let installer = POSTGRESQL.fetch(cx.out)?;
+    cx.out
+        .say("    running EnterpriseDB's installer (a few minutes, no window)");
+    // In a file, so it isn't in the process list. Only Administrators can read the folder.
+    let options = root().join("downloads").join("postgresql-options");
+    write(&options, &format!("superpassword={password}\n"))?;
+    let ran = cmd::run(
+        Command::new(&installer)
+            .args(["--mode", "unattended", "--unattendedmodeui", "none"])
+            .args(["--serverport", &port.to_string()])
+            .args(["--enable-components", "server,commandlinetools"])
+            .args(["--disable-components", "pgAdmin,stackbuilder"])
+            .arg("--optionfile")
+            .arg(&options),
+    );
+    let _ = fs::remove_file(&options);
+    let _ = fs::remove_file(&installer);
+    let log = std::env::temp_dir().join("install-postgresql.log");
+    ran.map_err(|e| format!("{e}\n(its log: {})", log.display()))?;
+    Pg::find(major).ok_or_else(|| {
+        format!(
+            "the installer finished, but PostgreSQL {major} isn't registered (its log: {})",
+            log.display()
+        )
+    })
+}
+
+fn postgres(cx: &mut Ctx) -> Res<()> {
+    let major = cx.pg_major;
+    let pg = match Pg::find(major) {
+        Some(pg) => pg,
+        None => install_postgresql(cx, major)?,
+    };
+    sovrel_winsvc::start(&pg.service, Duration::from_secs(120))?;
+    cx.pg_port = pg.port;
+
+    // The passwords: kept when they are there, only the port is put right.
+    let app = match read(&database_url_file()) {
+        Some(url) => r::url_password(&url, r::APP_ROLE).ok_or_else(|| {
+            format!(
+                "{} isn't an address setup wrote; move it away to have a new one made",
+                database_url_file().display()
+            )
+        })?,
+        None => Generated::new().postgres_app_password,
+    };
+    let owner = match read(&pgpass_file()) {
+        Some(line) => {
+            r::parse_pgpass(&line)
+                .ok_or_else(|| {
+                    format!(
+                        "{} isn't a line setup wrote; move it away to have a new one made",
+                        pgpass_file().display()
+                    )
+                })?
+                .1
+        }
+        None => Generated::new().postgres_password,
+    };
+    write(
+        &database_url_file(),
+        &r::database_url(r::APP_ROLE, &app, pg.port),
+    )?;
+    write(&pgpass_file(), &r::pgpass(&owner, pg.port))?;
+
+    let ours = read(&superuser_file());
+    if let Some(password) = &ours {
+        // The installer listens on every address. Only this machine needs it.
+        let now = pg.sql("postgres", password, "postgres", "SHOW listen_addresses;\n")?;
+        if now.trim() != "127.0.0.1" {
+            pg.sql(
+                "postgres",
+                password,
+                "postgres",
+                "ALTER SYSTEM SET listen_addresses = '127.0.0.1';\n",
+            )?;
+            sovrel_winsvc::stop(&pg.service, Duration::from_secs(120))?;
+            sovrel_winsvc::start(&pg.service, Duration::from_secs(120))?;
+        }
+        // LocalService may not reach a folder the installer locked down.
+        sovrel_winsvc::grant_backup_rx(&pg.bin)?;
+    }
+    if !pg.stored_passwords_work() {
+        let password = ours
+            .or_else(|| std::env::var(PG_PASSWORD_VAR).ok())
+            .ok_or_else(|| {
+                format!(
+                    "Sovrel's roles can't sign in to PostgreSQL. Setup can put that right with the postgres password in {PG_PASSWORD_VAR}"
+                )
+            })?;
+        pg.sql(
+            "postgres",
+            &password,
+            "postgres",
+            &r::roles_sql(&owner, &app),
+        )?;
+        if !pg.stored_passwords_work() {
+            return Err(
+                "Sovrel's roles still can't sign in with their passwords; check pg_hba.conf (127.0.0.1 needs scram-sha-256)"
+                    .into(),
+            );
+        }
+    }
+    cx.out
+        .say(format!("    {} on port {}", pg.service, pg.port));
+    Ok(())
+}
+
+fn owner_url() -> Res<String> {
+    let (port, password) = read(&pgpass_file())
+        .and_then(|t| r::parse_pgpass(&t))
+        .ok_or_else(|| format!("can't read {}", pgpass_file().display()))?;
+    Ok(r::database_url(r::OWNER_ROLE, &password, port))
+}
+
+// ---------------------------------------------------------------------------------------------
+// The other steps
+// ---------------------------------------------------------------------------------------------
+
+fn settings(
+    cx: &mut Ctx,
+    secrets: Option<(Generated, String)>,
+    site: &Site,
+    backup_hour: u8,
+) -> Res<()> {
+    if let Some((g, eve_secret)) = &secrets {
+        for (name, value) in [
+            (r::CRED_VAULT, g.vault_key.as_str()),
+            (r::CRED_EVE_SECRET, eve_secret.as_str()),
+            (r::CRED_SETUP_TOKEN, g.setup_token.as_str()),
+        ] {
+            let path = cred("sovrel", name);
+            // An earlier try's vault key stays: the database may hold what it sealed.
+            if !path.exists() {
+                write(&path, value)?;
+            }
+        }
+    }
+    for name in [r::CRED_VAULT, r::CRED_EVE_SECRET, r::CRED_SETUP_TOKEN] {
+        let path = cred("sovrel", name);
+        if !path.exists() {
+            return Err(format!(
+                "{} is missing; Sovrel can't start without it",
+                path.display()
+            ));
+        }
+    }
+    if !installed() {
+        write(&env_path(), &r::sovrel_env(site))?;
+    }
+    let text = fs::read_to_string(backup_env_path())
+        .map_err(|e| format!("can't read {}: {e}", backup_env_path().display()))?;
+    let get = |k: &str| envfile::get(&text, k).filter(|v| !v.is_empty());
+    if get("BACKUP_AGE_RECIPIENT").is_none() {
+        let pg = Pg::find(cx.pg_major).ok_or("PostgreSQL isn't installed")?;
+        let keygen = programs()?.join("age-keygen.exe");
+        let key = sovrel_setup::backup_key(&keygen.display().to_string())?;
+        // Noted first: once the public half is written, the secret half must be shown.
+        let recipient = key.recipient.clone();
+        cx.backup_key = Some(key);
+        write(
+            &backup_env_path(),
+            &r::backup_env(
+                &recipient,
+                pg.port,
+                &pg.bin.display().to_string(),
+                backup_hour,
+            ),
+        )?;
+    } else {
+        let mut new = text.clone();
+        for (k, v) in [
+            ("BACKUP_HOUR", backup_hour.to_string()),
+            ("PGPORT", cx.pg_port.to_string()),
+        ] {
+            if get(k).as_deref() != Some(&v) {
+                new = envfile::set(&new, k, &v);
+            }
+        }
+        if new != text {
+            write(&backup_env_path(), &new)?;
+        }
+    }
+    Ok(())
+}
+
+fn tunnel_step(cx: &mut Ctx, host: &str, origin: &str, tunnel: Tunnel) -> Res<()> {
+    let token_file = tunnel_token_file();
+    match tunnel {
+        Tunnel::Token(t) => {
+            write(&token_file, &t)?;
+            cx.out.say(format!(
+                "    connector token saved; in the Cloudflare dashboard, route {host} to {origin}"
+            ));
+        }
+        Tunnel::Api { token, replace_dns } => {
+            let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
+            let connector = rt.block_on(provision_tunnel(
+                &cred("sovrel", r::CRED_VAULT),
+                &owner_url()?,
+                origin,
+                host,
+                &token,
+                replace_dns,
+            ))?;
+            write(&token_file, &connector)?;
+            cx.out.say(format!(
+                "    tunnel created; {host} points at it. Admin → Tunnel manages it from now on"
+            ));
+        }
+        Tunnel::Keep | Tunnel::No => {
+            if !token_file.exists() {
+                cx.out.say(
+                    "    no connector token yet: run sovrel setup again with --tunnel-token or --cloudflare-api-token",
+                );
+            }
+        }
+    }
+    let exe = CLOUDFLARED.place("cloudflared.exe", cx.out, |from, to| {
+        fs::copy(from, to)
+            .map(|_| ())
+            .map_err(|e| format!("can't write {}: {e}", to.display()))
+    })?;
+    let args = tunnel_args(&root(), &token_file);
+    sovrel_winsvc::install_external(&sovrel_winsvc::TUNNEL, &exe, args)
+}
+
+fn tunnel_args(root: &Path, token_file: &Path) -> Vec<OsString> {
+    let log = root.join("tunnel").join("cloudflared.log");
+    vec![
+        "tunnel".into(),
+        "--no-autoupdate".into(),
+        "--metrics".into(),
+        r::TUNNEL_METRICS.into(),
+        "--logfile".into(),
+        log.into(),
+        "run".into(),
+        "--token-file".into(),
+        token_file.into(),
+    ]
+}
+
+fn caddy_step(cx: &mut Ctx, host: &str, upstream: u16) -> Res<()> {
+    let exe = CADDY.place("caddy.exe", cx.out, |from, to| {
+        let bad = |e: &dyn std::fmt::Display| format!("{}: {e}", from.display());
+        let f = fs::File::open(from).map_err(|e| bad(&e))?;
+        let mut z = zip::ZipArchive::new(f).map_err(|e| bad(&e))?;
+        let mut entry = z.by_name("caddy.exe").map_err(|e| bad(&e))?;
+        let mut dst =
+            fs::File::create(to).map_err(|e| format!("can't write {}: {e}", to.display()))?;
+        std::io::copy(&mut entry, &mut dst)
+            .map(|_| ())
+            .map_err(|e| format!("can't write {}: {e}", to.display()))
+    })?;
+    let caddy = root().join("caddy");
+    let config = caddy.join("Caddyfile");
+    let data = caddy.join("data").display().to_string();
+    write(&config, &r::caddyfile(host, upstream, &data))?;
+    let config_args = |verb: &str| -> Vec<OsString> {
+        vec![
+            verb.into(),
+            "--adapter".into(),
+            "caddyfile".into(),
+            "--config".into(),
+            config.clone().into(),
+        ]
+    };
+    cmd::run(Command::new(&exe).args(config_args("validate")))?;
+    sovrel_winsvc::install_external(&sovrel_winsvc::CADDY, &exe, config_args("run"))?;
+    remove_firewall_rules();
+    for (name, protocol, ports) in FIREWALL {
+        cmd::run(
+            Command::new(system32("netsh.exe"))
+                .args(["advfirewall", "firewall", "add", "rule"])
+                .arg(format!("name={name}"))
+                .args(["dir=in", "action=allow"])
+                .arg(format!("program={}", exe.display()))
+                .arg(format!("protocol={protocol}"))
+                .arg(format!("localport={ports}")),
+        )?;
+    }
+    Ok(())
+}
+
+/// Caddy's rules in Windows Firewall: name, protocol, ports. UDP 443 is HTTP/3.
+pub const FIREWALL: [(&str, &str, &str); 2] = [
+    ("Sovrel Caddy (TCP)", "TCP", "80,443"),
+    ("Sovrel Caddy (UDP)", "UDP", "443"),
+];
+
+pub fn firewall_rule_exists(name: &str) -> bool {
+    cmd::ok(
+        Command::new(system32("netsh.exe"))
+            .args(["advfirewall", "firewall", "show", "rule"])
+            .arg(format!("name={name}")),
+    )
+}
+
+/// Takes setup's firewall rules away again; the names of those that were there.
+pub fn remove_firewall_rules() -> Vec<&'static str> {
+    FIREWALL
+        .iter()
+        .map(|(name, ..)| *name)
+        .filter(|name| {
+            cmd::ok(
+                Command::new(system32("netsh.exe"))
+                    .args(["advfirewall", "firewall", "delete", "rule"])
+                    .arg(format!("name={name}")),
+            )
+        })
+        .collect()
+}
+
+/// The last lines of a service's newest log file.
+fn log_tail(key: &str) -> String {
+    let dir = root().join("logs");
+    let newest = fs::read_dir(&dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            name.starts_with(&format!("{key}-")) && name.ends_with(".log")
+        })
+        .map(|e| e.path())
+        .max();
+    let Some(path) = newest else {
+        return format!("(no {key} log in {})", dir.display());
+    };
+    let bytes = fs::read(&path).unwrap_or_default();
+    let text = String::from_utf8_lossy(&bytes);
+    let lines: Vec<&str> = text.lines().collect();
+    let last = &lines[lines.len().saturating_sub(30)..];
+    format!("{}:\n{}", path.display(), last.join("\n"))
+}
+
+/// The newest finished daily backup's time.
+pub fn newest_backup() -> Option<SystemTime> {
+    fs::read_dir(root().join("backups"))
+        .ok()?
+        .flatten()
+        .filter(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            name.starts_with("sovrel-") && name.ends_with(".dump.age")
+        })
+        .filter_map(|e| e.metadata().ok()?.modified().ok())
+        .max()
+}
+
+fn restart(name: &str) -> Res<()> {
+    sovrel_winsvc::stop(name, Duration::from_secs(60))?;
+    sovrel_winsvc::start(name, Duration::from_secs(60))
+}
+
+fn start_step(cx: &mut Ctx, port: u16, https: Https) -> Res<()> {
+    let app = sovrel_winsvc::APP;
+    let failed = |e: String| format!("{e}\n{}", log_tail(app.key));
+    restart(app.name).map_err(failed)?;
+    let deadline = Instant::now() + Duration::from_secs(120);
+    while !cmd::healthy(port) {
+        if Instant::now() > deadline {
+            return Err(failed("Sovrel didn't become healthy in two minutes".into()));
+        }
+        std::thread::sleep(Duration::from_secs(1));
+    }
+    cx.out.say("    Sovrel is up and healthy");
+    if https == Https::Caddy {
+        restart(sovrel_winsvc::CADDY.name)?;
+    }
+    if https == Https::Tunnel && tunnel_token_file().exists() {
+        restart(sovrel_winsvc::TUNNEL.name)?;
+    }
+    let first = newest_backup().is_none();
+    let backup = sovrel_winsvc::BACKUP;
+    let failed = |e: String| format!("{e}\n{}", log_tail(backup.key));
+    // It takes a backup when it starts and has none from the last day.
+    restart(backup.name).map_err(failed)?;
+    if first {
+        cx.out.say("    taking the first backup");
+        let deadline = Instant::now() + Duration::from_secs(300);
+        while newest_backup().is_none() {
+            if Instant::now() > deadline {
+                return Err(failed("no first backup after five minutes".into()));
+            }
+            std::thread::sleep(Duration::from_secs(1));
+        }
+        cx.out.say("    first backup written");
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// The plan
+// ---------------------------------------------------------------------------------------------
+
+pub fn steps(d: &Decided) -> Vec<Step> {
+    let site = d.site.clone();
+    let https = site.https;
+    let major = site.pg_major;
+    let data = root().display().to_string();
+    let mut s = Vec::new();
+
+    s.push(step(
+        "Folders and services",
+        vec![
+            format!(
+                "{data}: settings, credentials, backups and logs, each readable only by Administrators, SYSTEM and the service that needs it"
+            ),
+            "the services Sovrel and SovrelBackup, as NT AUTHORITY\\LocalService, starting with Windows"
+                .into(),
+        ],
+        Box::new(|_| sovrel_winsvc::install(&programs()?).map(|_| ())),
+    ));
+
+    let found = Pg::find(major);
+    let mut detail = match &found {
+        Some(pg) => vec![format!(
+            "the PostgreSQL {major} that is here ({}, port {})",
+            pg.service, pg.port
+        )],
+        None => vec![
+            POSTGRESQL.plan(),
+            "installed with EnterpriseDB's own installer, without pgAdmin and Stack Builder; it listens on 127.0.0.1 only".into(),
+        ],
+    };
+    detail.push(format!(
+        "roles {} and {}, database {} owned by {}",
+        r::OWNER_ROLE,
+        r::APP_ROLE,
+        r::DB,
+        r::OWNER_ROLE
+    ));
+    detail.push(
+        "a random password for each role, in credentials\\ and readable only by the service that uses it; ones already there are kept"
+            .into(),
+    );
+    s.push(step(
+        format!("PostgreSQL {major}"),
+        detail,
+        Box::new(postgres),
+    ));
+
+    let detail = if d.first {
+        vec![
+            format!(
+                "credentials\\sovrel\\{{{},{},{}}}: a new vault key, the EVE Secret Key, the setup link's token",
+                r::CRED_VAULT,
+                r::CRED_EVE_SECRET,
+                r::CRED_SETUP_TOKEN
+            ),
+            "a backup key pair from age-keygen: the public key is written, the secret key is shown once".into(),
+            format!(
+                "sovrel.env: PUBLIC_URL={}, EVE_CLIENT_ID, LISTEN={}",
+                site.public_url,
+                r::listen(&site)
+            ),
+            format!("backup.env: the backup settings, daily at {:02}:00 UTC", d.backup_hour),
+        ]
+    } else {
+        vec![
+            "kept as they are: sovrel.env, backup.env and the credentials; only permissions are put right".into(),
+            format!("backups daily at {:02}:00 UTC", d.backup_hour),
+        ]
+    };
+    let secrets = d.secrets.clone();
+    let hour = d.backup_hour;
+    let for_env = site.clone();
+    s.push(step(
+        "Secrets and settings",
+        detail,
+        Box::new(move |cx| settings(cx, secrets, &for_env, hour)),
+    ));
+
+    s.push(step(
+        "Database schema",
+        vec![format!("sovrel migrate, as {}", r::OWNER_ROLE)],
+        Box::new(|cx| {
+            let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+            let out = cmd::run(
+                Command::new(exe)
+                    .arg("migrate")
+                    .env("DATABASE_MIGRATE_URL", owner_url()?)
+                    .env_remove("DATABASE_URL"),
+            )?;
+            cx.out.say(format!("    {}", out.trim()));
+            Ok(())
+        }),
+    ));
+
+    let edge = r::edge_port(https, site.port).unwrap_or(site.port);
+    if https == Https::Tunnel {
+        let tunnel = d.tunnel.clone();
+        let host = site.host.clone();
+        let origin = format!("http://127.0.0.1:{edge}");
+        let mut detail = match &tunnel {
+            Tunnel::Api { replace_dns, .. } => vec![
+                format!(
+                    "Cloudflare API: the zone holding {host}, a remotely managed tunnel, its route to {origin}, the DNS record{}",
+                    if *replace_dns { " (replacing one already there)" } else { "" }
+                ),
+                "the API token is sealed into the database with the vault key, as Admin → Tunnel does".into(),
+            ],
+            Tunnel::Token(_) => vec![format!(
+                "the connector token from the dashboard; point its public hostname at {origin}"
+            )],
+            _ => vec![
+                "the connector token is kept as it is; with none yet, the connector waits until one is added (sovrel setup --tunnel-token, or --cloudflare-api-token)".into(),
+            ],
+        };
+        detail.push(CLOUDFLARED.plan());
+        detail.push(
+            "the service SovrelTunnel; only it can read the connector token, and it can read nothing else".into(),
+        );
+        s.push(step(
+            "Cloudflare Tunnel",
+            detail,
+            Box::new(move |cx| tunnel_step(cx, &host, &origin, tunnel)),
+        ));
+    }
+    if https == Https::Caddy {
+        let host = site.host.clone();
+        s.push(step(
+            "Caddy",
+            vec![
+                CADDY.plan(),
+                format!("the service SovrelCaddy: {host} → 127.0.0.1:{edge}, configured by {data}\\caddy\\Caddyfile"),
+                "Windows Firewall: ports 80 and 443 opened for caddy.exe".into(),
+                "Caddy gets its certificate for the host on first start: DNS must already point here, and ports 80 and 443 be reachable from the internet".into(),
+            ],
+            Box::new(move |cx| caddy_step(cx, &host, edge)),
+        ));
+    }
+
+    s.push(step(
+        "Start",
+        vec![
+            "the services (the connector only with a token)".into(),
+            format!("wait for http://127.0.0.1:{}/api/v1/health", site.port),
+            "the first backup, if there is none yet".into(),
+        ],
+        Box::new(move |cx| start_step(cx, site.port, https)),
+    ));
+    s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn decided(https: Https) -> Decided {
+        Decided {
+            first: true,
+            site: Site {
+                public_url: "https://auth.example.com".into(),
+                host: "auth.example.com".into(),
+                eve_client_id: "id".into(),
+                https,
+                port: 8080,
+                pg_port: 0,
+                pg_major: r::PG_MAJOR,
+                tunnel_from_token: false,
+                site_operator: String::new(),
+                site_contact: String::new(),
+            },
+            codename: String::new(),
+            tunnel: if https == Https::Tunnel {
+                Tunnel::Token("eyJ-connector".into())
+            } else {
+                Tunnel::No
+            },
+            secrets: Some((Generated::new(), "eve-secret-value".into())),
+            backup_hour: 3,
+        }
+    }
+
+    #[test]
+    fn the_plan_follows_the_https_choice_and_shows_no_secret() {
+        let titles = |h| {
+            steps(&decided(h))
+                .into_iter()
+                .map(|s| s.title)
+                .collect::<Vec<_>>()
+        };
+        let has = |h, t: &str| titles(h).iter().any(|x| x == t);
+        assert!(has(Https::Caddy, "Caddy") && !has(Https::Caddy, "Cloudflare Tunnel"));
+        assert!(has(Https::Tunnel, "Cloudflare Tunnel") && !has(Https::Tunnel, "Caddy"));
+        assert!(!has(Https::None, "Caddy") && !has(Https::None, "Cloudflare Tunnel"));
+        let d = decided(Https::Tunnel);
+        let text: String = steps(&d).into_iter().flat_map(|s| s.detail).collect();
+        let (g, eve) = d.secrets.unwrap();
+        for secret in [
+            g.vault_key.as_str(),
+            &g.setup_token,
+            &g.postgres_password,
+            &g.postgres_app_password,
+            &eve,
+            "eyJ-connector",
+        ] {
+            assert!(!text.contains(secret));
+        }
+        assert!(text.contains("http://127.0.0.1:8082"));
+    }
+
+    #[test]
+    fn downloads_are_pinned() {
+        for d in [&POSTGRESQL, &CADDY, &CLOUDFLARED] {
+            assert!(d.url.starts_with("https://"));
+            assert!(d.url.contains(d.version), "{}", d.name);
+            assert_eq!(d.sha256.len(), 64);
+            assert!(
+                d.sha256
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+            );
+        }
+        assert!(POSTGRESQL.version.starts_with(&format!("{}.", r::PG_MAJOR)));
+    }
+
+    #[test]
+    fn a_port_in_use_is_taken() {
+        // On every address: a bind to 127.0.0.1 alone could still succeed.
+        let l = std::net::TcpListener::bind("0.0.0.0:0").unwrap();
+        assert!(port_taken(l.local_addr().unwrap().port()));
+    }
+}

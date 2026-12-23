@@ -7,6 +7,11 @@
 
 ### Fixed
 
+- **Sovrel starts on a fresh Windows Server.** `sovrel.exe` and `sovrel-backup.exe` needed
+  Microsoft's Visual C++ runtime, which a new server doesn't have. It is now linked in.
+- **Setup shows the backup key even when a later step fails.** The secret key was only shown at
+  the very end, so a first run that stopped after making it lost it. The vault key shown is now
+  always the one in use, also when an earlier run had made it.
 - **Windows release readable by a normal user.** `install.ps1` unpacks into a temp folder and
   moves that folder into `C:\Program Files\Sovrel`. A same-drive move kept the temp folder's
   private ACL, so `BUILTIN\Users` could not read or run the release the installer puts on
@@ -21,6 +26,17 @@
 
 ### Added
 
+- **`sovrel setup` on Windows** (bare-metal slice 13, a preview). `install.ps1` now hands over
+  to setup, which asks the same questions as on Linux (in the terminal, by flags, or on a page
+  with `--web`), shows its plan, and then installs PostgreSQL 18 with EnterpriseDB's installer,
+  creates the database and its two roles, writes the settings and secrets, migrates, starts the
+  services, takes the first backup and runs `sovrel doctor`. Each role gets a random password
+  of its own, in a file only its service can read, and PostgreSQL listens on `127.0.0.1` only.
+  HTTPS is by Cloudflare Tunnel or Caddy, each as a service of its own (with Caddy, Windows
+  Firewall opens ports 80 and 443), or by a proxy you run. Every download is a fixed version
+  checked against a hash in Sovrel itself. Running setup again repairs the install and keeps
+  every secret. `sovrel service remove` takes the services and firewall rules away and keeps
+  the data. Updating and restoring on Windows come with a later release.
 - **Sovrel as Windows services** (bare-metal slice 12, a preview). `sovrel service install`
   registers two services, Sovrel and SovrelBackup, both logging on as `NT AUTHORITY\LocalService`
   with no password, running `C:\Program Files\Sovrel\current\`, and creates

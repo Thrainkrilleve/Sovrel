@@ -480,7 +480,7 @@ jobs:
             "Keyless cosign signatures. Buildx attached an SBOM and a provenance attestation to each image. docker-compose.yml pins the first three by digest; docker-compose.yml.sigstore.json is its cosign bundle." \
             "" \
             "Linux without Docker (preview): the sovrel-${TAG}-linux-*.tar.gz files and install.sh." \
-            "Windows without Docker (preview, files only until sovrel setup arrives on Windows): sovrel-${TAG}-windows-x64.zip and install.ps1. Not Authenticode-signed, so SmartScreen may warn." \
+            "Windows without Docker (preview): sovrel-${TAG}-windows-x64.zip and install.ps1. Not Authenticode-signed, so SmartScreen may warn." \
             "SHA256SUMS lists the hashes of all of these; SHA256SUMS.sigstore.json is its cosign bundle.")
           assets=(release-assets/docker-compose.yml release-assets/docker-compose.yml.sigstore.json release-assets/env.example
             release-assets/sovrel-*-linux-*.tar.gz release-assets/install.sh

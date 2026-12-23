@@ -1,11 +1,30 @@
 // SPDX-FileCopyrightText: 2026 Thrainkrilleve
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! Sovrel on a Linux host without Docker (docs/design/bare-metal.md): `sovrel setup` installs it
-//! as a systemd service, `sovrel doctor` checks the install, and `update`, `rollback`, `restore`,
-//! `status`, `logs` and `upgrade postgres` operate it.
+//! Sovrel on a Linux or Windows host without Docker (docs/design/bare-metal.md): `sovrel setup`
+//! installs it as a service, and `sovrel doctor` checks the install. On Linux, `update`,
+//! `rollback`, `restore`, `status`, `logs` and `upgrade postgres` operate it.
 
-// Linux only: Windows and macOS run Sovrel in Docker.
+// Shared by Linux and Windows. macOS runs Sovrel in Docker; it compiles the Linux side.
+pub mod check;
+pub mod cmd;
+pub mod flow;
+pub mod site;
+pub mod web;
+
+#[cfg(unix)]
+use setup as platform;
+#[cfg(windows)]
+use win as platform;
+
+#[cfg(windows)]
+pub mod win;
+#[cfg(windows)]
+pub mod windoctor;
+#[cfg(any(windows, test))]
+pub mod winrender;
+
+// Linux only.
 #[cfg(unix)]
 pub mod doctor;
 #[cfg(unix)]
@@ -24,39 +43,15 @@ pub mod setup;
 pub mod sys;
 #[cfg(unix)]
 pub mod update;
-#[cfg(unix)]
-pub mod web;
 
 /// `sovrel setup …`
 pub fn setup_main(args: &[String]) -> i32 {
-    #[cfg(unix)]
-    {
-        setup::main(args)
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = args;
-        eprintln!(
-            "sovrel setup installs Sovrel on a Linux host; on this system, use the installer image"
-        );
-        2
-    }
+    flow::main(args)
 }
 
 /// `sovrel doctor …`
 pub fn doctor_main(args: &[String]) -> i32 {
-    #[cfg(unix)]
-    {
-        doctor::main(args)
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = args;
-        eprintln!(
-            "sovrel doctor checks a Linux install; for Docker, use the installer image's doctor"
-        );
-        2
-    }
+    check::main(args)
 }
 
 /// `sovrel update | rollback | restore | status | logs | upgrade …`
@@ -90,8 +85,8 @@ pub fn operate_main(command: &str, args: &[String]) -> i32 {
     }
 }
 
-/// What `admin`, `mfa-reset` and `superadmin` need on a Linux install made by `sovrel setup`, when
-/// root runs them without their own settings: the database as its owner over the socket (root's
+/// What `admin`, `mfa-reset` and `superadmin` need on an install made by `sovrel setup`. On
+/// Windows see [`win::account_env`]. On Linux, when root runs them without their own settings: the database as its owner over the socket (root's
 /// `peer` mapping), the vault key's credential file, and `PUBLIC_URL`. Returns the variables to
 /// set; nothing on Docker, for other users, or when `DATABASE_URL` is already given.
 pub fn account_env() -> Vec<(&'static str, String)> {
@@ -130,7 +125,11 @@ pub fn account_env() -> Vec<(&'static str, String)> {
         }
         v
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
+    {
+        win::account_env()
+    }
+    #[cfg(not(any(unix, windows)))]
     {
         Vec::new()
     }

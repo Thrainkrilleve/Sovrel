@@ -72,15 +72,17 @@ def _hits(path: str) -> set[str]:
         hit.add("linux")
     # The Windows zip: its build, install.ps1, the add-on engine it tests, and what most often
     # breaks a Windows build (dependencies, start-up, backups, platform code under host/).
-    if path.startswith(("packaging/windows/", "migrations/", "crates/core-api/src/host/", "crates/core-api/src/addons/", "crates/backup/", "crates/winsvc/", "addons/fleet-rewards/")) or path in {
+    if path.startswith(("packaging/windows/", "migrations/", "crates/core-api/src/host/", "crates/core-api/src/addons/", "crates/backup/", "crates/winsvc/", "crates/setup/", "addons/fleet-rewards/")) or path in {
         "Cargo.toml",
         "Cargo.lock",
         ".gitattributes",
         "crates/core-api/Cargo.toml",
         "crates/core-api/src/main.rs",
         "crates/core-api/src/listen.rs",
+        "crates/core-api/src/tunnel.rs",
         "scripts/test-windows-zip.ps1",
         "scripts/test-windows-services.ps1",
+        "scripts/test-windows-setup.ps1",
         ".github/workflows/ci.yml",
         ".github/workflows/release.yml",
     }:
@@ -148,6 +150,8 @@ def self_test() -> None:
     assert job_needed("windows", ["packaging/windows/install.ps1"])
     assert job_needed("windows", ["scripts/test-windows-zip.ps1"])
     assert job_needed("windows", ["scripts/test-windows-services.ps1"])
+    assert job_needed("windows", ["scripts/test-windows-setup.ps1"])
+    assert job_needed("windows", ["crates/setup/src/lib.rs"])
     assert job_needed("windows", ["crates/winsvc/src/sys.rs"])
     assert job_needed("windows", ["crates/core-api/src/addons/runtime.rs"])
     assert job_needed("windows", ["Cargo.lock"])

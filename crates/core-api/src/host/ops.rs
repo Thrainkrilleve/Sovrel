@@ -15,8 +15,8 @@ use std::time::{Duration, Instant};
 
 use sovrel_setup::updates::{self, LastUpdate};
 
+use super::flow::Out;
 use super::render as r;
-use super::setup::Out;
 use super::sys::{self, Res};
 
 pub const RECORD: &str = "/var/lib/sovrel/state/last-update.json";

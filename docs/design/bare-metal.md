@@ -358,6 +358,10 @@ Same design as Linux; what differs is below. Windows Server 2022/2025 and Window
 | `C:\ProgramData\Sovrel\sovrel.env` | Sovrel's settings that are not secret | Administrators, SYSTEM, `NT SERVICE\Sovrel` read |
 | `C:\ProgramData\Sovrel\backup.env` | The backup's settings | Administrators, SYSTEM, `NT SERVICE\SovrelBackup` read |
 | `C:\ProgramData\Sovrel\credentials\sovrel\`, `credentials\backup\` | One file per secret, a folder per service | Administrators, SYSTEM, and that folder's service, read |
+| `C:\ProgramData\Sovrel\credentials\tunnel\`, `tunnel\` | The connector token; cloudflared's log | Administrators, SYSTEM, `NT SERVICE\SovrelTunnel` (read; modify) |
+| `C:\ProgramData\Sovrel\credentials\postgres\`, `downloads\` | The PostgreSQL superuser's password (when setup installed it); vendor files while setup runs them | Administrators, SYSTEM |
+| `C:\ProgramData\Sovrel\caddy\`, `caddy\data\` | The Caddyfile; Caddy's certificates and log | Administrators, SYSTEM, `NT SERVICE\SovrelCaddy` (read; modify) |
+| `C:\Program Files\Sovrel\components\<name>-<version>\` | `caddy.exe`, `cloudflared.exe` | As the releases |
 | `C:\ProgramData\Sovrel\backups\`, `backup-state\` | Encrypted backups, the backup's status | Administrators, SYSTEM, `NT SERVICE\SovrelBackup` modify |
 | `C:\ProgramData\Sovrel\logs\` | Daily log files, 14 days | Administrators, SYSTEM, both services modify |
 | `C:\ProgramData\Sovrel\state\` | Update log, rollback copies | Administrators, SYSTEM |
@@ -441,11 +445,16 @@ is enough only when no migrations ran.
 
 - **Installed by setup:** the EDB installer, which is the Windows download the PostgreSQL project
   lists, run unattended for major 18, listening on `127.0.0.1` only. Or bring your own.
-- **Sign-in without passwords:** SSPI in `pg_hba.conf`, with a map from the two service accounts
-  to `sovrel_app` and `sovrel_owner`. Experiment 0.2 verified that a process logged on as a
-  virtual account signs in as `<service>@NT SERVICE`. Slice 12 now logs both services on as
-  `NT AUTHORITY\LocalService` and puts the service SID on the token; slice 13 has to confirm
-  which name SSPI presents before it writes `pg_ident.conf`.
+- **Sign-in (decided 2026-12-21): a random password per role**, over `127.0.0.1` with
+  `scram-sha-256`: `sovrel_app`'s in `credentials\sovrel\database-url`, `sovrel_owner`'s in
+  `credentials\backup\pgpass`. The first plan was SSPI with no passwords (experiment 0.2). It
+  worked while each service had a virtual account, but both now log on as `LocalService`, and
+  SSPI presents the logon account, not the service SID. The two services would then look the
+  same to PostgreSQL, and so would any other LocalService process. This follows from how SSPI
+  works; it wasn't tried. The files' ACLs name the service SIDs, so they keep the two apart.
+- **Administrators' commands** (`migrate` in setup, `admin`, `mfa-reset`, `superadmin`) read
+  `sovrel_owner`'s password from `credentials\backup\pgpass`, which only Administrators and the
+  backup service can.
 - **Minor updates:** Windows has no `unattended-upgrades`, so `sovrel` takes this job: `sovrel
   components update` (run by the update task in its window, or by hand) backs up, then runs the
   newer EDB installer for the same major.
@@ -455,21 +464,44 @@ is enough only when no migrations ran.
 
 ### Caddy and the tunnel
 
-- **Caddy:** the official `caddy.exe`, registered with `sc.exe create caddy start= auto binPath=
-  "…\caddy.exe run --config …"` as Caddy's own docs describe. A Windows service can't be
-  reloaded, so a config change runs `caddy reload`. Setup opens ports 80 and 443 in Windows
-  Firewall only when Caddy is chosen.
-- **cloudflared:** the official Windows release, as its own service with the token and the
-  metrics address, set up as on Linux (tunnel created by setup, or a connector token).
+- **Caddy:** the official `caddy.exe`, as the service `SovrelCaddy`, with a Caddyfile of its own.
+  Its admin port is off, since any local program could change the configuration through it, so a
+  config change restarts the service instead of running `caddy reload`. Setup opens ports 80 and
+  443 (and UDP 443, for HTTP/3) for `caddy.exe` in Windows Firewall only when Caddy is chosen.
+- **cloudflared:** the official Windows release, as the service `SovrelTunnel` with the token
+  file and the metrics address, set up as on Linux (tunnel created by setup, or a connector
+  token). Both services log on as `LocalService` with their own service SID, like Sovrel's.
 - **Updates for both** come from `sovrel components update`, which checks each download against
   the vendor's published checksums or signature. With the tunnel option, cloudflared's own
   self-updater never runs on Windows (experiment 0.4), so only one thing moves it.
+
+### Setup on Windows (built, slice 13)
+
+`crates/core-api/src/host/`: `flow.rs` holds what both systems share (options, questions, plan,
+the Cloudflare API), `setup.rs` the Linux steps and `win.rs` the Windows ones.
+
+- **Order:** folders and services, PostgreSQL, secrets and settings, the schema, the tunnel or
+  Caddy, start and first backup, `doctor`. A run that stops is continued by running it again.
+- **Downloads** are fixed versions with their SHA-256 in `win.rs`, checked in a folder only
+  Administrators can write to. `SOVREL_DOWNLOADS=<folder>` takes them from a folder instead,
+  for a server without internet access.
+- **An existing PostgreSQL 18** is used when `SOVREL_POSTGRES_PASSWORD` gives its `postgres`
+  password for the run. Setup then adds the roles and database, stores no superuser password
+  and changes none of the server's settings.
+- **Repair** puts back permissions, services, the roles' passwords and the firewall rules. It
+  asks nothing and changes no secret.
+- **Removal:** `sovrel service remove` removes Sovrel's services and firewall rules.
+  `C:\ProgramData\Sovrel` and PostgreSQL stay; setup brings the install back.
+- **Not yet:** the IT page's host commands and the server's hints still speak of Docker on
+  Windows (slice 15), and `update`, `restore` and `components update` are slice 14.
+- **CI** runs `scripts/test-windows-setup.ps1` on Windows Server 2022 (Caddy) and 2025 (tunnel).
 
 ### Telling the edges apart
 
 Tokio has no Unix-socket listener on Windows. Sovrel listens on one loopback port per edge, each
 with its own trust: `127.0.0.1:8080` (local, trusts nothing), `:8081` (Caddy, trusts
-`X-Forwarded-For`), `:8082` (tunnel, trusts `CF-Connecting-IP`). Any local program could connect
+`X-Forwarded-For`), `:8082` (tunnel, trusts `CF-Connecting-IP`). With `--port`, the edges are the
+next two ports. Any local program could connect
 to `:8082` and claim a client address. On a single-purpose server that's acceptable, and the
 install guide says so.
 
@@ -539,8 +571,8 @@ Windows 10 22H2, Windows 11 and Windows Server 2022 or newer, run as Administrat
 that on the system PATH. A same-drive move out of the installer's temp folder would keep that
 folder's private ACL, so the unpacked release is reset to inherit this folder: Users can read
 and run it, and only Administrators can write. Under `irm … | iex` it runs in its own scope, so
-nothing it sets stays in the administrator's session. Until slice 13 brings `sovrel setup` to
-Windows it stops after unpacking and says so.
+nothing it sets stays in the administrator's session. From slice 13 it hands over to
+`sovrel setup`; before that it stopped after unpacking.
 
 **The Windows zip (slice 11), `packaging/windows/build.ps1`:** built natively on a Windows runner
 (`x86_64-pc-windows-msvc`, `cargo auditable`). It holds `sovrel.exe`, `sovrel-backup.exe`, the
@@ -939,9 +971,8 @@ fallback isn't needed. Notes for slice 13:
   run (`migrate`, `update`, `restore`) need `sovrel_owner`, as root has on Linux. Either setup
   maps the admin who installs, or those commands run their database work in a short-lived
   process under `NT SERVICE\SovrelBackup`. To decide in slice 13.
-- Slice 12 now logs Sovrel and SovrelBackup on as `NT AUTHORITY\LocalService` with
-  `SERVICE_SID_TYPE_UNRESTRICTED`, so the 0.2 mapping (`Sovrel@NT SERVICE`) may no longer be
-  the name SSPI presents. Slice 13 re-checks that before it writes `pg_hba.conf`.
+- **Superseded:** slice 12 logs Sovrel and SovrelBackup on as `NT AUTHORITY\LocalService`, so
+  slice 13 uses passwords after all. See [PostgreSQL](#postgresql-1) under Windows for why.
 
 **0.3, answered (2026-12-21): yes, both halves.**
 - **Windows:** the add-on runtime ran natively on `x86_64-pc-windows-msvc`, using Sovrel's own
@@ -1012,7 +1043,7 @@ Slices 11 and 12 can start once slice 3 is in, in parallel with phase 2.
 |---|---|---|---|---|
 | 11 | **Windows release artifacts** (built: `packaging/windows`, `scripts/test-windows-zip.ps1`) | `windows-x64` zip, `age.exe`, `install.ps1`, in `SHA256SUMS`; unsigned per D8. No OpenSSL build | CI builds on `windows-2022` and `windows-2025` runners and runs `--health` | M |
 | 12 | **Windows service mode** (built: `crates/winsvc`, `sovrel service`, `scripts/test-windows-services.ps1`) | `sovrel.exe serve` as a native service under `NT AUTHORITY\LocalService` with unrestricted SID `NT SERVICE\Sovrel`, the `SovrelBackup` service the same way, ACLs on `ProgramData`, Event Log and rolling files, loopback listeners per edge | On the Windows runners: register, start, stop, crash restart; ACL check that a normal user can't read credentials or backups | M |
-| 13 | **`sovrel setup` on Windows** | EDB PostgreSQL unattended, SSPI or password sign-in (per 0.2), Caddy service and firewall rule, cloudflared service, the tunnel option as on Linux, first backup, `doctor`, setup link | Windows runners: fresh install to healthy, run twice, uninstall leaves the data folders | L |
+| 13 | **`sovrel setup` on Windows** (built: `host/win.rs`, `scripts/test-windows-setup.ps1`) | EDB PostgreSQL unattended, a password per role, Caddy service and firewall rule, cloudflared service, the tunnel option as on Linux, first backup, `doctor`, setup link | Windows runners: fresh install to healthy, run twice, uninstall leaves the data folders | L |
 | 14 | **Windows operations** | `update`, `rollback`, `restore`, `upgrade postgres` side by side, `components update`, `update policy` and `update auto` as a Task Scheduler task | The same end-to-end test as slice 9, on Windows | L |
 | 15 | **Windows docs** | Install guide page for Windows, SmartScreen note if unsigned, de/ru/zh drafts | Docs build | S |
 

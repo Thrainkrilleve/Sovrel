@@ -29,9 +29,9 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
+use super::flow::Out;
 use super::ops;
 use super::render as r;
-use super::setup::Out;
 use super::sys::{self, Res};
 
 pub const HELP: &str = "\

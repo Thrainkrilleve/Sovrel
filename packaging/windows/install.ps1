@@ -205,6 +205,7 @@ try {
     # A release without setup on Windows refuses the command (exit 2) instead of doing anything.
     if ((Invoke-Quiet { & $exe setup --help }) -eq 0) {
         & $exe setup @SetupArgs
+        if ($LASTEXITCODE -ne 0) { Fail "setup stopped (see above). Sovrel's files are in place; run it again with: sovrel setup" }
         return
     }
     Say "this release has no 'sovrel setup' on Windows yet; it arrives with a later release (bare-metal install, preview). The files are in place; see the docs: Installation."

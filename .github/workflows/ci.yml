@@ -652,11 +652,11 @@ jobs:
           fi
           curl -fsS http://127.0.0.1:8080/api/v1/health
 
-  # The bare-metal Windows release (docs/design/bare-metal.md, slices 11 and 12) on both
+  # The bare-metal Windows release (docs/design/bare-metal.md, slices 11 to 13) on both
   # supported Windows Server versions: the zip built as the release builds it, install.ps1 run
-  # against a local copy of the release, then migrate, serve and --health on PostgreSQL 18, and
-  # both Windows services. Also the add-on engine on Windows: misbehaving code is contained and a
-  # real add-on compiles and links.
+  # against a local copy of the release, then migrate, serve and --health on PostgreSQL 18, both
+  # Windows services, and `sovrel setup` on a clean machine. Also the add-on engine on Windows:
+  # misbehaving code is contained and a real add-on compiles and links.
   windows:
     name: Windows zip (${{ matrix.runner }})
     strategy:
@@ -786,6 +786,26 @@ jobs:
         shell: powershell
         run: |
           ./scripts/test-windows-services.ps1 -Dist "$env:RUNNER_TEMP\dist" -Cache "$env:RUNNER_TEMP\pgcache"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          # Setup starts on a clean machine: what the test above keeps (the data, by design) goes.
+          Remove-Item -Recurse -Force "$env:ProgramFiles\Sovrel", "$env:ProgramData\Sovrel"
+
+      - name: Cache PostgreSQL's installer
+        if: steps.scope.outputs.run == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/pgsetup/postgresql-18.7-4-windows-x64.exe
+          key: edb-postgresql-18.7-4-installer-windows-x64
+
+      # `sovrel setup` for real: PostgreSQL, the services and the edge, a repair, a removal and
+      # a return. Caddy on one runner and the tunnel's connector on the other.
+      - name: Set up Sovrel with sovrel setup
+        if: steps.scope.outputs.run == 'true'
+        shell: powershell
+        env:
+          EDGE: ${{ matrix.runner == 'windows-2022' && 'caddy' || 'tunnel' }}
+        run: |
+          ./scripts/test-windows-setup.ps1 -Dist "$env:RUNNER_TEMP\dist" -Https $env:EDGE -Cache "$env:RUNNER_TEMP\pgsetup"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
   installer:

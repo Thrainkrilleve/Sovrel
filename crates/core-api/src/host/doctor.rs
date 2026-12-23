@@ -10,36 +10,9 @@ use std::time::SystemTime;
 
 use sovrel_setup::Https;
 
+use super::check::{Check, fail, ok, warn};
 use super::render as r;
 use super::sys;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Level {
-    Ok,
-    Warn,
-    Fail,
-}
-
-pub type Check = (Level, String);
-
-pub fn line(c: &Check) -> String {
-    let tag = match c.0 {
-        Level::Ok => "ok  ",
-        Level::Warn => "warn",
-        Level::Fail => "FAIL",
-    };
-    format!("{tag}  {}", c.1)
-}
-
-fn ok(v: &mut Vec<Check>, s: impl Into<String>) {
-    v.push((Level::Ok, s.into()));
-}
-fn warn(v: &mut Vec<Check>, s: impl Into<String>) {
-    v.push((Level::Warn, s.into()));
-}
-fn fail(v: &mut Vec<Check>, s: impl Into<String>) {
-    v.push((Level::Fail, s.into()));
-}
 
 /// A path's mode, owner and group must be exactly these.
 fn owned(v: &mut Vec<Check>, path: &str, mode: u32, owner: &str, group: &str) {
@@ -300,16 +273,4 @@ pub fn checks() -> Vec<Check> {
         ),
     }
     v
-}
-
-pub fn main(args: &[String]) -> i32 {
-    if args.iter().any(|a| a == "-h" || a == "--help") {
-        println!("sovrel doctor: check this bare-metal install. Exit code 1 when a check fails.");
-        return 0;
-    }
-    let all = checks();
-    for c in &all {
-        println!("{}", line(c));
-    }
-    i32::from(all.iter().any(|c| c.0 == Level::Fail))
 }
