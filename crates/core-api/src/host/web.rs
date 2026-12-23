@@ -20,9 +20,8 @@ use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use sovrel_setup::{Ask, Question};
 
-use super::render as r;
-use super::setup::{self, Options, Out, Outcome};
-use super::sys;
+use super::flow::{self, Options, Out, Outcome};
+use super::platform;
 
 const COOKIE: &str = "sovrel_setup";
 const POST_HEADER: &str = "x-sovrel-setup";
@@ -126,20 +125,20 @@ struct Plan {
     errors: Vec<String>,
 }
 
-fn plan_for(o: &Options) -> Result<(setup::Decided, Plan), String> {
+fn plan_for(o: &Options) -> Result<(flow::Decided, Plan), String> {
     let quiet = Out {
         lines: Some(Arc::new(Mutex::new(Vec::new()))),
     };
-    let mut d = setup::decide(o, &mut FromForm, &quiet)?;
-    let c = setup::check_host(false, d.first, Some(d.site.https), d.site.port);
+    let mut d = flow::decide(o, &mut FromForm, &quiet)?;
+    let c = platform::check_host(false, d.first, Some(d.site.https), d.site.port);
     d.codename = c.codename.clone();
-    setup::print_plan(&d, &quiet);
+    flow::print_plan(&d, &quiet);
     let lines = quiet.lines.expect("set above");
     let plan = lines.lock().expect("plan lock").clone();
     Ok((
         d,
         Plan {
-            first: !sys::exists(r::ENV_FILE),
+            first: !platform::installed(),
             plan,
             warnings: c.warnings,
             errors: c.errors,
@@ -238,7 +237,7 @@ async fn state(State(w): State<Shared>, h: HeaderMap) -> Response {
         return s.into_response();
     }
     Json(StateView {
-        first: !sys::exists(r::ENV_FILE),
+        first: !platform::installed(),
         status: w.status.lock().expect("status lock").clone(),
         log: w.log.lock().expect("log lock").clone(),
     })
@@ -287,9 +286,9 @@ async fn install(State(w): State<Shared>, h: HeaderMap, Json(f): Json<Form>) -> 
         let out = Out {
             lines: Some(w2.log.clone()),
         };
-        let st = match setup::execute(d, &out) {
+        let st = match flow::execute(d, &out) {
             Ok(outcome) => {
-                setup::finish(&outcome, &Out::default());
+                flow::finish(&outcome, &Out::default());
                 Status::Done { outcome }
             }
             Err(e) => {
@@ -310,8 +309,8 @@ fn new_token() -> String {
 }
 
 pub fn serve(o: Options) -> i32 {
-    if !sys::is_root() {
-        eprintln!("sovrel setup: run it as root: sudo sovrel setup --web");
+    if !platform::is_admin() {
+        eprintln!("sovrel setup: {}", platform::AS_ADMIN);
         return 1;
     }
     let w = Arc::new(Web {
@@ -428,7 +427,7 @@ const PAGE: &str = r#"<!DOCTYPE html>
       <label>How pilots reach them about their data <small>Optional. An EVE character, a Discord server or an email address.</small></label>
       <input id="site_contact" maxlength="160" autocomplete="off">
     </div>
-    <p id="repair" class="hidden">Sovrel is installed here. This repairs it: units, folders, permissions and database access are put back. Settings and secrets stay as they are.</p>
+    <p id="repair" class="hidden">Sovrel is installed here. This repairs it: services, folders, permissions and database access are put back. Settings and secrets stay as they are.</p>
     <p style="margin-top:20px"><button id="check">Check and show the plan</button></p>
   </section>
 

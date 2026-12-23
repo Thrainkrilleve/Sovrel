@@ -32,7 +32,10 @@ use std::path::{Path, PathBuf};
 #[cfg(windows)]
 mod sys;
 #[cfg(windows)]
-pub use sys::{Stop, install, prepare, remove, report_event, run};
+pub use sys::{
+    State, Stop, free_bytes, grant_backup_rx, install, install_external, is_admin, layout_problems,
+    prepare, registry_value, remove, report_event, run, start, state, stop,
+};
 
 /// The folder the services should run from. Prefer `...\Sovrel\current` when that junction
 /// exists, so a later `sovrel update` that repoints it is enough; otherwise the folder of
@@ -139,6 +142,29 @@ pub const BACKUP: Service = Service {
 
 pub const SERVICES: [&Service; 2] = [&APP, &BACKUP];
 
+/// A vendor's program that setup runs as a service of its own beside Sovrel's two. It logs on
+/// as LocalService with its own service SID too.
+#[derive(Debug)]
+pub struct External {
+    pub name: &'static str,
+    pub display: &'static str,
+    pub description: &'static str,
+}
+
+pub const CADDY: External = External {
+    name: "SovrelCaddy",
+    display: "Sovrel web server (Caddy)",
+    description: "Caddy: HTTPS for Sovrel with its own certificate, on ports 80 and 443.",
+};
+
+pub const TUNNEL: External = External {
+    name: "SovrelTunnel",
+    display: "Sovrel tunnel (cloudflared)",
+    description: "The Cloudflare Tunnel connector for Sovrel.",
+};
+
+pub const EXTERNALS: [&External; 2] = [&CADDY, &TUNNEL];
+
 /// Days of daily log files kept.
 pub const LOG_DAYS: i64 = 14;
 
@@ -190,6 +216,8 @@ const MODIFY: &str = "0x1301bf";
 pub fn layout() -> Vec<Entry> {
     let app = service_sid(APP.name);
     let backup = service_sid(BACKUP.name);
+    let caddy = service_sid(CADDY.name);
+    let tunnel = service_sid(TUNNEL.name);
     let dir = |path, extra: &[(&str, &str)]| Entry {
         path,
         dir: true,
@@ -214,6 +242,16 @@ pub fn layout() -> Vec<Entry> {
         dir("credentials", &[]),
         dir(r"credentials\sovrel", &[(READ, &app)]),
         dir(r"credentials\backup", &[(READ, &backup)]),
+        dir(r"credentials\tunnel", &[(READ, &tunnel)]),
+        // The password of the PostgreSQL superuser setup made. No service reads it.
+        dir(r"credentials\postgres", &[]),
+        // Caddy reads its configuration and writes only its certificates and log.
+        dir("caddy", &[(READ, &caddy)]),
+        dir(r"caddy\data", &[(MODIFY, &caddy)]),
+        // cloudflared's log.
+        dir("tunnel", &[(MODIFY, &tunnel)]),
+        // Setup runs installers from here as Administrator, so nobody else may write to it.
+        dir("downloads", &[]),
         dir("backups", &[(MODIFY, &backup)]),
         dir("backup-state", &[(MODIFY, &backup)]),
         dir("state", &[]),
@@ -353,6 +391,19 @@ mod tests {
         assert!(get(r"credentials\backup").sddl.contains(&backup));
         assert!(!get(r"credentials\backup").sddl.contains(&app));
         assert!(!get("backups").sddl.contains(&app));
+        let (caddy, tunnel) = (service_sid(CADDY.name), service_sid(TUNNEL.name));
+        for e in &l {
+            // The edges reach their own folders only.
+            assert_eq!(e.sddl.contains(&caddy), e.path.starts_with("caddy"));
+            assert_eq!(
+                e.sddl.contains(&tunnel),
+                matches!(e.path, "tunnel" | r"credentials\tunnel")
+            );
+        }
+        assert!(!get("caddy").sddl.contains(MODIFY));
+        for admin_only in ["downloads", "state", r"credentials\postgres"] {
+            assert!(!get(admin_only).sddl.contains("S-1-5-80"));
+        }
         assert!(get("").sddl.contains(&app) && get("").sddl.contains(&backup));
         assert!(
             !get("").sddl.contains("OICI;FR;;;")

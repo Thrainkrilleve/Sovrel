@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use sha2::{Digest as _, Sha256};
 
-use super::setup::Out;
+use super::flow::Out;
 use super::sys::{self, Res};
 
 /// Where GitHub serves releases: `<this>/latest/download/<file>` and

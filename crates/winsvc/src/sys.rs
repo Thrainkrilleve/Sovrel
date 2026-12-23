@@ -21,17 +21,19 @@ use windows_service::service_manager::{ServiceManager, ServiceManagerAccess};
 use windows_service::{define_windows_service, service_dispatcher};
 use windows_sys::Win32::Foundation::{GetLastError, LocalFree};
 use windows_sys::Win32::Security::Authorization::{
+    ConvertSecurityDescriptorToStringSecurityDescriptorW,
     ConvertStringSecurityDescriptorToSecurityDescriptorW, ConvertStringSidToSidW,
     EXPLICIT_ACCESS_W, GetNamedSecurityInfoW, SDDL_REVISION_1, SE_FILE_OBJECT, SET_ACCESS,
     SetEntriesInAclW, SetNamedSecurityInfoW, TRUSTEE_IS_SID, TRUSTEE_IS_USER, TRUSTEE_W,
 };
 use windows_sys::Win32::Security::{
-    ACL, DACL_SECURITY_INFORMATION, GetSecurityDescriptorDacl, PROTECTED_DACL_SECURITY_INFORMATION,
-    PSECURITY_DESCRIPTOR, PSID, SUB_CONTAINERS_AND_OBJECTS_INHERIT,
+    ACL, CheckTokenMembership, DACL_SECURITY_INFORMATION, GetSecurityDescriptorDacl,
+    PROTECTED_DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID,
+    SUB_CONTAINERS_AND_OBJECTS_INHERIT,
 };
 use windows_sys::Win32::Storage::FileSystem::{
-    FILE_ATTRIBUTE_REPARSE_POINT, FILE_GENERIC_EXECUTE, FILE_GENERIC_READ, GetFileAttributesW,
-    INVALID_FILE_ATTRIBUTES,
+    FILE_ATTRIBUTE_REPARSE_POINT, FILE_GENERIC_EXECUTE, FILE_GENERIC_READ, GetDiskFreeSpaceExW,
+    GetFileAttributesW, INVALID_FILE_ATTRIBUTES,
 };
 use windows_sys::Win32::System::Console::{STD_ERROR_HANDLE, STD_OUTPUT_HANDLE, SetStdHandle};
 use windows_sys::Win32::System::EventLog::{
@@ -40,12 +42,14 @@ use windows_sys::Win32::System::EventLog::{
 };
 use windows_sys::Win32::System::Registry::{
     HKEY, HKEY_LOCAL_MACHINE, KEY_SET_VALUE, REG_DWORD, REG_EXPAND_SZ, REG_OPTION_NON_VOLATILE,
-    RegCloseKey, RegCreateKeyExW, RegDeleteTreeW, RegSetValueExW,
+    RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegCloseKey, RegCreateKeyExW, RegDeleteTreeW, RegGetValueW,
+    RegSetValueExW,
 };
 
 use crate::{
-    BACKUP, SERVICES, Service, data_root, file_sddl, layout, log_file_sddl, log_name, parse_env,
-    release_root, service_path, service_sid, settings_set_pgpassword, stale_logs,
+    BACKUP, EXTERNALS, External, SERVICES, Service, data_root, file_sddl, layout, log_file_sddl,
+    log_name, parse_env, release_root, service_path, service_sid, settings_set_pgpassword,
+    stale_logs,
 };
 
 /// The Event Log's generic message file (every event id is "%1"), the one .NET's own
@@ -740,55 +744,21 @@ pub fn install(bin: &Path) -> Result<Vec<String>, String> {
     )
     .map_err(|e| format!("the service manager: {e} (run as Administrator)"))?;
     for svc in SERVICES {
-        let info = ServiceInfo {
-            name: svc.name.into(),
-            display_name: svc.display.into(),
-            service_type: ServiceType::OWN_PROCESS,
-            start_type: ServiceStartType::AutoStart,
-            error_control: ServiceErrorControl::Normal,
-            executable_path: bin.join(svc.exe),
-            launch_arguments: svc.args.iter().map(OsString::from).collect(),
-            dependencies: vec![],
-            account_name: Some(LOCAL_SERVICE.into()),
-            // LocalService has no password. CreateServiceW accepts NULL or an empty string.
-            // ChangeServiceConfigW treats NULL as "leave the password unchanged", so an empty
-            // string is what actually clears a previous account's password on re-install.
-            account_password: Some("".into()),
-        };
-        let (s, verb) = match mgr.open_service(svc.name, ACCESS) {
-            Ok(s) => {
-                s.change_config(&info)
-                    .map_err(|e| format!("{}: {e}", svc.name))?;
-                (s, "updated")
-            }
-            Err(_) => (
-                mgr.create_service(&info, ACCESS)
-                    .map_err(|e| format!("can't create the {} service: {e}", svc.name))?,
-                "registered",
-            ),
-        };
-        let restart = |secs| ServiceAction {
-            action_type: ServiceActionType::Restart,
-            delay: Duration::from_secs(secs),
-        };
-        s.set_description(svc.description)
-            .and_then(|()| s.set_delayed_auto_start(true))
-            .and_then(|()| s.set_config_service_sid_info(ServiceSidType::Unrestricted))
-            .and_then(|()| {
-                s.update_failure_actions(ServiceFailureActions {
-                    reset_period: ServiceFailureResetPeriod::After(Duration::from_secs(86_400)),
-                    reboot_msg: None,
-                    command: None,
-                    actions: Some(vec![restart(5), restart(5), restart(60)]),
-                })
-            })
-            .and_then(|()| s.set_failure_actions_on_non_crash_failures(true))
-            .map_err(|e| format!("{}: {e}", svc.name))?;
+        let exe = bin.join(svc.exe);
+        let args = svc.args.iter().map(OsString::from).collect();
+        let verb = register(
+            &mgr,
+            svc.name,
+            svc.display,
+            svc.description,
+            exe.clone(),
+            args,
+        )?;
         register_event_source(svc.name)?;
         done.push(format!(
             "{}: {verb}, runs {} {} as {LOCAL_SERVICE} (SID NT SERVICE\\{}), restarts after a failure",
             svc.name,
-            bin.join(svc.exe).display(),
+            exe.display(),
             svc.args.join(" "),
             svc.name
         ));
@@ -796,32 +766,424 @@ pub fn install(bin: &Path) -> Result<Vec<String>, String> {
     Ok(done)
 }
 
-/// Stops and removes both services and their Event Log sources. The data folder stays.
+/// Registers or updates a vendor's program as a service with the same account, SID type and
+/// restarts as Sovrel's own. Doesn't start it.
+pub fn install_external(svc: &External, exe: &Path, args: Vec<OsString>) -> Result<(), String> {
+    let mgr = ServiceManager::local_computer(
+        None::<&str>,
+        ServiceManagerAccess::CONNECT | ServiceManagerAccess::CREATE_SERVICE,
+    )
+    .map_err(|e| format!("the service manager: {} (run as Administrator)", why(&e)))?;
+    register(
+        &mgr,
+        svc.name,
+        svc.display,
+        svc.description,
+        exe.to_path_buf(),
+        args,
+    )?;
+    Ok(())
+}
+
+/// Creates the service, or brings an existing one to this configuration.
+fn register(
+    mgr: &ServiceManager,
+    name: &str,
+    display: &str,
+    description: &str,
+    exe: PathBuf,
+    args: Vec<OsString>,
+) -> Result<&'static str, String> {
+    let info = ServiceInfo {
+        name: name.into(),
+        display_name: display.into(),
+        service_type: ServiceType::OWN_PROCESS,
+        start_type: ServiceStartType::AutoStart,
+        error_control: ServiceErrorControl::Normal,
+        executable_path: exe,
+        launch_arguments: args,
+        dependencies: vec![],
+        account_name: Some(LOCAL_SERVICE.into()),
+        // LocalService has no password. CreateServiceW accepts NULL or an empty string.
+        // ChangeServiceConfigW treats NULL as "leave the password unchanged", so an empty
+        // string is what actually clears a previous account's password on re-install.
+        account_password: Some("".into()),
+    };
+    let (s, verb) = match mgr.open_service(name, ACCESS) {
+        Ok(s) => {
+            s.change_config(&info)
+                .map_err(|e| format!("{name}: {}", why(&e)))?;
+            (s, "updated")
+        }
+        Err(_) => (
+            mgr.create_service(&info, ACCESS)
+                .map_err(|e| format!("can't create the {name} service: {}", why(&e)))?,
+            "registered",
+        ),
+    };
+    let restart = |secs| ServiceAction {
+        action_type: ServiceActionType::Restart,
+        delay: Duration::from_secs(secs),
+    };
+    s.set_description(description)
+        .and_then(|()| s.set_delayed_auto_start(true))
+        .and_then(|()| s.set_config_service_sid_info(ServiceSidType::Unrestricted))
+        .and_then(|()| {
+            s.update_failure_actions(ServiceFailureActions {
+                reset_period: ServiceFailureResetPeriod::After(Duration::from_secs(86_400)),
+                reboot_msg: None,
+                command: None,
+                actions: Some(vec![restart(5), restart(5), restart(60)]),
+            })
+        })
+        .and_then(|()| s.set_failure_actions_on_non_crash_failures(true))
+        .map_err(|e| format!("{name}: {}", why(&e)))?;
+    Ok(verb)
+}
+
+/// The crate's own message for a Windows error is only "IO error in winapi call".
+fn why(e: &windows_service::Error) -> String {
+    match e {
+        windows_service::Error::Winapi(io) => io.to_string(),
+        other => other.to_string(),
+    }
+}
+
+// --- Starting, stopping and asking --------------------------------------------------------------
+
+/// How a service stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct State {
+    pub running: bool,
+    /// Starts with Windows.
+    pub auto: bool,
+}
+
+fn open(name: &str, access: ServiceAccess) -> Result<windows_service::service::Service, String> {
+    ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)
+        .and_then(|m| m.open_service(name, access))
+        .map_err(|e| format!("the {name} service: {}", why(&e)))
+}
+
+/// `None` when there is no such service (or this user may not ask).
+pub fn state(name: &str) -> Option<State> {
+    let s = open(
+        name,
+        ServiceAccess::QUERY_STATUS | ServiceAccess::QUERY_CONFIG,
+    )
+    .ok()?;
+    Some(State {
+        running: s.query_status().ok()?.current_state == ServiceState::Running,
+        auto: s.query_config().ok()?.start_type == ServiceStartType::AutoStart,
+    })
+}
+
+/// Starts a service and waits until it runs. One that already runs is left alone.
+pub fn start(name: &str, wait: Duration) -> Result<(), String> {
+    let s = open(name, ServiceAccess::QUERY_STATUS | ServiceAccess::START)?;
+    let ask = || {
+        s.query_status()
+            .map_err(|e| format!("the {name} service: {}", why(&e)))
+    };
+    match ask()?.current_state {
+        ServiceState::Running => return Ok(()),
+        ServiceState::StartPending => {}
+        _ => s
+            .start::<&str>(&[])
+            .map_err(|e| format!("can't start the {name} service: {}", why(&e)))?,
+    }
+    let deadline = std::time::Instant::now() + wait;
+    loop {
+        let now = ask()?;
+        match now.current_state {
+            ServiceState::Running => return Ok(()),
+            ServiceState::Stopped => {
+                return Err(format!(
+                    "the {name} service stopped while starting ({:?})",
+                    now.exit_code
+                ));
+            }
+            _ if std::time::Instant::now() > deadline => {
+                return Err(format!(
+                    "the {name} service didn't start in {} s",
+                    wait.as_secs()
+                ));
+            }
+            _ => std::thread::sleep(Duration::from_millis(500)),
+        }
+    }
+}
+
+/// Stops a service and waits until it has. One that is stopped, or isn't there, is fine.
+pub fn stop(name: &str, wait: Duration) -> Result<(), String> {
+    if state(name).is_none() {
+        return Ok(());
+    }
+    let s = open(name, ServiceAccess::QUERY_STATUS | ServiceAccess::STOP)?;
+    let deadline = std::time::Instant::now() + wait;
+    let mut asked = false;
+    loop {
+        let now = s
+            .query_status()
+            .map_err(|e| format!("the {name} service: {}", why(&e)))?
+            .current_state;
+        if now == ServiceState::Stopped {
+            return Ok(());
+        }
+        if !asked && now != ServiceState::StopPending {
+            // Refused while it is still starting; asked again on the next turn.
+            asked = s.stop().is_ok();
+        }
+        if std::time::Instant::now() > deadline {
+            return Err(format!(
+                "the {name} service didn't stop in {} s",
+                wait.as_secs()
+            ));
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    }
+}
+
+/// This process has Administrator rights now (elevated, not only a member of the group).
+pub fn is_admin() -> bool {
+    let sid = wide("S-1-5-32-544");
+    let mut psid: PSID = std::ptr::null_mut();
+    let mut member = 0;
+    // SAFETY: a NUL-terminated string and valid out pointers; the SID is freed.
+    unsafe {
+        if ConvertStringSidToSidW(sid.as_ptr(), &mut psid) == 0 {
+            return false;
+        }
+        let ok = CheckTokenMembership(std::ptr::null_mut(), psid, &mut member);
+        LocalFree(psid);
+        ok != 0 && member != 0
+    }
+}
+
+/// Free space for this user on the volume that holds `path`, which must exist.
+pub fn free_bytes(path: &Path) -> Option<u64> {
+    let p = wide(&path.display().to_string());
+    let mut free = 0u64;
+    // SAFETY: a NUL-terminated string and a valid out pointer; the other two may be null.
+    let ok = unsafe {
+        GetDiskFreeSpaceExW(
+            p.as_ptr(),
+            &mut free,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+        )
+    };
+    (ok != 0).then_some(free)
+}
+
+/// A text or number value under `HKEY_LOCAL_MACHINE`, as text.
+pub fn registry_value(key: &str, name: &str) -> Option<String> {
+    let (key, name) = (wide(key), wide(name));
+    let mut kind = 0u32;
+    let mut buf = [0u16; 1024];
+    let mut size = std::mem::size_of_val(&buf) as u32;
+    // SAFETY: NUL-terminated strings, and a buffer with its size in bytes.
+    let rc = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            key.as_ptr(),
+            name.as_ptr(),
+            RRF_RT_REG_SZ | RRF_RT_REG_DWORD,
+            &mut kind,
+            buf.as_mut_ptr().cast(),
+            &mut size,
+        )
+    };
+    if rc != 0 {
+        return None;
+    }
+    if kind == REG_DWORD {
+        return Some((u32::from(buf[0]) | (u32::from(buf[1]) << 16)).to_string());
+    }
+    let text = &buf[..size as usize / 2];
+    let end = text.iter().position(|c| *c == 0).unwrap_or(text.len());
+    Some(String::from_utf16_lossy(&text[..end]))
+}
+
+/// Read and execute for the backup service on `path` and everything under it (PostgreSQL's
+/// programs, for `pg_dump`).
+pub fn grant_backup_rx(path: &Path) -> Result<(), String> {
+    grant_tree(
+        path,
+        &[service_sid(BACKUP.name)],
+        FILE_GENERIC_READ | FILE_GENERIC_EXECUTE,
+    )
+}
+
+/// What in the data folder is missing, or has other permissions than [`layout`] gives it.
+pub fn layout_problems() -> Vec<String> {
+    let root = data_root();
+    let mut v = Vec::new();
+    for e in layout() {
+        let path = if e.path.is_empty() {
+            root.clone()
+        } else {
+            root.join(e.path)
+        };
+        if !path.exists() {
+            v.push(format!("{} is missing", path.display()));
+            continue;
+        }
+        match (current_dacl(&path), canonical_dacl(&e.sddl)) {
+            (Ok(now), Ok(want)) if now == want => {}
+            (Ok(_), Ok(_)) => v.push(format!(
+                "{} has other permissions than setup gives it",
+                path.display()
+            )),
+            (Err(e), _) | (_, Err(e)) => v.push(e),
+        }
+    }
+    v
+}
+
+/// Whether a DACL is protected, and its entries, as Windows writes them.
+type Dacl = (bool, String);
+
+/// # Safety
+/// `sd` must be a valid security descriptor.
+unsafe fn dacl_text(sd: PSECURITY_DESCRIPTOR) -> Result<Dacl, String> {
+    let mut text: *mut u16 = std::ptr::null_mut();
+    // SAFETY: `sd` is valid by contract; the returned string is NUL-terminated and freed here.
+    let s = unsafe {
+        if ConvertSecurityDescriptorToStringSecurityDescriptorW(
+            sd,
+            SDDL_REVISION_1,
+            DACL_SECURITY_INFORMATION,
+            &mut text,
+            std::ptr::null_mut(),
+        ) == 0
+        {
+            return Err(last_error());
+        }
+        let mut len = 0;
+        while *text.add(len) != 0 {
+            len += 1;
+        }
+        let s = String::from_utf16_lossy(std::slice::from_raw_parts(text, len));
+        LocalFree(text.cast());
+        s
+    };
+    // "D:PAI(A;;FA;;;SY)…": the flags, then the entries. AI only says how it was written.
+    let (flags, entries) = s.split_at(s.find('(').unwrap_or(s.len()));
+    let flags = flags.strip_prefix("D:").unwrap_or(flags);
+    Ok((flags.starts_with('P'), entries.to_string()))
+}
+
+fn canonical_dacl(sddl: &str) -> Result<Dacl, String> {
+    let s = wide(sddl);
+    let mut sd: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
+    // SAFETY: a NUL-terminated string and a valid out pointer; the descriptor is freed.
+    unsafe {
+        if ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            s.as_ptr(),
+            SDDL_REVISION_1,
+            &mut sd,
+            std::ptr::null_mut(),
+        ) == 0
+        {
+            return Err(format!("{sddl}: {}", last_error()));
+        }
+        let text = dacl_text(sd);
+        LocalFree(sd);
+        text
+    }
+}
+
+fn current_dacl(path: &Path) -> Result<Dacl, String> {
+    let p = wide(&win_path(path));
+    let mut sd: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
+    // SAFETY: a NUL-terminated path and a valid out pointer; the descriptor is freed.
+    unsafe {
+        let rc = GetNamedSecurityInfoW(
+            p.as_ptr(),
+            SE_FILE_OBJECT,
+            DACL_SECURITY_INFORMATION,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            &mut sd,
+        );
+        if rc != 0 {
+            return Err(format!(
+                "can't read the permissions on {}: {}",
+                path.display(),
+                std::io::Error::from_raw_os_error(rc as i32)
+            ));
+        }
+        let text = dacl_text(sd);
+        LocalFree(sd);
+        text
+    }
+}
+
+/// Stops and removes the services (Sovrel's two, and Caddy's and the tunnel's where setup made
+/// them) and their Event Log sources. The data folder stays.
 pub fn remove() -> Result<Vec<String>, String> {
     let mut done = Vec::new();
     let mgr = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)
         .map_err(|e| format!("the service manager: {e} (run as Administrator)"))?;
-    for svc in SERVICES {
-        if let Ok(s) = mgr.open_service(svc.name, ACCESS) {
-            if s.query_status()
-                .is_ok_and(|st| st.current_state != ServiceState::Stopped)
-            {
-                let _ = s.stop();
-                for _ in 0..60 {
-                    if s.query_status()
-                        .is_ok_and(|st| st.current_state == ServiceState::Stopped)
-                    {
-                        break;
-                    }
-                    std::thread::sleep(Duration::from_millis(500));
-                }
-            }
+    let names = EXTERNALS
+        .iter()
+        .map(|e| e.name)
+        .chain(SERVICES.iter().map(|s| s.name));
+    for name in names {
+        if let Ok(s) = mgr.open_service(name, ACCESS) {
+            // One that won't stop in time is still deleted, once its process ends.
+            let _ = stop(name, Duration::from_secs(30));
             s.delete()
-                .map_err(|e| format!("can't remove {}: {e}", svc.name))?;
-            done.push(format!("{}: removed", svc.name));
+                .map_err(|e| format!("can't remove {name}: {}", why(&e)))?;
+            done.push(format!("{name}: removed"));
         }
+    }
+    for svc in SERVICES {
         remove_event_source(svc.name);
     }
     done.push(format!("{} was kept", data_root().display()));
     Ok(done)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn permissions_are_set_and_compared() {
+        let dir = std::env::temp_dir().join(format!("sovrel-acl-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // This user keeps control of the folder, so the test can delete it.
+        let ours = "D:P(A;OICI;FA;;;WD)(A;OICI;FR;;;BA)";
+        assert_ne!(current_dacl(&dir).unwrap(), canonical_dacl(ours).unwrap());
+        set_acl(&dir, ours).unwrap();
+        assert_eq!(current_dacl(&dir).unwrap(), canonical_dacl(ours).unwrap());
+        // Every folder's rights survive the round trip through Windows.
+        for e in layout() {
+            assert!(canonical_dacl(&e.sddl).unwrap().0, "{} inherits", e.path);
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn asking_windows() {
+        assert!(free_bytes(Path::new(r"C:\")).unwrap() > 0);
+        let root = registry_value(
+            r"SOFTWARE\Microsoft\Windows NT\CurrentVersion",
+            "SystemRoot",
+        );
+        assert!(root.unwrap().to_lowercase().contains("windows"));
+        let major = registry_value(
+            r"SOFTWARE\Microsoft\Windows NT\CurrentVersion",
+            "CurrentMajorVersionNumber",
+        );
+        assert_eq!(major.as_deref(), Some("10"));
+        assert!(registry_value(r"SOFTWARE\Sovrel\NoSuchKey", "x").is_none());
+        assert!(state("EventLog").unwrap().running);
+        assert!(state("SovrelNoSuchService").is_none());
+        stop("SovrelNoSuchService", Duration::from_secs(1)).unwrap();
+    }
 }

@@ -17,10 +17,10 @@ use std::time::Duration;
 
 use sovrel_setup::updates::{self, LastUpdate, Policy};
 
+use super::flow::Out;
 use super::ops;
 use super::release;
 use super::render as r;
-use super::setup::Out;
 use super::sys::{self, Res};
 
 /// How long the new release has to become healthy.

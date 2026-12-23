@@ -6,6 +6,8 @@
 
 use sovrel_setup::Https;
 
+pub use super::site::*;
+
 pub const PREFIX: &str = "/opt/sovrel";
 pub const ETC: &str = "/etc/sovrel";
 pub const ENV_FILE: &str = "/etc/sovrel/sovrel.env";
@@ -27,52 +29,10 @@ pub const CADDY_SOCK_DIR: &str = "/run/sovrel/caddy";
 pub const CADDY_SOCK: &str = "/run/sovrel/caddy/sovrel.sock";
 pub const TUNNEL_SOCK_DIR: &str = "/run/sovrel/tunnel";
 pub const TUNNEL_SOCK: &str = "/run/sovrel/tunnel/sovrel.sock";
-pub const TUNNEL_METRICS: &str = "127.0.0.1:20241";
-
-/// The PostgreSQL major a new install gets. An install keeps its own in `sovrel.env`
-/// ([`KEY_PG_MAJOR`]); `sovrel upgrade postgres` moves it.
-pub const PG_MAJOR: u32 = 18;
-/// The newest major Sovrel is tested with, and the default target of `sovrel upgrade postgres`.
-pub const PG_NEWEST: u32 = 19;
-pub const DB: &str = "sovrel";
-pub const APP_ROLE: &str = "sovrel_app";
-pub const OWNER_ROLE: &str = "sovrel_owner";
 
 pub const USER: &str = "sovrel";
 pub const BACKUP_USER: &str = "sovrel-backup";
 pub const TUNNEL_USER: &str = "sovrel-tunnel";
-
-/// The credential files (`/etc/sovrel/credentials/<name>`), named as Sovrel reads them.
-pub const CRED_VAULT: &str = "vault-master-keys";
-pub const CRED_EVE_SECRET: &str = "eve-client-secret";
-pub const CRED_SETUP_TOKEN: &str = "sovrel-setup-token";
-pub const CRED_TUNNEL: &str = "tunnel-token";
-
-/// Settings `sovrel setup` and `sovrel doctor` keep in `sovrel.env` for themselves. Sovrel
-/// ignores them.
-pub const KEY_HTTPS: &str = "SOVREL_SETUP_HTTPS";
-pub const KEY_PORT: &str = "SOVREL_SETUP_PORT";
-pub const KEY_PG_MAJOR: &str = "SOVREL_SETUP_PG_MAJOR";
-
-/// The answers that decide the files.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Site {
-    pub public_url: String,
-    pub host: String,
-    pub eve_client_id: String,
-    pub https: Https,
-    /// The local port Sovrel listens on (127.0.0.1).
-    pub port: u16,
-    /// The PostgreSQL cluster's port (its socket is `/run/postgresql/.s.PGSQL.<port>`).
-    pub pg_port: u16,
-    /// The PostgreSQL major of the cluster `<major>/main` Sovrel uses.
-    pub pg_major: u32,
-    /// The tunnel's connector token came from the dashboard, not from Admin → Tunnel.
-    pub tunnel_from_token: bool,
-    /// For the privacy page (checked by `sovrel_setup::check_site_text`; may be empty).
-    pub site_operator: String,
-    pub site_contact: String,
-}
 
 pub fn database_url(role: &str, pg_port: u16) -> String {
     format!("postgresql:///{DB}?host=/run/postgresql&port={pg_port}&user={role}")
