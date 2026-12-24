@@ -139,10 +139,9 @@ fn alive(pid: u32) -> bool {
         let r = unsafe { libc::kill(p, 0) };
         r == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
     {
-        let _ = pid;
-        false
+        sovrel_winsvc::process_alive(pid)
     }
 }
 

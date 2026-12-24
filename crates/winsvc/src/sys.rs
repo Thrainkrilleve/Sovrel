@@ -6,6 +6,7 @@
 
 use std::ffi::OsString;
 use std::fs::{File, OpenOptions};
+use std::os::windows::fs::OpenOptionsExt as _;
 use std::os::windows::io::AsRawHandle;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -19,7 +20,9 @@ use windows_service::service::{
 use windows_service::service_control_handler::{self, ServiceControlHandlerResult};
 use windows_service::service_manager::{ServiceManager, ServiceManagerAccess};
 use windows_service::{define_windows_service, service_dispatcher};
-use windows_sys::Win32::Foundation::{GetLastError, LocalFree};
+use windows_sys::Win32::Foundation::{
+    CloseHandle, ERROR_ACCESS_DENIED, GetLastError, LocalFree, STILL_ACTIVE,
+};
 use windows_sys::Win32::Security::Authorization::{
     ConvertSecurityDescriptorToStringSecurityDescriptorW,
     ConvertStringSecurityDescriptorToSecurityDescriptorW, ConvertStringSidToSidW,
@@ -32,8 +35,9 @@ use windows_sys::Win32::Security::{
     SUB_CONTAINERS_AND_OBJECTS_INHERIT,
 };
 use windows_sys::Win32::Storage::FileSystem::{
-    FILE_ATTRIBUTE_REPARSE_POINT, FILE_GENERIC_EXECUTE, FILE_GENERIC_READ, GetDiskFreeSpaceExW,
-    GetFileAttributesW, INVALID_FILE_ATTRIBUTES,
+    FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
+    FILE_GENERIC_EXECUTE, FILE_GENERIC_READ, GetDiskFreeSpaceExW, GetFileAttributesW,
+    INVALID_FILE_ATTRIBUTES,
 };
 use windows_sys::Win32::System::Console::{STD_ERROR_HANDLE, STD_OUTPUT_HANDLE, SetStdHandle};
 use windows_sys::Win32::System::EventLog::{
@@ -44,6 +48,17 @@ use windows_sys::Win32::System::Registry::{
     HKEY, HKEY_LOCAL_MACHINE, KEY_SET_VALUE, REG_DWORD, REG_EXPAND_SZ, REG_OPTION_NON_VOLATILE,
     RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegCloseKey, RegCreateKeyExW, RegDeleteTreeW, RegGetValueW,
     RegSetValueExW,
+};
+
+use windows_sys::Win32::System::IO::DeviceIoControl;
+use windows_sys::Win32::System::Ioctl::FSCTL_SET_REPARSE_POINT;
+use windows_sys::Win32::System::Services::{
+    ChangeServiceConfigW, SERVICE_AUTO_START, SERVICE_DEMAND_START, SERVICE_DISABLED,
+    SERVICE_NO_CHANGE,
+};
+use windows_sys::Win32::System::SystemServices::IO_REPARSE_TAG_MOUNT_POINT;
+use windows_sys::Win32::System::Threading::{
+    GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
 };
 
 use crate::{
@@ -216,53 +231,78 @@ fn service_main(_args: Vec<OsString>) {
 /// the settings file into the environment, `CREDENTIALS_DIRECTORY` at its own credentials
 /// folder, the service's defaults, and `PATH` ([`service_path`]).
 pub fn prepare(svc: &Service) -> Result<(), String> {
-    let root = data_root();
-    if let Err(e) = start_logs(svc.key, &root.join("logs")) {
+    if let Err(e) = start_logs(svc.key, &data_root().join("logs")) {
         report_event(
             svc.name,
             true,
             &format!("{}: no log file ({e}); output is lost", svc.display),
         );
     }
-    let file = root.join(svc.env_file);
-    let text = std::fs::read_to_string(&file)
-        .map_err(|e| format!("can't read {}: {e}", file.display()))?;
-    let pairs = parse_env(&text).map_err(|e| format!("{}: {e}", file.display()))?;
-    let keep_pgpassword = settings_set_pgpassword(pairs.iter().map(|(k, _)| k.as_str()));
+    let own = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(Path::to_path_buf))
+        .unwrap_or_default();
     // SAFETY: on Windows the process environment is guarded by a lock inside Windows and Rust's
     // own, so setting it while the service manager's threads exist is sound; none of them read
     // it. The service's own runtime starts after this.
     unsafe {
-        for (k, v) in pairs {
-            std::env::set_var(k, v);
-        }
-        for (k, rel) in svc.defaults {
-            if std::env::var_os(k).is_none() {
-                std::env::set_var(k, root.join(rel));
+        for (k, v) in environment(svc, &own)? {
+            match v {
+                Some(v) => std::env::set_var(k, v),
+                None => std::env::remove_var(k),
             }
         }
-        let creds = root.join("credentials").join(svc.key);
-        std::env::set_var("CREDENTIALS_DIRECTORY", &creds);
-        // libpq prefers PGPASSWORD over PGPASSFILE. Drop a machine-wide leftover unless the
-        // settings file asked for it, so pg_dump reads credentials\backup\pgpass.
-        if !keep_pgpassword {
-            std::env::remove_var("PGPASSWORD");
-        }
-        if svc.key == BACKUP.key && std::env::var_os("PGPASSFILE").is_none() {
-            std::env::set_var("PGPASSFILE", creds.join("pgpass"));
-        }
-        let own = std::env::current_exe()
-            .ok()
-            .and_then(|p| p.parent().map(Path::to_path_buf))
-            .unwrap_or_default();
-        let path = service_path(
-            std::env::var("SOVREL_PATH").ok().as_deref(),
-            &own,
-            std::env::var("PATH").ok().as_deref(),
-        );
-        std::env::set_var("PATH", path);
     }
     Ok(())
+}
+
+/// Gives a command the environment the service `svc` runs in, for an Administrator who runs the
+/// service's program (in the folder `own`) by hand.
+pub fn dress(svc: &Service, own: &Path, cmd: &mut std::process::Command) -> Result<(), String> {
+    for (k, v) in environment(svc, own)? {
+        match v {
+            Some(v) => cmd.env(k, v),
+            None => cmd.env_remove(k),
+        };
+    }
+    Ok(())
+}
+
+/// The variables a service gets beside this process's own; `None` takes one away.
+fn environment(svc: &Service, own: &Path) -> Result<Vec<(String, Option<OsString>)>, String> {
+    let root = data_root();
+    let file = root.join(svc.env_file);
+    let text = std::fs::read_to_string(&file)
+        .map_err(|e| format!("can't read {}: {e}", file.display()))?;
+    let pairs = parse_env(&text).map_err(|e| format!("{}: {e}", file.display()))?;
+    let get = |k: &str| {
+        pairs
+            .iter()
+            .rev()
+            .find(|(n, _)| n.eq_ignore_ascii_case(k))
+            .map(|(_, v)| v.clone())
+            .or_else(|| std::env::var(k).ok())
+    };
+    let mut v: Vec<(String, Option<OsString>)> = Vec::new();
+    for (k, rel) in svc.defaults {
+        if get(k).is_none() {
+            v.push((k.to_string(), Some(root.join(rel).into())));
+        }
+    }
+    let creds = root.join("credentials").join(svc.key);
+    // libpq prefers PGPASSWORD over PGPASSFILE. Drop a machine-wide leftover unless the
+    // settings file asked for it, so pg_dump reads credentials\backup\pgpass.
+    if !settings_set_pgpassword(pairs.iter().map(|(k, _)| k.as_str())) {
+        v.push(("PGPASSWORD".into(), None));
+    }
+    if svc.key == BACKUP.key && get("PGPASSFILE").is_none() {
+        v.push(("PGPASSFILE".into(), Some(creds.join("pgpass").into())));
+    }
+    v.push(("CREDENTIALS_DIRECTORY".into(), Some(creds.into())));
+    let path = service_path(get("SOVREL_PATH").as_deref(), own, get("PATH").as_deref());
+    v.extend(pairs.into_iter().map(|(k, val)| (k, Some(val.into()))));
+    v.push(("PATH".into(), Some(path.into())));
+    Ok(v)
 }
 
 // --- Log files ----------------------------------------------------------------------------------
@@ -294,6 +334,12 @@ fn start_logs(key: &'static str, dir: &Path) -> Result<(), String> {
         })
         .map_err(|e| e.to_string())?;
     Ok(())
+}
+
+/// Sends this process's output to today's `logs\<key>-<day>.log`, for a run without a window
+/// (the scheduled update check).
+pub fn log_to(key: &str) -> Result<(), String> {
+    roll(key, &data_root().join("logs"))
 }
 
 fn roll(key: &str, dir: &Path) -> Result<(), String> {
@@ -944,6 +990,124 @@ pub fn stop(name: &str, wait: Duration) -> Result<(), String> {
     }
 }
 
+/// When a service starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Start {
+    /// With Windows.
+    Auto,
+    /// Only when something starts it.
+    Manual,
+    /// Not at all: the service manager's own restart after a crash is refused too.
+    Disabled,
+}
+
+/// Changes when a service starts, and nothing else about it.
+pub fn set_start(name: &str, how: Start) -> Result<(), String> {
+    let s = open(name, ServiceAccess::CHANGE_CONFIG)?;
+    let kind = match how {
+        Start::Auto => SERVICE_AUTO_START,
+        Start::Manual => SERVICE_DEMAND_START,
+        Start::Disabled => SERVICE_DISABLED,
+    };
+    // SAFETY: a valid handle with the right access; null leaves a setting as it is.
+    let ok = unsafe {
+        ChangeServiceConfigW(
+            s.raw_handle(),
+            SERVICE_NO_CHANGE,
+            kind,
+            SERVICE_NO_CHANGE,
+            std::ptr::null(),
+            std::ptr::null(),
+            std::ptr::null_mut(),
+            std::ptr::null(),
+            std::ptr::null(),
+            std::ptr::null(),
+            std::ptr::null(),
+        )
+    };
+    if ok == 0 {
+        return Err(format!("the {name} service: {}", last_error()));
+    }
+    Ok(())
+}
+
+/// Whether a process with this id runs.
+pub fn process_alive(pid: u32) -> bool {
+    // SAFETY: plain calls; the handle is closed.
+    unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if h.is_null() {
+            // One this account may not ask about is still there.
+            return GetLastError() == ERROR_ACCESS_DENIED;
+        }
+        let mut code = 0u32;
+        let ok = GetExitCodeProcess(h, &mut code);
+        CloseHandle(h);
+        ok != 0 && code == STILL_ACTIVE as u32
+    }
+}
+
+/// Points the junction `link` at the folder `target`, making the junction when it isn't there.
+/// An existing one is changed in one step, so there is no moment without it.
+pub fn point_junction(link: &Path, target: &Path) -> Result<(), String> {
+    let fail = |e: String| {
+        format!(
+            "can't point {} at {}: {e}",
+            link.display(),
+            target.display()
+        )
+    };
+    if !target.is_dir() {
+        return Err(fail("no such folder".into()));
+    }
+    if std::fs::symlink_metadata(link).is_err() {
+        std::fs::create_dir(link).map_err(|e| fail(e.to_string()))?;
+    } else if std::fs::read_link(link).is_err() {
+        return Err(fail("it is a folder, not a junction".into()));
+    }
+    let shown = win_path(target);
+    let shown = shown.strip_prefix(r"\\?\").unwrap_or(&shown);
+    let substitute: Vec<u16> = format!(r"\??\{shown}").encode_utf16().collect();
+    let print: Vec<u16> = shown.encode_utf16().collect();
+    let bytes = |n: usize| (n * 2) as u16;
+    // REPARSE_DATA_BUFFER for a mount point: the tag, the data's length, the offsets and lengths
+    // of both names, and the names, each NUL-terminated.
+    let mut b: Vec<u8> = Vec::new();
+    b.extend(IO_REPARSE_TAG_MOUNT_POINT.to_le_bytes());
+    b.extend((8 + bytes(substitute.len() + 1) + bytes(print.len() + 1)).to_le_bytes());
+    b.extend(0u16.to_le_bytes());
+    b.extend(0u16.to_le_bytes());
+    b.extend(bytes(substitute.len()).to_le_bytes());
+    b.extend(bytes(substitute.len() + 1).to_le_bytes());
+    b.extend(bytes(print.len()).to_le_bytes());
+    for name in [&substitute, &print] {
+        b.extend(name.iter().chain(&[0]).flat_map(|c| c.to_le_bytes()));
+    }
+    let f = OpenOptions::new()
+        .write(true)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS)
+        .open(link)
+        .map_err(|e| fail(e.to_string()))?;
+    let mut returned = 0u32;
+    // SAFETY: an open handle, and a buffer with its size.
+    let ok = unsafe {
+        DeviceIoControl(
+            f.as_raw_handle(),
+            FSCTL_SET_REPARSE_POINT,
+            b.as_ptr().cast(),
+            b.len() as u32,
+            std::ptr::null_mut(),
+            0,
+            &mut returned,
+            std::ptr::null_mut(),
+        )
+    };
+    if ok == 0 {
+        return Err(fail(last_error()));
+    }
+    Ok(())
+}
+
 /// This process has Administrator rights now (elevated, not only a member of the group).
 pub fn is_admin() -> bool {
     let sid = wide("S-1-5-32-544");
@@ -1169,7 +1333,46 @@ mod tests {
     }
 
     #[test]
+    fn a_junction_moves_in_place() {
+        let dir = std::env::temp_dir().join(format!("sovrel-junction-{}", std::process::id()));
+        let (a, b, link) = (dir.join("a"), dir.join("b"), dir.join("current"));
+        for (d, text) in [(&a, "a"), (&b, "b")] {
+            std::fs::create_dir_all(d).unwrap();
+            std::fs::write(d.join("x"), text).unwrap();
+        }
+        point_junction(&link, &a).unwrap();
+        assert_eq!(std::fs::read_to_string(link.join("x")).unwrap(), "a");
+        // A file open through it doesn't stand in the way: the running service's program.
+        let open = File::open(link.join("x")).unwrap();
+        point_junction(&link, &b).unwrap();
+        drop(open);
+        assert_eq!(std::fs::read_to_string(link.join("x")).unwrap(), "b");
+        assert_eq!(
+            std::fs::read_link(&link).unwrap().file_name(),
+            b.file_name()
+        );
+        // One made by Windows itself (install.ps1 uses New-Item) is moved the same way.
+        std::fs::remove_dir(&link).unwrap();
+        let made = std::process::Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .args([&link, &a])
+            .output()
+            .unwrap();
+        assert!(made.status.success());
+        point_junction(&link, &b).unwrap();
+        assert_eq!(std::fs::read_to_string(link.join("x")).unwrap(), "b");
+        // Never a real folder, and never at nothing.
+        assert!(point_junction(&a, &b).is_err());
+        assert!(point_junction(&link, &dir.join("none")).is_err());
+        assert_eq!(std::fs::read_to_string(a.join("x")).unwrap(), "a");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn asking_windows() {
+        assert!(process_alive(std::process::id()));
+        // Process ids are multiples of four.
+        assert!(!process_alive(3_999_999_999));
         assert!(free_bytes(Path::new(r"C:\")).unwrap() > 0);
         let root = registry_value(
             r"SOFTWARE\Microsoft\Windows NT\CurrentVersion",

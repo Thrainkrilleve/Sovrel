@@ -33,8 +33,9 @@ use std::path::{Path, PathBuf};
 mod sys;
 #[cfg(windows)]
 pub use sys::{
-    State, Stop, free_bytes, grant_backup_rx, install, install_external, is_admin, layout_problems,
-    prepare, registry_value, remove, report_event, run, start, state, stop,
+    Start, State, Stop, dress, free_bytes, grant_backup_rx, install, install_external, is_admin,
+    layout_problems, log_to, point_junction, prepare, process_alive, registry_value, remove,
+    report_event, run, set_start, start, state, stop,
 };
 
 /// The folder the services should run from. Prefer `...\Sovrel\current` when that junction
@@ -87,14 +88,14 @@ pub fn file_sddl(dir_sddl: &str) -> String {
     dir_sddl.replace("OICI", "")
 }
 
-/// One service's daily log file: Administrators and SYSTEM full, that service modify.
+/// One daily log file: Administrators and SYSTEM full, and the service that writes it modify.
+/// A log no service writes (automatic updates') is for Administrators and SYSTEM only.
 pub fn log_file_sddl(key: &str) -> String {
-    let sid = if key == BACKUP.key {
-        service_sid(BACKUP.name)
-    } else {
-        service_sid(APP.name)
-    };
-    format!("D:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;{MODIFY};;;{sid})")
+    let base = "D:P(A;;FA;;;SY)(A;;FA;;;BA)";
+    match SERVICES.iter().find(|s| s.key == key) {
+        Some(s) => format!("{base}(A;;{MODIFY};;;{})", service_sid(s.name)),
+        None => base.to_string(),
+    }
 }
 
 /// One of Sovrel's services.
@@ -417,6 +418,7 @@ mod tests {
         assert!(
             log_file_sddl("backup").contains(&backup) && !log_file_sddl("backup").contains(&app)
         );
+        assert!(!log_file_sddl("update").contains("S-1-5-80"));
         assert_eq!(
             file_sddl(&get("backups").sddl),
             get("backups").sddl.replace("OICI", "")

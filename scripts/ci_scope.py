@@ -83,6 +83,7 @@ def _hits(path: str) -> set[str]:
         "scripts/test-windows-zip.ps1",
         "scripts/test-windows-services.ps1",
         "scripts/test-windows-setup.ps1",
+        "scripts/test-windows-update.ps1",
         ".github/workflows/ci.yml",
         ".github/workflows/release.yml",
     }:
@@ -151,6 +152,7 @@ def self_test() -> None:
     assert job_needed("windows", ["scripts/test-windows-zip.ps1"])
     assert job_needed("windows", ["scripts/test-windows-services.ps1"])
     assert job_needed("windows", ["scripts/test-windows-setup.ps1"])
+    assert job_needed("windows", ["scripts/test-windows-update.ps1"])
     assert job_needed("windows", ["crates/setup/src/lib.rs"])
     assert job_needed("windows", ["crates/winsvc/src/sys.rs"])
     assert job_needed("windows", ["crates/core-api/src/addons/runtime.rs"])

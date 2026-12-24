@@ -17,6 +17,9 @@ esi-engine = { path = "../esi-engine" }
 sovrel-addon = { path = "../addon-kit" }
 # The questions, secrets and texts `sovrel setup` shares with the installer image.
 sovrel-setup = { path = "../setup" }
+# `sovrel update`: the release signature check, and the backup crate's Discord notice.
+sovrel-release-verify = { path = "../release-verify" }
+sovrel-backup = { path = "../backup" }
 aes-gcm.workspace = true
 argon2.workspace = true
 axum.workspace = true
@@ -64,15 +67,12 @@ semver.workspace = true
 toml.workspace = true
 
 [target.'cfg(windows)'.dependencies]
-# `sovrel serve --service` and `sovrel service install|remove`: the Windows services.
+# The Windows services: `sovrel serve --service`, `sovrel service`, and setup and updates.
 sovrel-winsvc = { path = "../winsvc" }
 
 [target.'cfg(unix)'.dependencies]
 # `sovrel setup` and `sovrel doctor` on a Linux host: geteuid and statvfs.
 libc = "0.2"
-# `sovrel update` on Linux: the release signature check, and the backup crate's Discord notice.
-sovrel-release-verify = { path = "../release-verify" }
-sovrel-backup = { path = "../backup" }
 
 [dev-dependencies]
 # Paused clocks for timing tests (buyback pricing deadline).

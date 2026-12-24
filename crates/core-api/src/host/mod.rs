@@ -2,25 +2,36 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 //! Sovrel on a Linux or Windows host without Docker (docs/design/bare-metal.md): `sovrel setup`
-//! installs it as a service, and `sovrel doctor` checks the install. On Linux, `update`,
-//! `rollback`, `restore`, `status`, `logs` and `upgrade postgres` operate it.
+//! installs it as a service, `sovrel doctor` checks the install, and `update`, `rollback`,
+//! `restore`, `status`, `logs`, `components` and `upgrade postgres` operate it.
 
 // Shared by Linux and Windows. macOS runs Sovrel in Docker; it compiles the Linux side.
 pub mod check;
 pub mod cmd;
 pub mod flow;
+pub mod ops;
+pub mod pgmove;
+pub mod release;
 pub mod site;
+pub mod update;
 pub mod web;
 
+// The same names on both systems: what setup needs, what operating needs, PostgreSQL's servers.
 #[cfg(unix)]
-use setup as platform;
+use {osunix as os, pgupgrade as pg, setup as platform};
 #[cfg(windows)]
-use win as platform;
+use {win as platform, winops as os, winpg as pg};
 
 #[cfg(windows)]
 pub mod win;
 #[cfg(windows)]
+pub mod wincomp;
+#[cfg(windows)]
 pub mod windoctor;
+#[cfg(windows)]
+pub mod winops;
+#[cfg(windows)]
+pub mod winpg;
 #[cfg(any(windows, test))]
 pub mod winrender;
 
@@ -28,21 +39,17 @@ pub mod winrender;
 #[cfg(unix)]
 pub mod doctor;
 #[cfg(unix)]
-pub mod ops;
+pub mod osunix;
 #[cfg(unix)]
 pub mod pgp;
 #[cfg(unix)]
 pub mod pgupgrade;
-#[cfg(unix)]
-pub mod release;
 #[cfg(unix)]
 pub mod render;
 #[cfg(unix)]
 pub mod setup;
 #[cfg(unix)]
 pub mod sys;
-#[cfg(unix)]
-pub mod update;
 
 /// `sovrel setup …`
 pub fn setup_main(args: &[String]) -> i32 {
@@ -54,34 +61,24 @@ pub fn doctor_main(args: &[String]) -> i32 {
     check::main(args)
 }
 
-/// `sovrel update | rollback | restore | status | logs | upgrade …`
+/// `sovrel update | rollback | restore | status | logs | components | upgrade …`
 pub fn operate_main(command: &str, args: &[String]) -> i32 {
-    #[cfg(unix)]
+    let help = args.iter().any(|a| a == "-h" || a == "--help");
+    if matches!(command, "update" | "rollback" | "restore" | "components")
+        && !help
+        && let Err(e) = pgmove::guard()
     {
-        let help = args.iter().any(|a| a == "-h" || a == "--help");
-        if matches!(command, "update" | "rollback" | "restore")
-            && !help
-            && let Err(e) = pgupgrade::guard()
-        {
-            eprintln!("sovrel: {e}");
-            return 1;
-        }
-        match command {
-            "upgrade" => pgupgrade::main(args),
-            "update" => update::update_main(args),
-            "rollback" => update::rollback_main(args),
-            "restore" => update::restore_main(args),
-            "status" => update::status_main(args),
-            _ => update::logs_main(args),
-        }
+        eprintln!("sovrel: {e}");
+        return 1;
     }
-    #[cfg(not(unix))]
-    {
-        let _ = args;
-        eprintln!(
-            "sovrel {command} operates a Linux install; for Docker, use the installer image's {command}"
-        );
-        2
+    match command {
+        "upgrade" => pgmove::main(args),
+        "update" => update::update_main(args),
+        "rollback" => update::rollback_main(args),
+        "restore" => update::restore_main(args),
+        "status" => update::status_main(args),
+        "components" => os::components_main(args),
+        _ => os::logs_main(args),
     }
 }
 

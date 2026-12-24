@@ -217,7 +217,7 @@ sovrel setup: install Sovrel on this Linux host as a service, or repair an insta
 ";
 
 pub fn guard() -> Res<()> {
-    super::pgupgrade::guard()
+    super::pgmove::guard()
 }
 
 pub fn doctor() -> Vec<super::check::Check> {

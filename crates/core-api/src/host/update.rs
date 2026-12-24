@@ -1,13 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Thrainkrilleve
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! Operating a Linux install (docs/design/bare-metal.md, "`sovrel update`", "Rollback",
+//! Operating a bare-metal install (docs/design/bare-metal.md, "`sovrel update`", "Rollback",
 //! "Automatic updates"): `update`, `update policy`, `update auto`, `rollback`, `restore`,
 //! `status` and `logs`.
 //!
 //! An update stages the new release next to the running one, backs up, takes a rollback copy,
-//! stops Sovrel, migrates with the new binary, switches `current`, has the new binary write its
-//! unit files, and starts it. If anything fails it puts the database and the release back in the
+//! stops Sovrel, migrates with the new binary, switches `current`, has the new binary register its
+//! services, and starts it. If anything fails it puts the database and the release back in the
 //! same run. The rules match the installer image's, and so does the record the IT page reads.
 
 use std::io::{BufRead as _, IsTerminal as _, Write as _};
@@ -17,11 +17,13 @@ use std::time::Duration;
 
 use sovrel_setup::updates::{self, LastUpdate, Policy};
 
+use super::check::{Check, ok, warn};
+use super::cmd::Res;
 use super::flow::Out;
 use super::ops;
+use super::os;
+use super::pgmove;
 use super::release;
-use super::render as r;
-use super::sys::{self, Res};
 
 /// How long the new release has to become healthy.
 const HEALTHY_WITHIN: Duration = Duration::from_secs(180);
@@ -71,7 +73,7 @@ fn say(out: &Out, s: impl AsRef<str>) {
 }
 
 /// Asks yes or no in the terminal. Without one, no.
-fn confirm(question: &str) -> bool {
+pub fn confirm(question: &str) -> bool {
     if !std::io::stdin().is_terminal() {
         return false;
     }
@@ -107,8 +109,8 @@ fn flags(args: &[String]) -> Res<Flags> {
                 f.key_file = Some(PathBuf::from(it.next().ok_or("--key-file needs a file")?))
             }
             "--window" => f.window = Some(it.next().ok_or("--window needs HH:MM-HH:MM")?.clone()),
-            // Read by update_main: the run the timer started, in the new release.
-            "--auto" => {}
+            // Read by update_main: the run the schedule started, and the one it hands over to.
+            "--auto" | "--scheduled" => {}
             s if s.starts_with('-') => return Err(format!("unknown option {s}")),
             s => f.words.push(s.to_string()),
         }
@@ -135,7 +137,7 @@ pub fn update_main(args: &[String]) -> i32 {
         .iter()
         .any(|a| a == "-h" || a == "--help" || a == "help")
     {
-        print!("{UPDATE_HELP}");
+        print!("{}", os::words(UPDATE_HELP));
         return 0;
     }
     let out = Out::default();
@@ -144,7 +146,12 @@ pub fn update_main(args: &[String]) -> i32 {
         let auto = args.iter().any(|a| a == "--auto");
         match f.words.first().map(String::as_str) {
             Some("policy") => policy(&f, &out).map(|_| 0),
-            Some("auto") => auto_launch(&out),
+            Some("auto") => {
+                if args.iter().any(|a| a == "--scheduled") {
+                    os::scheduled_output()?;
+                }
+                auto_launch(&out)
+            }
             Some(v) if f.words.len() == 1 => update(Some(v), &f, auto, &out),
             None => update(None, &f, auto, &out),
             Some(_) => Err("usage: sovrel update [VERSION] [--yes] [--check]".into()),
@@ -212,6 +219,8 @@ fn update(want: Option<&str>, f: &Flags, auto: bool, out: &Out) -> Res<i32> {
         return Ok(3);
     }
 
+    // Before anything stops: putting the database back needs it.
+    os::superuser_ready()?;
     let port = ops::pg_port()?;
     say(out, "Backing up");
     let backup = ops::backup_now(out)?;
@@ -242,23 +251,23 @@ fn update(want: Option<&str>, f: &Flags, auto: bool, out: &Out) -> Res<i32> {
             let changed_db = ops::migrations(port).map(|m| m != before).unwrap_or(true);
             if changed_db {
                 copy.restore(port, out).map_err(|e2| {
-                    format!("the update failed ({e}), and so did restoring the database: {e2}. The backup taken before it is in {}.", r::BACKUPS)
+                    format!("the update failed ({e}), and so did restoring the database: {e2}. The backup taken before it is in {}.", os::backups_dir().display())
                 })?;
                 say(out, "    the database is back as it was");
             } else {
                 say(out, "    no migrations ran, so the database stays as it is");
             }
             release::point_current(&current)?;
-            if let Err(u) = ops::write_units(&current) {
+            if let Err(u) = os::register(&current) {
                 say(
                     out,
-                    format!("    warning: {current} didn't write its unit files: {u}"),
+                    format!("    warning: {current} didn't register its services: {u}"),
                 );
             }
-            sys::systemctl(&["daemon-reload"])?;
             ops::start(HEALTHY_WITHIN).map_err(|e2| {
                 format!("the update failed ({e}), and {current} didn't start again either: {e2}")
             })?;
+            os::restart_others();
             say(
                 out,
                 format!(
@@ -297,6 +306,10 @@ fn update(want: Option<&str>, f: &Flags, auto: bool, out: &Out) -> Res<i32> {
                 format!("    removed old releases: {}", gone.join(", ")),
             );
         }
+        // The new release knows which PostgreSQL, Caddy and cloudflared it was tested with.
+        if !os::update_components(&target, out) {
+            return Ok(1);
+        }
     }
     Ok(code)
 }
@@ -312,14 +325,10 @@ fn apply(target: &str, port: u16, out: &Out) -> Res<()> {
     }
     say(out, format!("Switching to {target}"));
     release::point_current(target)?;
-    ops::write_units(target)?;
-    sys::systemctl(&["daemon-reload"])?;
+    os::register(target)?;
     say(out, "Starting Sovrel");
     ops::start(HEALTHY_WITHIN)?;
-    let _ = sys::systemctl(&["try-restart", "sovrel-backup.timer"]);
-    if sys::unit_enabled("sovrel-cloudflared.service") {
-        let _ = sys::systemctl(&["try-restart", "sovrel-cloudflared.service"]);
-    }
+    os::restart_others();
     Ok(())
 }
 
@@ -333,8 +342,8 @@ struct SavedPolicy {
     window: Option<String>,
 }
 
-fn saved_policy() -> (Policy, Option<(u32, u32)>) {
-    let s: SavedPolicy = std::fs::read_to_string(ops::POLICY)
+pub fn saved_policy() -> (Policy, Option<(u32, u32)>) {
+    let s: SavedPolicy = std::fs::read_to_string(ops::policy_file())
         .ok()
         .and_then(|t| serde_json::from_str(&t).ok())
         .unwrap_or_default();
@@ -342,38 +351,6 @@ fn saved_policy() -> (Policy, Option<(u32, u32)>) {
         Policy::parse(&s.policy).unwrap_or(Policy::Off),
         s.window.as_deref().and_then(updates::parse_window),
     )
-}
-
-const UPDATE_SERVICE: &str = "sovrel-update.service";
-const UPDATE_TIMER: &str = "sovrel-update.timer";
-
-fn update_service() -> String {
-    format!(
-        "# Written by `sovrel update policy`. Runs the automatic update check.\n\
-         [Unit]\n\
-         Description=Sovrel automatic update\n\
-         After=network-online.target postgresql.service\n\
-         Wants=network-online.target\n\
-         \n\
-         [Service]\n\
-         Type=oneshot\n\
-         ExecStart={}/current/sovrel update auto\n",
-        r::PREFIX
-    )
-}
-
-fn update_timer() -> &'static str {
-    "# Written by `sovrel update policy`. Hourly; the policy's window decides whether it updates.\n\
-     [Unit]\n\
-     Description=Hourly Sovrel update check\n\
-     \n\
-     [Timer]\n\
-     OnCalendar=hourly\n\
-     RandomizedDelaySec=15min\n\
-     Persistent=true\n\
-     \n\
-     [Install]\n\
-     WantedBy=timers.target\n"
 }
 
 /// `update policy off|patch|all [--window HH:MM-HH:MM]`.
@@ -409,26 +386,8 @@ fn policy(f: &Flags, out: &Out) -> Res<()> {
         window: f.window.clone(),
     };
     let text = serde_json::to_string_pretty(&saved).map_err(|e| e.to_string())?;
-    sys::write_file(ops::POLICY, text.as_bytes(), "root", "root", 0o600, true)?;
-    if p == Policy::Off {
-        let _ = sys::systemctl(&["disable", "--now", UPDATE_TIMER]);
-    } else {
-        for (name, text) in [
-            (UPDATE_SERVICE, update_service()),
-            (UPDATE_TIMER, update_timer().to_string()),
-        ] {
-            sys::write_file(
-                &format!("{}/{name}", r::UNITS),
-                text.as_bytes(),
-                "root",
-                "root",
-                0o644,
-                true,
-            )?;
-        }
-        sys::systemctl(&["daemon-reload"])?;
-        sys::systemctl(&["enable", "--now", UPDATE_TIMER])?;
-    }
+    os::write_private(&ops::policy_file(), text.as_bytes())?;
+    os::schedule(p != Policy::Off)?;
     if let Ok(port) = ops::pg_port() {
         let _ = ops::put_status(
             port,
@@ -440,7 +399,7 @@ fn policy(f: &Flags, out: &Out) -> Res<()> {
         match p {
             Policy::Off => "Automatic updates are off.".to_string(),
             _ => format!(
-                "Automatic updates: {}{}. An hourly timer ({UPDATE_TIMER}) checks.{}",
+                "Automatic updates: {}{}. Checked by {}.{}",
                 if p == Policy::Patch {
                     "patch releases only (such as 0.7.0 to 0.7.1)"
                 } else {
@@ -450,6 +409,7 @@ fn policy(f: &Flags, out: &Out) -> Res<()> {
                     .as_ref()
                     .map(|w| format!(", between {w} UTC"))
                     .unwrap_or_default(),
+                os::SCHEDULE,
                 if ops::hand_update_done() {
                     ""
                 } else {
@@ -488,7 +448,7 @@ fn auto_launch(out: &Out) -> Res<i32> {
     let staged = release::look(None, out)?;
     if staged.version == current {
         say(out, format!("Already on {current}."));
-        return Ok(0);
+        return Ok(i32::from(!os::update_components(&current, out)));
     }
     let (Some(cur), Some(tgt)) = (
         release::semver_of(&current),
@@ -514,7 +474,7 @@ fn auto_launch(out: &Out) -> Res<i32> {
     }
     release::stage(&staged, out)?;
     say(out, format!("Handing over to {}", staged.version));
-    let status = Command::new(release::dir(&staged.version).join("sovrel"))
+    let status = Command::new(release::dir(&staged.version).join(os::EXE))
         .args(["update", &staged.version, "--auto"])
         .status()
         .map_err(|e| e.to_string())?;
@@ -530,7 +490,7 @@ pub fn rollback_main(args: &[String]) -> i32 {
         .iter()
         .any(|a| a == "-h" || a == "--help" || a == "help")
     {
-        print!("{ROLLBACK_HELP}");
+        print!("{}", os::words(ROLLBACK_HELP));
         return 0;
     }
     let out = Out::default();
@@ -567,11 +527,11 @@ fn rollback_plan() -> Res<RollbackPlan> {
             last.to
         ));
     }
-    if !release::dir(&last.from).join("sovrel").is_file() {
+    if !release::dir(&last.from).join(os::EXE).is_file() {
         return Err(format!(
             "{} is no longer in {}: install it again with sovrel update {}",
             last.from,
-            release::RELEASES_DIR,
+            os::releases_dir().display(),
             last.from
         ));
     }
@@ -586,7 +546,7 @@ fn rollback_plan() -> Res<RollbackPlan> {
                 .ok_or_else(|| {
                     format!(
                         "{name}, the backup taken before the update, is no longer in {}",
-                        r::BACKUPS
+                        os::backups_dir().display()
                     )
                 })?,
         )
@@ -596,56 +556,43 @@ fn rollback_plan() -> Res<RollbackPlan> {
     Ok(RollbackPlan { last, restore })
 }
 
-/// The backup secret key for an encrypted backup: the file given, or pasted in the terminal
-/// into a file only root can read, in memory-backed storage.
-struct Key(PathBuf, bool);
-
-impl Drop for Key {
-    fn drop(&mut self) {
-        if self.1 {
-            let _ = std::fs::remove_file(&self.0);
+/// The backup secret key for an encrypted backup: from the file given, or pasted in the
+/// terminal. It stays in memory.
+fn backup_key(given: Option<&PathBuf>) -> Res<String> {
+    let text = match given {
+        Some(p) => std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))?,
+        None => {
+            if !std::io::stdin().is_terminal() {
+                return Err(
+                    "the backup is encrypted: give the backup secret key with --key-file".into(),
+                );
+            }
+            print!(
+                "The backup secret key (AGE-SECRET-KEY-…), from the file age-keygen wrote at setup: "
+            );
+            let _ = std::io::stdout().flush();
+            let mut line = String::new();
+            let _ = std::io::stdin().lock().read_line(&mut line);
+            line
         }
-    }
+    };
+    secret_key(&text).ok_or_else(|| match given {
+        Some(p) => format!("{} has no age secret key", p.display()),
+        None => "that isn't an age secret key".into(),
+    })
 }
 
-fn backup_key(given: Option<&PathBuf>) -> Res<Key> {
-    if let Some(p) = given {
-        let text = std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()))?;
-        if !text.contains("AGE-SECRET-KEY-") {
-            return Err(format!("{} has no age secret key", p.display()));
-        }
-        return Ok(Key(p.clone(), false));
-    }
-    if !std::io::stdin().is_terminal() {
-        return Err("the backup is encrypted: give the backup secret key with --key-file".into());
-    }
-    print!("The backup secret key (AGE-SECRET-KEY-…), from the file age-keygen wrote at setup: ");
-    let _ = std::io::stdout().flush();
-    let mut line = String::new();
-    let _ = std::io::stdin().lock().read_line(&mut line);
-    let key = line.trim();
-    if !key.starts_with("AGE-SECRET-KEY-")
-        || !key
-            .chars()
-            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '-')
-    {
-        return Err("that isn't an age secret key".into());
-    }
-    let dir = if std::path::Path::new("/dev/shm").is_dir() {
-        "/dev/shm"
-    } else {
-        r::STATE
-    };
-    let path = PathBuf::from(format!("{dir}/sovrel-key-{}", std::process::id()));
-    sys::write_file(
-        &path.to_string_lossy(),
-        format!("{key}\n").as_bytes(),
-        "root",
-        "root",
-        0o600,
-        true,
-    )?;
-    Ok(Key(path, true))
+/// The first age secret key in a key file, or in a pasted line.
+fn secret_key(text: &str) -> Option<String> {
+    text.trim_start_matches('\u{feff}')
+        .lines()
+        .map(str::trim)
+        .find(|l| {
+            l.starts_with("AGE-SECRET-KEY-")
+                && l.chars()
+                    .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '-')
+        })
+        .map(str::to_string)
 }
 
 fn rollback(f: &Flags, out: &Out) -> Res<i32> {
@@ -688,36 +635,30 @@ fn rollback(f: &Flags, out: &Out) -> Res<i32> {
     }
     let port = ops::pg_port()?;
     if let Some(b) = &plan.restore {
+        os::superuser_ready()?;
         say(out, "Backing up the database as it is now");
         ops::backup_now(out)?;
         ops::stop()?;
         say(out, format!("Restoring {}", b.name));
-        ops::restore_dump(
-            &PathBuf::from(r::BACKUPS).join(&b.name),
-            key.as_ref().map(|k| k.0.as_path()),
-            port,
-            out,
-        )?;
+        ops::restore_dump(&os::backups_dir().join(&b.name), key.as_deref(), port, out)?;
     } else {
         ops::stop()?;
     }
     say(out, format!("Switching to {}", last.from));
     release::point_current(&last.from)?;
-    if let Err(e) = ops::write_units(&last.from) {
+    if let Err(e) = os::register(&last.from) {
         say(
             out,
             format!(
-                "    warning: {} didn't write its unit files: {e}",
+                "    warning: {} didn't register its services: {e}",
                 last.from
             ),
         );
     }
-    sys::systemctl(&["daemon-reload"])?;
     if let Err(e) = ops::start(HEALTHY_WITHIN) {
         // Back to the release the update left; it migrates nothing it doesn't know.
         release::point_current(&last.to)?;
-        let _ = ops::write_units(&last.to);
-        let _ = sys::systemctl(&["daemon-reload"]);
+        let _ = os::register(&last.to);
         let again = if plan.restore.is_some() {
             ops::migrate(&last.to, port).and_then(|_| ops::start(HEALTHY_WITHIN))
         } else {
@@ -735,6 +676,7 @@ fn rollback(f: &Flags, out: &Out) -> Res<i32> {
             ),
         });
     }
+    os::restart_others();
     let mut rec = last.clone();
     rec.undone_at = Some(updates::now_utc());
     rec.result = "undone".into();
@@ -757,7 +699,7 @@ pub fn restore_main(args: &[String]) -> i32 {
         .iter()
         .any(|a| a == "-h" || a == "--help" || a == "help")
     {
-        print!("{RESTORE_HELP}");
+        print!("{}", os::words(RESTORE_HELP));
         return 0;
     }
     let out = Out::default();
@@ -777,7 +719,10 @@ fn restore(f: &Flags, out: &Out) -> Res<i32> {
     let Some(name) = f.words.first() else {
         let list = ops::backups();
         if list.is_empty() {
-            say(out, format!("No backups in {}.", r::BACKUPS));
+            say(
+                out,
+                format!("No backups in {}.", os::backups_dir().display()),
+            );
         }
         for b in list {
             say(
@@ -800,7 +745,7 @@ fn restore(f: &Flags, out: &Out) -> Res<i32> {
     let b = ops::backups()
         .into_iter()
         .find(|b| &b.name == name)
-        .ok_or_else(|| format!("{name} isn't in {}", r::BACKUPS))?;
+        .ok_or_else(|| format!("{name} isn't in {}", os::backups_dir().display()))?;
     say(
         out,
         format!(
@@ -820,16 +765,12 @@ fn restore(f: &Flags, out: &Out) -> Res<i32> {
         say(out, "Nothing changed.");
         return Ok(3);
     }
+    os::superuser_ready()?;
     let port = ops::pg_port()?;
     say(out, "Backing up the database as it is now");
     ops::backup_now(out)?;
     ops::stop()?;
-    let restored = ops::restore_dump(
-        &PathBuf::from(r::BACKUPS).join(&b.name),
-        key.as_ref().map(|k| k.0.as_path()),
-        port,
-        out,
-    );
+    let restored = ops::restore_dump(&os::backups_dir().join(&b.name), key.as_deref(), port, out);
     // A backup from an older release may be behind this one's schema.
     let current = release::current().unwrap_or_default();
     let started = restored
@@ -849,29 +790,14 @@ fn restore(f: &Flags, out: &Out) -> Res<i32> {
 }
 
 // ---------------------------------------------------------------------------------------------
-// status and logs
+// status
 // ---------------------------------------------------------------------------------------------
 
 pub fn status_main(args: &[String]) -> i32 {
     let json = args.iter().any(|a| a == "--json");
-    let units = [
-        "sovrel.service",
-        "sovrel-backup.timer",
-        "sovrel-cloudflared.service",
-        UPDATE_TIMER,
-        "caddy.service",
-    ];
-    let units: Vec<(String, String)> = units
-        .iter()
-        .filter(|u| sys::unit_enabled(u) || sys::unit_active(u))
-        .map(|u| {
-            let state = sys::run(Command::new("systemctl").args(["is-active", u]))
-                .unwrap_or_else(|e| e.lines().last().unwrap_or("unknown").to_string());
-            (u.to_string(), state.trim().to_string())
-        })
-        .collect();
+    let units = os::services();
     let current = release::current();
-    let healthy = sys::healthy(ops::local_port());
+    let healthy = super::cmd::healthy(ops::local_port());
     let newest = ops::backups().into_iter().next();
     let last = ops::load_record();
     let (p, w) = saved_policy();
@@ -884,7 +810,7 @@ pub fn status_main(args: &[String]) -> i32 {
             "newest_backup": newest.as_ref().map(|b| &b.name),
             "last_update": last,
             "policy": p.name(),
-            "postgres": super::pgupgrade::summary(),
+            "postgres": pgmove::summary(),
             "window": w.map(|(a, b)| format!("{:02}:{:02}-{:02}:{:02}", a / 60, a % 60, b / 60, b % 60)),
         });
         println!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
@@ -909,51 +835,46 @@ pub fn status_main(args: &[String]) -> i32 {
         );
     }
     println!("  automatic updates           {}", p.name());
-    if let Some(pg) = super::pgupgrade::summary() {
+    if let Some(pg) = pgmove::summary() {
         println!("  postgres                    {pg}");
     }
     if healthy { 0 } else { 1 }
 }
 
-pub fn logs_main(args: &[String]) -> i32 {
-    let mut c = Command::new("journalctl");
-    c.arg("--no-pager");
-    let mut unit = "sovrel.service";
-    let mut lines = "200".to_string();
-    let mut it = args.iter();
-    while let Some(a) = it.next() {
-        match a.as_str() {
-            "-f" | "--follow" => {
-                c.arg("-f");
-            }
-            "-n" | "--lines" => lines = it.next().cloned().unwrap_or(lines),
-            "--backup" => unit = "sovrel-backup.service",
-            "--update" => unit = UPDATE_SERVICE,
-            "--tunnel" => unit = "sovrel-cloudflared.service",
-            "--caddy" => unit = "caddy.service",
-            "-h" | "--help" => {
-                println!(
-                    "sovrel logs [-f] [-n LINES] [--backup | --update | --tunnel | --caddy]: Sovrel's log (journalctl)"
-                );
-                return 0;
-            }
-            other => {
-                eprintln!("sovrel logs: unknown option {other}");
-                return 2;
-            }
-        }
+/// For `sovrel doctor`: the releases, the last update, and automatic updates.
+pub fn checks(v: &mut Vec<Check>) {
+    let releases = release::on_disk();
+    ok(v, format!("releases on disk: {}", releases.join(", ")));
+    match ops::load_record() {
+        Some(l) if l.result == "rolled back" => warn(
+            v,
+            format!(
+                "last update: {} → {} failed and was rolled back at {}: {}",
+                l.from, l.to, l.at, l.message
+            ),
+        ),
+        Some(l) => ok(
+            v,
+            format!(
+                "last update: {} → {}, {} ({}, {})",
+                l.from, l.to, l.result, l.by, l.at
+            ),
+        ),
+        None => {}
     }
-    if !lines.bytes().all(|b| b.is_ascii_digit()) {
-        eprintln!("sovrel logs: -n takes a number");
-        return 2;
-    }
-    c.args(["-u", unit, "-n", &lines]);
-    match c.status() {
-        Ok(s) => s.code().unwrap_or(1),
-        Err(e) => {
-            eprintln!("sovrel logs: journalctl: {e}");
-            1
-        }
+    let policy = saved_policy().0;
+    let (p, unit) = (policy.name(), os::SCHEDULE_NAME);
+    match (policy == Policy::Off, os::scheduled()) {
+        (true, false) => ok(v, "automatic updates: off"),
+        (true, true) => warn(
+            v,
+            format!("automatic updates: off, but {unit} is on (sovrel update policy off)"),
+        ),
+        (false, true) => ok(v, format!("automatic updates: {p}")),
+        (false, false) => warn(
+            v,
+            format!("automatic updates: {p}, but {unit} isn't on (sovrel update policy {p})"),
+        ),
     }
 }
 
@@ -980,9 +901,13 @@ mod tests {
     }
 
     #[test]
-    fn units_name_the_current_release() {
-        assert!(update_service().contains("ExecStart=/opt/sovrel/current/sovrel update auto\n"));
-        assert!(update_timer().contains("OnCalendar=hourly\n"));
+    fn keys_from_files_and_pastes() {
+        let key = "AGE-SECRET-KEY-PQ-1AAA";
+        let file = format!("\u{feff}# created: today\r\n# public key: age1pq1x\r\n{key}\r\n");
+        assert_eq!(secret_key(&file).as_deref(), Some(key));
+        assert_eq!(secret_key(&format!("  {key}\n")).as_deref(), Some(key));
+        assert_eq!(secret_key("age1pq1x"), None);
+        assert_eq!(secret_key("AGE-SECRET-KEY-1 $(x)"), None);
     }
 
     #[test]

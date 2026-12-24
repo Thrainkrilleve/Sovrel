@@ -237,11 +237,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 | "status"
                 | "logs"
                 | "upgrade"
+                | "components"
                 | "service"
         )
     {
         eprintln!(
-            "sovrel: unknown command {other}. Commands: serve (the default), setup, doctor, update, rollback, restore, status, logs, upgrade, service, migrate, admin, superadmin, mfa-reset, addon, --health, --version"
+            "sovrel: unknown command {other}. Commands: serve (the default), setup, doctor, update, rollback, restore, status, logs, upgrade, components, service, migrate, admin, superadmin, mfa-reset, addon, --health, --version"
         );
         std::process::exit(2);
     }
@@ -260,10 +261,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let args: Vec<String> = std::env::args().skip(2).collect();
         std::process::exit(host::setup_main(&args));
     }
-    if let Some(cmd @ ("update" | "rollback" | "restore" | "status" | "logs" | "upgrade")) =
-        std::env::args().nth(1).as_deref()
+    if let Some(
+        cmd @ ("update" | "rollback" | "restore" | "status" | "logs" | "upgrade" | "components"),
+    ) = std::env::args().nth(1).as_deref()
     {
-        // Operating a Linux install: updates, rollback, restore, status, logs, PostgreSQL upgrades.
+        // Operating a bare-metal install: updates, rollback, restore, PostgreSQL upgrades.
         let args: Vec<String> = std::env::args().skip(2).collect();
         std::process::exit(host::operate_main(cmd, &args));
     }
@@ -343,10 +345,13 @@ fn windows_service() -> ! {
 fn service_cli(args: &[String]) -> i32 {
     #[cfg(windows)]
     {
-        let usage = "usage: sovrel service install | remove\n  install  create C:\\ProgramData\\Sovrel with its permissions and register the Sovrel and\n           SovrelBackup services to run current\\ (doesn't start them)\n  remove   stop and remove Sovrel's services and firewall rules; C:\\ProgramData\\Sovrel and\n           PostgreSQL are kept";
+        let usage = "usage: sovrel service install | remove\n  install  create C:\\ProgramData\\Sovrel with its permissions and register the Sovrel and\n           SovrelBackup services to run current\\ (doesn't start them)\n  remove   stop and remove Sovrel's services, scheduled task and firewall rules; C:\\ProgramData\\Sovrel and\n           PostgreSQL are kept";
         let done = match args.first().map(String::as_str) {
             Some("install") => host::win::programs().and_then(|dir| sovrel_winsvc::install(&dir)),
             Some("remove") => sovrel_winsvc::remove().map(|mut lines| {
+                if let Err(e) = host::winops::schedule(false) {
+                    lines.push(format!("the hourly update check: {e}"));
+                }
                 for rule in host::win::remove_firewall_rules() {
                     lines.push(format!("firewall rule {rule}: removed"));
                 }
