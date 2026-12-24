@@ -205,8 +205,11 @@ fn parse_version(v: &str) -> Option<(u64, u64, u64)> {
 }
 
 fn is_newer(latest: &str, current: &str) -> bool {
-    match (parse_version(latest), parse_version(current)) {
-        (Some(l), Some(c)) => l > c,
+    // The running one may be a test release (0.7.0-rc.1), which is older than 0.7.0. Only a plain
+    // release is ever offered.
+    let l = parse_version(latest).map(|(a, b, c)| semver::Version::new(a, b, c));
+    match (l, semver::Version::parse(current)) {
+        (Some(l), Ok(c)) => l > c,
         _ => false,
     }
 }
@@ -232,6 +235,8 @@ mod tests {
         assert!(!is_newer("0.2.0", "0.2.1"));
         assert!(!is_newer("0.3.0-rc1", "0.2.1"));
         assert!(!is_newer("0.3", "0.2.1"));
+        assert!(is_newer("0.7.0", "0.7.0-rc.1"));
+        assert!(!is_newer("0.6.8", "0.7.0-rc.1"));
     }
 
     #[test]
