@@ -74,7 +74,7 @@ and `docker compose exec backup backup.sh health` prints the reason.
 
 ## Schedule, retention, and names that are kept forever
 
-The service backs up every day at `BACKUP_HOUR` UTC (default 03:00) into `BACKUP_DIR` (default `./backups`), and once at start when no daily backup is newer than a day. Each dump is read back with `pg_restore --list` before it is encrypted. A failed attempt is retried every hour.
+The service backs up every day at `BACKUP_HOUR` UTC (default 03:00) into `BACKUP_DIR` (default `./backups`), and once at start when no daily backup is newer than a day. Each dump is read back with `pg_restore --list` before it is encrypted. A failed attempt is retried after 30 seconds, then every hour.
 
 `BACKUP_KEEP_DAYS` (default 14) deletes daily backups older than that, after a good run. The newest three daily backups always stay, so a run of failures cannot remove the last good copies.
 

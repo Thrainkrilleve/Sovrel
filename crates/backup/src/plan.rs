@@ -127,6 +127,12 @@ pub fn until_next(now_secs: u64, hour: u32) -> u64 {
     if wait == 0 { day } else { wait }
 }
 
+/// Seconds until the next try after this many failures in a row. The first is tried again soon:
+/// on a new install the first backup can meet the database while its tables are being made.
+pub fn retry_after(failures: u32) -> u64 {
+    if failures <= 1 { 30 } else { 3600 }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -215,5 +221,8 @@ mod tests {
         assert_eq!(until_next(0, 3), 3 * 3600);
         assert_eq!(until_next(3 * 3600, 3), 86_400);
         assert_eq!(until_next(4 * 3600, 3), 23 * 3600);
+        assert_eq!(retry_after(1), 30);
+        assert_eq!(retry_after(2), 3600);
+        assert_eq!(retry_after(9), 3600);
     }
 }

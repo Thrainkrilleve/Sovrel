@@ -31,8 +31,9 @@ use windows_sys::Win32::Security::Authorization::{
 };
 use windows_sys::Win32::Security::{
     ACL, CheckTokenMembership, DACL_SECURITY_INFORMATION, GetSecurityDescriptorDacl,
-    PROTECTED_DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID,
-    SUB_CONTAINERS_AND_OBJECTS_INHERIT,
+    GetTokenInformation, LookupAccountSidW, PROTECTED_DACL_SECURITY_INFORMATION,
+    PSECURITY_DESCRIPTOR, PSID, SUB_CONTAINERS_AND_OBJECTS_INHERIT, TOKEN_QUERY, TOKEN_USER,
+    TokenUser,
 };
 use windows_sys::Win32::Storage::FileSystem::{
     FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
@@ -58,7 +59,8 @@ use windows_sys::Win32::System::Services::{
 };
 use windows_sys::Win32::System::SystemServices::IO_REPARSE_TAG_MOUNT_POINT;
 use windows_sys::Win32::System::Threading::{
-    GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+    GetCurrentProcess, GetExitCodeProcess, OpenProcess, OpenProcessToken,
+    PROCESS_QUERY_LIMITED_INFORMATION,
 };
 
 use crate::{
@@ -1126,6 +1128,58 @@ pub fn is_admin() -> bool {
     }
 }
 
+/// The account this process runs as: its domain (the computer's name for a local account) and
+/// its name. From Windows itself: `USERDOMAIN` is `WORKGROUP` over SSH, which is no account.
+pub fn account() -> Option<(String, String)> {
+    let mut token = std::ptr::null_mut();
+    // SAFETY: a valid out pointer; the token is closed below.
+    if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) } == 0 {
+        return None;
+    }
+    // A TOKEN_USER with its SID behind it (68 bytes at most), in u64s so it is aligned.
+    let mut user = [0u64; 32];
+    let mut len = 0;
+    // SAFETY: the buffer is as long as the size given, and the token is open.
+    let ok = unsafe {
+        let ok = GetTokenInformation(
+            token,
+            TokenUser,
+            user.as_mut_ptr().cast(),
+            std::mem::size_of_val(&user) as u32,
+            &mut len,
+        );
+        CloseHandle(token);
+        ok
+    };
+    if ok == 0 {
+        return None;
+    }
+    let (mut name, mut domain) = ([0u16; 257], [0u16; 257]);
+    let (mut name_len, mut domain_len) = (name.len() as u32, domain.len() as u32);
+    let mut kind = 0;
+    // SAFETY: Windows filled the buffer with a TOKEN_USER whose SID points into it, and the
+    // lengths are the buffers' own.
+    let ok = unsafe {
+        let sid = (*user.as_ptr().cast::<TOKEN_USER>()).User.Sid;
+        LookupAccountSidW(
+            std::ptr::null(),
+            sid,
+            name.as_mut_ptr(),
+            &mut name_len,
+            domain.as_mut_ptr(),
+            &mut domain_len,
+            &mut kind,
+        )
+    };
+    // On success the lengths don't count the closing NUL.
+    (ok != 0).then(|| {
+        (
+            String::from_utf16_lossy(&domain[..domain_len as usize]),
+            String::from_utf16_lossy(&name[..name_len as usize]),
+        )
+    })
+}
+
 /// Free space for this user on the volume that holds `path`, which must exist.
 pub fn free_bytes(path: &Path) -> Option<u64> {
     let p = wide(&path.display().to_string());
@@ -1372,6 +1426,8 @@ mod tests {
 
     #[test]
     fn asking_windows() {
+        let (domain, name) = account().unwrap();
+        assert!(!domain.is_empty() && !name.is_empty());
         assert!(process_alive(std::process::id()));
         // Process ids are multiples of four.
         assert!(!process_alive(3_999_999_999));

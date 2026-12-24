@@ -66,7 +66,7 @@ docker run --rm --entrypoint age-keygen ghcr.io/thrainkrilleve/sovrel-backup:<re
 
 ## Schedule, retention, and names that are kept forever
 
-服务在每天 `BACKUP_HOUR` UTC（默认 03:00）把备份写到 `BACKUP_DIR`（默认 `./backups`），并在启动时如果没有一天以内的每日备份就再做一次。转储在加密前用 `pg_restore --list` 读回。失败每小时重试。
+服务在每天 `BACKUP_HOUR` UTC（默认 03:00）把备份写到 `BACKUP_DIR`（默认 `./backups`），并在启动时如果没有一天以内的每日备份就再做一次。转储在加密前用 `pg_restore --list` 读回。失败后 30 秒重试一次，之后每小时重试。
 
 `BACKUP_KEEP_DAYS`（默认 14）在一次成功运行后删除更旧的每日备份。最新的三份始终保留。
 

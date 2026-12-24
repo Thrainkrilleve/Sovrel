@@ -103,6 +103,9 @@ struct Terminal(ColorfulTheme);
 
 impl Ask for Terminal {
     fn ask(&mut self, q: &Question) -> Result<String, String> {
+        if let Some(note) = &q.note {
+            println!("\n{note}\n");
+        }
         if q.secret {
             let mut p = Password::with_theme(&self.0).with_prompt(q.prompt);
             if q.optional {

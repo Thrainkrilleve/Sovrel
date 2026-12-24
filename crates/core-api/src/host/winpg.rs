@@ -384,12 +384,10 @@ pub fn remove(major: u32, out: &Out) -> Res<()> {
     if let Some(pg) = &found {
         out.say(format!("    uninstalling PostgreSQL {major}"));
         stop_server(pg)?;
-        cmd::run(Command::new(base.join("uninstall-postgresql.exe")).args([
-            "--mode",
-            "unattended",
-            "--unattendedmodeui",
-            "none",
-        ]))?;
+        let mut uninstaller = Command::new(base.join("uninstall-postgresql.exe"));
+        uninstaller.args(["--mode", "unattended", "--unattendedmodeui", "none"]);
+        win::as_this_account(&mut uninstaller);
+        cmd::run(&mut uninstaller)?;
         // The uninstaller may hand over to a copy of itself and return at once.
         let deadline = Instant::now() + Duration::from_secs(180);
         while sovrel_winsvc::state(&pg.service).is_some() || Pg::find(major).is_some() {

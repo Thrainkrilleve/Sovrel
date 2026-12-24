@@ -495,7 +495,8 @@ impl Job<'_> {
     }
 
     /// Runs forever: a backup at the hour every day, once at start when the newest daily
-    /// backup is over a day old, and every hour after a failure until one works.
+    /// backup is over a day old, and after a failure again: soon the first time, then
+    /// every hour until one works.
     pub async fn daemon(&self) -> ! {
         let mode = self.mode();
         let off = self.offsite();
@@ -516,13 +517,13 @@ impl Job<'_> {
         if let Offsite::Invalid(why) = &off {
             log(why);
         }
-        let mut failed = false;
-        if !recent_daily(&self.s) {
-            failed = !(wait_for_db() && self.backup().await.is_ok());
+        let mut failures = 0;
+        if !recent_daily(&self.s) && !(wait_for_db() && self.backup().await.is_ok()) {
+            failures = 1;
         }
         loop {
-            let wait = if failed {
-                3600
+            let wait = if failures > 0 {
+                plan::retry_after(failures)
             } else {
                 let now = SystemTime::now()
                     .duration_since(SystemTime::UNIX_EPOCH)
@@ -530,7 +531,11 @@ impl Job<'_> {
                 plan::until_next(now, self.s.hour)
             };
             tokio::time::sleep(Duration::from_secs(wait)).await;
-            failed = !(wait_for_db() && self.backup().await.is_ok());
+            if wait_for_db() && self.backup().await.is_ok() {
+                failures = 0;
+            } else {
+                failures += 1;
+            }
         }
     }
 }
