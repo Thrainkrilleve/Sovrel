@@ -13,6 +13,11 @@ Sovrel работает в Docker. Docker Compose сам запускает Sovr
 также Caddy или `cloudflared`, если ты их выбрал, из репозиториев их разработчиков. Память, диск
 и сеть как ниже, только без Docker. См. [Linux без Docker](Linux.md).
 
+**Windows без Docker (предварительная версия):** Windows Server 2022 или 2025, Windows 11 или
+Windows 10 22H2, на x64. Setup ставит PostgreSQL 18, а также Caddy или `cloudflared`, если ты их
+выбрал. Память и сеть как ниже, только без Docker; держи свободными 20 ГБ на диске. См.
+[Windows без Docker](Windows.md).
+
 | | Минимум | Рекомендуется |
 |---|---|---|
 | ОС | 64-битный Linux с Docker Engine или Docker Desktop; Windows 10/11 с Docker Desktop (WSL 2) | Linux (Debian/Ubuntu LTS) |

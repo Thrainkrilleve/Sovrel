@@ -61,11 +61,13 @@ pub fn doctor_main(args: &[String]) -> i32 {
     check::main(args)
 }
 
-/// `sovrel update | rollback | restore | status | logs | components | upgrade …`
+/// `sovrel update | rollback | restore | backup | status | logs | components | upgrade …`
 pub fn operate_main(command: &str, args: &[String]) -> i32 {
     let help = args.iter().any(|a| a == "-h" || a == "--help");
-    if matches!(command, "update" | "rollback" | "restore" | "components")
-        && !help
+    if matches!(
+        command,
+        "update" | "rollback" | "restore" | "backup" | "components"
+    ) && !help
         && let Err(e) = pgmove::guard()
     {
         eprintln!("sovrel: {e}");
@@ -76,6 +78,7 @@ pub fn operate_main(command: &str, args: &[String]) -> i32 {
         "update" => update::update_main(args),
         "rollback" => update::rollback_main(args),
         "restore" => update::restore_main(args),
+        "backup" => update::backup_main(args),
         "status" => update::status_main(args),
         "components" => os::components_main(args),
         _ => os::logs_main(args),

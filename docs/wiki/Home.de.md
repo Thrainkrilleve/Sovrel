@@ -12,6 +12,7 @@ brauchen nichts davon; sie melden sich einfach mit EVE Online an.
 | Prüfen, ob mein Server Sovrel ausführen kann | [Voraussetzungen](Requirements.md) |
 | Sovrel zum ersten Mal installieren | [Installation](Installation.md) |
 | Unter Linux ohne Docker installieren (Vorschau) | [Linux ohne Docker](Linux.md) |
+| Unter Windows ohne Docker installieren (Vorschau) | [Windows ohne Docker](Windows.md) |
 | Eine Einstellung nachschlagen | [Konfiguration](Configuration.md) |
 | Aktualisieren, sichern, Schlüssel wechseln, Logs lesen | [Betrieb](Operations.md) |
 | Etwas reparieren, das nicht funktioniert | [Fehlerbehebung](Troubleshooting.md) |

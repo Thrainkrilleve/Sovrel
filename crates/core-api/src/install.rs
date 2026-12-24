@@ -3,8 +3,9 @@
 
 //! What kind of install this process runs in, for the IT page, its cheat sheet, the hints in
 //! warnings and telemetry. The Sovrel image sets `SOVREL_INSTALL=docker`; the systemd unit that
-//! `sovrel setup` writes sets `bare-metal`. Anything else (`cargo run`, a hand-made service) is
-//! `other`, and its hints are Docker's, the documented default.
+//! `sovrel setup` writes sets `bare-metal`; the Windows services set `windows`. Anything else
+//! (`cargo run`, a hand-made service) is `other`, and its hints are Docker's, the documented
+//! default.
 
 use serde::Serialize;
 use std::sync::OnceLock;
@@ -13,7 +14,10 @@ use std::sync::OnceLock;
 #[serde(rename_all = "kebab-case")]
 pub enum Install {
     Docker,
+    /// Linux without Docker.
     BareMetal,
+    /// Windows without Docker.
+    Windows,
     Other,
 }
 
@@ -21,6 +25,7 @@ fn parse(v: Option<&str>) -> Install {
     match v.map(str::trim) {
         Some("docker") => Install::Docker,
         Some("bare-metal") => Install::BareMetal,
+        Some("windows") => Install::Windows,
         _ => Install::Other,
     }
 }
@@ -49,7 +54,17 @@ impl Install {
     pub fn admin_cli(self) -> &'static str {
         match self {
             Install::BareMetal => "sudo sovrel admin",
+            Install::Windows => "sovrel admin",
             _ => "core-api admin",
+        }
+    }
+
+    /// The kind in the opt-in usage report. Which system a bare-metal install runs on isn't in
+    /// it: the documented field has three values.
+    pub fn reported(self) -> Install {
+        match self {
+            Install::Windows => Install::BareMetal,
+            other => other,
         }
     }
 
@@ -74,6 +89,30 @@ impl Install {
                      (a repair run) or sudo sovrel update does it."
                 }
                 Hint::Rollback => "sudo sovrel rollback does this.",
+            };
+        }
+        if self == Install::Windows {
+            return match h {
+                Hint::BackupLog => "Check the backup's log: sovrel logs --backup.",
+                Hint::BackupRunning => {
+                    "Check that the backup service is running: Get-Service SovrelBackup."
+                }
+                Hint::Doctor => "Run sovrel doctor, then sovrel update again.",
+                Hint::SovrelLog => "the Sovrel log (sovrel logs, in an administrator PowerShell)",
+                Hint::SuperadminGrant => {
+                    "sovrel superadmin grant \"Your Main Name\" (in an administrator PowerShell)"
+                }
+                Hint::TunnelRestart => {
+                    "cloudflared runs as its own service. Restart it with: Restart-Service SovrelTunnel"
+                }
+                Hint::TunnelStop => {
+                    "The connector is a separate service. Stop it with: Stop-Service SovrelTunnel"
+                }
+                Hint::Migrate => {
+                    "Run the migrations as the schema owner: in an administrator PowerShell, sovrel \
+                     setup (a repair run) or sovrel update does it."
+                }
+                Hint::Rollback => "sovrel rollback does this.",
             };
         }
         match h {
@@ -110,12 +149,41 @@ mod tests {
     fn kinds() {
         assert_eq!(parse(Some("docker")), Install::Docker);
         assert_eq!(parse(Some(" bare-metal\n")), Install::BareMetal);
+        assert_eq!(parse(Some("windows")), Install::Windows);
         assert_eq!(parse(Some("Docker")), Install::Other);
         assert_eq!(parse(None), Install::Other);
         assert_eq!(
             serde_json::to_value(Install::BareMetal).unwrap(),
             serde_json::json!("bare-metal")
         );
+    }
+
+    #[test]
+    fn reports_say_docker_bare_metal_or_other() {
+        assert_eq!(Install::Windows.reported(), Install::BareMetal);
+        for k in [Install::Docker, Install::BareMetal, Install::Other] {
+            assert_eq!(k.reported(), k);
+        }
+    }
+
+    #[test]
+    fn windows_hints_are_for_windows() {
+        for h in [
+            Hint::BackupLog,
+            Hint::BackupRunning,
+            Hint::Doctor,
+            Hint::SovrelLog,
+            Hint::SuperadminGrant,
+            Hint::TunnelRestart,
+            Hint::TunnelStop,
+            Hint::Migrate,
+            Hint::Rollback,
+        ] {
+            let text = Install::Windows.hint(h);
+            for not in ["sudo", "systemctl", "docker", "Linux"] {
+                assert!(!text.contains(not), "{text}");
+            }
+        }
     }
 
     #[test]

@@ -495,8 +495,6 @@ the Cloudflare API), `setup.rs` the Linux steps and `win.rs` the Windows ones.
   asks nothing and changes no secret.
 - **Removal:** `sovrel service remove` removes Sovrel's services and firewall rules.
   `C:\ProgramData\Sovrel` and PostgreSQL stay; setup brings the install back.
-- **Not yet:** the IT page's host commands and the server's hints still speak of Docker on
-  Windows (slice 15).
 - **CI** runs `scripts/test-windows-setup.ps1` on Windows Server 2022 (Caddy) and 2025 (tunnel).
 
 ### Operating it on Windows (built, slice 14)
@@ -524,6 +522,17 @@ What differs is in `osunix.rs` and `pgupgrade.rs` for Linux, and in `winops.rs`,
 - **CI** runs `scripts/test-windows-update.ps1` on Windows Server 2025: the Linux update test's
   cases, an older PostgreSQL and Caddy brought up to date, the scheduled task itself, and an
   upgrade to PostgreSQL 19 killed half-way and undone.
+
+### The IT page and docs on Windows (built, slice 15)
+
+- **Install kind.** The Windows services set `SOVREL_INSTALL=windows` themselves, so an older
+  settings file needs no change. The IT page's cheat sheet, System Health and the server's hints
+  then name commands for an administrator PowerShell. Telemetry still says `bare-metal`: the
+  report's fields and values stay the ones it documents.
+- **`sovrel backup`** (Linux too) backs up now. It was `systemctl start sovrel-backup.service` on
+  Linux, and nothing on Windows.
+- **Docs.** `docs/wiki/Windows.md` (with de/ru/zh drafts), built like the Linux page, plus the
+  SmartScreen warning (D8), `sovrel components`, and removal.
 
 ### Telling the edges apart
 
@@ -1075,7 +1084,7 @@ Slices 11 and 12 can start once slice 3 is in, in parallel with phase 2.
 | 12 | **Windows service mode** (built: `crates/winsvc`, `sovrel service`, `scripts/test-windows-services.ps1`) | `sovrel.exe serve` as a native service under `NT AUTHORITY\LocalService` with unrestricted SID `NT SERVICE\Sovrel`, the `SovrelBackup` service the same way, ACLs on `ProgramData`, Event Log and rolling files, loopback listeners per edge | On the Windows runners: register, start, stop, crash restart; ACL check that a normal user can't read credentials or backups | M |
 | 13 | **`sovrel setup` on Windows** (built: `host/win.rs`, `scripts/test-windows-setup.ps1`) | EDB PostgreSQL unattended, a password per role, Caddy service and firewall rule, cloudflared service, the tunnel option as on Linux, first backup, `doctor`, setup link | Windows runners: fresh install to healthy, run twice, uninstall leaves the data folders | L |
 | 14 | **Windows operations** (built: `host/winops.rs`, `host/winpg.rs`, `host/wincomp.rs`, `scripts/test-windows-update.ps1`) | `update`, `rollback`, `restore`, `upgrade postgres` side by side, `components update`, `update policy` and `update auto` as a Task Scheduler task | The same end-to-end test as slice 9, on Windows | L |
-| 15 | **Windows docs** | Install guide page for Windows, SmartScreen note if unsigned, de/ru/zh drafts | Docs build | S |
+| 15 | **Windows docs** (built: `docs/wiki/Windows.md`, the `windows` install kind, `sovrel backup`) | Install guide page for Windows, SmartScreen note if unsigned, de/ru/zh drafts | Docs build | S |
 
 After slice 15, a release can say "Windows bare metal (preview)".
 

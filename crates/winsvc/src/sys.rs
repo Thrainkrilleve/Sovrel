@@ -302,6 +302,8 @@ fn environment(svc: &Service, own: &Path) -> Result<Vec<(String, Option<OsString
     let path = service_path(get("SOVREL_PATH").as_deref(), own, get("PATH").as_deref());
     v.extend(pairs.into_iter().map(|(k, val)| (k, Some(val.into()))));
     v.push(("PATH".into(), Some(path.into())));
+    // Which commands Sovrel's hints and the IT page name (core-api's install.rs).
+    v.push(("SOVREL_INSTALL".into(), Some("windows".into())));
     Ok(v)
 }
 

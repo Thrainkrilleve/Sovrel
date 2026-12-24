@@ -45,7 +45,7 @@ answers those three questions and nothing else.
 |---|---|
 | `install_id` | Random UUID made the first time telemetry is turned on, kept in `system_config`. Not derived from anything about the install. Turning telemetry off and on again keeps it. |
 | `version` | `CARGO_PKG_VERSION` of the running `core-api`. |
-| `install` | `docker`, `bare-metal` or `other`: how Sovrel is installed (`SOVREL_INSTALL`, set by the image and by the unit `sovrel setup` writes). Added in schema 2; the receiver still takes schema 1 without it. |
+| `install` | `docker`, `bare-metal` or `other`: how Sovrel is installed (`SOVREL_INSTALL`, set by the image and by what `sovrel setup` installs; Windows counts as `bare-metal`). Added in schema 2; the receiver still takes schema 1 without it. |
 | `server_errors` | Responses with a 5xx status since the last report. |
 | `job_failures` | Background job attempts that returned an error since the last report. |
 | `jobs_dead_lettered` | Jobs that ran out of retries in the last 24 hours (from `background_jobs.failed_at`). |

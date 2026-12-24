@@ -841,6 +841,31 @@ pub fn status_main(args: &[String]) -> i32 {
     if healthy { 0 } else { 1 }
 }
 
+const BACKUP_HELP: &str = "\
+sovrel backup: back up the database now, beside the daily backup.
+
+It is encrypted, kept and copied off this server like the daily ones. `sovrel restore` lists them.
+";
+
+/// `sovrel backup`
+pub fn backup_main(args: &[String]) -> i32 {
+    if args.iter().any(|a| a == "-h" || a == "--help") {
+        print!("{BACKUP_HELP}");
+        return 0;
+    }
+    if let Some(bad) = args.first() {
+        eprintln!("sovrel backup: unknown option {bad}\n\n{BACKUP_HELP}");
+        return 2;
+    }
+    match ops::require_install().and_then(|()| ops::backup_now(&Out::default())) {
+        Ok(_) => 0,
+        Err(e) => {
+            eprintln!("sovrel backup: {e}");
+            1
+        }
+    }
+}
+
 /// For `sovrel doctor`: the releases, the last update, and automatic updates.
 pub fn checks(v: &mut Vec<Check>) {
     let releases = release::on_disk();

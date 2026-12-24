@@ -6,7 +6,7 @@ import { AlertTriangle, ArrowUpCircle, CheckCircle2, RefreshCw } from "lucide-re
 import { apiGet, apiSend, errorMessage } from "../lib/api";
 import { useMe } from "../lib/me";
 import { CommandSheet, ItOperations } from "./ItOps";
-import { policyCommand, type Install } from "../lib/hostCommands";
+import { policyCommand, withoutDocker, type Install } from "../lib/hostCommands";
 
 /** Mirrors `AdminHealthResponse` in crates/core-api/src/api.rs. */
 interface AdminHealth {
@@ -64,7 +64,7 @@ interface AdminHealth {
       undone_at: string | null;
       message: string;
     } | null;
-    /** A Linux install after `sovrel upgrade postgres`: its major, and the old one kept. */
+    /** An install without Docker after `sovrel upgrade postgres`: its major, and the old one kept. */
     postgres: { major: number; kept: number | null } | null;
   };
 }
@@ -242,7 +242,7 @@ function policyText(u: AdminHealth["installer_update"], install: Install): strin
 }
 
 function lastUpdateText(last: AdminHealth["installer_update"]["last"], install: Install): string {
-  if (!last) return install === "bare-metal" ? "none made by sovrel update yet" : "none made by the installer yet";
+  if (!last) return withoutDocker(install) ? "none made by sovrel update yet" : "none made by the installer yet";
   const how = last.by === "auto" ? "automatically" : "by hand";
   const at = when(last.at);
   const services = last.recreated.length ? `; recreated ${last.recreated.join(", ")}` : "";

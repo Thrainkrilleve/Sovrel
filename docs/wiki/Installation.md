@@ -5,7 +5,8 @@ or a Cloudflare Tunnel connector for HTTPS. The installer writes the two files C
 so you don't clone anything or generate keys by hand. Plan on about 20 minutes, and check the
 [Requirements](Requirements.md) first: Docker with Compose 2.24 or newer.
 
-To run Sovrel on Linux without Docker instead, see [Linux without Docker](Linux.md) (a preview).
+To run Sovrel without Docker instead, see [Linux without Docker](Linux.md) or
+[Windows without Docker](Windows.md) (both a preview).
 
 1. [Register an EVE application](#1-register-an-eve-application)
 2. [Run the installer](#2-run-the-installer)

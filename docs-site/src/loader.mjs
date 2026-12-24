@@ -9,6 +9,7 @@
 
 import { glob } from 'astro/loaders';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { DOCS_DIR, TAGS, descriptionOf, idOf, patterns, splitLocale, titleOf } from './pages.mjs';
 
 // Blog posts live in src/content/docs/blog/ (starlight-blog only finds posts there) and are
@@ -26,7 +27,8 @@ const scoped = (store, mine) => new Proxy(store, {
 export function docsFolderLoader() {
   const blog = glob({ base: './src/content/docs', pattern: 'blog/**/*.md' });
   const inner = glob({
-    base: DOCS_DIR,
+    // As a URL: Astro reads a Windows path's drive letter as a URL scheme.
+    base: pathToFileURL(DOCS_DIR),
     pattern: patterns(),
     generateId: ({ entry }) => idOf(entry),
   });

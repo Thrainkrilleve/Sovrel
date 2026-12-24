@@ -4,8 +4,8 @@
 // The IT page's cheat sheet of host commands, per install kind. No imports, so
 // `node --test` runs scripts/host-commands.test.mjs against it without a build.
 
-/** Mirrors `Install` in crates/core-api/src/install.rs. */
-export type Install = "docker" | "bare-metal" | "other";
+/** Mirrors `Install` in crates/core-api/src/install.rs; "bare-metal" is Linux without Docker. */
+export type Install = "docker" | "bare-metal" | "windows" | "other";
 
 export interface CommandGroup {
   group: string;
@@ -89,73 +89,104 @@ const DOCKER: CommandSheetText = {
   ],
 };
 
-const BARE_METAL: CommandSheetText = {
+/**
+ * The `sovrel` program's commands, for an install without Docker. `run` is how it is started
+ * there; the rest is what differs between Linux and Windows.
+ */
+function sovrelSheet(o: {
+  intro: string;
+  run: string;
+  key: string;
+  copyBackup: string;
+  updates: CommandGroup["items"];
+}): CommandSheetText {
+  const { run } = o;
+  return {
+    intro: o.intro,
+    groups: [
+      {
+        group: "Status and checks",
+        items: [
+          { what: "What's running", cmd: `${run} status` },
+          { what: "Check this install", cmd: `${run} doctor` },
+          { what: "Repair the install", cmd: `${run} setup` },
+        ],
+      },
+      {
+        group: "Updates",
+        items: [
+          { what: "Update to the newest release", cmd: `${run} update` },
+          { what: "Show what an update would do", cmd: `${run} update --check` },
+          { what: "Undo the last update", cmd: `${run} rollback` },
+          { what: "Move the database to a newer PostgreSQL", cmd: `${run} upgrade postgres` },
+          ...o.updates,
+          {
+            what: "Automatic updates: patch releases, at night",
+            cmd: `${run} update policy patch --window 03:00-05:00`,
+          },
+        ],
+      },
+      {
+        group: "Logs",
+        items: [
+          { what: "Sovrel's log, newest 200 lines", cmd: `${run} logs -n 200` },
+          { what: "Follow Sovrel's log", cmd: `${run} logs -f` },
+          { what: "Backup log", cmd: `${run} logs --backup` },
+          { what: "Update log", cmd: `${run} logs --update` },
+          { what: "Tunnel log", cmd: `${run} logs --tunnel` },
+          { what: "Caddy (HTTPS) log", cmd: `${run} logs --caddy` },
+        ],
+      },
+      {
+        group: "Backups",
+        items: [
+          { what: "Back up now", cmd: `${run} backup` },
+          { what: "List the backups", cmd: `${run} restore` },
+          { what: "Restore a backup", cmd: `${run} restore <file>.dump.age --key-file ${o.key}` },
+          { what: "Copy a backup out, still encrypted", cmd: o.copyBackup },
+        ],
+      },
+      {
+        group: "Accounts",
+        items: [
+          { what: "Local admin account", cmd: `${run} admin status` },
+          { what: "Clear an admin's second factor", cmd: `${run} mfa-reset "Character Name"` },
+        ],
+      },
+    ],
+  };
+}
+
+const LINUX = sovrelSheet({
   intro:
     "Restores, backup copies and updates are done on the server, not here. Run these on the server, over SSH or at its console. They need sudo: they read the install's settings and reach the database as root. Every command explains itself with --help.",
-  groups: [
-    {
-      group: "Status and checks",
-      items: [
-        { what: "What's running", cmd: "sudo sovrel status" },
-        { what: "Check this install", cmd: "sudo sovrel doctor" },
-        { what: "Repair the install", cmd: "sudo sovrel setup" },
-      ],
-    },
-    {
-      group: "Updates",
-      items: [
-        { what: "Update to the newest release", cmd: "sudo sovrel update" },
-        { what: "Show what an update would do", cmd: "sudo sovrel update --check" },
-        { what: "Undo the last update", cmd: "sudo sovrel rollback" },
-        { what: "Move the database to a newer PostgreSQL", cmd: "sudo sovrel upgrade postgres" },
-        {
-          what: "Automatic updates: patch releases, at night",
-          cmd: "sudo sovrel update policy patch --window 03:00-05:00",
-        },
-      ],
-    },
-    {
-      group: "Logs",
-      items: [
-        { what: "Sovrel's log, newest 200 lines", cmd: "sudo sovrel logs -n 200" },
-        { what: "Follow Sovrel's log", cmd: "sudo sovrel logs -f" },
-        { what: "Backup log", cmd: "sudo sovrel logs --backup" },
-        { what: "Update log", cmd: "sudo sovrel logs --update" },
-        { what: "Tunnel log", cmd: "sudo sovrel logs --tunnel" },
-        { what: "Caddy (HTTPS) log", cmd: "sudo sovrel logs --caddy" },
-      ],
-    },
-    {
-      group: "Backups",
-      items: [
-        { what: "Back up now", cmd: "sudo systemctl start sovrel-backup.service" },
-        { what: "List the backups", cmd: "sudo sovrel restore" },
-        {
-          what: "Restore a backup",
-          cmd: "sudo sovrel restore <file>.dump.age --key-file /path/to/backup.key",
-        },
-        {
-          what: "Copy a backup out, still encrypted",
-          cmd: "sudo cp /var/lib/sovrel/backups/<file>.dump.age /mnt/usb/",
-        },
-      ],
-    },
-    {
-      group: "Accounts",
-      items: [
-        { what: "Local admin account", cmd: "sudo sovrel admin status" },
-        { what: "Clear an admin's second factor", cmd: 'sudo sovrel mfa-reset "Character Name"' },
-      ],
-    },
-  ],
-};
+  run: "sudo sovrel",
+  key: "/path/to/backup.key",
+  copyBackup: "sudo cp /var/lib/sovrel/backups/<file>.dump.age /mnt/usb/",
+  updates: [],
+});
+
+const WINDOWS = sovrelSheet({
+  intro:
+    "Restores, backup copies and updates are done on the server, not here. Run these on the server, in PowerShell opened with Run as administrator. Every command explains itself with --help.",
+  run: "sovrel",
+  key: "C:\\path\\to\\backup.key",
+  copyBackup: "Copy-Item C:\\ProgramData\\Sovrel\\backups\\<file>.dump.age E:\\",
+  updates: [{ what: "PostgreSQL, Caddy and cloudflared versions", cmd: "sovrel components" }],
+});
+
+/** Runs as a service of its own, without Docker. */
+export function withoutDocker(install: Install): boolean {
+  return install === "bare-metal" || install === "windows";
+}
 
 /** The cheat sheet for this install. `other` (built from source) gets Docker's, the default. */
 export function commandsFor(install: Install): CommandSheetText {
-  return install === "bare-metal" ? BARE_METAL : DOCKER;
+  if (install === "windows") return WINDOWS;
+  return install === "bare-metal" ? LINUX : DOCKER;
 }
 
 /** Where automatic updates are set, for the System Health rows. */
 export function policyCommand(install: Install): string {
-  return install === "bare-metal" ? "sovrel update policy" : "installer: update policy";
+  return withoutDocker(install) ? "sovrel update policy" : "installer: update policy";
 }

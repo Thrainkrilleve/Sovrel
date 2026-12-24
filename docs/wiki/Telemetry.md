@@ -37,7 +37,7 @@ To make sure an install never sends it, whatever the switch says, set `TELEMETRY
 |---|---|
 | `install_id` | A random ID made when the report is first turned on. It isn't based on anything about your install. |
 | `version` | The Sovrel version you run. |
-| `install` | How Sovrel is installed: `docker`, `bare-metal` (Linux without Docker) or `other`. |
+| `install` | How Sovrel is installed: `docker`, `bare-metal` (without Docker, on Linux or Windows) or `other`. |
 | `server_errors` | How many requests failed with a server error since the last report. |
 | `job_failures` | How many background job attempts failed since the last report. |
 | `jobs_dead_lettered` | How many background jobs gave up after all their retries in the last 24 hours. |

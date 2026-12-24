@@ -98,6 +98,7 @@ export default defineConfig({
                 item('wiki/Requirements.md', 'sidebar.requirements'),
                 item('wiki/Installation.md', 'sidebar.installation'),
                 item('wiki/Linux.md', 'sidebar.linux'),
+                item('wiki/Windows.md', 'sidebar.windows'),
                 item('wiki/Configuration.md', 'sidebar.configuration'),
                 item('wiki/Operations.md', 'sidebar.operations'),
                 item('wiki/Upgrading.md', 'sidebar.upgrading'),

@@ -99,7 +99,7 @@ The IT page (Admin → IT, **Host commands**) shows these too, with copy buttons
 | Check the whole install | `sudo sovrel doctor` |
 | Read Sovrel's log | `sudo sovrel logs -n 200` (follow it: `-f`) |
 | Read another log | `sudo sovrel logs --backup`, `--update`, `--tunnel` or `--caddy` |
-| Back up now | `sudo systemctl start sovrel-backup.service` |
+| Back up now | `sudo sovrel backup` |
 | List the backups | `sudo sovrel restore` |
 | See the local admin account | `sudo sovrel admin status` ([Local admin](Local-Admin.md)) |
 | Clear an admin's second factor | `sudo sovrel mfa-reset "Character Name"` |
@@ -143,7 +143,7 @@ one.
 
 **A copy off the server:** fill in the four `BACKUP_S3_*` lines in `/etc/sovrel/backup.env`
 (any S3-compatible storage: Cloudflare R2, Backblaze B2, MinIO, AWS S3), then run
-`sudo systemctl start sovrel-backup.service` and check `sudo sovrel logs --backup`.
+`sudo sovrel backup` and check `sudo sovrel logs --backup`.
 
 **Restore a backup:**
 
@@ -179,7 +179,7 @@ The old version is kept, stopped, so you can go back:
 | Finish a run that was interrupted | `sudo sovrel upgrade postgres --resume` |
 | Undo a run that was interrupted | `sudo sovrel upgrade postgres --abort` |
 
-Until an interrupted run is finished or undone, `update`, `rollback`, `restore` and `setup` refuse
+Until an interrupted run is finished or undone, `update`, `rollback`, `restore`, `backup` and `setup` refuse
 to start.
 
 ## Changing a setting

@@ -225,6 +225,17 @@ fn main() {
     Assert-Current 'v9.9.1'
     if ((Get-PgVersion) -ne '18.6') { Fail "not on PostgreSQL 18.6: $(Get-PgVersion)" }
     if ((Invoke-Sovrel @('components')) -notmatch 'PostgreSQL +18\.6-5 +tested with 18\.7-4 +\(sovrel components update\)') { Fail 'components misses the old PostgreSQL' }
+
+    Step 'the server and its commands speak of Windows'
+    # A wrong setup link names where to find the right one, in this install's words.
+    $body = Get-Output { & "$env:SystemRoot\System32\curl.exe" -s 'http://127.0.0.1:8080/sso/setup?token=wrong' }
+    if ($body -notmatch 'administrator PowerShell') { Fail "the service doesn't know it runs on Windows: $body" }
+    $out = Invoke-Sovrel @('admin', 'status')
+    if ($out -notmatch 'sovrel admin init' -or $out -match 'sudo|core-api admin') { Fail "admin status doesn't name the Windows command" }
+    $had = @(Get-ChildItem (Join-Path $Data 'backups') -Filter '*.dump.age').Count
+    Invoke-Sovrel @('backup') | Out-Null
+    if (@(Get-ChildItem (Join-Path $Data 'backups') -Filter '*.dump.age').Count -ne $had + 1) { Fail 'sovrel backup wrote no backup' }
+
     Set-Marker 'before'
     $before = Invoke-Sql 'SELECT count(*) FROM _sqlx_migrations'
 

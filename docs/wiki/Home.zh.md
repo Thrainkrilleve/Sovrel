@@ -11,6 +11,7 @@
 | 确认我的服务器能否运行 Sovrel | [要求](Requirements.md) |
 | 第一次安装 Sovrel | [安装](Installation.md) |
 | 在不用 Docker 的 Linux 上安装（预览版） | [不用 Docker 的 Linux](Linux.md) |
+| 在不用 Docker 的 Windows 上安装（预览版） | [不用 Docker 的 Windows](Windows.md) |
 | 查找某项设置 | [配置](Configuration.md) |
 | 升级、备份、轮换密钥、查看日志 | [运维](Operations.md) |
 | 修复出了问题的地方 | [故障排除](Troubleshooting.md) |

@@ -77,7 +77,7 @@ IT 页面（Admin → IT，**Host commands**）也会显示这些命令，并带
 | 检查整个安装 | `sudo sovrel doctor` |
 | 阅读 Sovrel 的日志 | `sudo sovrel logs -n 200`（持续跟踪：`-f`） |
 | 阅读其他日志 | `sudo sovrel logs --backup`、`--update`、`--tunnel` 或 `--caddy` |
-| 立即备份 | `sudo systemctl start sovrel-backup.service` |
+| 立即备份 | `sudo sovrel backup` |
 | 列出备份 | `sudo sovrel restore` |
 | 查看本地管理员账号 | `sudo sovrel admin status`（[本地管理员](Local-Admin.md)） |
 | 清除某个管理员的第二因素 | `sudo sovrel mfa-reset "Character Name"` |
@@ -106,7 +106,7 @@ sudo sovrel update policy patch --window 03:00-05:00
 
 每天运行一次备份（除非你选了别的时间，否则在 UTC 03:00），用你的备份密钥加密，最近 14 天的备份保存在 `/var/lib/sovrel/backups`。IT 页面会显示最新的一份。
 
-**服务器以外的副本：** 填写 `/etc/sovrel/backup.env` 中的四行 `BACKUP_S3_*`（任何兼容 S3 的存储：Cloudflare R2、Backblaze B2、MinIO、AWS S3），然后运行 `sudo systemctl start sovrel-backup.service` 并查看 `sudo sovrel logs --backup`。
+**服务器以外的副本：** 填写 `/etc/sovrel/backup.env` 中的四行 `BACKUP_S3_*`（任何兼容 S3 的存储：Cloudflare R2、Backblaze B2、MinIO、AWS S3），然后运行 `sudo sovrel backup` 并查看 `sudo sovrel logs --backup`。
 
 **恢复备份：**
 
@@ -140,7 +140,7 @@ sudo sovrel upgrade postgres
 | 完成一次被中断的运行 | `sudo sovrel upgrade postgres --resume` |
 | 撤销一次被中断的运行 | `sudo sovrel upgrade postgres --abort` |
 
-在被中断的运行完成或撤销之前，`update`、`rollback`、`restore` 和 `setup` 不会启动。
+在被中断的运行完成或撤销之前，`update`、`rollback`、`restore`、`backup` 和 `setup` 不会启动。
 
 ## 修改设置
 

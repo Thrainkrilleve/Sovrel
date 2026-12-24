@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Copy, RotateCcw, Terminal, Wrench } from "lucide-react";
 import { apiGet, apiSend, errorMessage } from "../lib/api";
 import { hasPermission, useMe } from "../lib/me";
-import { commandsFor, type Install } from "../lib/hostCommands";
+import { commandsFor, withoutDocker, type Install } from "../lib/hostCommands";
 
 /** Mirrors `Overview` in crates/core-api/src/it.rs. */
 interface ItOverview {
@@ -69,14 +69,15 @@ function when(iso: string | null): string {
 }
 
 function buildText(b: ItOverview["build"], install: Install): string {
+  const system = install === "windows" ? "Windows" : "Linux";
   const kind =
     b.kind === "release"
-      ? install === "bare-metal"
-        ? "signed release, Linux without Docker"
+      ? withoutDocker(install)
+        ? `signed release, ${system} without Docker`
         : "signed release image"
       : b.kind === "local"
-        ? install === "bare-metal"
-          ? "Linux build made outside the release workflow"
+        ? withoutDocker(install)
+          ? `${system} build made outside the release workflow`
           : "image built on this server"
         : "built from source";
   const commit = b.commit ? ` from ${b.commit.slice(0, 7)}` : "";
