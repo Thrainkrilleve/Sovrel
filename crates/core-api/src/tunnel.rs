@@ -481,9 +481,8 @@ pub async fn store_setup(
     .map(|_| ())
 }
 
-/// Removes the DNS record (only if it still points at this tunnel) and deletes the tunnel.
-/// Returns what couldn't be removed, in words.
-pub async fn deprovision(cf: &Cloudflare<'_>, row: &StoredConfig) -> Vec<String> {
+/// Deletes the hostname's DNS record when it points at this tunnel. Returns what went wrong.
+pub async fn remove_dns(cf: &Cloudflare<'_>, row: &StoredConfig) -> Vec<String> {
     let mut problems = Vec::new();
     match cf
         .get::<Vec<DnsRecord>>(&format!(
@@ -512,6 +511,13 @@ pub async fn deprovision(cf: &Cloudflare<'_>, row: &StoredConfig) -> Vec<String>
         Err(CfError::Api(m)) => problems.push(format!("DNS record: {m}")),
         Err(_) => {}
     }
+    problems
+}
+
+/// Removes the DNS record (only if it still points at this tunnel) and deletes the tunnel.
+/// Returns what couldn't be removed, in words.
+pub async fn deprovision(cf: &Cloudflare<'_>, row: &StoredConfig) -> Vec<String> {
+    let mut problems = remove_dns(cf, row).await;
     if let Err(CfError::Api(m)) = cf
         .call::<Value>(
             reqwest::Method::DELETE,
@@ -779,6 +785,7 @@ pub fn metrics_unset() -> TunnelProbe {
 // ---------------------------------------------------------------------------
 
 #[derive(sqlx::FromRow)]
+#[cfg_attr(test, derive(Default))]
 pub struct StoredConfig {
     pub hostname: String,
     pub account_id: String,
@@ -800,7 +807,7 @@ pub struct StoredConfig {
 impl StoredConfig {
     /// The stored Cloudflare API token, unsealed. `None` when there is none, or when it was
     /// sealed with a vault key that is no longer listed.
-    fn stored_api_token(&self, vault: &TokenVault) -> Option<Zeroizing<String>> {
+    pub fn stored_api_token(&self, vault: &TokenVault) -> Option<Zeroizing<String>> {
         let (ct, nonce) = (self.api_token.as_ref()?, self.api_token_nonce.as_ref()?);
         vault.decrypt(self.key_version, ct, nonce, AAD_API).ok()
     }
@@ -818,7 +825,7 @@ fn pick_api_token(
     }
 }
 
-async fn load(db: &sqlx::PgPool) -> Result<Option<StoredConfig>, sqlx::Error> {
+pub async fn load(db: &sqlx::PgPool) -> Result<Option<StoredConfig>, sqlx::Error> {
     sqlx::query_as(
         "SELECT hostname, account_id, zone_id, zone_name, tunnel_id, tunnel_name, key_version,
                 api_token, api_token_nonce, connector_token, connector_token_nonce, enabled, created_at
@@ -1370,6 +1377,18 @@ cloudflared_tunnel_ha_connections 4\n";
                             ok(json!({ "id": id, "type": "CNAME", "content": b["content"] }))
                         }
                     }
+                })
+                .delete({
+                    let f = Arc::clone(&f);
+                    move |AxPath(id): AxPath<String>| {
+                        let f = Arc::clone(&f);
+                        async move {
+                            let mut g = f.lock().unwrap();
+                            g.calls.push(format!("dns.delete {id}"));
+                            g.dns.retain(|r| r.0 != id);
+                            ok(json!({ "id": id }))
+                        }
+                    }
                 }),
             )
             .route(
@@ -1439,6 +1458,31 @@ cloudflared_tunnel_ha_connections 4\n";
         assert_eq!(ingress[0]["hostname"], "sovrel.example.com");
         assert_eq!(ingress[0]["service"], "http://127.0.0.1:8080");
         assert_eq!(ingress[1]["service"], "http_status:404");
+    }
+
+    #[tokio::test]
+    async fn a_moved_tunnel_drops_only_its_own_old_record() {
+        for (content, left) in [
+            ("tun1.cfargotunnel.com", 0),
+            ("someone-else.example.net", 1),
+        ] {
+            let (base, fake) = fake_api(Some(("CNAME", content))).await;
+            let http = reqwest::Client::new();
+            let cf = Cloudflare {
+                http: &http,
+                base: &base,
+                token: "t",
+            };
+            let row = StoredConfig {
+                hostname: "sovrel.example.com".into(),
+                account_id: "acc1".into(),
+                zone_id: "zone1".into(),
+                tunnel_id: "tun1".into(),
+                ..StoredConfig::default()
+            };
+            assert!(remove_dns(&cf, &row).await.is_empty());
+            assert_eq!(fake.lock().unwrap().dns.len(), left);
+        }
     }
 
     #[tokio::test]

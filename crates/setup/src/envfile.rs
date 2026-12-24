@@ -39,6 +39,15 @@ pub fn set(text: &str, key: &str, value: &str) -> String {
     out
 }
 
+/// Drops `KEY=`'s lines.
+pub fn remove(text: &str, key: &str) -> String {
+    let prefix = format!("{key}=");
+    text.lines()
+        .filter(|l| !l.starts_with(&prefix))
+        .flat_map(|l| [l, "\n"])
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -52,5 +61,6 @@ mod tests {
         let out = set(text, "A", "x y");
         assert_eq!(out, "# A=commented\nA=x y\nB=\n");
         assert_eq!(set("B=1\n", "C", "2"), "B=1\nC=2\n");
+        assert_eq!(remove(text, "A"), "# A=commented\nB=\n");
     }
 }

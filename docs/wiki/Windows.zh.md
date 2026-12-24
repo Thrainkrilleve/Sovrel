@@ -176,7 +176,15 @@ sovrel upgrade postgres
 
 ## 更改设置
 
-用以管理员身份启动的编辑器打开 `C:\ProgramData\Sovrel\sovrel.env`（设置项见[配置](Configuration.md)），然后运行 `Restart-Service Sovrel`。机密是 `C:\ProgramData\Sovrel\credentials\sovrel\` 中的文件，每个机密一个；更改后用同样的方式重启。如果你选择了 Cloudflare Tunnel 但没有提供令牌，以后可以用 `sovrel setup --tunnel-token <token>` 提供。隐私页面上的站点运营者及其联系方式，是同一文件中的 `SITE_OPERATOR` 和 `SITE_CONTACT`。
+地址、飞行员通过 HTTPS 访问的方式、本地端口或 EVE 应用，都可以在已安装的 Sovrel 上用一条命令修改：
+
+```powershell
+sovrel setup --public-url https://auth.example.com
+```
+
+选项与安装时相同（`--https`、`--port`、`--eve-client-id` 等）。所有依赖该设置的内容都会随之更改：Sovrel 的监听端口、Caddy 或隧道及其 DNS 记录，以及各项服务。Setup 会先显示将要更改的内容并征求确认，最后列出只有你能做的事，例如 EVE 应用的回调 URL。
+
+其他设置：用以管理员身份启动的编辑器打开 `C:\ProgramData\Sovrel\sovrel.env`（设置项见[配置](Configuration.md)），然后运行 `Restart-Service Sovrel`。机密是 `C:\ProgramData\Sovrel\credentials\sovrel\` 中的文件，每个机密一个；更改后用同样的方式重启。如果你选择了 Cloudflare Tunnel 但没有提供令牌，以后可以用 `sovrel setup --tunnel-token <token>` 提供。隐私页面上的站点运营者及其联系方式，是同一文件中的 `SITE_OPERATOR` 和 `SITE_CONTACT`。
 
 ## 从 Docker 迁移
 

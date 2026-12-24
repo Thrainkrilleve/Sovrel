@@ -18,7 +18,10 @@ use std::time::{Duration, Instant};
 
 use sovrel_setup::Https;
 
-use super::flow::{Checked, Ctx, Decided, Step, Tunnel, provision_tunnel, step};
+use super::change::follow;
+use super::flow::{
+    Checked, Ctx, Decided, Move, Out, Step, Tunnel, move_tunnel, provision_tunnel, step,
+};
 use super::pgp::{self, Vendor};
 use super::render::{self as r, Site};
 use super::sys::{self, Res};
@@ -142,17 +145,70 @@ pub fn check_host(dry_run: bool, first: bool, https: Option<Https>, port: u16) -
                 ));
             }
             if https == Some(Https::Caddy) && !sys::package_installed("caddy") {
-                for p in [80, 443] {
-                    if !sys::port_free("0.0.0.0", p) {
-                        c.errors.push(format!(
-                            "port {p} is taken, and Caddy needs it; stop what uses it, or choose another HTTPS option"
-                        ));
-                    }
-                }
+                c.errors.extend(web_ports_taken());
             }
         }
     }
     c
+}
+
+/// What a changed setting needs from this host: free ports for what is new.
+pub fn check_change(was: &Site, new: &Site) -> Vec<String> {
+    let mut errors = Vec::new();
+    if !sys::is_root() {
+        return errors;
+    }
+    if new.port != was.port && !sys::port_free("127.0.0.1", new.port) {
+        errors.push(format!("127.0.0.1:{} is taken; choose another", new.port));
+    }
+    if new.https == Https::Caddy && was.https != Https::Caddy && !sys::unit_active("caddy.service")
+    {
+        errors.extend(web_ports_taken());
+    }
+    errors
+}
+
+fn web_ports_taken() -> Vec<String> {
+    [80, 443]
+        .into_iter()
+        .filter(|p| !sys::port_free("0.0.0.0", *p))
+        .map(|p| {
+            format!("port {p} is taken, and Caddy needs it; stop what uses it, or choose another HTTPS option")
+        })
+        .collect()
+}
+
+/// A connector token is saved here already.
+pub fn has_tunnel_token() -> bool {
+    sys::exists(&format!("{}/{}", r::CREDS, r::CRED_TUNNEL))
+}
+
+/// Stops what an earlier HTTPS choice left running in front of Sovrel.
+fn drop_other_edges(https: Https, out: &Out) -> Res<()> {
+    let site = format!("{}/sovrel.caddy", r::CADDY_SITES);
+    if https != Https::Caddy && sys::exists(&site) {
+        std::fs::remove_file(&site).map_err(|e| format!("can't remove {site}: {e}"))?;
+        // Caddy itself stays on when it may serve other sites.
+        let ours = std::fs::read_to_string(r::CADDYFILE).is_ok_and(|t| t == r::CADDYFILE_OURS);
+        let others = std::fs::read_dir(r::CADDY_SITES).is_ok_and(|d| {
+            d.flatten()
+                .any(|e| e.path().extension().is_some_and(|x| x == "caddy"))
+        });
+        if ours && !others {
+            sys::systemctl(&["disable", "--now", "caddy.service"])?;
+            out.say("    Caddy stopped");
+        } else {
+            sys::systemctl(&["reload-or-restart", "caddy.service"])?;
+            out.say("    Caddy no longer serves Sovrel");
+        }
+    }
+    let unit = format!("{}/sovrel-cloudflared.service", r::UNITS);
+    if https != Https::Tunnel && sys::exists(&unit) {
+        sys::systemctl(&["disable", "--now", "sovrel-cloudflared.service"])?;
+        std::fs::remove_file(&unit).map_err(|e| format!("can't remove {unit}: {e}"))?;
+        out.say("    the tunnel's connector stopped");
+    }
+    Ok(())
 }
 
 /// The installed site, read back from `sovrel.env` (a repair).
@@ -462,6 +518,7 @@ pub fn steps(d: &Decided) -> Vec<Step> {
     // 4. Secrets and settings.
     let first = d.first;
     let secrets = d.secrets.clone();
+    let new_eve_secret = d.change.eve_secret.clone();
     let site_for_env = site.clone();
     let mut detail = Vec::new();
     if first {
@@ -487,10 +544,20 @@ pub fn steps(d: &Decided) -> Vec<Step> {
         ));
     } else {
         detail.push(format!(
-            "kept as they are: {}, {} and {}; only owners and modes are put right",
+            "{}: LISTEN and the tunnel's settings follow PUBLIC_URL, {} and {}; the rest is kept",
             r::ENV_FILE,
+            r::KEY_HTTPS,
+            r::KEY_PORT
+        ));
+        detail.push(format!(
+            "{} and {} are kept{}; owners and modes are put right",
             r::BACKUP_ENV,
-            r::CREDS
+            r::CREDS,
+            if d.change.eve_secret.is_some() {
+                ", but for the new EVE Secret Key"
+            } else {
+                ""
+            }
         ));
     }
     s.push(step(
@@ -513,6 +580,16 @@ pub fn steps(d: &Decided) -> Vec<Step> {
                     )?;
                 }
             }
+            if let Some(v) = &new_eve_secret {
+                sys::write_file(
+                    &format!("{}/{}", r::CREDS, r::CRED_EVE_SECRET),
+                    v.as_bytes(),
+                    "root",
+                    "root",
+                    0o600,
+                    true,
+                )?;
+            }
             for name in [r::CRED_VAULT, r::CRED_EVE_SECRET, r::CRED_SETUP_TOKEN] {
                 let path = format!("{}/{name}", r::CREDS);
                 if !sys::exists(&path) {
@@ -529,14 +606,18 @@ pub fn steps(d: &Decided) -> Vec<Step> {
                 pg_port: cx.pg_port,
                 ..site_for_env.clone()
             };
-            sys::write_file(
-                r::ENV_FILE,
-                r::sovrel_env(&env).as_bytes(),
-                "root",
-                r::USER,
-                0o640,
-                false,
-            )?;
+            let text = match std::fs::read_to_string(r::ENV_FILE) {
+                Ok(old) => {
+                    let (new, ours) = follow(&old, &env, r::listen);
+                    if !ours {
+                        cx.out
+                            .say("    LISTEN was set by hand, so it is kept as it is");
+                    }
+                    new
+                }
+                Err(_) => r::sovrel_env(&env),
+            };
+            sys::write_file(r::ENV_FILE, text.as_bytes(), "root", r::USER, 0o640, true)?;
             if !sys::exists(r::BACKUP_ENV) {
                 let key = sovrel_setup::backup_key(&format!("{}/current/age-keygen", r::PREFIX))?;
                 sys::write_file(
@@ -582,6 +663,11 @@ pub fn steps(d: &Decided) -> Vec<Step> {
     if https == Https::Tunnel {
         let tunnel = d.tunnel.clone();
         let host = site.host.clone();
+        // One made on the dashboard can't be moved from here.
+        let movable = (!site.tunnel_from_token).then_some(Move {
+            replace_dns: d.replace_dns,
+            rerouted: false,
+        });
         let detail = match &tunnel {
             Tunnel::Api { replace_dns, .. } => vec![
                 format!(
@@ -607,7 +693,7 @@ pub fn steps(d: &Decided) -> Vec<Step> {
         s.push(step(
             "Cloudflare Tunnel",
             detail,
-            Box::new(move |cx| tunnel_step(cx, &host, tunnel)),
+            Box::new(move |cx| tunnel_step(cx, &host, tunnel, movable)),
         ));
     }
 
@@ -624,7 +710,8 @@ pub fn steps(d: &Decided) -> Vec<Step> {
                 d.backup_hour
             ),
         ],
-        Box::new(move |_| {
+        Box::new(move |cx| {
+            drop_other_edges(https, cx.out)?;
             for (name, text) in &units {
                 sys::write_file(
                     &format!("{}/{name}", r::UNITS),
@@ -761,7 +848,7 @@ fn postgres(cx: &mut Ctx) -> Res<()> {
     Ok(())
 }
 
-fn tunnel_step(cx: &mut Ctx, host: &str, tunnel: Tunnel) -> Res<()> {
+fn tunnel_step(cx: &mut Ctx, host: &str, tunnel: Tunnel, movable: Option<Move>) -> Res<()> {
     let cred = format!("{}/{}", r::CREDS, r::CRED_TUNNEL);
     match tunnel {
         Tunnel::Token(t) => {
@@ -780,6 +867,7 @@ fn tunnel_step(cx: &mut Ctx, host: &str, tunnel: Tunnel) -> Res<()> {
                 host,
                 &token,
                 replace_dns,
+                cx.out,
             ))?;
             sys::write_file(&cred, connector.as_bytes(), "root", "root", 0o600, true)?;
             cx.out.say(format!(
@@ -787,6 +875,20 @@ fn tunnel_step(cx: &mut Ctx, host: &str, tunnel: Tunnel) -> Res<()> {
             ));
         }
         Tunnel::Keep | Tunnel::No => {
+            if let Some(how) = movable {
+                let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
+                let moved = rt.block_on(move_tunnel(
+                    std::path::Path::new(&format!("{}/{}", r::CREDS, r::CRED_VAULT)),
+                    &r::database_url(r::OWNER_ROLE, cx.pg_port),
+                    &format!("unix:{}", r::TUNNEL_SOCK),
+                    host,
+                    how,
+                    cx.out,
+                ))?;
+                if let Some(t) = moved {
+                    sys::write_file(&cred, t.as_bytes(), "root", "root", 0o600, true)?;
+                }
+            }
             if !sys::exists(&cred) {
                 cx.out.say(
                     "    no connector token yet: run sovrel setup again with --tunnel-token or --cloudflare-api-token",
@@ -952,6 +1054,8 @@ mod tests {
             },
             secrets: Some((Generated::new(), "s".into())),
             backup_hour: 3,
+            replace_dns: false,
+            change: Default::default(),
         };
         let titles = |h| {
             steps(&d(h))

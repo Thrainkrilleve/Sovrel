@@ -8,6 +8,15 @@
 `v0.7.0-rc.1` is a test release of what is listed here, for trying the installs without Docker.
 Install it by naming it; the normal install commands stay on the newest release.
 
+### Changed
+
+- **Change a setting in one place.** On an install without Docker, `sovrel setup --public-url
+  https://auth.example.com` now moves the whole install to that address: the settings, Caddy's
+  certificate or the tunnel and its DNS record, and the services. `--https`, `--port` and the EVE
+  application work the same way, and so does the setup page. It shows what will change, asks
+  first, and lists what only you can change, such as the EVE callback. With Docker, Caddy now
+  takes its domain from `PUBLIC_URL`, so `SOVREL_DOMAIN` is no longer used.
+
 ### Fixed
 
 - **`sovrel setup` works over SSH on Windows.** PostgreSQL's installer stopped with `Error

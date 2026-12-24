@@ -23,7 +23,7 @@ Compose пересоздаёт контейнеры, у которых изме�
   `TUNNEL_METRICS_URL` (оба задаются, когда задан `CLOUDFLARE_TUNNEL_TOKEN`). Значения для них в `.env` игнорируются.
 
 Остальное в `.env` настраивает Compose и другие службы: `SOVREL_IMAGE`, пароли базы
-данных, `SOVREL_DOMAIN` для Caddy, `CLOUDFLARE_TUNNEL_TOKEN` для коннектора,
+данных, `CLOUDFLARE_TUNNEL_TOKEN` для коннектора,
 `SOVREL_PORT` и настройки `BACKUP_*`.
 
 ## Секреты из файлов
@@ -89,7 +89,6 @@ Compose пересоздаёт контейнеры, у которых изме�
 | `POSTGRES_PASSWORD` | **да** | — | Docker Compose: пароль владельца схемы (`sovrel_owner`) встроенного PostgreSQL. Только буквы и цифры. Действует только при первом создании тома базы данных. **Секрет.** |
 | `POSTGRES_APP_PASSWORD` | **да** | — | Docker Compose: пароль роли, под которой работает Sovrel (`sovrel_app`). Только буквы и цифры. Действует только при первом создании тома базы данных. **Секрет.** |
 | `SOVREL_PORT` | нет | `8080` | Docker Compose: порт на `127.0.0.1`, на котором Sovrel опубликован на этой машине. |
-| `SOVREL_DOMAIN` | с Caddy | `localhost` | Docker Compose, `--profile caddy`: домен, для которого Caddy получает сертификат. Его DNS должен указывать на этот сервер. |
 
 ## Пороги фоновых проверок
 
@@ -177,7 +176,6 @@ PUBLIC_URL=http://localhost:8080
 
 ```ini
 PUBLIC_URL=https://auth.example.com
-SOVREL_DOMAIN=auth.example.com
 TRUST_CLOUDFLARE_IPS=false
 ```
 

@@ -23,7 +23,7 @@ weiter, die in `docker-compose.yml` unter `sovrel: environment:` stehen. Also:
   `TUNNEL_METRICS_URL` (beide gesetzt, wenn `CLOUDFLARE_TUNNEL_TOKEN` gesetzt ist). Werte dafür in `.env` werden ignoriert.
 
 Der Rest von `.env` konfiguriert Compose und die anderen Dienste: `SOVREL_IMAGE`, die
-Datenbankpasswörter, `SOVREL_DOMAIN` für Caddy, `CLOUDFLARE_TUNNEL_TOKEN` für den Connector,
+Datenbankpasswörter, `CLOUDFLARE_TUNNEL_TOKEN` für den Connector,
 `SOVREL_PORT` und die Einstellungen `BACKUP_*`.
 
 ## Geheimnisse aus Dateien
@@ -90,7 +90,6 @@ systemd-Unit oder ein von Hand gestartetes Programm. Das gilt auch für `core-ap
 | `POSTGRES_PASSWORD` | **ja** | — | Docker Compose: Passwort des Schema-Besitzers (`sovrel_owner`) des mitgelieferten PostgreSQL. Nur Buchstaben und Ziffern. Wirkt nur, wenn das Datenbank-Volume zum ersten Mal angelegt wird. **Geheim.** |
 | `POSTGRES_APP_PASSWORD` | **ja** | — | Docker Compose: Passwort der Rolle, unter der Sovrel läuft (`sovrel_app`). Nur Buchstaben und Ziffern. Wirkt nur, wenn das Datenbank-Volume zum ersten Mal angelegt wird. **Geheim.** |
 | `SOVREL_PORT` | nein | `8080` | Docker Compose: der Port auf `127.0.0.1`, unter dem Sovrel auf diesem Rechner veröffentlicht wird. |
-| `SOVREL_DOMAIN` | mit Caddy | `localhost` | Docker Compose, `--profile caddy`: die Domain, für die Caddy ein Zertifikat holt. Ihr DNS muss auf diesen Server zeigen. |
 
 ## Schwellen der Hintergrundprüfungen
 
@@ -183,7 +182,6 @@ verschiedene Sites, die Anmeldung geht also kaputt, wenn du sie mischst.
 
 ```ini
 PUBLIC_URL=https://auth.example.com
-SOVREL_DOMAIN=auth.example.com
 TRUST_CLOUDFLARE_IPS=false
 ```
 

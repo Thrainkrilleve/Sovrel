@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use sovrel_setup::{Ask, BackupKey, Generated, Https, Question};
 
+use super::change::{self, Change};
 use super::cmd::Res;
 use super::platform;
 use super::site::{self as r, Site};
@@ -30,6 +31,9 @@ Answers (each can also be an environment variable of the same name in capitals):
   --replace-dns                     tunnel: replace a DNS record that already has the hostname
   --site-operator TEXT              who runs this site, for the privacy page (optional)
   --site-contact TEXT               how pilots reach them about their data (optional)
+
+On an installed Sovrel, the options above change that setting and everything that follows from
+it: the listener, Caddy or the tunnel, the services. Without options, setup repairs the install.
 
 Other options:
   --port PORT                       Sovrel's local port on 127.0.0.1 (8080)
@@ -167,6 +171,9 @@ pub struct Decided {
     /// Made for a first install only.
     pub secrets: Option<(Generated, String)>,
     pub backup_hour: u8,
+    pub replace_dns: bool,
+    /// What this run changes on an installed Sovrel.
+    pub change: Change,
 }
 
 /// What the operator gets at the end.
@@ -175,6 +182,8 @@ pub struct Outcome {
     /// The backup secret key and the vault key, shown once (first install only).
     pub save: Option<String>,
     pub setup_link: Option<String>,
+    /// What a changed setting needs that setup can't do.
+    pub by_hand: Vec<String>,
     pub doctor: Vec<String>,
     pub doctor_ok: bool,
 }
@@ -246,7 +255,7 @@ impl Ask for Tty {
 }
 
 /// The value of an answer given as a flag, or as an environment variable.
-fn given_value(given: &[(String, String)], key: &str) -> Option<String> {
+pub fn given_value(given: &[(String, String)], key: &str) -> Option<String> {
     given
         .iter()
         .rev()
@@ -255,6 +264,17 @@ fn given_value(given: &[(String, String)], key: &str) -> Option<String> {
         .or_else(|| std::env::var(key).ok())
         .map(|v| v.trim().to_string())
         .filter(|v| !v.is_empty())
+}
+
+fn ask_api_token(ask: &mut dyn Ask) -> Result<String, String> {
+    ask.ask(&Question {
+        key: CLOUDFLARE_API_TOKEN,
+        prompt: "Cloudflare API token, to create the tunnel and DNS record now (or leave empty to add the tunnel later)",
+        note: None,
+        default: None,
+        optional: true,
+        secret: true,
+    })
 }
 
 /// The answers for a first install, from `given` and then `ask`.
@@ -270,14 +290,7 @@ pub fn answers(
         Https::parse(&a.https).ok() == Some(Https::Tunnel) && a.tunnel_token.trim().is_empty();
     let api = match api_given {
         Some(t) => t,
-        None if wants_api => ask.ask(&Question {
-            key: CLOUDFLARE_API_TOKEN,
-            prompt: "Cloudflare API token, to create the tunnel and DNS record now (or leave empty to add the tunnel later)",
-            note: None,
-            default: None,
-            optional: true,
-            secret: true,
-        })?,
+        None if wants_api => ask_api_token(ask)?,
         None => String::new(),
     };
     sovrel_setup::collect_site(&mut a, |k| given_value(given, k), ask)?;
@@ -286,20 +299,7 @@ pub fn answers(
         return Err("INSTALL_NAME and INSTALL_PORT are for Docker test installs".into());
     }
     let url = url::Url::parse(&i.public_url).map_err(|e| format!("PUBLIC_URL: {e}"))?;
-    if matches!(i.https, Https::Caddy | Https::Tunnel) {
-        if url.scheme() != "https" || url.port().is_some() || url.path() != "/" {
-            return Err(format!(
-                "with {}, PUBLIC_URL must be https://<host> with no port or path",
-                i.https.as_str()
-            ));
-        }
-        if matches!(i.host.as_str(), "localhost" | "127.0.0.1") {
-            return Err(format!(
-                "with {}, PUBLIC_URL must be a real host name",
-                i.https.as_str()
-            ));
-        }
-    }
+    change::check_address(&i.public_url, i.https)?;
     // With "this host only", the port in the address is the one Sovrel listens on.
     let port = match (o.port, i.https, url.port()) {
         (Some(p), _, _) => p,
@@ -338,34 +338,46 @@ pub fn answers(
 /// Decides the run: a first install from the answers, or a repair of what is installed.
 pub fn decide(o: &Options, ask: &mut dyn Ask, out: &Out) -> Result<Decided, String> {
     let first = !platform::installed();
-    let (site, tunnel, secrets) = if first {
+    let (site, tunnel, secrets, change) = if first {
         let (site, tunnel, eve_secret) = answers(o, &o.given, ask)?;
-        (site, tunnel, Some((Generated::new(), eve_secret)))
+        let secrets = Some((Generated::new(), eve_secret));
+        (site, tunnel, secrets, Change::default())
     } else {
-        let site = platform::installed_site()?;
-        if o.given
-            .iter()
-            .any(|(k, _)| k != sovrel_setup::CLOUDFLARE_TUNNEL_TOKEN && k != CLOUDFLARE_API_TOKEN)
-        {
+        let was = platform::installed_site()?;
+        let had_tunnel = was.https == Https::Tunnel;
+        let (mut site, change) = change::decide(o, was, ask)?;
+        if change.lines.is_empty() {
             out.say(format!(
-                "Sovrel is installed here, so this run repairs it. Its settings stay as they are in {}; change them there.",
+                "Sovrel is installed here, so this run repairs it, with the settings in {}. To change one, give it as an option (sovrel setup --help).",
                 platform::env_file()
             ));
         }
-        // A repair may finish the tunnel: a token or an API token given now is used.
+        // A token or an API token given now finishes the tunnel, or replaces it.
         let tunnel = if site.https != Https::Tunnel {
             Tunnel::No
         } else if let Some(t) = given_value(&o.given, sovrel_setup::CLOUDFLARE_TUNNEL_TOKEN) {
             Tunnel::Token(t)
-        } else if let Some(t) = given_value(&o.given, CLOUDFLARE_API_TOKEN) {
-            Tunnel::Api {
-                token: t,
-                replace_dns: o.replace_dns,
-            }
         } else {
-            Tunnel::Keep
+            let api = match given_value(&o.given, CLOUDFLARE_API_TOKEN) {
+                Some(t) => t,
+                None if !had_tunnel && !platform::has_tunnel_token() => ask_api_token(ask)?,
+                None => String::new(),
+            };
+            if api.is_empty() {
+                Tunnel::Keep
+            } else {
+                Tunnel::Api {
+                    token: api,
+                    replace_dns: o.replace_dns,
+                }
+            }
         };
-        (site, tunnel, None)
+        match tunnel {
+            Tunnel::Token(_) => site.tunnel_from_token = true,
+            Tunnel::Api { .. } => site.tunnel_from_token = false,
+            Tunnel::Keep | Tunnel::No => {}
+        }
+        (site, tunnel, None, change)
     };
     Ok(Decided {
         first,
@@ -378,6 +390,8 @@ pub fn decide(o: &Options, ask: &mut dyn Ask, out: &Out) -> Result<Decided, Stri
         } else {
             platform::installed_backup_hour().unwrap_or(o.backup_hour)
         },
+        replace_dns: o.replace_dns,
+        change,
     })
 }
 
@@ -416,6 +430,7 @@ pub async fn provision_tunnel(
     host: &str,
     api_token: &str,
     replace_dns: bool,
+    out: &Out,
 ) -> Res<String> {
     use crate::tunnel::{Cloudflare, provision};
     let vault_key = std::fs::read_to_string(vault_file)
@@ -428,11 +443,7 @@ pub async fn provision_tunnel(
     let db = sqlx::PgPool::connect(database_url)
         .await
         .map_err(|e| format!("can't reach the database: {e}"))?;
-    let previous: Option<(String, String)> =
-        sqlx::query_as("SELECT account_id, tunnel_id FROM tunnel_config")
-            .fetch_optional(&db)
-            .await
-            .map_err(|e| e.to_string())?;
+    let previous = crate::tunnel::load(&db).await.map_err(|e| e.to_string())?;
     let http = reqwest::Client::builder()
         .timeout(Duration::from_secs(30))
         .build()
@@ -450,7 +461,9 @@ pub async fn provision_tunnel(
         &hostname,
         origin,
         replace_dns,
-        previous.as_ref().map(|(a, t)| (a.as_str(), t.as_str())),
+        previous
+            .as_ref()
+            .map(|p| (p.account_id.as_str(), p.tunnel_id.as_str())),
     )
     .await
     .map_err(|e| e.to_string())?;
@@ -458,20 +471,103 @@ pub async fn provision_tunnel(
     crate::tunnel::store_setup(&mut conn, &hostname, &p, &sealed, None)
         .await
         .map_err(|e| format!("can't store the tunnel setup: {e}"))?;
+    if let Some(old) = previous.filter(|o| o.hostname != hostname) {
+        out.say(format!(
+            "    the tunnel moved from {} to {hostname}",
+            old.hostname
+        ));
+        // The new address is set up by now, so a leftover record is only worth a line.
+        for p in crate::tunnel::remove_dns(&cf, &old).await {
+            out.say(format!(
+                "    {} is still in Cloudflare's DNS: {p}",
+                old.hostname
+            ));
+        }
+    }
     Ok(p.connector_token.to_string())
+}
+
+/// The tunnel made here, pointed at `host` and `origin` with the stored API token when the
+/// hostname changed or `rerouted` says the origin did. The connector token, or `None` when
+/// there is nothing to move.
+pub async fn move_tunnel(
+    vault_file: &std::path::Path,
+    database_url: &str,
+    origin: &str,
+    host: &str,
+    how: Move,
+    out: &Out,
+) -> Res<Option<String>> {
+    let db = sqlx::PgPool::connect(database_url)
+        .await
+        .map_err(|e| format!("can't reach the database: {e}"))?;
+    let row = crate::tunnel::load(&db).await.map_err(|e| e.to_string())?;
+    db.close().await;
+    let Some(row) = row.filter(|r| r.hostname != host || how.rerouted) else {
+        return Ok(None);
+    };
+    let vault_key = std::fs::read_to_string(vault_file)
+        .map_err(|e| format!("can't read the vault key: {e}"))?;
+    let vault = crate::vault::TokenVault::from_env_str(vault_key.trim())
+        .map_err(|e| format!("the vault key: {e}"))?;
+    let token = row.stored_api_token(&vault).ok_or_else(|| {
+        format!(
+            "the tunnel serves {}, and there's no stored Cloudflare API token to change it with: run sovrel setup again with --cloudflare-api-token",
+            row.hostname
+        )
+    })?;
+    provision_tunnel(
+        vault_file,
+        database_url,
+        origin,
+        host,
+        &token,
+        how.replace_dns,
+        out,
+    )
+    .await
+    .map(Some)
+}
+
+/// How a tunnel that is there may change.
+#[derive(Clone, Copy)]
+pub struct Move {
+    pub replace_dns: bool,
+    pub rerouted: bool,
 }
 
 // ---------------------------------------------------------------------------------------------
 // Running it
 // ---------------------------------------------------------------------------------------------
 
+fn say_by_hand(lines: &[String], title: &str, out: &Out) {
+    if !lines.is_empty() {
+        out.say(format!("\n{title}"));
+        for l in lines {
+            out.say(format!("   - {l}"));
+        }
+    }
+}
+
+/// The host's checks for this run, and the ones a changed setting needs.
+pub fn check(d: &Decided, dry_run: bool) -> Checked {
+    let mut c = platform::check_host(dry_run, d.first, Some(d.site.https), d.site.port);
+    if let Some(was) = &d.change.was {
+        c.errors.extend(platform::check_change(was, &d.site));
+    }
+    c.warnings.extend(d.change.warnings.iter().cloned());
+    c
+}
+
 pub fn print_plan(d: &Decided, out: &Out) {
     out.say(format!(
         "\n{} Sovrel at {} ({}), local port 127.0.0.1:{}:",
         if d.first {
             "Plan: install"
-        } else {
+        } else if d.change.lines.is_empty() {
             "Plan: repair"
+        } else {
+            "Plan: change"
         },
         d.site.public_url,
         match d.site.https {
@@ -482,12 +578,16 @@ pub fn print_plan(d: &Decided, out: &Out) {
         },
         d.site.port
     ));
+    for line in &d.change.lines {
+        out.say(format!("   {line}"));
+    }
     for (n, s) in platform::steps(d).iter().enumerate() {
         out.say(format!("\n{}. {}", n + 1, s.title));
         for line in &s.detail {
             out.say(format!("   - {line}"));
         }
     }
+    say_by_hand(&d.change.by_hand, "Afterwards, by hand:", out);
     out.say("");
 }
 
@@ -503,6 +603,7 @@ pub fn execute(d: Decided, out: &Out) -> Res<Outcome> {
     };
     let site = d.site.clone();
     let first = d.first;
+    let by_hand = d.change.by_hand.clone();
     let all = platform::steps(&d);
     let total = all.len();
     let save = |key: Option<&BackupKey>| {
@@ -524,7 +625,10 @@ pub fn execute(d: Decided, out: &Out) -> Res<Outcome> {
             return Err(format!("{}: {e}", s.title));
         }
     }
-    let mut outcome = Outcome::default();
+    let mut outcome = Outcome {
+        by_hand,
+        ..Outcome::default()
+    };
     // A repair makes a backup key too when the first run stopped just before it.
     if first || cx.backup_key.is_some() {
         outcome.save = Some(save(cx.backup_key.as_ref()));
@@ -547,6 +651,7 @@ pub fn finish(o: &Outcome, out: &Out) {
     if let Some(s) = &o.save {
         out.say(s);
     }
+    say_by_hand(&o.by_hand, "Now change these by hand:", out);
     if let Some(link) = &o.setup_link {
         out.say(format!(
             "\nOpen this link and sign in with EVE: that character becomes the superadmin.\n\n  {link}\n\nIt works once. Then sign-in is the usual EVE sign-in."
@@ -600,7 +705,7 @@ pub fn main(args: &[String]) -> i32 {
 
 fn run_terminal(o: &Options, out: &Out) -> Res<()> {
     let mut d = decide(o, &mut Tty { quiet: o.yes }, out)?;
-    let c = platform::check_host(o.dry_run, d.first, Some(d.site.https), d.site.port);
+    let c = check(&d, o.dry_run);
     d.codename = c.codename.clone();
     for w in &c.warnings {
         out.say(format!("warning: {w}"));

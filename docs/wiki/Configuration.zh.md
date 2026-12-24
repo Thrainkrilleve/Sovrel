@@ -17,7 +17,7 @@ Sovrel 从环境变量读取设置。使用 Docker Compose 时，把它们写在
   `BIND_ADDR`、`TRUSTED_PROXIES`（加上 `TRUSTED_PROXIES_EXTRA`）、`CF_HEADER_PEERS`、`TUNNEL_ORIGIN`，以及
   `TUNNEL_CONNECTOR` 和 `TUNNEL_METRICS_URL`（设置了 `CLOUDFLARE_TUNNEL_TOKEN` 时设置）。在 `.env` 中为它们设置的值会被忽略。
 
-`.env` 中的其余设置用于配置 Compose 和其他服务：`SOVREL_IMAGE`、数据库密码、供 Caddy 使用的 `SOVREL_DOMAIN`、
+`.env` 中的其余设置用于配置 Compose 和其他服务：`SOVREL_IMAGE`、数据库密码、
 供连接器使用的 `CLOUDFLARE_TUNNEL_TOKEN`、`SOVREL_PORT`，以及 `BACKUP_*` 设置。
 
 ## 从文件读取机密
@@ -81,7 +81,6 @@ Sovrel 从环境变量读取设置。使用 Docker Compose 时，把它们写在
 | `POSTGRES_PASSWORD` | **是** | — | Docker Compose：内置 PostgreSQL 的表结构所有者（`sovrel_owner`）的密码。只含字母和数字。只在首次创建数据库卷时生效。**机密。** |
 | `POSTGRES_APP_PASSWORD` | **是** | — | Docker Compose：Sovrel 运行时所用角色（`sovrel_app`）的密码。只含字母和数字。只在首次创建数据库卷时生效。**机密。** |
 | `SOVREL_PORT` | 否 | `8080` | Docker Compose：Sovrel 在本机 `127.0.0.1` 上发布的端口。 |
-| `SOVREL_DOMAIN` | 使用 Caddy 时 | `localhost` | Docker Compose，`--profile caddy`：Caddy 为其获取证书的域名。它的 DNS 必须指向这台服务器。 |
 
 ## 背景审查阈值
 
@@ -152,7 +151,6 @@ PUBLIC_URL=http://localhost:8080
 
 ```ini
 PUBLIC_URL=https://auth.example.com
-SOVREL_DOMAIN=auth.example.com
 TRUST_CLOUDFLARE_IPS=false
 ```
 
