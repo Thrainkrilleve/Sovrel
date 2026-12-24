@@ -205,6 +205,8 @@ pub fn account_env() -> Vec<(&'static str, String)> {
         let file = cred("sovrel", r::CRED_VAULT);
         v.push(("VAULT_MASTER_KEYS_FILE", file.display().to_string()));
     }
+    // So the commands' own hints name `sovrel …`, as the service does.
+    v.push(("SOVREL_INSTALL", "windows".to_string()));
     if std::env::var_os("PUBLIC_URL").is_none()
         && let Some(url) = read(&env_path()).and_then(|t| envfile::get(&t, "PUBLIC_URL"))
     {

@@ -38,7 +38,7 @@ Damit eine Installation ihn nie sendet, egal was der Schalter sagt, setze `TELEM
 |---|---|
 | `install_id` | Eine zufällige ID, die beim ersten Einschalten des Berichts erzeugt wird. Sie beruht auf nichts, was deine Installation betrifft. |
 | `version` | Die Sovrel-Version, die du nutzt. |
-| `install` | Wie Sovrel installiert ist: `docker`, `bare-metal` (Linux ohne Docker) oder `other`. |
+| `install` | Wie Sovrel installiert ist: `docker`, `bare-metal` (ohne Docker, unter Linux oder Windows) oder `other`. |
 | `server_errors` | Wie viele Anfragen seit dem letzten Bericht mit einem Serverfehler gescheitert sind. |
 | `job_failures` | Wie viele Versuche von Hintergrundjobs seit dem letzten Bericht gescheitert sind. |
 | `jobs_dead_lettered` | Wie viele Hintergrundjobs in den letzten 24 Stunden nach allen Wiederholungen aufgegeben haben. |

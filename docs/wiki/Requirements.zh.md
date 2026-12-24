@@ -9,6 +9,8 @@ Sovrel 运行在 Docker 中。Docker Compose 会替你启动 Sovrel、PostgreSQL
 
 **不用 Docker 的 Linux（预览版）：** Debian 12 或 13，或 Ubuntu 24.04 或 26.04，`amd64` 或 `arm64`，运行在虚拟机或真实服务器上。setup 会从各厂商的软件源安装 PostgreSQL 18，以及你选择的 Caddy 或 `cloudflared`。内存、磁盘和网络要求与下文相同，只是不需要 Docker。参见[不用 Docker 的 Linux](Linux.md)。
 
+**不用 Docker 的 Windows（预览版）：** x64 上的 Windows Server 2022 或 2025、Windows 11，或 Windows 10 22H2。setup 会安装 PostgreSQL 18，以及你选择的 Caddy 或 `cloudflared`。内存和网络要求与下文相同，只是不需要 Docker；请留出 20 GB 可用磁盘空间。参见[不用 Docker 的 Windows](Windows.md)。
+
 | | 最低 | 推荐 |
 |---|---|---|
 | 操作系统 | 装有 Docker Engine 或 Docker Desktop 的 64 位 Linux；装有 Docker Desktop（WSL 2）的 Windows 10/11 | Linux（Debian/Ubuntu LTS） |

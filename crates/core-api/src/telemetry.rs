@@ -87,7 +87,7 @@ fn build_report(
         schema: 2,
         install_id,
         version: env!("CARGO_PKG_VERSION"),
-        install: crate::install::kind(),
+        install: crate::install::kind().reported(),
         counts: Counts {
             server_errors,
             job_failures,
@@ -326,7 +326,7 @@ mod tests {
                 "schema": 2,
                 "install_id": "5f0c6c1e-8a43-4f61-9d3c-2a7b9b4f2c11",
                 "version": env!("CARGO_PKG_VERSION"),
-                "install": crate::install::kind(),
+                "install": crate::install::kind().reported(),
                 "counts": { "server_errors": 1, "job_failures": 2, "jobs_dead_lettered": 3 }
             })
         );

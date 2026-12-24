@@ -14,6 +14,11 @@ PostgreSQL 18 und, wenn du sie wählst, Caddy oder `cloudflared` aus den Paketqu
 Hersteller. Speicher, Platte und Netzwerk wie unten, nur ohne Docker. Siehe
 [Linux ohne Docker](Linux.md).
 
+**Windows ohne Docker (Vorschau):** Windows Server 2022 oder 2025, Windows 11 oder Windows 10
+22H2, auf x64. Das Setup installiert PostgreSQL 18 und, wenn du sie wählst, Caddy oder
+`cloudflared`. Speicher und Netzwerk wie unten, nur ohne Docker; halte 20 GB Platz frei. Siehe
+[Windows ohne Docker](Windows.md).
+
 | | Minimum | Empfohlen |
 |---|---|---|
 | Betriebssystem | 64-Bit-Linux mit Docker Engine oder Docker Desktop; Windows 10/11 mit Docker Desktop (WSL 2) | Linux (Debian/Ubuntu LTS) |

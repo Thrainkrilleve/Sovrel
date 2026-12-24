@@ -8,8 +8,8 @@ die Compose braucht. Du klonst nichts und erzeugst keine Schlüssel von Hand. Pl
 20 Minuten ein und prüfe vorher die [Voraussetzungen](Requirements.md): Docker mit Compose 2.24
 oder neuer.
 
-Um Sovrel stattdessen unter Linux ohne Docker zu betreiben, siehe [Linux ohne Docker](Linux.md)
-(eine Vorschau).
+Um Sovrel stattdessen ohne Docker zu betreiben, siehe [Linux ohne Docker](Linux.md) oder
+[Windows ohne Docker](Windows.md) (beides eine Vorschau).
 
 1. [Eine EVE-Anwendung registrieren](#1-register-an-eve-application)
 2. [Den Installer ausführen](#2-run-the-installer)

@@ -101,7 +101,7 @@ curl -fsSL https://github.com/Thrainkrilleve/Sovrel/releases/latest/download/ins
 | проверить всю установку | `sudo sovrel doctor` |
 | прочитать журнал Sovrel | `sudo sovrel logs -n 200` (следить: `-f`) |
 | прочитать другой журнал | `sudo sovrel logs --backup`, `--update`, `--tunnel` или `--caddy` |
-| сделать резервную копию сейчас | `sudo systemctl start sovrel-backup.service` |
+| сделать резервную копию сейчас | `sudo sovrel backup` |
 | перечислить резервные копии | `sudo sovrel restore` |
 | посмотреть локальный админ-аккаунт | `sudo sovrel admin status` ([Локальный админ](Local-Admin.md)) |
 | сбросить второй фактор админа | `sudo sovrel mfa-reset "Character Name"` |
@@ -145,7 +145,7 @@ sudo sovrel update policy patch --window 03:00-05:00
 
 **Копия вне сервера:** заполни четыре строки `BACKUP_S3_*` в `/etc/sovrel/backup.env` (любое
 S3-совместимое хранилище: Cloudflare R2, Backblaze B2, MinIO, AWS S3), затем выполни
-`sudo systemctl start sovrel-backup.service` и проверь `sudo sovrel logs --backup`.
+`sudo sovrel backup` и проверь `sudo sovrel logs --backup`.
 
 **Восстановить резервную копию:**
 
@@ -183,7 +183,7 @@ sudo sovrel upgrade postgres
 | Завершить прерванный запуск | `sudo sovrel upgrade postgres --resume` |
 | Отменить прерванный запуск | `sudo sovrel upgrade postgres --abort` |
 
-Пока прерванный запуск не завершён или не отменён, `update`, `rollback`, `restore` и `setup` не
+Пока прерванный запуск не завершён или не отменён, `update`, `rollback`, `restore`, `backup` и `setup` не
 запускаются.
 
 ## Изменить настройку

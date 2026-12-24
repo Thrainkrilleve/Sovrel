@@ -6,6 +6,7 @@
   "sidebar.requirements": "要求",
   "sidebar.installation": "安装",
   "sidebar.linux": "不用 Docker 的 Linux",
+  "sidebar.windows": "不用 Docker 的 Windows",
   "sidebar.configuration": "配置",
   "sidebar.operations": "运维",
   "sidebar.upgrading": "升级",

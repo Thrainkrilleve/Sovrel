@@ -29,6 +29,7 @@ export const PAGES = [
   'wiki/Requirements.md',
   'wiki/Installation.md',
   'wiki/Linux.md',
+  'wiki/Windows.md',
   'wiki/Configuration.md',
   'wiki/Operations.md',
   'wiki/Upgrading.md',

@@ -26,6 +26,11 @@
 
 ### Added
 
+- **A guide for Windows without Docker** (bare-metal slice 15, a preview): installing, updates,
+  backups, moving from Docker, removal, and what to do when Windows warns about an unsigned
+  program. The IT page's host commands and the server's own messages now name the Windows
+  commands on a Windows install, instead of Docker's.
+- **`sovrel backup`** backs up the database now, on Linux and Windows installs without Docker.
 - **Updating, rolling back and restoring on Windows** (bare-metal slice 14, a preview). `sovrel
   update`, `rollback`, `restore`, `status`, `logs` and `upgrade postgres` now work on a Windows
   install, with the same rules as on Linux: a backup first, and if the new release fails, the

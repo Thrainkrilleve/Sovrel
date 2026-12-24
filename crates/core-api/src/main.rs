@@ -234,6 +234,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 | "update"
                 | "rollback"
                 | "restore"
+                | "backup"
                 | "status"
                 | "logs"
                 | "upgrade"
@@ -242,7 +243,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         )
     {
         eprintln!(
-            "sovrel: unknown command {other}. Commands: serve (the default), setup, doctor, update, rollback, restore, status, logs, upgrade, components, service, migrate, admin, superadmin, mfa-reset, addon, --health, --version"
+            "sovrel: unknown command {other}. Commands: serve (the default), setup, doctor, update, rollback, restore, backup, status, logs, upgrade, components, service, migrate, admin, superadmin, mfa-reset, addon, --health, --version"
         );
         std::process::exit(2);
     }
@@ -262,10 +263,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         std::process::exit(host::setup_main(&args));
     }
     if let Some(
-        cmd @ ("update" | "rollback" | "restore" | "status" | "logs" | "upgrade" | "components"),
+        cmd @ ("update" | "rollback" | "restore" | "backup" | "status" | "logs" | "upgrade"
+        | "components"),
     ) = std::env::args().nth(1).as_deref()
     {
-        // Operating a bare-metal install: updates, rollback, restore, PostgreSQL upgrades.
+        // Operating a bare-metal install: updates, backups, restore, PostgreSQL upgrades.
         let args: Vec<String> = std::env::args().skip(2).collect();
         std::process::exit(host::operate_main(cmd, &args));
     }

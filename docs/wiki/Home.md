@@ -10,6 +10,7 @@ any of this; they just sign in with EVE Online.
 | Check whether my server can run Sovrel | [Requirements](Requirements.md) |
 | Install Sovrel for the first time | [Installation](Installation.md) |
 | Install it on Linux without Docker (preview) | [Linux without Docker](Linux.md) |
+| Install it on Windows without Docker (preview) | [Windows without Docker](Windows.md) |
 | Move an Alliance Auth install | [Moving from Alliance Auth](Alliance-Auth.md) |
 | Look up a setting | [Configuration](Configuration.md) |
 | Upgrade, back up, rotate keys, read logs | [Operations](Operations.md) |

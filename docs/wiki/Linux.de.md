@@ -106,7 +106,7 @@ Die IT-Seite (Admin → IT, **Host commands**) zeigt sie auch, mit Kopier-Button
 | die ganze Installation zu prüfen | `sudo sovrel doctor` |
 | das Log von Sovrel zu lesen | `sudo sovrel logs -n 200` (mitlesen: `-f`) |
 | ein anderes Log zu lesen | `sudo sovrel logs --backup`, `--update`, `--tunnel` oder `--caddy` |
-| jetzt ein Backup zu machen | `sudo systemctl start sovrel-backup.service` |
+| jetzt ein Backup zu machen | `sudo sovrel backup` |
 | die Backups aufzulisten | `sudo sovrel restore` |
 | das lokale Admin-Konto zu sehen | `sudo sovrel admin status` ([Lokaler Admin](Local-Admin.md)) |
 | den zweiten Faktor eines Admins zu löschen | `sudo sovrel mfa-reset "Character Name"` |
@@ -150,7 +150,7 @@ verschlüsselt mit deinem Backup-Schlüssel; die letzten 14 Tage bleiben in
 
 **Eine Kopie außerhalb des Servers:** Fülle die vier `BACKUP_S3_*`-Zeilen in
 `/etc/sovrel/backup.env` aus (jeder S3-kompatible Speicher: Cloudflare R2, Backblaze B2, MinIO,
-AWS S3), führe dann `sudo systemctl start sovrel-backup.service` aus und prüfe
+AWS S3), führe dann `sudo sovrel backup` aus und prüfe
 `sudo sovrel logs --backup`.
 
 **Ein Backup wiederherstellen:**
@@ -191,7 +191,7 @@ Die alte Version bleibt gestoppt erhalten, damit du zurück kannst:
 | Einen unterbrochenen Lauf rückgängig zu machen | `sudo sovrel upgrade postgres --abort` |
 
 Bis ein unterbrochener Lauf abgeschlossen oder rückgängig gemacht ist, starten `update`,
-`rollback`, `restore` und `setup` nicht.
+`rollback`, `restore`, `backup` und `setup` nicht.
 
 ## Eine Einstellung ändern
 

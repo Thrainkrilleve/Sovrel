@@ -11,6 +11,11 @@ you, so there is nothing else to install.
 `cloudflared` when you choose them, from their vendors' package repositories. Memory, disk and
 network are as below, minus Docker. See [Linux without Docker](Linux.md).
 
+**Windows without Docker (preview):** Windows Server 2022 or 2025, Windows 11, or Windows 10
+22H2, on x64. Setup installs PostgreSQL 18, and Caddy or `cloudflared` when you choose them.
+Memory and network are as below, minus Docker; have 20 GB of free disk. See
+[Windows without Docker](Windows.md).
+
 | | Minimum | Recommended |
 |---|---|---|
 | OS | 64-bit Linux with Docker Engine or Docker Desktop; Windows 10/11 with Docker Desktop (WSL 2) | Linux (Debian/Ubuntu LTS) |
