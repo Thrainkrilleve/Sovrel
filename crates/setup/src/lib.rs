@@ -70,6 +70,8 @@ impl Https {
 pub struct Question {
     pub key: &'static str,
     pub prompt: &'static str,
+    /// Shown above the question when it is asked: what the answer is and where to get it.
+    pub note: Option<String>,
     /// The answer when the question is left empty.
     pub default: Option<String>,
     /// May be left empty: nothing is filled in, and it can be added later.
@@ -90,6 +92,10 @@ pub const HTTPS: &str = "HTTPS";
 pub const CLOUDFLARE_TUNNEL_TOKEN: &str = "CLOUDFLARE_TUNNEL_TOKEN";
 pub const SITE_OPERATOR: &str = "SITE_OPERATOR";
 pub const SITE_CONTACT: &str = "SITE_CONTACT";
+
+/// Where the guide shows how to make the EVE application.
+const EVE_APP_GUIDE: &str =
+    "https://docs.thrainkrill.space/wiki/Installation/#1-register-an-eve-application";
 
 /// The longest `SITE_OPERATOR` or `SITE_CONTACT`, in characters.
 pub const SITE_TEXT_MAX: usize = 160;
@@ -118,44 +124,55 @@ pub fn check_site_text(key: &str, value: &str) -> Result<String, String> {
     Ok(v.to_string())
 }
 
-/// The questions, in order. The HTTPS default and the tunnel question depend on the answers
-/// before them, so the list is built from the answers so far.
+/// The questions, in order. The address comes first: the EVE application's callback is made
+/// from it, and so is the HTTPS default. The tunnel question depends on the HTTPS answer. So
+/// the list is built from the answers so far.
 pub fn questions(public_url: Option<&str>, https: Option<Https>) -> Vec<Question> {
-    let mut q = vec![
+    let mut q = vec![Question {
+        key: PUBLIC_URL,
+        prompt: "Address pilots will use (https://auth.example.com, or http://localhost:8080 to try it)",
+        note: None,
+        default: Some("http://localhost:8080".into()),
+        optional: false,
+        secret: false,
+    }];
+    let Some(url) = public_url else { return q };
+    q.extend([
         Question {
             key: EVE_CLIENT_ID,
             prompt: "EVE application Client ID",
+            note: Some(format!(
+                "Sign-in needs an EVE application. Create one at https://developers.eveonline.com/applications\n\
+                 with this callback URL, exactly:\n\n  {}/sso/callback\n\n\
+                 The scopes to add are in the Installation guide:\n{EVE_APP_GUIDE}",
+                trim_url(url)
+            )),
             default: None,
             optional: false,
             secret: false,
         },
         Question {
             key: EVE_CLIENT_SECRET,
-            prompt: "EVE application Secret Key",
+            prompt: "EVE application Secret Key (not shown as you paste it)",
+            note: None,
             default: None,
             optional: false,
             secret: true,
         },
         Question {
-            key: PUBLIC_URL,
-            prompt: "Address pilots will use (https://auth.example.com, or http://localhost:8080 to try it)",
-            default: Some("http://localhost:8080".into()),
+            key: HTTPS,
+            prompt: "HTTPS: tunnel (Cloudflare Tunnel), caddy (built-in Caddy), proxy (your own), none (this PC only)",
+            note: None,
+            default: Some(Https::default_for(url).as_str().into()),
             optional: false,
             secret: false,
         },
-    ];
-    let Some(url) = public_url else { return q };
-    q.push(Question {
-        key: HTTPS,
-        prompt: "HTTPS: tunnel (Cloudflare Tunnel), caddy (built-in Caddy), proxy (your own), none (this PC only)",
-        default: Some(Https::default_for(url).as_str().into()),
-        optional: false,
-        secret: false,
-    });
+    ]);
     if https == Some(Https::Tunnel) {
         q.push(Question {
             key: CLOUDFLARE_TUNNEL_TOKEN,
             prompt: "Cloudflare Tunnel connector token (eyJ..., or leave empty to add it later)",
+            note: None,
             default: None,
             optional: true,
             secret: true,
@@ -170,6 +187,7 @@ pub fn site_questions() -> [Question; 2] {
         Question {
             key: SITE_OPERATOR,
             prompt: "Who runs this site, for the privacy page (such as: the directors of Example Alliance; empty to skip)",
+            note: None,
             default: None,
             optional: true,
             secret: false,
@@ -177,6 +195,7 @@ pub fn site_questions() -> [Question; 2] {
         Question {
             key: SITE_CONTACT,
             prompt: "How pilots reach them about their data (an EVE character, a Discord server or an email address; empty to skip)",
+            note: None,
             default: None,
             optional: true,
             secret: false,
@@ -239,20 +258,16 @@ pub fn collect(
         install_port: given("INSTALL_PORT").unwrap_or_default(),
         ..Answers::default()
     };
-    for q in questions(None, None) {
-        let v = value(&q, ask)?;
+    a.public_url = trim_url(&value(&questions(None, None)[0], ask)?);
+    check_url(&a.public_url)?;
+    for q in questions(Some(&a.public_url), None).iter().skip(1) {
+        let v = value(q, ask)?;
         match q.key {
             EVE_CLIENT_ID => a.eve_client_id = v,
             EVE_CLIENT_SECRET => a.eve_client_secret = v,
-            _ => a.public_url = v,
+            _ => a.https = v,
         }
     }
-    a.public_url = trim_url(&a.public_url);
-    check_url(&a.public_url)?;
-    let https_q = questions(Some(&a.public_url), None)
-        .pop()
-        .expect("the HTTPS question");
-    a.https = value(&https_q, ask)?;
     let https = Https::parse(&a.https)?;
     if let Some(q) = questions(Some(&a.public_url), Some(https)).get(4) {
         a.tunnel_token = value(q, ask)?;
@@ -860,8 +875,8 @@ mod tests {
         let given = |k: &str| (k == EVE_CLIENT_ID).then(|| "from-env".to_string());
         let mut s = Script(
             vec![
-                "sec",
                 "https://auth.example.com/",
+                "sec",
                 "tunnel",
                 "eyJtok",
                 " the directors of Example Alliance ",
@@ -874,8 +889,8 @@ mod tests {
         assert_eq!(
             s.1,
             [
-                EVE_CLIENT_SECRET,
                 PUBLIC_URL,
+                EVE_CLIENT_SECRET,
                 HTTPS,
                 CLOUDFLARE_TUNNEL_TOKEN,
                 SITE_OPERATOR,
@@ -888,9 +903,14 @@ mod tests {
         assert_eq!(a.public_url, "https://auth.example.com");
         assert_eq!(a.tunnel_token, "eyJtok");
         // No tunnel: no token question. The HTTPS default follows the address.
-        let mut s = Script(vec!["id", "sec", "http://localhost:8080", "none"], vec![]);
+        let mut s = Script(vec!["http://localhost:8080", "id", "sec", "none"], vec![]);
         collect(|_| None, &mut s).unwrap();
         assert_eq!(s.1.len(), 4);
+        // The EVE application's callback is shown for the address just given.
+        let q = questions(Some("https://auth.example.com/"), None);
+        assert_eq!(q[1].key, EVE_CLIENT_ID);
+        let note = q[1].note.as_deref().unwrap();
+        assert!(note.contains("\n  https://auth.example.com/sso/callback\n"));
         // A refused answer stops with the reason; a given one isn't asked.
         let mut a = Answers::default();
         let mut s = Script(vec!["costs $5"], vec![]);

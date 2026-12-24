@@ -18,7 +18,8 @@ use super::site::{self as r, Site};
 /// After the platform's own first lines ([`platform::INTRO`]).
 pub const HELP: &str = "
 Answers (each can also be an environment variable of the same name in capitals):
-  --eve-client-id ID                the EVE application's Client ID (developers.eveonline.com)
+  --eve-client-id ID                the EVE application's Client ID (developers.eveonline.com;
+                                    its callback is the address below + /sso/callback)
   --eve-client-secret SECRET        its Secret Key (better: EVE_CLIENT_SECRET in the environment)
   --public-url URL                  the address pilots use, https://auth.example.com
   --https tunnel|caddy|proxy|none   Cloudflare Tunnel, Caddy with its own certificate, a proxy
@@ -209,6 +210,9 @@ impl Ask for Tty {
                 q.key
             ));
         }
+        if let Some(note) = &q.note {
+            println!("\n{note}\n");
+        }
         loop {
             let prompt = match &q.default {
                 Some(d) => format!("{} [{d}]: ", q.prompt),
@@ -236,6 +240,7 @@ impl Ask for Tty {
             if q.optional {
                 return Ok(String::new());
             }
+            println!("This one can't be left empty.");
         }
     }
 }
@@ -268,6 +273,7 @@ pub fn answers(
         None if wants_api => ask.ask(&Question {
             key: CLOUDFLARE_API_TOKEN,
             prompt: "Cloudflare API token, to create the tunnel and DNS record now (or leave empty to add the tunnel later)",
+            note: None,
             default: None,
             optional: true,
             secret: true,

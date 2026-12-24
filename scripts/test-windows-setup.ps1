@@ -83,7 +83,7 @@ function Show-State {
     Get-CimInstance Win32_Service -Filter "Name LIKE 'Sovrel%' OR Name LIKE 'postgresql%'" |
         Format-Table Name, State, StartMode, ExitCode, StartName -AutoSize | Out-String | Write-Host
     $logs = @(Get-ChildItem (Join-Path $Data 'logs'), (Join-Path $Data 'tunnel') -Filter '*.log' -ErrorAction SilentlyContinue)
-    $logs += @(Get-Item (Join-Path $Data 'caddy\data\caddy.log'), (Join-Path $env:TEMP 'install-postgresql.log') -ErrorAction SilentlyContinue)
+    $logs += @(Get-Item (Join-Path $Data 'caddy\data\caddy.log'), (Join-Path $env:TEMP 'install-postgresql.log'), (Join-Path $env:TEMP 'installbuilder_installer.log') -ErrorAction SilentlyContinue)
     foreach ($f in $logs) { Write-Host "[$($f.FullName)]"; Get-Content $f.FullName -Tail 40 | Write-Host }
     Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Service Control Manager'; StartTime = (Get-Date).AddMinutes(-15) } -ErrorAction SilentlyContinue |
         Where-Object { $_.Level -le 3 } | Select-Object -First 15 | ForEach-Object { Write-Host "$($_.TimeCreated) $($_.Message)" }
@@ -167,6 +167,9 @@ try {
     if ((Test-Path $Data) -or (Get-Service 'Sovrel*') -or (Get-Service 'postgresql-x64-18' -ErrorAction SilentlyContinue)) {
         Fail 'the dry run changed something'
     }
+
+    # Over SSH, Windows says the domain is WORKGROUP, and EnterpriseDB's installer stops at that.
+    if ($Https -eq 'caddy') { $env:USERDOMAIN = 'WORKGROUP' }
 
     Step "install.ps1 hands over to setup ($Https)"
     $clock = [Diagnostics.Stopwatch]::StartNew()

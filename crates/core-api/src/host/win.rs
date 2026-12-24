@@ -603,6 +603,33 @@ pub fn free_pg_port() -> Res<u16> {
         .ok_or_else(|| "no free port from 5432 to 5499 for PostgreSQL".into())
 }
 
+/// EnterpriseDB's programs give files to `%USERDOMAIN%\%USERNAME%` and stop when that is no
+/// account, as over SSH, where the domain is `WORKGROUP`. This gives them the real one.
+pub fn as_this_account(cmd: &mut Command) {
+    if let Some((domain, name)) = sovrel_winsvc::account() {
+        cmd.env("USERDOMAIN", domain).env("USERNAME", name);
+    }
+}
+
+/// The log EnterpriseDB's installer wrote since `started`. One that stops early only writes
+/// InstallBuilder's own, under another name.
+fn installer_log(temp: &Path, started: SystemTime) -> PathBuf {
+    let usual = temp.join("install-postgresql.log");
+    let written = |p: &Path| {
+        fs::metadata(p)
+            .and_then(|m| m.modified())
+            .is_ok_and(|t| t >= started)
+    };
+    [
+        usual.clone(),
+        temp.join("installbuilder_installer.log"),
+        temp.join("bitrock_installer.log"),
+    ]
+    .into_iter()
+    .find(|p| written(p))
+    .unwrap_or(usual)
+}
+
 /// Runs EnterpriseDB's installer: a new server on `port`, or a newer minor version over the one
 /// that is there, which keeps its data. Deletes the installer afterwards.
 pub fn run_installer(
@@ -627,10 +654,12 @@ pub fn run_installer(
     if major >= r::PG_NEWEST {
         installer_cmd.args(["--install-pgadmin", "0"]);
     }
+    as_this_account(&mut installer_cmd);
+    let started = SystemTime::now();
     let ran = cmd::run(installer_cmd.arg("--optionfile").arg(&options));
     let _ = fs::remove_file(&options);
     let _ = fs::remove_file(installer);
-    let log = std::env::temp_dir().join("install-postgresql.log");
+    let log = installer_log(&std::env::temp_dir(), started);
     ran.map_err(|e| format!("{e}\n(its log: {})", log.display()))?;
     Pg::find(major).ok_or_else(|| {
         format!(
@@ -1254,6 +1283,42 @@ mod tests {
             let d = postgresql(major).unwrap();
             assert!(d.version.starts_with(&format!("{major}.")));
         }
+    }
+
+    #[test]
+    fn the_installer_gets_the_real_account() {
+        let mut c = Command::new("x");
+        c.env("USERDOMAIN", "WORKGROUP");
+        as_this_account(&mut c);
+        let (domain, name) = sovrel_winsvc::account().expect("this process has an account");
+        assert!(!domain.is_empty() && !name.is_empty());
+        let got = |k: &str| {
+            c.get_envs()
+                .find(|(n, _)| *n == k)
+                .and_then(|(_, v)| v)
+                .map(|v| v.to_string_lossy().into_owned())
+        };
+        assert_eq!(got("USERDOMAIN"), Some(domain));
+        assert_eq!(got("USERNAME"), Some(name));
+    }
+
+    #[test]
+    fn the_installer_log_named_is_the_one_written() {
+        let dir = std::env::temp_dir().join(format!("sovrel-log-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let usual = dir.join("install-postgresql.log");
+        let early = dir.join("installbuilder_installer.log");
+        let before = SystemTime::now() - Duration::from_secs(60);
+        assert_eq!(installer_log(&dir, before), usual);
+        fs::write(&early, "x").unwrap();
+        assert_eq!(installer_log(&dir, before), early);
+        fs::write(&usual, "x").unwrap();
+        assert_eq!(installer_log(&dir, before), usual);
+        // One left by an earlier run isn't this run's.
+        let later = SystemTime::now() + Duration::from_secs(60);
+        fs::remove_file(&usual).unwrap();
+        assert_eq!(installer_log(&dir, later), usual);
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

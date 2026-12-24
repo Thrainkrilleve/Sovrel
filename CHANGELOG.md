@@ -10,6 +10,14 @@ Install it by naming it; the normal install commands stay on the newest release.
 
 ### Fixed
 
+- **`sovrel setup` works over SSH on Windows.** PostgreSQL's installer stopped with `Error
+  writing file ... temp_check_comspec.bat`, because over SSH Windows gives `WORKGROUP` as the
+  account's domain. Setup now gives the installer the real account. When that installer does
+  fail, the message names the log that has the reason.
+- **Setup says how to make the EVE application.** It now asks for the address first, then shows
+  where to create the application and the exact callback URL for that address. A required answer
+  left empty says so instead of asking again without a word. The Docker installer asks in the
+  same order.
 - **A test release stays put and hears about the real one.** An install on `v0.7.0-rc.1` with
   automatic updates set to `all` would have moved back to v0.6.8. Updates never go to an older
   release now unless you name it, the IT page shows when v0.7.0 is out, and add-ons no longer
