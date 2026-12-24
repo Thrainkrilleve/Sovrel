@@ -5,8 +5,15 @@
 
 ## Unreleased
 
+`v0.7.0-rc.1` is a test release of what is listed here, for trying the installs without Docker.
+Install it by naming it; the normal install commands stay on the newest release.
+
 ### Fixed
 
+- **A test release stays put and hears about the real one.** An install on `v0.7.0-rc.1` with
+  automatic updates set to `all` would have moved back to v0.6.8. Updates never go to an older
+  release now unless you name it, the IT page shows when v0.7.0 is out, and add-ons no longer
+  warn that they weren't made for a test release.
 - **Sovrel starts on a fresh Windows Server.** `sovrel.exe` and `sovrel-backup.exe` needed
   Microsoft's Visual C++ runtime, which a new server doesn't have. It is now linked in.
 - **Setup shows the backup key even when a later step fails.** The secret key was only shown at

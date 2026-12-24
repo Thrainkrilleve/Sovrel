@@ -296,21 +296,16 @@ async fn review(state: &AppState, upload_id: Uuid, bytes: Vec<u8>) -> Result<Rev
             ("invalid", None)
         }
     };
-    if let Some(req) = &m.sovrel_version {
-        let ours = semver::Version::parse(env!("CARGO_PKG_VERSION")).ok();
-        let fits = semver::VersionReq::parse(req)
-            .ok()
-            .zip(ours)
-            .is_some_and(|(r, v)| r.matches(&v));
-        if !fits {
-            problems.push(Problem {
-                text: format!(
-                    "It was built for Sovrel {req}; this is Sovrel {}. It may not work.",
-                    env!("CARGO_PKG_VERSION")
-                ),
-                blocking: false,
-            });
-        }
+    if let Some(req) = &m.sovrel_version
+        && !fits_sovrel(req, env!("CARGO_PKG_VERSION"))
+    {
+        problems.push(Problem {
+            text: format!(
+                "It was built for Sovrel {req}; this is Sovrel {}. It may not work.",
+                env!("CARGO_PKG_VERSION")
+            ),
+            blocking: false,
+        });
     }
     let capabilities = package::capabilities(m);
     let existing = installed(&state.db, &m.slug).await?;
@@ -1044,9 +1039,28 @@ async fn caller(
     })
 }
 
+/// Whether an add-on's `sovrel_version` range holds this Sovrel. A test release counts as the
+/// release it leads to: on its own, semver has 0.7.0-rc.1 outside every plain range.
+fn fits_sovrel(range: &str, ours: &str) -> bool {
+    let ours =
+        semver::Version::parse(ours).map(|v| semver::Version::new(v.major, v.minor, v.patch));
+    semver::VersionReq::parse(range)
+        .ok()
+        .zip(ours.ok())
+        .is_some_and(|(r, v)| r.matches(&v))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_test_release_fits_like_its_release() {
+        assert!(fits_sovrel(">=0.6, <0.8", "0.7.0-rc.1"));
+        assert!(fits_sovrel(">=0.7", "0.7.0-rc.1"));
+        assert!(!fits_sovrel(">=0.3, <0.7", "0.7.0-rc.1"));
+        assert!(!fits_sovrel("not a range", "0.7.0"));
+    }
 
     #[test]
     fn package_addresses_must_be_https() {

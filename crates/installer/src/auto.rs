@@ -267,6 +267,13 @@ pub fn apply(ctx: &Ctx, r: &dyn Report) -> Res<()> {
     ) else {
         return Err("can't read the versions".into());
     };
+    if tgt < cur {
+        r.info(&format!(
+            "Staying on {}: it is newer than the newest release, {}.",
+            plan.current, plan.target
+        ));
+        return Ok(());
+    }
     let needs_person = if let Some(why) = &plan.blocked {
         Some(why.clone())
     } else if !policy.allows(&cur, &tgt) {

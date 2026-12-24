@@ -31,8 +31,12 @@ impl Policy {
             Policy::All => "all",
         }
     }
-    /// Whether this policy lets an install on `current` move to `target` by itself.
+    /// Whether this policy lets an install on `current` move to `target` by itself. Never to an
+    /// older one: the newest release is older than a test release (v0.7.0-rc.1).
     pub fn allows(self, current: &semver::Version, target: &semver::Version) -> bool {
+        if target <= current {
+            return false;
+        }
         match self {
             Policy::Off => false,
             Policy::Patch => current.major == target.major && current.minor == target.minor,
@@ -193,6 +197,11 @@ mod tests {
         assert!(!Policy::Patch.allows(&v("0.6.8"), &v("1.6.9")));
         assert!(Policy::All.allows(&v("0.6.8"), &v("1.0.0")));
         assert!(!Policy::Off.allows(&v("0.6.8"), &v("0.6.9")));
+        for p in [Policy::Patch, Policy::All] {
+            assert!(!p.allows(&v("0.7.0-rc.1"), &v("0.6.8")));
+            assert!(!p.allows(&v("0.6.9"), &v("0.6.8")));
+            assert!(p.allows(&v("0.7.0-rc.1"), &v("0.7.0")));
+        }
         assert_eq!(Policy::parse("patch"), Some(Policy::Patch));
         assert_eq!(Policy::parse(""), Some(Policy::Off));
         assert_eq!(Policy::parse("weekly"), None);

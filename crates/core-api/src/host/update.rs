@@ -159,6 +159,13 @@ pub fn update_main(args: &[String]) -> i32 {
     })())
 }
 
+/// A test release (v0.7.0-rc.1) is newer than the newest release until its own is out.
+fn newer_than_newest(current: &str, newest: &str) -> String {
+    format!(
+        "Staying on {current}: it is newer than the newest release, {newest}. To go back to that one, name it: sovrel update {newest}"
+    )
+}
+
 /// An update by hand (`auto` false) or by the timer, in the release being installed.
 fn update(want: Option<&str>, f: &Flags, auto: bool, out: &Out) -> Res<i32> {
     ops::require_install()?;
@@ -169,6 +176,11 @@ fn update(want: Option<&str>, f: &Flags, auto: bool, out: &Out) -> Res<i32> {
     say(out, format!("    {target}: {}", staged.checked));
     if target == current {
         say(out, format!("Already on {current}."));
+        return Ok(0);
+    }
+    let older = release::semver_of(&target) < release::semver_of(&current);
+    if older && want.is_none() {
+        say(out, newer_than_newest(&current, &target));
         return Ok(0);
     }
     if let Some(step) = release::manual_step(&target) {
@@ -205,7 +217,6 @@ fn update(want: Option<&str>, f: &Flags, auto: bool, out: &Out) -> Res<i32> {
             return Ok(0);
         }
     }
-    let older = release::semver_of(&target) < release::semver_of(&current);
     let plan = format!(
         "Update {current} → {target}{}: back up, take a rollback copy, stop Sovrel, migrate with {target}, switch to it and start it. If it fails, the database and {current} are put back.",
         if older { " (an older release)" } else { "" }
@@ -456,6 +467,10 @@ fn auto_launch(out: &Out) -> Res<i32> {
     ) else {
         return Err("can't read the versions".into());
     };
+    if tgt < cur {
+        say(out, newer_than_newest(&current, &staged.version));
+        return Ok(i32::from(!os::update_components(&current, out)));
+    }
     if !p.allows(&cur, &tgt) {
         let why = format!(
             "{} is more than a patch release, and the update policy is patch releases only",
