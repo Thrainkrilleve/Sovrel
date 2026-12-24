@@ -284,6 +284,27 @@ try {
     if (-not (Get-ChildItem (Join-Path $Data 'backups') -Filter 'sovrel-*.dump.age')) { Fail 'remove deleted the backups' }
     Invoke-Setup 'setup after the removal' @() | Out-Null
     if (Compare-Object $before (Get-Secrets)) { Fail 'setup after the removal changed a secret' }
+
+    Step 'one changed setting takes the rest along'
+    $envFile = Join-Path $Data 'sovrel.env'
+    if ($Https -eq 'caddy') {
+        $moved = Invoke-Setup 'a new address' @('--public-url', 'https://moved.example.com')
+        if ($moved -notmatch 'https://moved\.example\.com/sso/callback') { Fail 'it did not say to change the EVE callback' }
+        Wait-For 'Caddy at the new address' 30 {
+            (Get-Output { & $curl -sS -o NUL -w '%{http_code} %{redirect_url}' -H 'Host: moved.example.com' http://127.0.0.1/ }) -match '^308 https://moved\.example\.com/'
+        }
+    }
+    Invoke-Setup 'another way in, on another port' @('--https', 'proxy', '--port', '8090') | Out-Null
+    if ((Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8090/api/v1/health).StatusCode -ne 200) { Fail 'not on the new port' }
+    if (Get-Service SovrelCaddy, SovrelTunnel -ErrorAction SilentlyContinue) { Fail 'the old way in still has its service' }
+    if (Get-NetFirewallRule -DisplayName 'Sovrel*' -ErrorAction SilentlyContinue) { Fail 'the firewall still lets Caddy in' }
+    if ((Get-Content $envFile -Raw) -match '(?m)^TUNNEL_') { Fail "the tunnel's settings are still there" }
+    if ($Https -eq 'tunnel') {
+        Invoke-Setup 'back to the tunnel' @('--https', 'tunnel') | Out-Null
+        if (-not (Get-Service SovrelTunnel -ErrorAction SilentlyContinue)) { Fail 'no tunnel connector' }
+        if ((Get-Content $envFile -Raw) -notmatch '(?m)^TUNNEL_METRICS_URL=') { Fail "the tunnel's settings are missing" }
+    }
+    if (Compare-Object $before (Get-Secrets)) { Fail 'a changed setting changed a secret' }
     Write-Host "`nAll Windows setup checks passed ($Https)."
 } catch {
     # Said here, before the clean-up, so nothing there can hide it.

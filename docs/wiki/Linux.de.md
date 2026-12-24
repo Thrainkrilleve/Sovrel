@@ -195,7 +195,19 @@ Bis ein unterbrochener Lauf abgeschlossen oder rückgängig gemacht ist, starten
 
 ## Eine Einstellung ändern
 
-Bearbeite `/etc/sovrel/sovrel.env` (die Einstellungen aus [Konfiguration](Configuration.md)),
+Die Adresse, den Weg der Piloten dorthin über HTTPS, den lokalen Port oder die EVE-Anwendung
+änderst du mit einem Befehl am installierten Sovrel:
+
+```bash
+sudo sovrel setup --public-url https://auth.example.com
+```
+
+Die Optionen sind die der Installation (`--https`, `--port`, `--eve-client-id`, …). Alles, was von
+der Einstellung abhängt, zieht mit: der Port von Sovrel, Caddy oder der Tunnel mit seinem
+DNS-Eintrag und die Dienste. Setup zeigt vorher, was sich ändert, und fragt nach. Am Ende nennt es,
+was nur du tun kannst, etwa die Callback-URL deiner EVE-Anwendung.
+
+Für die anderen Einstellungen gilt: Bearbeite `/etc/sovrel/sovrel.env` (die Einstellungen aus [Konfiguration](Configuration.md)),
 dann `sudo systemctl restart sovrel`. Geheimnisse sind Dateien in `/etc/sovrel/credentials/`,
 eine pro Geheimnis; nach einer Änderung genauso neu starten. Hast du den Cloudflare-Tunnel ohne
 Token gewählt, gib ihm später eins mit `sudo sovrel setup --tunnel-token <token>`. Wer die Seite

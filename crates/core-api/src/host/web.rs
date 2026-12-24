@@ -130,7 +130,7 @@ fn plan_for(o: &Options) -> Result<(flow::Decided, Plan), String> {
         lines: Some(Arc::new(Mutex::new(Vec::new()))),
     };
     let mut d = flow::decide(o, &mut FromForm, &quiet)?;
-    let c = platform::check_host(false, d.first, Some(d.site.https), d.site.port);
+    let c = flow::check(&d, false);
     d.codename = c.codename.clone();
     flow::print_plan(&d, &quiet);
     let lines = quiet.lines.expect("set above");
@@ -228,8 +228,37 @@ async fn page(State(w): State<Shared>, Query(q): Query<TokenQuery>, h: HeaderMap
 #[derive(Serialize)]
 struct StateView {
     first: bool,
+    /// The settings now, for the fields that change them. Nothing secret.
+    now: Option<Now>,
     status: Status,
     log: Vec<String>,
+}
+
+#[derive(Serialize)]
+struct Now {
+    eve_client_id: String,
+    public_url: String,
+    https: &'static str,
+    port: u16,
+    site_operator: String,
+    site_contact: String,
+}
+
+impl Now {
+    fn read() -> Option<Now> {
+        if !platform::installed() {
+            return None;
+        }
+        let s = platform::installed_site().ok()?;
+        Some(Now {
+            eve_client_id: s.eve_client_id,
+            public_url: s.public_url,
+            https: s.https.as_str(),
+            port: s.port,
+            site_operator: s.site_operator,
+            site_contact: s.site_contact,
+        })
+    }
 }
 
 async fn state(State(w): State<Shared>, h: HeaderMap) -> Response {
@@ -238,6 +267,7 @@ async fn state(State(w): State<Shared>, h: HeaderMap) -> Response {
     }
     Json(StateView {
         first: !platform::installed(),
+        now: Now::read(),
         status: w.status.lock().expect("status lock").clone(),
         log: w.log.lock().expect("log lock").clone(),
     })
@@ -398,6 +428,7 @@ const PAGE: &str = r#"<!DOCTYPE html>
   <p class="lead" id="lead">Install Sovrel on this host as a service. Nothing changes until you press Install.</p>
 
   <section id="form">
+    <p id="repair" class="hidden">Fill in only what you want to change. The rest stays, and everything that depends on a changed setting follows it. With nothing filled in, this repairs the install: services, folders, permissions and database access are put back.</p>
     <div id="answers">
       <label>EVE application Client ID <small>From developers.eveonline.com, with the callback https://&lt;your address&gt;/sso/callback.</small></label>
       <input id="eve_client_id" autocomplete="off">
@@ -427,7 +458,6 @@ const PAGE: &str = r#"<!DOCTYPE html>
       <label>How pilots reach them about their data <small>Optional. An EVE character, a Discord server or an email address.</small></label>
       <input id="site_contact" maxlength="160" autocomplete="off">
     </div>
-    <p id="repair" class="hidden">Sovrel is installed here. This repairs it: services, folders, permissions and database access are put back. Settings and secrets stay as they are.</p>
     <p style="margin-top:20px"><button id="check">Check and show the plan</button></p>
   </section>
 
@@ -478,7 +508,7 @@ $("check").onclick = async () => {
     $("msgs").innerHTML = list("bad", "This host doesn't pass:", p.errors) + list("warn", "Warnings:", p.warnings);
     $("plan").textContent = p.plan.join("\n").trim();
     $("go").disabled = p.errors.length > 0;
-    $("go").textContent = p.first ? "Install" : "Repair";
+    $("go").textContent = p.first ? "Install" : "Go ahead";
     $("form").classList.add("hidden");
     $("planbox").classList.remove("hidden");
   } catch (e) {
@@ -521,6 +551,11 @@ async function poll() {
   const h = document.createElement("p");
   h.innerHTML = o.doctor_ok ? "<b>Sovrel is installed and running.</b>" : "<b class=\"bad\">Installed, but the doctor found a problem:</b>";
   d.append(h, pre(o.doctor.join("\n")));
+  if (o.by_hand.length) {
+    const b = document.createElement("div");
+    b.innerHTML = list("warn", "Now change these by hand:", o.by_hand);
+    d.append(b);
+  }
   if (o.save) d.append(pre(o.save));
   if (o.setup_link) {
     const p = document.createElement("p");
@@ -534,9 +569,12 @@ async function poll() {
   if (!r.ok) return;
   const s = await r.json();
   if (!s.first) {
-    $("answers").classList.add("hidden");
     $("repair").classList.remove("hidden");
-    $("lead").textContent = "Repair the Sovrel install on this host. Nothing changes until you press Repair.";
+    $("lead").textContent = "Sovrel is installed here: change its settings or repair it. Nothing changes until you have seen the plan.";
+    for (const [k, v] of Object.entries(s.now || {})) {
+      if (k === "https") $(k).options[0].textContent = "Keep: " + v;
+      else $(k).placeholder = v === "" ? "" : "Now: " + v;
+    }
   }
   if (s.status.state !== "idle") { $("form").classList.add("hidden"); $("runbox").classList.remove("hidden"); poll(); }
 })();

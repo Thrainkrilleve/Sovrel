@@ -251,7 +251,19 @@ Bis ein unterbrochener Lauf abgeschlossen oder zurückgenommen ist, starten `upd
 
 ## Eine Einstellung ändern
 
-Öffne `C:\ProgramData\Sovrel\sovrel.env` in einem als Administrator gestarteten Editor (die
+Die Adresse, den Weg der Piloten dorthin über HTTPS, den lokalen Port oder die EVE-Anwendung
+änderst du mit einem Befehl am installierten Sovrel:
+
+```powershell
+sovrel setup --public-url https://auth.example.com
+```
+
+Die Optionen sind die der Installation (`--https`, `--port`, `--eve-client-id`, …). Alles, was von
+der Einstellung abhängt, zieht mit: der Port von Sovrel, Caddy oder der Tunnel mit seinem
+DNS-Eintrag und die Dienste. Setup zeigt vorher, was sich ändert, und fragt nach. Am Ende nennt es,
+was nur du tun kannst, etwa die Callback-URL deiner EVE-Anwendung.
+
+Für die anderen Einstellungen gilt: Öffne `C:\ProgramData\Sovrel\sovrel.env` in einem als Administrator gestarteten Editor (die
 Einstellungen sind die aus [Konfiguration](Configuration.md)) und führe dann
 `Restart-Service Sovrel` aus. Geheimnisse sind Dateien in
 `C:\ProgramData\Sovrel\credentials\sovrel\`, eine je Geheimnis; nach einer Änderung startest du

@@ -188,7 +188,19 @@ sudo sovrel upgrade postgres
 
 ## Изменить настройку
 
-Отредактируй `/etc/sovrel/sovrel.env` (настройки описаны в [Конфигурации](Configuration.md)),
+Адрес, способ доступа по HTTPS, локальный порт или приложение EVE меняются одной командой на
+установленном Sovrel:
+
+```bash
+sudo sovrel setup --public-url https://auth.example.com
+```
+
+Параметры те же, что при установке (`--https`, `--port`, `--eve-client-id`, …). Всё, что зависит от
+настройки, меняется следом: порт Sovrel, Caddy или туннель с его записью DNS и службы. Setup
+сначала показывает, что изменится, и спрашивает, а в конце перечисляет то, что можешь сделать
+только ты, например callback URL твоего приложения EVE.
+
+Остальные настройки: отредактируй `/etc/sovrel/sovrel.env` (настройки описаны в [Конфигурации](Configuration.md)),
 затем `sudo systemctl restart sovrel`. Секреты — это файлы в `/etc/sovrel/credentials/`, по
 одному на секрет; после изменения перезапусти так же. Если ты выбрал Cloudflare Tunnel без
 токена, дай ему токен позже: `sudo sovrel setup --tunnel-token <token>`. Кто управляет сайтом

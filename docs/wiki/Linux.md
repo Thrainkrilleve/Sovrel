@@ -184,7 +184,19 @@ to start.
 
 ## Changing a setting
 
-Edit `/etc/sovrel/sovrel.env` (the settings are those in [Configuration](Configuration.md)), then
+Change the address, how pilots reach it over HTTPS, the local port or the EVE application with one
+command, on the installed Sovrel:
+
+```bash
+sudo sovrel setup --public-url https://auth.example.com
+```
+
+The options are those of the install (`--https`, `--port`, `--eve-client-id`, …). Everything that
+depends on the setting follows: Sovrel's listener, Caddy or the tunnel with its DNS record, and
+the services. Setup shows what will change and asks first, and at the end lists what only you can
+do, such as the callback URL of your EVE application.
+
+For the other settings, edit `/etc/sovrel/sovrel.env` (the settings are those in [Configuration](Configuration.md)), then
 `sudo systemctl restart sovrel`. Secrets are files in `/etc/sovrel/credentials/`, one per secret;
 after changing one, restart the same way. If you chose the Cloudflare Tunnel without giving it a
 token, give it one later with `sudo sovrel setup --tunnel-token <token>`. Who runs the site and

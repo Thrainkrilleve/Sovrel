@@ -7,7 +7,8 @@
 # a local web server standing in for the GitHub release and hands over to `sovrel setup`, which
 # installs PostgreSQL 18, the HTTPS choice for that run, the users, settings, credentials and
 # units; then Sovrel must be healthy, a backup must exist and `sovrel doctor` must pass. A second
-# run must repair without asking or changing a secret, and the database must refuse the app role
+# run must repair without asking or changing a secret, a changed address, HTTPS choice or port must
+# take everything that depends on it along, and the database must refuse the app role
 # anything the schema owner may do.
 #
 #   scripts/test-linux-setup.sh [dist folder]
@@ -197,6 +198,51 @@ EOF
         sleep 1
     done
     on_box curl -fsS http://127.0.0.1:8080/api/v1/health >/dev/null || fail "not healthy after a restart"
+
+    step "$image: one changed setting takes the rest along"
+    keys=$(on_box sh -c 'sha256sum /etc/sovrel/credentials/*')
+    change() { on_box sovrel setup --yes "$@" </dev/null | tee "$WORK/change-$n.txt"; on_box sovrel doctor; }
+    setting() { on_box grep -q "^$1" /etc/sovrel/sovrel.env; }
+    via_caddy() { on_box curl -fsS --resolve "$1:443:127.0.0.1" -k "https://$1/api/v1/health" >/dev/null; }
+    on_box sh -c 'echo "# kept by hand" >> /etc/sovrel/sovrel.env'
+    case "$https" in
+        caddy)
+            change --public-url https://moved.localhost
+            grep -q "https://moved.localhost/sso/callback" "$WORK/change-$n.txt" || fail "it didn't say to change the EVE callback"
+            via_caddy moved.localhost || fail "Caddy doesn't serve the new address"
+            if via_caddy sovrel.localhost 2>/dev/null; then fail "Caddy still serves the old address"; fi
+            change --public-url http://localhost:8080
+            if on_box test -e /etc/caddy/sites/sovrel.caddy; then fail "Caddy still has Sovrel's site"; fi
+            if on_box systemctl is-active --quiet caddy; then fail "Caddy still runs"; fi
+            setting "SOVREL_SETUP_HTTPS=none" || fail "the HTTPS choice didn't follow the address"
+            ;;
+        none)
+            before=$(on_box sha256sum /etc/sovrel/sovrel.env)
+            if on_box sovrel setup --yes --public-url https://sovrel.localhost </dev/null; then
+                fail "a real address without a way to reach it was accepted"
+            fi
+            [ "$before" = "$(on_box sha256sum /etc/sovrel/sovrel.env)" ] || fail "the refused change changed something"
+            change --public-url https://sovrel.localhost --https caddy
+            via_caddy sovrel.localhost || fail "Caddy doesn't reach Sovrel"
+            ;;
+        tunnel)
+            change --https proxy --port 8090
+            on_box curl -fsS http://127.0.0.1:8090/api/v1/health >/dev/null || fail "not on the new port"
+            if on_box test -e /etc/systemd/system/sovrel-cloudflared.service; then fail "the tunnel's connector is still there"; fi
+            if setting "TUNNEL_METRICS_URL="; then fail "the tunnel's settings are still there"; fi
+            ;;
+        proxy)
+            change --https tunnel --eve-client-id other --eve-client-secret "$EVE_SECRET-2"
+            on_box test -e /etc/systemd/system/sovrel-cloudflared.service || fail "no tunnel connector"
+            on_box stat -c "%a %U %G" /run/sovrel/tunnel | grep -qx "2750 sovrel sovrel-tunnel" || fail "the tunnel socket folder"
+            setting "EVE_CLIENT_ID=other" || fail "the Client ID wasn't changed"
+            on_box grep -qx "$EVE_SECRET-2" /etc/sovrel/credentials/eve-client-secret || fail "the Secret Key wasn't changed"
+            if grep -q "$EVE_SECRET" "$WORK/change-$n.txt"; then fail "setup printed the EVE secret"; fi
+            on_box sh -c "printf %s '$EVE_SECRET' > /etc/sovrel/credentials/eve-client-secret"
+            ;;
+    esac
+    setting "# kept by hand" || fail "a line of the operator's own was lost"
+    [ "$keys" = "$(on_box sh -c 'sha256sum /etc/sovrel/credentials/*')" ] || fail "the change touched another secret"
 
     docker rm -f "$box" >/dev/null
 done

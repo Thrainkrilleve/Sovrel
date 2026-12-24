@@ -16,7 +16,7 @@
 #   cp .env.example .env        # fill in the required settings (see the file)
 #   docker compose up -d --build
 #
-# COMPOSE_PROFILES=caddy in .env adds Caddy with automatic HTTPS for SOVREL_DOMAIN.
+# COMPOSE_PROFILES=caddy in .env adds Caddy with automatic HTTPS for the host in PUBLIC_URL.
 # Cloudflare Tunnel is a separate service (no compose profile). Set CLOUDFLARE_TUNNEL_TOKEN
 # to the connector token from the dashboard install command (the long eyJ... string, not the
 # tunnel id). The public hostname's service must be http://sovrel:8080. An empty token leaves
@@ -258,7 +258,7 @@ services:
     image: caddy:2.11-alpine
     restart: unless-stopped
     depends_on: [sovrel]
-    command: caddy reverse-proxy --from ${SOVREL_DOMAIN:-localhost} --to sovrel:8080
+    command: caddy reverse-proxy --from ${PUBLIC_URL} --to sovrel:8080
     ports:
       - "80:80"
       - "443:443"

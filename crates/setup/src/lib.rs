@@ -403,7 +403,7 @@ impl Answers {
     }
 }
 
-fn trim_url(url: &str) -> String {
+pub fn trim_url(url: &str) -> String {
     url.trim().trim_end_matches('/').to_string()
 }
 
@@ -598,7 +598,6 @@ pub fn env_file(example: &str, i: &Install, g: &Generated, backup_recipient: &st
             env = set(&env, "TRUST_CLOUDFLARE_IPS", "true");
         }
         Https::Caddy => {
-            env = set(&env, "SOVREL_DOMAIN", &i.host);
             env = set(&env, "COMPOSE_PROFILES", "caddy");
         }
         Https::Proxy | Https::None => {}
@@ -793,7 +792,6 @@ mod tests {
         assert_eq!(get("POSTGRES_PASSWORD"), g.postgres_password);
         assert_eq!(get("PUBLIC_URL"), "https://auth.example.com");
         assert_eq!(get("BACKUP_AGE_RECIPIENT"), "age1pq1abc");
-        assert_eq!(get("SOVREL_DOMAIN"), "auth.example.com");
         assert_eq!(get("COMPOSE_PROFILES"), "caddy");
         assert_eq!(get("KEEP"), "1");
         assert!(env.starts_with("# The owner.\n"));

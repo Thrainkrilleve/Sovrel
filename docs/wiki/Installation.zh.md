@@ -79,7 +79,7 @@ docker run --rm -it --pull always -p 127.0.0.1:9000:9000 -v "${PWD}:/work" -v /v
 
 它会在文件夹中写入三样东西：`docker-compose.yml`、`.env` 和一个空的 `backups/`。`.env`
 中包含随机生成的数据库密码、保管库密钥、新备份密钥的公钥部分，以及一次性的设置令牌。使用
-Caddy 时，它还会设置 `SOVREL_DOMAIN` 和 `COMPOSE_PROFILES=caddy`。使用隧道时，它会设置
+Caddy 时，它还会设置 `COMPOSE_PROFILES=caddy`。使用隧道时，它会设置
 `TRUST_CLOUDFLARE_IPS=true`。这些文件属于你而不是 root，并且 `.env` 只有你能读取。
 
 然后它会**只显示一次**两个机密：
@@ -180,8 +180,8 @@ Sovrel 用保险库密钥加密保存 API 令牌，所以以后更改主机名�
 ### 方案 B：Caddy（内置，自动证书）
 
 把域名的 DNS 指向这台服务器，并向它开放 80 和 443 端口。如果你在安装程序中选择了 `caddy`，`.env` 中已经有
-`SOVREL_DOMAIN` 和 `COMPOSE_PROFILES=caddy`，`docker compose up -d` 也已经启动了 Caddy。它会自己获取证书。
-否则，在 `.env` 中设置这两项，然后运行 `docker compose up -d`。
+`COMPOSE_PROFILES=caddy`，`docker compose up -d` 也已经启动了 Caddy。它会自己为 `PUBLIC_URL` 中的地址获取证书。
+否则，在 `.env` 中设置 `COMPOSE_PROFILES=caddy`，然后运行 `docker compose up -d`。
 
 ### 方案 C：你已有的反向代理
 

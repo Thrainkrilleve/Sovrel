@@ -6,6 +6,7 @@
 //! `restore`, `status`, `logs`, `components` and `upgrade postgres` operate it.
 
 // Shared by Linux and Windows. macOS runs Sovrel in Docker; it compiles the Linux side.
+pub mod change;
 pub mod check;
 pub mod cmd;
 pub mod flow;

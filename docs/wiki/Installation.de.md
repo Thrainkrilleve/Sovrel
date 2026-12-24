@@ -95,7 +95,7 @@ So oder so fragt er nach:
 Er schreibt drei Dinge in den Ordner: `docker-compose.yml`, `.env` und ein leeres `backups/`.
 `.env` bekommt zufällige Datenbankpasswörter, den Vault-Schlüssel, die öffentliche Hälfte eines
 neuen Backup-Schlüssels und ein einmaliges Setup-Token. Mit Caddy setzt er außerdem
-`SOVREL_DOMAIN` und `COMPOSE_PROFILES=caddy`. Mit dem Tunnel setzt er
+`COMPOSE_PROFILES=caddy`. Mit dem Tunnel setzt er
 `TRUST_CLOUDFLARE_IPS=true`. Die Dateien gehören dir, nicht root, und `.env` kannst nur du
 lesen.
 
@@ -218,9 +218,9 @@ aus. Mehr auf der Seite [Tunnel](Tunnel.md).
 ### Option B: Caddy (eingebaut, automatische Zertifikate)
 
 Lass das DNS der Domain auf diesen Server zeigen und öffne die Ports 80 und 443 dorthin. Hast du
-im Installer `caddy` gewählt, enthält `.env` schon `SOVREL_DOMAIN` und `COMPOSE_PROFILES=caddy`,
-und `docker compose up -d` hat Caddy gestartet. Es holt das Zertifikat selbst. Sonst setz diese
-beiden in `.env` und führe `docker compose up -d` aus.
+im Installer `caddy` gewählt, enthält `.env` schon `COMPOSE_PROFILES=caddy`, und
+`docker compose up -d` hat Caddy gestartet. Es holt das Zertifikat für die Adresse in
+`PUBLIC_URL` selbst. Sonst setz `COMPOSE_PROFILES=caddy` in `.env` und führe `docker compose up -d` aus.
 
 ### Option C: ein Reverse Proxy, den du schon betreibst
 

@@ -1342,6 +1342,19 @@ fn current_dacl(path: &Path) -> Result<Dacl, String> {
     }
 }
 
+/// Stops and removes Caddy's or the tunnel's service. False when it isn't there.
+pub fn remove_external(svc: &External) -> Result<bool, String> {
+    let mgr = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)
+        .map_err(|e| format!("the service manager: {e} (run as Administrator)"))?;
+    let Ok(s) = mgr.open_service(svc.name, ACCESS) else {
+        return Ok(false);
+    };
+    let _ = stop(svc.name, Duration::from_secs(30));
+    s.delete()
+        .map_err(|e| format!("can't remove {}: {}", svc.name, why(&e)))?;
+    Ok(true)
+}
+
 /// Stops and removes the services (Sovrel's two, and Caddy's and the tunnel's where setup made
 /// them) and their Event Log sources. The data folder stays.
 pub fn remove() -> Result<Vec<String>, String> {

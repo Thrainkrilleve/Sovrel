@@ -240,7 +240,19 @@ Until an interrupted run is finished or undone, `update`, `rollback`, `restore`,
 
 ## Changing a setting
 
-Open `C:\ProgramData\Sovrel\sovrel.env` in an editor started as administrator (the settings are
+Change the address, how pilots reach it over HTTPS, the local port or the EVE application with one
+command, on the installed Sovrel:
+
+```powershell
+sovrel setup --public-url https://auth.example.com
+```
+
+The options are those of the install (`--https`, `--port`, `--eve-client-id`, …). Everything that
+depends on the setting follows: Sovrel's listener, Caddy or the tunnel with its DNS record, and
+the services. Setup shows what will change and asks first, and at the end lists what only you can
+do, such as the callback URL of your EVE application.
+
+For the other settings, open `C:\ProgramData\Sovrel\sovrel.env` in an editor started as administrator (the settings are
 those in [Configuration](Configuration.md)), then run `Restart-Service Sovrel`. Secrets are files
 in `C:\ProgramData\Sovrel\credentials\sovrel\`, one per secret; after changing one, restart the
 same way. If you chose the Cloudflare Tunnel without giving it a token, give it one later with

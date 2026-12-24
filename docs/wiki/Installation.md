@@ -88,7 +88,7 @@ Either way it asks for:
 
 It writes three things into the folder: `docker-compose.yml`, `.env` and an empty `backups/`.
 `.env` gets random database passwords, the vault key, the public half of a new backup key,
-and a one-time setup token. With Caddy, it also sets `SOVREL_DOMAIN` and
+and a one-time setup token. With Caddy, it also sets
 `COMPOSE_PROFILES=caddy`. With the tunnel, it sets `TRUST_CLOUDFLARE_IPS=true`. The files
 belong to you, not root, and `.env` can only be read by you.
 
@@ -205,9 +205,9 @@ server itself, so a broken tunnel can't lock you out. More on the [Tunnel](Tunne
 ### Option B: Caddy (built in, automatic certificates)
 
 Point the domain's DNS at this server and open ports 80 and 443 to it. If you chose `caddy` in
-the installer, `.env` already has `SOVREL_DOMAIN` and `COMPOSE_PROFILES=caddy`, and
-`docker compose up -d` started Caddy. It gets the certificate on its own. Otherwise set those
-two in `.env` and run `docker compose up -d`.
+the installer, `.env` already has `COMPOSE_PROFILES=caddy`, and `docker compose up -d` started
+Caddy. It gets the certificate for the address in `PUBLIC_URL` on its own. Otherwise set
+`COMPOSE_PROFILES=caddy` in `.env` and run `docker compose up -d`.
 
 ### Option C: a reverse proxy you already run
 

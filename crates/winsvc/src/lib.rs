@@ -35,7 +35,7 @@ mod sys;
 pub use sys::{
     Start, State, Stop, account, dress, free_bytes, grant_backup_rx, install, install_external,
     is_admin, layout_problems, log_to, point_junction, prepare, process_alive, registry_value,
-    remove, report_event, run, set_start, start, state, stop,
+    remove, remove_external, report_event, run, set_start, start, state, stop,
 };
 
 /// The folder the services should run from. Prefer `...\Sovrel\current` when that junction
