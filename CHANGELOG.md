@@ -5,7 +5,7 @@
 
 ## Unreleased
 
-`v0.7.0-rc.1` is a test release of what is listed here, for trying the installs without Docker.
+`v0.7.0-rc.2` is a test release of what is listed here, for trying the installs without Docker.
 Install it by naming it; the normal install commands stay on the newest release.
 
 ### Changed
