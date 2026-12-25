@@ -1,0 +1,33 @@
+<!-- SPDX-FileCopyrightText: 2026 Thrainkrilleve -->
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Fleet Activity</title>
+    <link rel="stylesheet" href="style.css" />
+    <script src="/addon-ui/sovrel-addon.js"></script>
+    <script src="lang/de.js"></script>
+    <script src="lang/ru.js"></script>
+    <script src="lang/zh-Hans.js"></script>
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <div class="bar">
+      <label><span data-tr>Page</span><select id="page"></select></label>
+      <label>
+        <span data-tr>Period</span>
+        <select id="period">
+          <option value="month" data-tr>This month</option>
+          <option value="last-month" data-tr>Last month</option>
+          <option value="30" data-tr>Last 30 days</option>
+          <option value="90" data-tr>Last 90 days</option>
+        </select>
+      </label>
+      <button id="open-settings" type="button" hidden data-tr>Settings</button>
+    </div>
+    <section id="settings" class="panel" hidden></section>
+    <main id="view"><p class="note" data-tr>Loading…</p></main>
+  </body>
+</html>

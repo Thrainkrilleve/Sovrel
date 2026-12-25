@@ -474,17 +474,20 @@ jobs:
         if: steps.scope.outputs.run == 'true'
         run: cargo test --workspace
 
-      # The R3V-Coin add-on (addons/fleet-rewards) is a workspace of its own, built for
-      # WebAssembly to ship. Its logic also builds natively, and its tests run it against an
-      # in-memory Sovrel.
-      - name: Add-on tests (R3V-Coin)
+      # Each add-on in addons/ is a workspace of its own, built for WebAssembly to ship. Its
+      # logic also builds natively, and its tests run it against an in-memory Sovrel. They share
+      # one target folder, so their common dependencies build once.
+      - name: Add-on tests
         if: steps.scope.outputs.run == 'true'
-        working-directory: addons/fleet-rewards
         run: |
           set -euo pipefail
-          cargo fmt -- --check
-          cargo clippy --all-targets -- -D warnings
-          cargo test
+          export CARGO_TARGET_DIR="${PWD}/addons/target"
+          for addon in addons/*/Cargo.toml; do
+            echo "== ${addon}"
+            cargo fmt --manifest-path "${addon}" -- --check
+            cargo clippy --locked --manifest-path "${addon}" --all-targets -- -D warnings
+            cargo test --locked --manifest-path "${addon}"
+          done
 
   # Encrypt, upload, prune, and restore a dump against Postgres 18. GitHub-hosted:
   # the self-hosted runner has no Docker socket. A docs-only diff stays green.
@@ -725,7 +728,7 @@ jobs:
         with:
           workspaces: |
             .
-            addons/fleet-rewards
+            addons/fleet-rewards -> ../target
 
       - name: Set up Node
         if: steps.scope.outputs.run == 'true'
@@ -757,11 +760,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo test --release --locked -p sovrel-winsvc
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Push-Location addons/fleet-rewards
-          cargo build --release --locked --target wasm32-wasip2
+          $target = Join-Path $PWD 'addons/target'
+          foreach ($addon in Get-ChildItem addons/*/Cargo.toml) {
+            cargo build --release --locked --target wasm32-wasip2 --manifest-path $addon.FullName --target-dir $target
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          cargo build --release --locked --target wasm32-wasip2 --manifest-path examples/addons/starter/Cargo.toml --target-dir $target
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Pop-Location
-          $env:SOVREL_TEST_ADDON_WASM = (Resolve-Path addons/fleet-rewards/target/wasm32-wasip2/release/sovrel_addon_fleet_rewards.wasm).Path
+          $env:SOVREL_TEST_ADDON_WASM = (Get-ChildItem "$target/wasm32-wasip2/release/*.wasm").FullName -join ';'
           cargo test --release --locked -p core-api --bin core-api addons::runtime -- --nocapture
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
@@ -875,7 +881,7 @@ jobs:
         with:
           workspaces: |
             .
-            addons/fleet-rewards
+            addons/fleet-rewards -> ../target
 
       - name: Set up Node
         if: steps.scope.outputs.run == 'true'

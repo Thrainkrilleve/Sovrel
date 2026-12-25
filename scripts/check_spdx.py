@@ -24,6 +24,10 @@ OTHER_LICENSES = {
     "integrations/allianceauth/": "SPDX-License-Identifier: MIT",
 }
 
+# Made to be copied into an author's own add-on, under any license they like, as the files
+# `sovrel-addon new` makes. (Its wit/ file is Sovrel's interface and keeps its header.)
+UNLICENSED_PREFIXES = ("examples/addons/starter/",)
+
 # Migrations already applied (or merged) before this header convention.
 # sqlx compares each file to the checksum stored in `_sqlx_migrations`.
 EXEMPT_MIGRATIONS = {
@@ -100,6 +104,8 @@ def marker_for(path: Path) -> str:
 
 
 def exempt(path: Path) -> bool:
+    if rel(path).startswith(UNLICENSED_PREFIXES):
+        return True
     return (
         path.parent == ROOT / "migrations" and path.name in EXEMPT_MIGRATIONS
     )

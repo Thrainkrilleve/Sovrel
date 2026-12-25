@@ -6,7 +6,22 @@
 ## Unreleased
 
 `v0.7.0-rc.3` is a test release of what is listed here, for trying the installs without Docker.
-Install it by naming it; the normal install commands stay on the newest release.
+Install it by naming it; the normal install commands stay on the newest release. The items under
+**Added** came after it.
+
+### Added
+
+- **Live updates for connected apps.** An admin can give an app a webhook address, and Sovrel tells
+  it within about a minute when a pilot's State or groups change or they lose access, so it doesn't
+  have to keep asking. Posts are signed. They cover pilots who share their groups with the app.
+- **Two more add-ons.** *Fleet Activity* is a leaderboard of fleets by pilot and corporation, with
+  an optional weekly summary on Discord. *Structure Fuel* shows every structure's fuel and timers on
+  one page and alerts Discord at the hours you choose.
+- **Add-ons can read structures** (interface 0.1.4), if their package asks and you approve: name,
+  type, system, state, fuel and timers. Never a holding corporation's.
+- **A starter add-on to copy**, in `examples/addons/starter`, with a script that installs what it
+  needs and builds the package.
+- **An OpenAPI file for the read API**, `docs/openapi-read-api.yaml`.
 
 ### Changed
 

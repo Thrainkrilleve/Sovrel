@@ -97,6 +97,8 @@ pub(crate) struct ClientOut {
     in_menu: bool,
     /// Where the menu entry goes: `launch_url`, or the site behind the first redirect URI.
     opens_at: Option<String>,
+    /// Live updates (`webhooks.rs`), if an admin set them up.
+    webhook: Option<super::webhooks::WebhookOut>,
 }
 
 #[derive(Serialize)]
@@ -254,6 +256,7 @@ fn to_out(c: ClientRow, rules: Vec<RuleOut>) -> ClientOut {
         launch_url: None,
         in_menu: true,
         opens_at: None,
+        webhook: None,
     }
 }
 
@@ -275,7 +278,12 @@ async fn with_manifest(db: &sqlx::PgPool, clients: &mut [ClientOut]) -> Result<(
     .fetch_all(db)
     .await
     .map_err(db_error)?;
+    let mut hooks = super::webhooks::list(db).await.map_err(db_error)?;
     for c in clients.iter_mut() {
+        c.webhook = hooks
+            .iter()
+            .position(|h| h.client_id == c.id)
+            .map(|i| hooks.swap_remove(i));
         if let Some((_, url, at, setup, launch, in_menu)) = rows.iter().find(|r| r.0 == c.id) {
             c.manifest_url = url.clone();
             c.manifest_fetched_at = *at;

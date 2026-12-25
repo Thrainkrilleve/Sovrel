@@ -217,6 +217,20 @@ screen. An add-on built for 0.1.2 links and runs unchanged.
 Not in this slice: the same data for outside apps through OIDC scopes and `/ext/v1`. That is
 planned separately, with app scopes through the client credentials grant.
 
+### Structures (WIT 0.1.4)
+
+`structures.list-structures()` needs `[sovrel] structures = true` and returns what the Structures
+page has: id, corporation page, name, type, system, state, and the times for fuel, the current
+timer and unanchoring, with when each was last read. It is read-only and adds nothing to what
+Sovrel asks EVE for.
+
+- **Left out:** holding corporations' structures, which Sovrel shows only to that corporation; the
+  connected character, services, reinforcement hour and webhook address of a corporation.
+- The add-on decides which of its pilots see a structure. The install screen says it reads every
+  corporation's, so the admin knows before approving. Structure Fuel shows pilots only the
+  corporations they lead, unless they hold its `view` permission.
+- While the Structures module is off, the call fails. Rows read are counted in `addon_usage`.
+
 ### The network
 
 `fetch(request)` reaches only the hosts in `network.hosts`, approved at install: `https` only,

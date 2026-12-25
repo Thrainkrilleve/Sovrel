@@ -91,6 +91,14 @@ pub fn capabilities(m: &Manifest) -> Vec<Capability> {
             active: true,
         });
     }
+    if m.sovrel.structures {
+        out.push(Capability {
+            text: "Reads every corporation's structures: name, type, system, fuel, state and \
+                   timers. Not holding corporations"
+                .into(),
+            active: true,
+        });
+    }
     if !m.ui.images.is_empty() {
         out.push(Capability {
             text: format!("Its pages show pictures from {}", m.ui.images.join(", ")),
@@ -174,8 +182,11 @@ esi_categories = ["killmails"]
     }
 
     #[test]
-    fn fleet_and_page_reads_are_spelled_out() {
-        let m: Manifest = toml::from_str(&format!("{TOML}fleets = true\npages = true\n")).unwrap();
+    fn fleet_page_and_structure_reads_are_spelled_out() {
+        let m: Manifest = toml::from_str(&format!(
+            "{TOML}fleets = true\npages = true\nstructures = true\n"
+        ))
+        .unwrap();
         let caps: Vec<String> = capabilities(&m).into_iter().map(|c| c.text).collect();
         assert!(
             caps.iter()
@@ -185,11 +196,15 @@ esi_categories = ["killmails"]
             caps.iter()
                 .any(|c| c.starts_with("Reads every corporation, alliance"))
         );
+        assert!(
+            caps.iter()
+                .any(|c| c.starts_with("Reads every corporation's structures"))
+        );
         let plain: Manifest = toml::from_str(TOML).unwrap();
         assert!(
             !capabilities(&plain)
                 .iter()
-                .any(|c| c.text.contains("fleets"))
+                .any(|c| c.text.contains("fleets") || c.text.contains("structures"))
         );
     }
 

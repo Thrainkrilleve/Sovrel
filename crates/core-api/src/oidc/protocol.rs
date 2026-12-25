@@ -1892,26 +1892,13 @@ pub(super) async fn account_may<'e, E>(
 where
     E: sqlx::Executor<'e, Database = Postgres>,
 {
-    let row: Option<(bool, bool, bool, i64, bool)> = sqlx::query_as(
-        "SELECT a.is_active,
-                a.blacklisted_at IS NOT NULL,
-                a.is_superadmin,
-                (SELECT COUNT(*) FROM oidc_client_rules WHERE client_id = $2),
-                EXISTS (
-                    SELECT 1 FROM oidc_client_rules r
-                    WHERE r.client_id = $2
-                      AND (
-                        (a.state_id IS NOT NULL AND r.state_id = a.state_id)
-                        OR r.group_id IN (
-                            SELECT group_id FROM group_memberships WHERE account_id = a.id
-                        )
-                      )
-                )
-         FROM accounts a
-         WHERE a.id = $1",
-    )
-    .bind(account_id)
+    let row: Option<(bool, bool, bool, i64, bool)> = sqlx::query_as(concat!(
+        "SELECT a.is_active, a.blacklisted_at IS NOT NULL, a.is_superadmin, ",
+        super::model::rule_columns!(),
+        " FROM accounts a WHERE a.id = $2",
+    ))
     .bind(client_id)
+    .bind(account_id)
     .fetch_optional(exec)
     .await?;
     let Some((active, blacklisted, superadmin, rule_count, matches)) = row else {
@@ -2137,6 +2124,8 @@ pub struct ConnectedApp {
     pub granted_at: chrono::DateTime<Utc>,
     /// ESI categories the app may borrow: what the pilot agreed to and the app still declares.
     pub esi_categories: Vec<String>,
+    /// Sovrel tells the app when the pilot's State or groups change.
+    pub live_updates: bool,
     /// ESI tokens lent to the app in the last 30 days, and for which characters.
     pub loans_30d: i64,
     pub last_lent_at: Option<chrono::DateTime<Utc>>,
@@ -2148,6 +2137,9 @@ pub async fn list_grants(db: &PgPool, account: Uuid) -> Result<Vec<ConnectedApp>
         "SELECT c.client_id, c.name, g.scopes, g.granted_at,
                 ARRAY(SELECT unnest(g.esi_categories) INTERSECT SELECT unnest(c.esi_categories)
                       ORDER BY 1) AS esi_categories,
+                ('groups' = ANY(g.scopes) AND EXISTS (
+                    SELECT 1 FROM oidc_webhooks w WHERE w.client_id = c.id AND w.enabled
+                )) AS live_updates,
                 (SELECT COUNT(*) FROM esi_token_loans l
                  WHERE l.client_id = g.client_id AND l.account_id = g.account_id
                    AND l.lent_at > NOW() - INTERVAL '30 days') AS loans_30d,

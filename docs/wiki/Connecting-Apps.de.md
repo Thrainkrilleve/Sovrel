@@ -217,6 +217,68 @@ curl -s https://auth.example.com/ext/v1/me/characters \
 
 Um zu prüfen, ob ein Token noch gilt, rufe `/ext/v1/me` auf.
 
+Dieselben Routen als OpenAPI-3.1-Datei, um einen Client zu erzeugen:
+[`openapi-read-api.yaml`](../openapi-read-api.yaml).
+
+## Bei Änderungen benachrichtigt werden
+
+Statt immer wieder nachzufragen, kann eine App sich von Sovrel sagen lassen, wenn sich State oder
+Gruppen eines Piloten ändern. Ein Admin richtet das auf der Karte der App ein (**Live updates** unter
+Admin → OIDC Clients): die Adresse, an die gepostet wird und die eine öffentliche `https`-Adresse sein
+muss, und ein Signaturgeheimnis, das einmal angezeigt wird. Die App braucht den Scope `groups`. Die
+Updates gelten für alle Piloten, die sich damit bei der App anmelden, und niemand wird erneut gefragt.
+
+```json
+{
+  "type": "account.groups_changed",
+  "timestamp": "2026-12-24T18:00:00Z",
+  "data": {
+    "sub": "5f0c…",
+    "app_access": true,
+    "state": "member",
+    "groups": ["capitals", "fc"]
+  }
+}
+```
+
+| `type` | Gesendet, wenn |
+|---|---|
+| `account.state_changed` | sich der State des Piloten ändert oder ob er die App nutzen darf |
+| `account.groups_changed` | sich die Gruppen des Piloten ändern |
+| `webhook.test` | ein Admin **Send a test** gedrückt hat. `data` ist leer |
+
+- `data` ist der Pilot, wie er jetzt ist, nicht nur die Änderung. `sub` ist die Id aus der Anmeldung,
+  `state` und `groups` sind Slugs. Wenn Sovrel der App zum ersten Mal von einem Piloten erzählt, sendet
+  es beide Ereignisse.
+- **Ist `app_access` `false`, melde den Piloten ab.** Er hat die App widerrufen, den State oder die
+  Gruppe verloren, die ihn hereinließ, oder wurde gelöscht. `state` ist dann `null` und `groups` leer.
+- Änderungen kommen innerhalb von etwa einer Minute an. Antworte innerhalb von 10 Sekunden mit einem
+  beliebigen `2xx`. Alles andere wird nach 1, 2, 4 und so weiter bis 60 Minuten erneut versucht.
+- Ein Ereignis kann zweimal kommen, mit derselben `webhook-id`. Es zweimal zu verarbeiten schadet nicht.
+
+Prüfe die Signatur, bevor du einem Post vertraust. Sie folgt
+[Standard Webhooks](https://www.standardwebhooks.com/), wofür es Bibliotheken für die meisten Sprachen
+gibt. Von Hand, in Python:
+
+```python
+import base64, hashlib, hmac, time
+
+def genuine(secret: str, headers, body: bytes) -> bool:
+    msg_id, sent = headers["webhook-id"], headers["webhook-timestamp"]
+    if abs(time.time() - int(sent)) > 300:
+        return False
+    key = base64.b64decode(secret.removeprefix("whsec_"))
+    mac = hmac.new(key, f"{msg_id}.{sent}.".encode() + body, hashlib.sha256)
+    return hmac.compare_digest(
+        "v1," + base64.b64encode(mac.digest()).decode(), headers["webhook-signature"]
+    )
+```
+
+`body` sind die Bytes, wie sie ankamen, vor jedem JSON-Parsen.
+
+Eine Brücke zu einem Voice-Server in einem privaten Netz hat keine öffentliche Adresse. Gib ihr eine
+hinter deinem Webserver, oder lass sie stattdessen `/ext/v1/me/groups` lesen.
+
 ## EVE-Zugriff leihen
 
 Eine vertrauliche App kann sich für einen Charakter eines Piloten ein kurzlebiges

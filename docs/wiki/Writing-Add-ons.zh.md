@@ -51,6 +51,10 @@ sovrel-addon new my-addon --ts     # TypeScript
 | `ui/` | 它的页面。 |
 | `wit/sovrel-addon.wit` | 与 Sovrel 之间的接口。`sovrel-addon wit` 会更新它。 |
 
+想了解完整插件的写法，可以看 [Fleet Activity](../../addons/fleet-activity)（舰队、成员和每周 Discord
+摘要）和 [Structure Fuel](../../addons/structure-fuel)（建筑和提醒）。
+[`examples/addons/starter`](../../examples/addons/starter) 是可直接复制的 Rust 模板文件夹，附带会安装所需工具的构建脚本。
+
 ## 构建、打包和签名
 
 ```sh
@@ -108,6 +112,7 @@ hosts = ["zkillboard.com"]     # exact host names, https only
 members = true                 # read the member list
 esi_categories = ["killmails"] # borrow ESI tokens, for pilots who agree
 discord = true                 # post to a Discord channel an admin picks
+structures = true              # read structures with their fuel and timers (WIT 0.1.4)
 ```
 
 未知的键会被拒绝，所以拼写错误不会被悄悄放过。ESI 类别就是 系统管理 → 组织 上的那些：`core`、`skills`、`location`、`contacts`、
@@ -183,9 +188,9 @@ export!(Addon);
 同样的逻辑用 TypeScript：
 
 ```ts
-import { getCaller, log } from "sovrel:addon/host@0.1.3";
-import * as kv from "sovrel:addon/kv@0.1.3";
-import type { Request, Response } from "sovrel:addon/types@0.1.3";
+import { getCaller, log } from "sovrel:addon/host@0.1.4";
+import * as kv from "sovrel:addon/kv@0.1.4";
+import type { Request, Response } from "sovrel:addon/types@0.1.4";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -212,14 +217,14 @@ export function handleRequest(req: Request): Response {
 export function runJob(_name: string): void {}
 ```
 
-导入名称中的版本号（`@0.1.3`）是你 `wit/` 文件夹中的 WIT 版本；`sovrel-addon new` 会写入正确的版本。
+导入名称中的版本号（`@0.1.4`）是你 `wit/` 文件夹中的 WIT 版本；`sovrel-addon new` 会写入正确的版本。
 
 ## 宿主调用
 
 插件在自身代码之外能做的一切都通过这些调用完成。在 Rust 中它们是由 WIT 生成的模块（`sovrel::addon::kv::get`）。在 TypeScript 中它们是导入：
 
 ```ts
-import * as kv from "sovrel:addon/kv@0.1.3";
+import * as kv from "sovrel:addon/kv@0.1.4";
 ```
 
 调用失败时，Rust 中返回 `Err`，TypeScript 中抛出错误信息。
@@ -237,6 +242,7 @@ import * as kv from "sovrel:addon/kv@0.1.3";
 | `org.groups()`、`org.states()` | slug 和名称。需要 `members`。 |
 | `org.esi-token(character)` | 某个角色的访问令牌。需要 `esi_categories`；详见下文。 |
 | `org.discord-send(text)` | 向插件的 Discord 频道发送最多 2,000 个字符，提及功能关闭。需要 `discord`。 |
+| `structures.list-structures()` | 在 Structures 页面上已连接军团的所有建筑：名称、类型、星系、状态、燃料耗尽时间和计时器。不含控股军团。需要 `structures`。 |
 
 **调用列出的主机**。`fetch` 接收方法、完整的 https URL、请求头和请求体，返回状态码、响应头和响应体。非 2xx 的响应不算错误；请检查状态码：
 

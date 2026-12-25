@@ -422,6 +422,7 @@ const MERGE_SET_NULL: &[&str] = &[
     "memorials.updated_by",
     "oidc_clients.created_by",
     "oidc_setup_codes.created_by",
+    "oidc_webhooks.set_by",
     "recruitment_pages.updated_by",
     "reporter_findings.status_changed_by",
     "reporter_list_entries.added_by",

@@ -1331,3 +1331,85 @@ async fn read_api_unknown_paths_are_json_404() {
     let res = send("POST", "/ext/v1/me").await;
     assert_eq!(res.status(), StatusCode::METHOD_NOT_ALLOWED);
 }
+
+/// Live updates carry what the `groups` scope does, so turning them on asks nobody again.
+#[tokio::test]
+async fn live_updates_ask_nobody_again() {
+    let Some((db, _lock, _vault)) = connect().await else {
+        eprintln!("DATABASE_URL not set; skipping");
+        return;
+    };
+    let admin: Uuid =
+        sqlx::query_scalar("INSERT INTO accounts (is_superadmin) VALUES (TRUE) RETURNING id")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    let scope = "openid groups";
+    let created = registry::create_client(
+        &db,
+        admin,
+        None,
+        &ClientBody {
+            name: "Live app".into(),
+            kind: "public".into(),
+            redirect_uris: vec![REDIRECT.into()],
+            allowed_scopes: scope.split_whitespace().map(str::to_string).collect(),
+            allow_refresh: false,
+            enabled: true,
+            rules: vec![],
+            esi_categories: vec![],
+            manifest_url: None,
+            setup_uri: None,
+            launch_url: None,
+            in_menu: None,
+        },
+    )
+    .await
+    .unwrap();
+    let (id, public) = (created.client.id, created.client.client_id);
+    let asks = |scope: &'static str| {
+        let (db, public) = (db.clone(), public.clone());
+        async move {
+            let (_, challenge) = pkce();
+            match protocol::authorize(
+                &db,
+                signed_in(admin),
+                &auth_input(&public, &challenge, scope),
+                None,
+            )
+            .await
+            {
+                AuthorizeOutput::Redirect(url) => url.contains("/oauth/consent"),
+                _ => panic!("signed in"),
+            }
+        }
+    };
+    let told = || {
+        let db = db.clone();
+        async move { protocol::list_grants(&db, admin).await.unwrap()[0].live_updates }
+    };
+    obtain_code(&db, admin, &public, scope).await;
+    assert!(!asks(scope).await && !told().await);
+
+    sqlx::query(
+        "INSERT INTO oidc_webhooks (client_id, url, ciphertext, nonce, key_version)
+         VALUES ($1, 'https://app.example.com/hook', '\\x00', '\\x00', 1)",
+    )
+    .bind(id)
+    .execute(&db)
+    .await
+    .unwrap();
+    assert!(!asks(scope).await);
+    assert!(told().await, "shown on Connected Services");
+
+    sqlx::query("DELETE FROM oidc_clients WHERE id = $1")
+        .bind(id)
+        .execute(&db)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM accounts WHERE id = $1")
+        .bind(admin)
+        .execute(&db)
+        .await
+        .unwrap();
+}

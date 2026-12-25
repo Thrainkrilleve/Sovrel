@@ -87,6 +87,13 @@ Zugriff: Eine Seite, die ein Pilot nicht öffnen darf, erscheint nicht, wo immer
    Einwilligungsbildschirm zugestimmt hat, und auf das, was jeder Charakter teilt. Piloten sehen unter
    **Verbundene Dienste**, welche Apps was ausgeliehen haben. Siehe [EVE-Zugriff ausleihen](Connecting-Apps.md#borrow-eve-access).
 
+8. Optional, Apps mit dem Scope `groups`: Drücke auf der Karte der App neben **Live updates** auf
+   **Set up** und trage ihre Webhook-Adresse ein. Sovrel sagt der App dann, wenn sich State oder
+   Gruppen eines Piloten ändern oder er den Zugang verliert. Dafür brauchst du deinen Passkey, und ein
+   Signaturgeheimnis für die App wird einmal angezeigt. Piloten werden nicht
+   erneut gefragt. **Send a test** prüft die Adresse, und die Karte zeigt die letzte Zustellung oder was schiefging. Siehe
+   [Bei Änderungen benachrichtigt werden](Connecting-Apps.md#get-told-when-something-changes).
+
 **Beispiel Wormies** (der Wurmloch-Mapper unter `https://map.example.com`): ein vertraulicher
 Client mit Redirect `https://map.example.com/auth/allianceauth/callback`, Scopes
 `openid profile groups characters offline_access`, Refresh-Tokens an, die Gruppen, die den

@@ -113,11 +113,15 @@ updates:
       - dependency-name: alpine
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
 
-  # The example add-ons build outside the workspace, with lockfiles of their own.
+  # The add-ons build outside the workspace, with lockfiles of their own.
   - package-ecosystem: cargo
     directories:
       - /examples/addons/hello
       - /examples/addons/zkill-feed
+      - /examples/addons/starter
+      - /addons/fleet-rewards
+      - /addons/fleet-activity
+      - /addons/structure-fuel
     schedule:
       interval: weekly
       day: monday

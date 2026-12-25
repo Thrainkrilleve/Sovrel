@@ -75,6 +75,37 @@ curl -s https://auth.example.com/ext/v1/me/characters \
   -H "Authorization: Bearer $ACCESS_TOKEN"
 ```
 
+## The OpenAPI file
+
+[`docs/openapi-read-api.yaml`](../openapi-read-api.yaml) describes these routes and the live
+updates below as OpenAPI 3.1. A test in `read_api.rs` fails when its routes or fields and the
+code differ.
+
+## Live updates
+
+Built in `oidc/webhooks.rs`. An app with the `groups` scope can have one webhook. Sovrel posts
+`account.state_changed` and `account.groups_changed` to it, so an app doesn't have to poll. How an
+app receives them is in [Connecting apps](../wiki/Connecting-Apps.md#get-told-when-something-changes).
+
+- **Off by default.** An admin with `admin.oidc.manage` sets the address, with a passkey step-up.
+- **Nobody is asked again.** Live updates carry only what the `groups` scope already gives the app,
+  so they cover every pilot who shares it. Connected Services says the app is told, and revoking
+  the app there stops it.
+- **Compared, not hooked.** State and groups change in many places (sync, admins, smart groups,
+  merges, emergency stop). Every 30 seconds a job compares each of those accounts with what the app
+  was last told (`oidc_webhook_seen`), so no change can be missed by forgetting a hook, and an app
+  that was down gets the current state, not a backlog.
+- **The current state, never a difference.** A lost or repeated event can't leave the app wrong.
+- **Losing access is an event.** A pilot who revokes the app, no longer matches its rules or is
+  deleted is sent once with `app_access: false`, no State and no groups.
+- **Signed** as Standard Webhooks (HMAC-SHA256 over id, time and body). The secret is made by
+  Sovrel, shown once and sealed with the vault.
+- **Public `https` addresses only**, checked after DNS and pinned, no redirects, 10 seconds. An
+  admin can't use it to reach the server's own network. So a bridge on a private network can't
+  receive them; it reads `/ext/v1/me/groups`, or gets a public address.
+- **Tried again** after 1, 2, 4 … 60 minutes, with the same id. One run stops at an app that fails
+  three times, so a dead app doesn't hold up the others.
+
 ## Not in v1
 
 Data about other pilots (directories, group member lists, corporation rosters). Those need a

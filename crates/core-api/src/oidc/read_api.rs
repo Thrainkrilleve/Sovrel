@@ -291,6 +291,70 @@ mod tests {
         );
     }
 
+    /// `docs/openapi-read-api.yaml` names exactly the routes there are, and every field a full
+    /// answer has.
+    #[test]
+    fn the_openapi_file_matches_the_code() {
+        use std::collections::BTreeSet;
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let read = |p: &str| std::fs::read_to_string(root.join(p)).unwrap();
+        let spec = read("../../docs/openapi-read-api.yaml");
+        let described: BTreeSet<&str> = spec
+            .lines()
+            .filter_map(|l| l.strip_prefix("  /ext/v1/")?.strip_suffix(':'))
+            .collect();
+        let code = read("src/oidc/mod.rs") + &read("src/oidc/manifest.rs");
+        let served: BTreeSet<&str> = code
+            .split("\"/ext/v1/")
+            .skip(1)
+            .filter_map(|s| s.split('"').next())
+            .collect();
+        assert_eq!(described, served);
+
+        fn keys(v: &serde_json::Value, out: &mut BTreeSet<String>) {
+            match v {
+                serde_json::Value::Object(m) => {
+                    for (k, v) in m {
+                        out.insert(k.clone());
+                        keys(v, out);
+                    }
+                }
+                serde_json::Value::Array(a) => a.iter().for_each(|v| keys(v, out)),
+                _ => {}
+            }
+        }
+        let named = || Named {
+            id: 1,
+            name: Some("n".into()),
+        };
+        let slugged = || Slugged {
+            slug: "s".into(),
+            name: "n".into(),
+        };
+        let me = Me {
+            account_id: Uuid::nil(),
+            scopes: vec![],
+            main_character: Some(Character {
+                character_id: 1,
+                name: "n".into(),
+                is_main: true,
+                corporation: Some(named()),
+                alliance: Some(named()),
+            }),
+            state: Some(Some(slugged())),
+            groups: Some(vec![slugged()]),
+        };
+        let mut fields = BTreeSet::new();
+        keys(&serde_json::to_value(&me).unwrap(), &mut fields);
+        for f in fields {
+            assert!(
+                spec.lines()
+                    .any(|l| l.trim_start().starts_with(&format!("{f}:"))),
+                "{f} isn't described"
+            );
+        }
+    }
+
     #[test]
     fn me_leaves_out_unscoped_fields() {
         let me = Me {

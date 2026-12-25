@@ -162,6 +162,23 @@ pub fn access_allowed(
     active && !blacklisted && (superadmin || (rule_count > 0 && matches_rule))
 }
 
+/// The rule columns [`access_allowed`] needs, `rule_count` and `matches_rule`, for the account
+/// row `a` and the client `$1`. One text for every query, so they can't drift apart.
+macro_rules! rule_columns {
+    () => {
+        "(SELECT COUNT(*) FROM oidc_client_rules WHERE client_id = $1) AS rule_count,
+         EXISTS (
+             SELECT 1 FROM oidc_client_rules r
+             WHERE r.client_id = $1
+               AND (
+                 (a.state_id IS NOT NULL AND r.state_id = a.state_id)
+                 OR r.group_id IN (SELECT group_id FROM group_memberships WHERE account_id = a.id)
+               )
+         ) AS matches_rule"
+    };
+}
+pub(super) use rule_columns;
+
 pub fn append_query(url: &str, pairs: &[(&str, &str)]) -> Option<String> {
     let mut u = Url::parse(url).ok()?;
     {

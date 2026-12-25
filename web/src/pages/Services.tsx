@@ -55,6 +55,7 @@ interface ConnectedApp {
   name: string;
   scopes: string[];
   granted_at: string;
+  live_updates: boolean;
   esi_categories: string[];
   loans_30d: number;
   last_lent_at: string | null;
@@ -274,6 +275,9 @@ export function Services() {
                 <div>
                   <div className="font-semibold text-slate-100">{app.name}</div>
                   <div className="text-xs text-slate-400">{app.scopes.join(", ")} · since {new Date(app.granted_at).toLocaleDateString()}</div>
+                  {app.live_updates && (
+                    <div className="mt-1 text-xs text-slate-400">Told when your State or groups change.</div>
+                  )}
                   {app.esi_categories.length > 0 && (
                     <div className="mt-1 text-xs text-slate-400">
                       May borrow EVE access for: {app.esi_categories.map((c) => c.replace(/_/g, " ")).join(", ")}.{" "}

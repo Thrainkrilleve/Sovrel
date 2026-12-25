@@ -1,0 +1,31 @@
+# SPDX-FileCopyrightText: 2026 Thrainkrilleve
+# SPDX-License-Identifier: AGPL-3.0-only
+
+slug = "structure-fuel"
+name = "Structure Fuel"
+version = "0.1.0"
+description = "Every structure's fuel and timers on one page, and Discord alerts at the hours you choose."
+author = "Sovrel"
+homepage = "https://github.com/Thrainkrilleve/Sovrel/tree/main/addons/structure-fuel"
+sovrel_version = ">=0.7.0"
+
+[[pages]]
+path = "fuel"
+title = "Structure Fuel"
+section = "operations"
+
+[permissions]
+view = "See every corporation's structures in Structure Fuel, not only the ones they lead"
+manage = "Change Structure Fuel's Discord alerts"
+
+[[jobs]]
+name = "watch"
+every = "10m"
+
+[storage]
+quota_mb = 10
+
+[sovrel]
+pages = true
+structures = true
+discord = true

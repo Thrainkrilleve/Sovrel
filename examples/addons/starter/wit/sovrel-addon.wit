@@ -1,0 +1,307 @@
+// SPDX-FileCopyrightText: 2026 Thrainkrilleve
+// SPDX-License-Identifier: AGPL-3.0-only
+
+// The interface between Sovrel and an add-on (docs/design/addons.md). An add-on is a
+// WebAssembly component that targets the `addon` world, or `addon-with-jobs` when it declares
+// `[[jobs]]`. Version 0.1.4: requests, the caller, logs, a private key-value store, background
+// jobs, the network, reading Sovrel (members, ESI tokens, Discord, pages, fleets and PAPs,
+// structures), conditional batches, append-only keys and audit-log entries. Each version only
+// adds to the one before, so add-ons built for 0.1.0 to 0.1.3 still run.
+
+package sovrel:addon@0.1.4;
+
+interface types {
+  /// The signed-in pilot making a request.
+  record caller {
+    /// Sovrel account id (a UUID).
+    account-id: string,
+    main-character-id: option<s64>,
+    main-character-name: option<string>,
+    /// The account's State slug, such as `member`.
+    state: option<string>,
+    /// The add-on's own permissions the pilot holds, without the `addon.<slug>.` prefix.
+    permissions: list<string>,
+  }
+
+  /// A request to `/api/v1/addons/<slug>/<path>`.
+  record request {
+    method: string,
+    /// The path after the add-on's slug, starting with `/`.
+    path: string,
+    /// The query string without `?`, or empty.
+    query: string,
+    body: list<u8>,
+  }
+
+  /// The answer. Sovrel sends `body` as JSON (`application/json`), at most 1 MB.
+  record response {
+    status: u16,
+    body: list<u8>,
+  }
+}
+
+interface host {
+  use types.{caller};
+
+  enum level { debug, info, warn, error }
+
+  /// The pilot making the request. None outside a request.
+  get-caller: func() -> option<caller>;
+
+  /// Writes a line to the add-on's log, shown on its admin page.
+  log: func(level: level, line: string);
+
+  /// Writes an entry to Sovrel's audit log as `addon.<slug>.<action>`, with the pilot making
+  /// the request when there is one. `action` is 1 to 64 lowercase letters, digits, `_` and
+  /// `.`; `target` says what it is about (at most 200 characters); `detail` is a JSON object
+  /// (at most 4 KB) or empty. 120 entries a minute. (0.1.3)
+  audit: func(action: string, target: string, detail: string) -> result<_, string>;
+}
+
+/// The add-on's private storage. Keys up to 512 bytes, values up to 1 MB, within the
+/// package's `storage.quota_mb`. Errors are plain messages.
+interface kv {
+  variant op {
+    set(tuple<string, list<u8>>),
+    delete(string),
+  }
+
+  get: func(key: string) -> result<option<list<u8>>, string>;
+  set: func(key: string, value: list<u8>) -> result<_, string>;
+  delete: func(key: string) -> result<_, string>;
+  /// Keys starting with `prefix`, in order, after `after` when given; at most `limit` (1000).
+  list-keys: func(prefix: string, after: option<string>, limit: u32) -> result<list<string>, string>;
+  /// Applies every operation, or none.
+  batch: func(ops: list<op>) -> result<_, string>;
+
+  /// A condition for `batch-if`. (0.1.3)
+  variant check {
+    /// The key holds exactly this value.
+    equals(tuple<string, list<u8>>),
+    /// The key holds nothing.
+    absent(string),
+  }
+
+  /// Applies every operation only if every check holds when the batch runs, all in one step.
+  /// Returns false, and writes nothing, when a check failed: read again and retry. Two calls
+  /// can't both pass the same check, so this is how a balance is spent safely. At most 100
+  /// checks and 1000 operations. (0.1.3)
+  batch-if: func(checks: list<check>, ops: list<op>) -> result<bool, string>;
+}
+
+/// The network: only `https` to the hosts in the package's `network.hosts`, which the admin
+/// approved. Public addresses only, no redirects followed (a 3xx comes back as it is), 10
+/// seconds and 5 MB per call, 600 calls a minute per add-on. Errors are plain messages.
+interface net {
+  record http-request {
+    /// GET, HEAD, POST, PUT, PATCH or DELETE.
+    method: string,
+    /// `https://<host>/<path>?<query>`, on port 443.
+    url: string,
+    headers: list<tuple<string, string>>,
+    /// At most 1 MB.
+    body: list<u8>,
+  }
+
+  record http-response {
+    status: u16,
+    /// Header names in lower case.
+    headers: list<tuple<string, string>>,
+    body: list<u8>,
+  }
+
+  fetch: func(req: http-request) -> result<http-response, string>;
+}
+
+/// Reading Sovrel, under what the package's `[sovrel]` table asks for and the admin approved.
+/// Each call refused for a reason gives that reason as its error.
+interface org {
+  record named {
+    id: s64,
+    name: option<string>,
+  }
+
+  record character {
+    character-id: s64,
+    name: string,
+    is-main: bool,
+    corporation: option<named>,
+    alliance: option<named>,
+  }
+
+  /// A member: an active account in a member State (not the default Guest State).
+  record member {
+    /// Sovrel account id (a UUID).
+    account-id: string,
+    main: option<character>,
+    /// The State's slug.
+    state: option<string>,
+    /// Slugs of the groups the account is in.
+    groups: list<string>,
+  }
+
+  record slugged {
+    slug: string,
+    name: string,
+  }
+
+  /// An EVE access token for one character, narrowed to the lent scopes. Never a refresh token.
+  record lent-token {
+    access-token: string,
+    /// Seconds until it expires (about 20 minutes when fresh).
+    expires-in: u32,
+    scopes: list<string>,
+    character-id: s64,
+  }
+
+  /// An account's characters, main first. The caller's own always; anyone else's (a member)
+  /// needs `members = true`.
+  characters: func(account-id: string) -> result<list<character>, string>;
+  /// Every member. Needs `members = true`.
+  members: func() -> result<list<member>, string>;
+  /// Every group. Needs `members = true`.
+  groups: func() -> result<list<slugged>, string>;
+  /// Every State. Needs `members = true`.
+  states: func() -> result<list<slugged>, string>;
+  /// Borrows a token for a character whose pilot agreed to lend this add-on its
+  /// `esi_categories`, for the categories the character shares now. Works in jobs too.
+  esi-token: func(character-id: s64) -> result<lent-token, string>;
+  /// Posts `text` (at most 2000 characters, mentions off) to the Discord channel an admin set
+  /// for this add-on. Needs `discord = true`. 30 posts a minute.
+  discord-send: func(text: string) -> result<_, string>;
+
+  /// A page: a corporation, alliance or coalition in Sovrel. (0.1.3)
+  record page {
+    /// Sovrel's id for the page (a UUID).
+    id: string,
+    /// `corporation`, `alliance` or `coalition`.
+    kind: string,
+    name: string,
+    /// The EVE id of the corporation or alliance; none for the coalition.
+    eve-id: option<s64>,
+    /// The page above it; none for the top page.
+    parent-id: option<string>,
+  }
+
+  /// A page an account leads directly, and why. (0.1.3)
+  record lead {
+    page-id: string,
+    /// `ceo` or `director` of the page's corporation; `executor-ceo` or `executor-director`
+    /// of an alliance's executor corporation (both read from EVE, so they end when the role
+    /// does); `group` for the page's leadership group in Sovrel; `superadmin` for the top page.
+    reason: string,
+  }
+
+  /// Where an account belongs. (0.1.3)
+  record roles {
+    /// The pages the account is a member of, from the top page down to its corporation.
+    member-of: list<string>,
+    /// The pages the account leads, including every page under one it leads.
+    leads: list<string>,
+    /// Only the pages it leads directly, one entry per reason, so an add-on can tell an
+    /// in-game Director from a leadership-group member. Pages under these are in `leads`.
+    direct: list<lead>,
+  }
+
+  /// Every page. Needs `pages = true`. (0.1.3)
+  pages: func() -> result<list<page>, string>;
+  /// The pages an account is a member of and leads. The caller's own always; anyone else's
+  /// needs `pages = true`. (0.1.3)
+  page-roles: func(account-id: string) -> result<roles, string>;
+}
+
+/// Fleets and PAPs (a PAP records that a character was in a fleet), under `[sovrel]
+/// fleets = true`. Only fleets of the pages the admin allowed, which is every page unless they
+/// chose some. Fleets and PAPs are kept a year by Sovrel. (0.1.3)
+interface fleets {
+  record fleet {
+    /// Sovrel's id for the fleet (a UUID).
+    id: string,
+    /// The page it was posted for.
+    page-id: string,
+    name: string,
+    /// `cta`, `stratop`, `roam`, `home_defense`, `mining`, `training` or `other`.
+    kind: string,
+    /// Unix seconds.
+    started-at: s64,
+    /// Unix seconds; none while the fleet is running.
+    ended-at: option<s64>,
+  }
+
+  record pap {
+    character-id: s64,
+    /// The account the character is on now; none when it isn't registered in Sovrel.
+    account-id: option<string>,
+    /// `esi` (read from EVE), `link` (claimed through a PAP link) or `manual`.
+    source: string,
+    /// Unix seconds.
+    recorded-at: s64,
+  }
+
+  record fleet-list {
+    fleets: list<fleet>,
+    /// Pass back as `cursor` for the next fleets; none when there are no more.
+    next: option<string>,
+  }
+
+  /// Fleets started at or after `since` (unix seconds), oldest first, at most 500 a call.
+  list-fleets: func(since: s64, cursor: option<string>) -> result<fleet-list, string>;
+  /// Every PAP of one fleet. An error for a fleet that is gone or outside the allowed pages.
+  paps: func(fleet-id: string) -> result<list<pap>, string>;
+}
+
+/// Structures (Upwell structures of the corporations Sovrel reads), under `[sovrel]
+/// structures = true`. Read-only. Structures of holding corporations are left out: Sovrel shows
+/// those only to their own leaders. In Sovrel, only a page's leaders see its structures; an
+/// add-on that shows them to pilots should check `org.page-roles` for the caller. (0.1.4)
+interface structures {
+  record structure {
+    id: s64,
+    /// The page (corporation) that owns it.
+    page-id: string,
+    /// None when EVE didn't give a name.
+    name: option<string>,
+    type-id: s32,
+    type-name: option<string>,
+    system-id: s32,
+    system-name: option<string>,
+    /// EVE's state, such as `shield_vulnerable`, `armor_reinforce`, `hull_reinforce`,
+    /// `anchoring` or `unanchored`.
+    state: string,
+    /// When the fuel runs out, unix seconds; none for a structure without running services.
+    fuel-expires: option<s64>,
+    /// When the state's timer ends, such as a reinforcement, unix seconds.
+    state-ends: option<s64>,
+    /// When it finishes unanchoring, unix seconds.
+    unanchors-at: option<s64>,
+    /// When Sovrel last read it from EVE, unix seconds.
+    read-at: s64,
+  }
+
+  /// Every structure, the one that runs out of fuel first at the top. Sovrel reads them from
+  /// EVE about once an hour.
+  list-structures: func() -> result<list<structure>, string>;
+}
+
+/// An add-on that answers requests.
+world addon {
+  use types.{request, response};
+
+  import host;
+  import kv;
+  import net;
+  import org;
+  import fleets;
+  import structures;
+
+  export handle-request: func(req: request) -> response;
+}
+
+/// An add-on that also runs background jobs.
+world addon-with-jobs {
+  include addon;
+
+  /// Runs the job named `name` in the package's `[[jobs]]`, on its schedule. Up to 60
+  /// seconds; there is no caller. Five errors in a row pause the job until an admin resumes it.
+  export run-job: func(name: string) -> result<_, string>;
+}

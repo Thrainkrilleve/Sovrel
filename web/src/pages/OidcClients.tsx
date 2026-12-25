@@ -37,6 +37,16 @@ interface Client {
   launch_url: string | null;
   in_menu: boolean;
   opens_at: string | null;
+  webhook: Webhook | null;
+}
+/** Where Sovrel posts State and group changes (crates/core-api/src/oidc/webhooks.rs). */
+interface Webhook {
+  url: string;
+  enabled: boolean;
+  last_ok_at: string | null;
+  last_error: string | null;
+  last_error_at: string | null;
+  pilots: number;
 }
 /** What an app's manifest proposes (crates/core-api/src/oidc/manifest.rs). */
 interface Proposal {
@@ -369,12 +379,192 @@ export function OidcClients() {
                       .join(", ")}
               </div>
             </dl>
+            <LiveUpdates client={c} onChanged={load} />
           </article>
         ))}
         {data && data.clients.length === 0 && !editing && (
           <p className="text-sm text-slate-400">No clients yet. Register one before another app can use Sign in with Sovrel.</p>
         )}
       </div>
+    </div>
+  );
+}
+
+/** An app's live updates: the address, its signing secret and how the last delivery went. */
+function LiveUpdates({ client, onChanged }: { client: Client; onChanged: () => void }) {
+  const hook = client.webhook;
+  const [open, setOpen] = useState(false);
+  const [url, setUrl] = useState(hook?.url ?? "");
+  const [enabled, setEnabled] = useState(hook?.enabled ?? true);
+  const [secret, setSecret] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const base = `/api/v1/admin/oidc/clients/${client.id}/webhook`;
+  const groups = client.allowed_scopes.includes("groups");
+
+  const run = async (fn: () => Promise<void>) => {
+    setBusy(true);
+    setError(null);
+    setNote(null);
+    try {
+      await fn();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const save = (newSecret: boolean) =>
+    run(async () => {
+      const r = await apiSend<{ webhook_secret?: string }>("PUT", base, {
+        url: url.trim(),
+        enabled,
+        new_secret: newSecret,
+      });
+      setSecret(r?.webhook_secret ?? null);
+      setNote("Saved.");
+      onChanged();
+    });
+
+  const at = (t: string) => new Date(t).toLocaleString();
+  const status = !hook
+    ? "off"
+    : !hook.enabled
+      ? "paused"
+      : `on for ${hook.pilots} pilot${hook.pilots === 1 ? "" : "s"}${hook.last_ok_at ? ` · last delivered ${at(hook.last_ok_at)}` : ""}`;
+
+  return (
+    <div className="mt-2 text-xs text-slate-400">
+      <span>Live updates: {status}</span>{" "}
+      <button
+        type="button"
+        aria-expanded={open}
+        className="text-accent hover:underline"
+        onClick={() => {
+          setOpen(!open);
+          setSecret(null);
+        }}
+      >
+        {open ? "Close" : hook ? "Change" : "Set up"}
+      </button>
+      {hook?.enabled && hook.last_error && (
+        <p className="mt-1 text-crit">
+          Not delivered{hook.last_error_at && ` at ${at(hook.last_error_at)}`}: {hook.last_error}. Sovrel keeps trying.
+        </p>
+      )}
+      {open && (
+        <form
+          className="mt-3 space-y-3 rounded-lg border border-line bg-canvas p-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void save(false);
+          }}
+        >
+          <p>
+            Sovrel posts to the app when a pilot&apos;s State or groups change, or when they lose access to it, so the
+            app doesn&apos;t have to keep asking. It covers everyone who signs in to the app and shares their groups with it.
+          </p>
+          {!groups && (
+            <p className="text-warn">Give the app the groups scope first; that&apos;s what live updates carry.</p>
+          )}
+          <label className="block">
+            Webhook address of the app. A public https address.
+            <input
+              className={`${input} mt-1`}
+              type="url"
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              placeholder="https://app.example.com/sovrel/webhook"
+              required
+            />
+          </label>
+          <label className="flex items-center gap-2 text-sm text-slate-200">
+            <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
+            Send updates
+          </label>
+          {secret && (
+            <div className="rounded-lg border border-warn/40 bg-warn/10 p-3">
+              <p className="font-semibold text-warn">
+                Copy this signing secret into the app now. Sovrel won&apos;t show it again.
+              </p>
+              <div className="mt-2 flex items-center gap-2">
+                <input
+                  readOnly
+                  aria-label="Signing secret"
+                  value={secret}
+                  onFocus={(e) => e.target.select()}
+                  className={`${input} font-mono-tabular`}
+                />
+                <CopyButton value={secret} label="signing secret" />
+              </div>
+            </div>
+          )}
+          {error && (
+            <p role="alert" className="text-crit">
+              {error}
+            </p>
+          )}
+          {note && (
+            <p role="status" className="text-ok">
+              {note}
+            </p>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <button className={primary} disabled={busy || !groups}>
+              {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Save
+            </button>
+            {hook && (
+              <>
+                <button
+                  type="button"
+                  className={ghost}
+                  disabled={busy}
+                  onClick={() =>
+                    void run(async () => {
+                      await apiSend("POST", `${base}/test`);
+                      setNote("The app accepted the test.");
+                    })
+                  }
+                >
+                  Send a test
+                </button>
+                <button
+                  type="button"
+                  className={ghost}
+                  disabled={busy || !groups}
+                  onClick={() => {
+                    if (window.confirm("Make a new signing secret? The app refuses updates until you give it the new one.")) {
+                      void save(true);
+                    }
+                  }}
+                >
+                  New secret
+                </button>
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs text-crit hover:bg-crit/10"
+                  disabled={busy}
+                  onClick={() => {
+                    if (window.confirm(`Stop live updates to ${client.name}?`)) {
+                      void run(async () => {
+                        await apiSend("DELETE", base);
+                        setUrl("");
+                        setEnabled(true);
+                        setSecret(null);
+                        setOpen(false);
+                        onChanged();
+                      });
+                    }
+                  }}
+                >
+                  <Trash2 className="h-3.5 w-3.5" /> Remove
+                </button>
+              </>
+            )}
+          </div>
+        </form>
+      )}
     </div>
   );
 }

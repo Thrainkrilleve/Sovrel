@@ -1,0 +1,33 @@
+/* SPDX-FileCopyrightText: 2026 Thrainkrilleve */
+/* SPDX-License-Identifier: AGPL-3.0-only */
+
+:root { --accent: #d4a64a; --bg: #0f172a; --card: #111c33; --line: #24324d; --text: #e2e8f0; --muted: #94a3b8; --good: #4ade80; --bad: #f87171; color-scheme: dark; }
+:root.light { --bg: #fff; --card: #f8fafc; --line: #e2e8f0; --text: #0f172a; --muted: #64748b; --good: #15803d; --bad: #b91c1c; color-scheme: light; }
+* { box-sizing: border-box; }
+body { margin: 0; padding: 16px 20px 32px; font: 14px/1.45 system-ui, sans-serif; color: var(--text); background: transparent; }
+h2 { font-size: 15px; margin: 20px 0 8px; }
+.note { color: var(--muted); font-size: 13px; }
+.error { color: var(--bad); }
+.good { color: var(--good); }
+.bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+.bar button { margin-left: auto; }
+label > span { display: block; font-size: 12px; color: var(--muted); margin-bottom: 3px; }
+label.check { display: flex; gap: 8px; align-items: center; margin: 8px 0; }
+label.check > span { margin: 0; font-size: 14px; color: var(--text); }
+button, select, input { font: inherit; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
+button { cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: 0.5; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #111; font-weight: 600; }
+.panel { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin: 14px 0; }
+.row { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin: 10px 0; }
+.stats { display: flex; flex-wrap: wrap; gap: 24px; margin: 16px 0; }
+.stats b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font-weight: 600; color: var(--muted); font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+td { padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+td .sub { display: block; color: var(--muted); font-size: 12px; }
+.stats .low b, td.low { color: var(--bad); font-weight: 600; }
+td.soon { color: var(--accent); }
+.picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); max-height: 220px; overflow: auto; }

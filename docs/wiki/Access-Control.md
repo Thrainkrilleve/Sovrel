@@ -88,6 +88,12 @@ access: a page a pilot may not open doesn't show, wherever it's placed.
    consent screen, and to what each character shares. Pilots see which apps borrowed what on
    **Connected Services**. See [Borrow EVE access](Connecting-Apps.md#borrow-eve-access).
 
+8. Optional, apps with the `groups` scope: press **Set up** next to **Live updates** on the app's
+   card and enter its webhook address. Sovrel then tells the app when a pilot's State or groups
+   change, or when they lose access. It asks for your passkey and shows a signing secret once, for
+   the app. Pilots aren't asked again. **Send a test** checks the address, and the card shows the last delivery or what went wrong. See
+   [Get told when something changes](Connecting-Apps.md#get-told-when-something-changes).
+
 **Example, Wormies** (the wormhole mapper, at `https://map.example.com`): a confidential
 client with redirect `https://map.example.com/auth/allianceauth/callback`, scopes
 `openid profile groups characters offline_access`, refresh tokens on, the groups that may use

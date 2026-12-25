@@ -12,6 +12,7 @@ mod model;
 mod protocol;
 pub(crate) mod read_api;
 mod registry;
+pub(crate) mod webhooks;
 
 #[cfg(test)]
 mod pg_tests;
@@ -48,6 +49,7 @@ pub fn api_router(state: &AppState) -> Router<AppState> {
     Router::new()
         .merge(registry::router(state))
         .merge(manifest::admin_router(state))
+        .merge(webhooks::admin_router(state))
         .route("/oauth/consent", get(consent_get).post(consent_post))
         .route("/oauth/logout", get(logout_get).post(logout_post))
         .route("/services/apps", get(apps))

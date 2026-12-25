@@ -3,12 +3,12 @@
 
 // The interface between Sovrel and an add-on (docs/design/addons.md). An add-on is a
 // WebAssembly component that targets the `addon` world, or `addon-with-jobs` when it declares
-// `[[jobs]]`. Version 0.1.3: requests, the caller, logs, a private key-value store, background
-// jobs, the network, reading Sovrel (members, ESI tokens, Discord, pages, fleets and PAPs),
-// conditional batches, append-only keys and audit-log entries. Each version only adds to the
-// one before, so add-ons built for 0.1.0, 0.1.1 or 0.1.2 still run.
+// `[[jobs]]`. Version 0.1.4: requests, the caller, logs, a private key-value store, background
+// jobs, the network, reading Sovrel (members, ESI tokens, Discord, pages, fleets and PAPs,
+// structures), conditional batches, append-only keys and audit-log entries. Each version only
+// adds to the one before, so add-ons built for 0.1.0 to 0.1.3 still run.
 
-package sovrel:addon@0.1.3;
+package sovrel:addon@0.1.4;
 
 interface types {
   /// The signed-in pilot making a request.
@@ -250,6 +250,39 @@ interface fleets {
   paps: func(fleet-id: string) -> result<list<pap>, string>;
 }
 
+/// Structures (Upwell structures of the corporations Sovrel reads), under `[sovrel]
+/// structures = true`. Read-only. Structures of holding corporations are left out: Sovrel shows
+/// those only to their own leaders. In Sovrel, only a page's leaders see its structures; an
+/// add-on that shows them to pilots should check `org.page-roles` for the caller. (0.1.4)
+interface structures {
+  record structure {
+    id: s64,
+    /// The page (corporation) that owns it.
+    page-id: string,
+    /// None when EVE didn't give a name.
+    name: option<string>,
+    type-id: s32,
+    type-name: option<string>,
+    system-id: s32,
+    system-name: option<string>,
+    /// EVE's state, such as `shield_vulnerable`, `armor_reinforce`, `hull_reinforce`,
+    /// `anchoring` or `unanchored`.
+    state: string,
+    /// When the fuel runs out, unix seconds; none for a structure without running services.
+    fuel-expires: option<s64>,
+    /// When the state's timer ends, such as a reinforcement, unix seconds.
+    state-ends: option<s64>,
+    /// When it finishes unanchoring, unix seconds.
+    unanchors-at: option<s64>,
+    /// When Sovrel last read it from EVE, unix seconds.
+    read-at: s64,
+  }
+
+  /// Every structure, the one that runs out of fuel first at the top. Sovrel reads them from
+  /// EVE about once an hour.
+  list-structures: func() -> result<list<structure>, string>;
+}
+
 /// An add-on that answers requests.
 world addon {
   use types.{request, response};
@@ -259,6 +292,7 @@ world addon {
   import net;
   import org;
   import fleets;
+  import structures;
 
   export handle-request: func(req: request) -> response;
 }
