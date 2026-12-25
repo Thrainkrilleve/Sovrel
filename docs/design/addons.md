@@ -73,7 +73,7 @@ Before anything is installed, Sovrel shows:
 - name, author, version, homepage, and the signing key's fingerprint;
 - every capability in plain words: "Adds a page: Kill feed", "Runs every 5 minutes", "Talks to
   zkillboard.com and esi.evetech.net", "Reads every member's main, corporation and groups",
-  "Borrows Killmails access for pilots who agree", "Stores up to 50 MB";
+  "Borrows Killmails access for characters that share it", "Stores up to 50 MB";
 - any problem: an unknown capability, a Sovrel version it wasn't built for, a bad signature.
 
 The admin approves or cancels. Installing needs the new `admin.addons.manage` permission and a
@@ -164,16 +164,16 @@ Host calls, each checked against what the admin approved:
 | `esi-token(character)` | `esi_categories` | a short-lived access token, as the [ESI loan](esi-token-loan.md) |
 | `discord-send(channel, text)` | `discord` | posts through Sovrel's bot to a channel the admin picked |
 
-**ESI.** An add-on borrows like an app: only the declared categories, only for pilots who
-agreed (a consent screen the first time a pilot opens the add-on, listing the categories), and
-only what each character shares now. Its categories count as "needed" for
+**ESI.** An add-on borrows like an app: only the declared categories, and only what
+each character shares now, unless the pilot turned the add-on off on Connected Services. Its categories count as "needed" for
 [automatic levels](scopes-follow-features.md). Every loan is recorded as today.
 
 As built (slice 4): the calls are the `org` interface in WIT 0.1.2 (`addons/org.rs`).
 "Members" are active accounts outside the default (Guest) State; `members()` returns at most
 20,000. The loan reuses the app loan's checks and cache (`oidc/esi_loan.rs`), keyed by the
 add-on, and refuses a Guest's characters; loans go to `esi_token_loans` with `addon_id` instead
-of `client_id`. Consent is `addon_consents`; an update that borrows a new category asks again.
+of `client_id`. Pilots were asked per add-on until 0062; now sharing a category is
+enough, and `sharing_off` holds the add-ons a pilot turned off.
 Discord is **one webhook per add-on**, set on its card and sealed with the vault like timer
 webhooks, so `discord-send` takes only the text, not a channel. `get-caller()` and
 `characters` are separate: the design's `characters(account)` for the caller needs nothing.
@@ -292,7 +292,8 @@ replaces the review screen, not the passkey step. Made files carry no Sovrel lic
 - `addon_kv (addon_id, key, value BYTEA, updated_at)`, primary key `(addon_id, key)`.
 - `addon_jobs (addon_id, name, every, next_run_at, last_ok_at, failures, paused)`.
 - `addon_logs (addon_id, at, level, line)`, trimmed to 1,000 per add-on.
-- `addon_consents (addon_id, account_id, esi_categories, agreed_at)`.
+- `sharing_off (account_id, addon_id or client_id, since)`: what a pilot turned off (0062, which drops
+  `addon_consents`).
 - `addon_fleet_pages (addon_id, unit_id)` and `addons.fleet_pages_limited`: the pages whose
   fleets an add-on may read, when an admin narrowed it.
 - `addon_usage (addon_id, day, what, count)`: 0.1.3 reads and audit entries per day.
@@ -306,7 +307,7 @@ replaces the review screen, not the passkey step. Made files carry no Sovrel lic
 2. **Pages.** The `iframe` sandbox, the bridge, nav entries, the add-on's own permissions in
    Access Control.
 3. **Jobs and network.** The schedule in the job queue, `fetch` with the host list.
-4. **Reading Sovrel and ESI.** `members`, `esi-token` with the pilot consent screen, automatic
+4. **Reading Sovrel and ESI.** `members`, `esi-token` with the pilot's off switch, automatic
    levels, `discord-send`.
 5. **Author kit.** WIT, the Rust and TypeScript templates, the CLI, the wiki guide, and a first
    real add-on to prove it end to end (a zKillboard feed for the organisation's kills).

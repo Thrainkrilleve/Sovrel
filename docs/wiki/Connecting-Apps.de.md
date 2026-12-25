@@ -76,7 +76,8 @@ url = "https://auth.example.com/oauth/authorize?" + urlencode({
 ```
 
 Nutze den Systembrowser, keine eingebettete Web-View. Der Pilot meldet sich bei Bedarf mit EVE
-an und sieht beim ersten Mal einen Zustimmungsbildschirm, oder wenn die App mehr anfragt.
+an und kommt direkt zu deiner App zurück. Sovrel zeigt nur dann einen Bildschirm, wenn der Pilot
+deine App ausgeschaltet hat oder du `prompt=consent` sendest.
 
 `prompt=login` oder `max_age` lässt den Piloten sich erneut mit EVE anmelden. `prompt=none`
 zeigt nie einen Bildschirm und antwortet stattdessen mit `login_required` oder
@@ -250,7 +251,7 @@ Updates gelten für alle Piloten, die sich damit bei der App anmelden, und niema
 - `data` ist der Pilot, wie er jetzt ist, nicht nur die Änderung. `sub` ist die Id aus der Anmeldung,
   `state` und `groups` sind Slugs. Wenn Sovrel der App zum ersten Mal von einem Piloten erzählt, sendet
   es beide Ereignisse.
-- **Ist `app_access` `false`, melde den Piloten ab.** Er hat die App widerrufen, den State oder die
+- **Ist `app_access` `false`, melde den Piloten ab.** Er hat die App ausgeschaltet, den State oder die
   Gruppe verloren, die ihn hereinließ, oder wurde gelöscht. `state` ist dann `null` und `groups` leer.
 - Änderungen kommen innerhalb von etwa einer Minute an. Antworte innerhalb von 10 Sekunden mit einem
   beliebigen `2xx`. Alles andere wird nach 1, 2, 4 und so weiter bis 60 Minuten erneut versucht.
@@ -283,8 +284,8 @@ hinter deinem Webserver, oder lass sie stattdessen `/ext/v1/me/groups` lesen.
 
 Eine vertrauliche App kann sich für einen Charakter eines Piloten ein kurzlebiges
 ESI-Access-Token leihen und braucht so keine eigene EVE-Anwendung. Der Admin hakt an seinem
-Client die Kategorien an, die die App leihen darf, der Pilot stimmt auf dem
-Zustimmungsbildschirm zu, und der Charakter muss die Kategorie unter **Charaktere & Tokens**
+Client die Kategorien an, die die App leihen darf, der Pilot muss sich bei der
+App angemeldet haben, und der Charakter muss die Kategorie unter **Charaktere & Tokens**
 teilen. Ruf es von deinem Server auf, nie aus einem Browser:
 
 ```sh
@@ -313,8 +314,8 @@ curl -s https://esi.evetech.net/characters/2112345678/location \
 ```
 
 Du bekommst nie ein Refresh-Token, und das Token deckt nur die verliehenen Scopes ab. Jeder
-Grund, aus dem eine Leihe für einen Charakter abgelehnt werden kann (unbekannt, keine
-Zustimmung, nicht erlaubt, nichts zu verleihen), liefert dasselbe `404 no_token`, damit eine App
+Grund, aus dem eine Leihe für einen Charakter abgelehnt werden kann (unbekannt,
+ausgeschaltet, nicht erlaubt, nichts zu verleihen), liefert dasselbe `404 no_token`, damit eine App
 nicht ausprobieren kann, welche Charaktere es gibt. Andere Antworten: `401 invalid_client`
 (falsche ID oder falsches Secret), `403 unauthorized_client` (die App ist öffentlich,
 deaktiviert oder leiht nichts), `429` und `503 temporarily_unavailable` (EVE SSO ist

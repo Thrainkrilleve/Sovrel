@@ -54,10 +54,18 @@ otherwise every pilot appears to come from the proxy's address and they share on
 ## Consent and pilot data
 
 - **What sign-in asks for.** Signing in asks EVE only for *Identity & corporation roles*,
-  after one screen that explains it. Every other category is shared per character, from the
+  and the sign-in page says so. Every other category is shared per character, from the
   section that needs it (or from Characters): a short screen for what is being shared, then
   EVE's page, where the pilot must pick that same character (any other is ignored). The request
   keeps what the character already shares.
+- **Shared until turned off.** Nothing a character shares has to be shared again: not after an
+  update, and not for an app or add-on you connect later. A pilot turns off a category on
+  **Characters & Tokens**, or one app or add-on on **Connected Services** (`sharing_off`), and it
+  stays off. When EVE ends Sovrel's access to a character, **Re-auth** asks EVE for everything it
+  shared before.
+- **Adding a character.** The screen lists the Requested categories and what the pilot's other
+  characters share. **Add and share** does it all in one EVE sign-in; **Just add** shares nothing
+  else.
 - **Several at once.** On **Characters & Tokens** a pilot ticks every category they want for a character,
   then presses **Share N with one EVE sign-in**: one screen lists them all and one EVE sign-in
   asks for all of them (`POST /sso/start` with `grant=skills,wallet`). **Turn all on** does the

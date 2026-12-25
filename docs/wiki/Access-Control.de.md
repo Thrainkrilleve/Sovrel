@@ -79,12 +79,13 @@ Zugriff: Eine Seite, die ein Pilot nicht öffnen darf, erscheint nicht, wo immer
 5. Speichern. Kopiere die Client-ID und, bei einem vertraulichen Client, das Secret. Das Secret wird
    einmal angezeigt. Es zu rotieren ersetzt das alte sofort und meldet Piloten von dieser App ab,
    außer du hakst **Keep current sign-ins** an.
-6. Piloten sehen beim ersten Mal einen Einwilligungsbildschirm und erneut, wenn die App mehr anfragt. Sie können
-   eine App unter **Verbundene Dienste** widerrufen.
+6. Piloten kommen direkt zur App: Deine Zugriffsregel entscheidet, wer hineinkommt, und niemand wird
+   erneut gefragt, wenn die App mehr will. Ein Pilot kann eine App unter **Verbundene Dienste**
+   ausschalten. Sie bleibt dann aus, bis er sie öffnet und auf dem Bildschirm von Sovrel erlaubt.
 7. Optional, nur vertrauliche Clients: Hake Kategorien für **ESI token loan** an. Die App kann dann
    kurzlebigen EVE-Zugriff für die Charaktere von Piloten ausleihen (`POST /ext/v1/esi-token` mit ihrer
-   Client-ID und ihrem Secret), beschränkt auf diese Kategorien, auf das, dem jeder Pilot auf dem
-   Einwilligungsbildschirm zugestimmt hat, und auf das, was jeder Charakter teilt. Piloten sehen unter
+   Client-ID und ihrem Secret), beschränkt auf diese Kategorien und auf das, was
+   jeder Charakter teilt, für Piloten, die sich bei der App angemeldet und sie nicht ausgeschaltet haben. Piloten sehen unter
    **Verbundene Dienste**, welche Apps was ausgeliehen haben. Siehe [EVE-Zugriff ausleihen](Connecting-Apps.md#borrow-eve-access).
 
 8. Optional, Apps mit dem Scope `groups`: Drücke auf der Karte der App neben **Live updates** auf

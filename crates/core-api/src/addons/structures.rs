@@ -191,21 +191,7 @@ mod tests {
         let Some(db) = db().await else {
             return;
         };
-        let root: Uuid =
-            match sqlx::query_scalar("SELECT id FROM org_units WHERE parent_id IS NULL")
-                .fetch_optional(&db)
-                .await
-                .unwrap()
-            {
-                Some(id) => id,
-                None => sqlx::query_scalar(
-                    "INSERT INTO org_units (kind, name, slug)
-                 VALUES ('coalition', 'Test', 'coalition') RETURNING id",
-                )
-                .fetch_one(&db)
-                .await
-                .unwrap(),
-            };
+        let root = crate::addons::fleets::tests::root(&db).await;
         let slug = format!("t{}", rand::random::<u32>());
         let addon: Uuid = sqlx::query_scalar(
             "INSERT INTO addons (slug, name, version, status, manifest, approved)

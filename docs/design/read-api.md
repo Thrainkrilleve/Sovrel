@@ -4,7 +4,7 @@
 # Read API for outside apps
 
 Status: built (v1). An app that signs pilots in with Sovrel (see the
-[OIDC provider](oidc-provider.md)) can read what the pilot agreed to share, with the same
+[OIDC provider](oidc-provider.md)) can read what the pilot shares with it, with the same
 access token, without touching the pilot UI. This is how add-ons that run as separate apps
 get their data.
 
@@ -14,7 +14,7 @@ get their data.
   read, so a browser session can't call these routes, and a token in the query string is
   refused (`invalid_request`) so it doesn't end up in logs.
 - **Same checks as userinfo, on every call.** The token must exist, not be revoked or expired
-  (10 minutes), the client must be enabled and still allow the scopes, the pilot's consent
+  (10 minutes), the client must be enabled and still allow the scopes, the pilot's connection
   must still cover them, and the account must still match the client's access rules (State,
   group, not blacklisted). A token that fails the later checks is revoked on the spot.
 - **Scopes decide what comes back.** A route that needs a scope the token doesn't have answers
@@ -89,14 +89,14 @@ app receives them is in [Connecting apps](../wiki/Connecting-Apps.md#get-told-wh
 
 - **Off by default.** An admin with `admin.oidc.manage` sets the address, with a passkey step-up.
 - **Nobody is asked again.** Live updates carry only what the `groups` scope already gives the app,
-  so they cover every pilot who shares it. Connected Services says the app is told, and revoking
-  the app there stops it.
+  so they cover every pilot who shares it. Connected Services says the app is told, and turning
+  the app off there stops it.
 - **Compared, not hooked.** State and groups change in many places (sync, admins, smart groups,
   merges, emergency stop). Every 30 seconds a job compares each of those accounts with what the app
   was last told (`oidc_webhook_seen`), so no change can be missed by forgetting a hook, and an app
   that was down gets the current state, not a backlog.
 - **The current state, never a difference.** A lost or repeated event can't leave the app wrong.
-- **Losing access is an event.** A pilot who revokes the app, no longer matches its rules or is
+- **Losing access is an event.** A pilot who turns the app off, no longer matches its rules or is
   deleted is sent once with `app_access: false`, no State and no groups.
 - **Signed** as Standard Webhooks (HMAC-SHA256 over id, time and body). The secret is made by
   Sovrel, shown once and sealed with the vault.

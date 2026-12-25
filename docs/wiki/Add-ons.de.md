@@ -13,7 +13,7 @@ und keine von Sovrels eigenen Tabellen.
 
 Ein Add-on kann eine **eigene API, eigenen Speicher, eigene Seiten, Hintergrundjobs und Netzwerkzugriff** auf die
 von dir genehmigten Hosts haben und, wenn sein Paket es anfragt und du es genehmigst, **Sovrels Mitglieder lesen**, für
-Piloten, die zustimmen, **ESI ausleihen** und **in einen Discord-Kanal posten**, den du wählst.
+Charaktere, die es teilen, **ESI ausleihen** und **in einen Discord-Kanal posten**, den du wählst.
 
 ### Installieren
 
@@ -48,9 +48,9 @@ Ein Update listet, was es anfragt, was die installierte Version nicht angefragt 
   Charakter, die Corporation, Allianz, den State und die Gruppen jedes Mitglieds sowie dessen Charaktere. Mitglieder sind
   aktive Konten außerhalb des State Guest. Ohne das sieht ein Add-on nur den Piloten, der es aufruft.
 - **ESI:** Ein Add-on, das eine Kategorie ausleiht („Borrows Location & ship access…“), bekommt
-  kurzlebige Tokens nur für Piloten, die zustimmen. Beim ersten Öffnen einer seiner Seiten fragt
-  Sovrel den Piloten; er kann „Not now“ sagen und die Zustimmung später unter **Verbundene Dienste** zurücknehmen,
-  wo auch steht, wie oft es ausgeliehen hat. Ein Token deckt nur ab, was der Charakter jetzt teilt
+  kurzlebige Tokens für Charaktere, die sie teilen. Piloten werden nicht gefragt, auch nicht, wenn ein Update
+  mehr ausleiht. Prüfe also vor der Genehmigung, was es ausleiht. Ein Pilot kann ein Add-on unter
+  **Verbundene Dienste** ausschalten, dann bleibt es aus, und dort sehen, wie oft es ausgeliehen hat. Ein Token deckt nur ab, was der Charakter jetzt teilt
   (Charaktere & Tokens), nie die Charaktere eines Gasts, und jede Ausleihe wird festgehalten (Audit-Log
   `esi.token_lent`). Die Kategorien, die es ausleiht, zählen als benötigt für die automatischen Scope-Stufen unter
   Admin → Organisation.
@@ -77,7 +77,7 @@ Ein Update listet, was es anfragt, was die installierte Version nicht angefragt 
 
 Seine Daten liegen in Sovrels Datenbank, also hat jedes Backup sie. Audit-Log: `addon.installed`,
 `addon.updated`, `addon.enabled`, `addon.disabled`, `addon.uninstalled`, `addon.job_run`,
-`addon.discord_set`, `addon.discord_posted`, `addon.consent_given`, `addon.consent_withdrawn`.
+`addon.discord_set`, `addon.discord_posted`, `addon.lending_off`, `addon.lending_on`.
 
 ### Selbst eins schreiben
 

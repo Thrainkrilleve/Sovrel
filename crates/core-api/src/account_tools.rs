@@ -451,7 +451,7 @@ const MERGE_CASCADE: &[(&str, &str)] = &[
     ("addon_uploads", "moved"),
     ("reporter_alerts_sent", "moved"),
     ("reporter_items_seen", "moved"),
-    ("addon_consents", "moved unless the other account has it"),
+    ("sharing_off", "moved unless the other account has it"),
     ("group_memberships", "moved unless the other account has it"),
     (
         "group_membership_blocks",
@@ -501,8 +501,9 @@ const MERGE_MOVES: [&str; 17] = [
     "UPDATE addon_uploads SET created_by = $2 WHERE created_by = $1",
     "UPDATE reporter_alerts_sent SET account_id = $2 WHERE account_id = $1",
     "UPDATE reporter_items_seen SET account_id = $2 WHERE account_id = $1",
-    "UPDATE addon_consents a SET account_id = $2 WHERE account_id = $1
-       AND NOT EXISTS (SELECT 1 FROM addon_consents b WHERE b.account_id = $2 AND b.addon_id = a.addon_id)",
+    "UPDATE sharing_off a SET account_id = $2 WHERE account_id = $1
+       AND NOT EXISTS (SELECT 1 FROM sharing_off b WHERE b.account_id = $2
+                       AND (b.addon_id = a.addon_id OR b.client_id = a.client_id))",
     "UPDATE group_memberships a SET account_id = $2 WHERE account_id = $1
        AND NOT EXISTS (SELECT 1 FROM group_memberships b WHERE b.account_id = $2 AND b.group_id = a.group_id)",
     "UPDATE group_membership_blocks a SET account_id = $2 WHERE account_id = $1

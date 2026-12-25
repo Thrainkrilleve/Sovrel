@@ -69,7 +69,8 @@ url = "https://auth.example.com/oauth/authorize?" + urlencode({
 })
 ```
 
-使用系统浏览器，不要用内嵌的 web view。飞行员需要时会用 EVE 登录，并在第一次或应用请求更多权限时看到同意界面。
+使用系统浏览器，不要用内嵌的 web view。飞行员需要时会用 EVE 登录，然后直接回到你的应用。
+只有当飞行员之前关闭了你的应用，或者你发送 `prompt=consent` 时，Sovrel 才会显示界面。
 
 `prompt=login` 或 `max_age` 会让飞行员重新用 EVE 登录。`prompt=none` 从不显示界面，而是返回 `login_required` 或 `consent_required`。
 
@@ -226,7 +227,7 @@ Sovrel 不知道时，`corporation` 和 `alliance` 为 `null`。错误的格式�
 | `webhook.test` | 管理员按下了 **Send a test**。`data` 为空 |
 
 - `data` 是飞行员当前的状态，而不只是变化的部分。`sub` 是登录时的 id，`state` 和 `groups` 是 slug。Sovrel 第一次向应用通知某位飞行员时，两个事件都会发送。
-- **当 `app_access` 为 `false` 时，请让该飞行员登出。** 他撤销了应用、失去了允许其进入的 State 或群组，或已被删除。此时 `state` 为 `null`，`groups` 为空。
+- **当 `app_access` 为 `false` 时，请让该飞行员登出。** 他关闭了应用、失去了允许其进入的 State 或群组，或已被删除。此时 `state` 为 `null`，`groups` 为空。
 - 变化大约一分钟内送达。请在 10 秒内返回任意 `2xx`。否则会在 1、2、4 分钟后重试，依此类推，最长 60 分钟。
 - 同一事件可能送达两次，`webhook-id` 相同。处理两次没有坏处。
 
@@ -253,7 +254,7 @@ def genuine(secret: str, headers, body: bytes) -> bool:
 ## 借用 EVE 访问权限
 
 机密应用可以为飞行员的某个角色借用一个短期的 ESI 访问令牌，因此不需要自己的 EVE 应用。管理员在客户端上勾选应用可以借用的类别，
-飞行员在同意界面上同意，并且该角色必须在**角色与令牌**上分享这个类别。请从你的服务器调用，绝不要从浏览器调用：
+飞行员必须登录过该应用，并且该角色必须在**角色与令牌**上分享这个类别。请从你的服务器调用，绝不要从浏览器调用：
 
 ```sh
 curl -s https://auth.example.com/ext/v1/esi-token \
@@ -280,7 +281,7 @@ curl -s https://esi.evetech.net/characters/2112345678/location \
   -H "X-Compatibility-Date: 2025-08-26"
 ```
 
-你永远不会拿到刷新令牌，而且令牌只覆盖借出的范围。某个角色被拒绝借用的任何原因（未知、未同意、不允许、没有可借的）都返回同样的
+你永远不会拿到刷新令牌，而且令牌只覆盖借出的范围。某个角色被拒绝借用的任何原因（未知、已关闭、不允许、没有可借的）都返回同样的
 `404 no_token`，所以应用无法探测哪些角色存在。其他返回：`401 invalid_client`（id 或 secret 错误）、`403 unauthorized_client`
 （应用是公共的、已禁用或什么都不借用）、`429` 和 `503 temporarily_unavailable`（EVE SSO 故障；请重试）。
 飞行员可以在**已连接服务**上看到每一次借用。

@@ -35,7 +35,7 @@ export function Privacy() {
         <Section title="Who runs this site">
           <p>
             This copy of Sovrel is run by {operator} on their own server. Your data is stored there. It is not sent
-            to the people who make Sovrel, or to anyone else. Signing in goes through EVE Online&apos;s own login page; Sovrel never sees your EVE password.
+            to the people who make Sovrel. Only the apps and add-ons its administrators connect can use it, as described below. Signing in goes through EVE Online&apos;s own login page; Sovrel never sees your EVE password.
           </p>
           {info?.site_contact && (
             <p>
@@ -67,6 +67,24 @@ export function Privacy() {
             Sovrel keeps summaries, not copies: totals, counts and the latest few items. For mail it keeps the newest few subjects
             and senders, never the message text.
           </p>
+        </Section>
+
+        <Section title="Apps and add-ons">
+          <p>
+            What you share stays shared until you turn it off. An update, or an app or add-on the administrators add later, can use it without asking you
+            again:
+          </p>
+          <ul className="list-disc space-y-1 pl-5">
+            <li>
+              An app you sign in to with Sovrel gets what its administrators allowed it: your name, characters, State and groups. It may hear when your
+              State or groups change.
+            </li>
+            <li>
+              An app you signed in to, or an installed add-on, may borrow short-lived EVE access for your characters. It covers only the categories the
+              administrators gave it that a character shares, never your EVE sign-in itself. An add-on can do this without you opening it.
+            </li>
+            <li>Every time access is borrowed is recorded, and you see it on Connected Services.</li>
+          </ul>
         </Section>
 
         {info?.vetting && (
@@ -121,6 +139,9 @@ export function Privacy() {
               Switch any category off, per character, on the <strong className="text-slate-100">Characters</strong> page. Some
               groups or access may need it.
             </li>
+            <li>
+              Turn off a single app or add-on on <strong className="text-slate-100">Connected Services</strong>. It stays off until you turn it on again.
+            </li>
             <li>Remove Sovrel from your EVE account entirely on CCP&apos;s third-party applications page.</li>
             <li>For anything else, contact this site&apos;s administrators.</li>
           </ul>
@@ -128,7 +149,7 @@ export function Privacy() {
 
         <Section title="Changes">
           <p>
-            When this policy changes, its version number goes up and you are asked to agree again the next time you sign in.
+            When this policy changes, its version number goes up. The sign-in page names the version you agree to by signing in.
           </p>
         </Section>
 

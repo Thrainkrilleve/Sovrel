@@ -11,8 +11,8 @@
 //! token. A token is lent only when all of these hold, checked on every call:
 //!
 //! - the app is enabled, confidential, and declares ESI categories;
-//! - the character's pilot agreed to lend those categories to this app (consent screen) and
-//!   the app's access rules still let the pilot in;
+//! - the character's pilot has signed in to the app and hasn't turned it off, and the app's
+//!   access rules still let the pilot in;
 //! - the character has a working token and still shares the category (Characters page).
 //!
 //! The token is refreshed at CCP asking for only the scopes of the categories left, so the app
@@ -123,18 +123,16 @@ fn no_token() -> Response {
     .into_response()
 }
 
-/// The categories that can be lent: the app's, agreed by the pilot, not switched off for the
+/// The categories that can be lent: the ones the admin gave the app, not switched off for the
 /// character, and fully in its token. Catalogue order.
 pub(crate) fn lendable(
     app: &[String],
-    agreed: &[String],
     restricted: &[String],
     granted_scopes: &[String],
 ) -> Vec<&'static str> {
     scopes::CATEGORIES
         .iter()
         .filter(|c| app.iter().any(|k| k == c.key))
-        .filter(|c| agreed.iter().any(|k| k == c.key))
         .filter(|c| !restricted.iter().any(|k| k == c.key))
         .filter(|c| scopes::category_granted(c.key, granted_scopes))
         .map(|c| c.key)
@@ -223,11 +221,11 @@ pub(super) async fn lend(
     if holder.status != "valid" {
         return no_token();
     }
-    let agreed = match protocol::grant_esi(&state.db, holder.account_id, client.id).await {
-        Ok(Some(a)) => a,
-        Ok(None) => return no_token(),
+    match protocol::connected(&state.db, holder.account_id, client.id).await {
+        Ok(true) => {}
+        Ok(false) => return no_token(),
         Err(e) => return failed(e),
-    };
+    }
     match protocol::account_may(&state.db, client.id, holder.account_id).await {
         Ok(true) => {}
         Ok(false) => return no_token(),
@@ -237,12 +235,7 @@ pub(super) async fn lend(
         Ok(r) => r,
         Err(e) => return failed(e),
     };
-    let categories = lendable(
-        &client.esi_categories,
-        &agreed,
-        &restricted,
-        &holder.granted_scopes,
-    );
+    let categories = lendable(&client.esi_categories, &restricted, &holder.granted_scopes);
     let wanted = loan_scopes(&categories, &holder.granted_scopes);
     if wanted.is_empty() {
         return no_token();
@@ -354,24 +347,23 @@ mod tests {
     ];
 
     #[test]
-    fn lends_only_what_app_pilot_and_token_all_allow() {
+    fn lends_only_what_app_switches_and_token_all_allow() {
         let mut token = v(LOCATION);
         token.push("esi-wallet.read_character_wallet.v1".into());
         token.push("publicData".into());
         let app = v(&["location", "wallet", "mail"]);
-        // The pilot agreed to location and mail, not wallet; the token has no mail scope.
-        let agreed = v(&["location", "mail"]);
-        assert_eq!(lendable(&app, &agreed, &[], &token), vec!["location"]);
-        // Switching location off on Characters stops the loan.
-        assert!(lendable(&app, &agreed, &v(&["location"]), &token).is_empty());
-        // An app that no longer declares a category can't borrow it, whatever was agreed.
-        assert!(lendable(&v(&["mail"]), &agreed, &[], &token).is_empty());
+        // The token has no mail scope.
+        assert_eq!(lendable(&app, &[], &token), vec!["location", "wallet"]);
+        // Switching location off on Characters stops that loan.
+        assert_eq!(lendable(&app, &v(&["location"]), &token), vec!["wallet"]);
+        // An app can't borrow what the admin didn't give it.
+        assert_eq!(lendable(&v(&["location"]), &[], &token), vec!["location"]);
     }
 
     #[test]
     fn a_partly_granted_category_is_not_lent() {
         let token = v(&["esi-location.read_location.v1"]);
-        assert!(lendable(&v(&["location"]), &v(&["location"]), &[], &token).is_empty());
+        assert!(lendable(&v(&["location"]), &[], &token).is_empty());
     }
 
     #[test]

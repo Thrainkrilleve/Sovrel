@@ -950,14 +950,10 @@ pub const MEMBER_SELF_ROUTES: &[(&str, &str)] = &[
         "POST /api/v1/local-admin/recovery-codes",
         "the local admin's own codes",
     ),
-    ("GET /api/v1/me/addon-consents", "the caller's consents"),
+    ("GET /api/v1/me/addon-lending", "the caller's switches"),
     (
-        "PUT /api/v1/me/addon-consents/{slug}",
-        "the caller's consents",
-    ),
-    (
-        "DELETE /api/v1/me/addon-consents/{slug}",
-        "the caller's consents",
+        "PUT /api/v1/me/addon-lending/{slug}",
+        "the caller's switches",
     ),
     (
         "GET /api/v1/addon-pages",

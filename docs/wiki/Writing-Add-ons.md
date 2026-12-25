@@ -15,7 +15,7 @@ An add-on can have:
 - **storage**, a private key–value store;
 - **background jobs** on a schedule;
 - **network access** to the hosts it lists;
-- **reads from Sovrel**: the member list, ESI tokens that pilots agree to lend, and a Discord
+- **reads from Sovrel**: the member list, ESI tokens for characters that share them, and a Discord
   channel.
 
 Installing and running add-ons is covered in [Operations](Add-ons.md#add-ons). This page is
@@ -119,7 +119,7 @@ hosts = ["zkillboard.com"]     # exact host names, https only
 
 [sovrel]
 members = true                 # read the member list
-esi_categories = ["killmails"] # borrow ESI tokens, for pilots who agree
+esi_categories = ["killmails"] # borrow ESI tokens, where characters share them
 discord = true                 # post to a Discord channel an admin picks
 pages = true                   # read pages and who belongs to and leads each (WIT 0.1.3)
 fleets = true                  # read fleets and PAPs (WIT 0.1.3)
@@ -317,14 +317,14 @@ let in_fc = members.iter().filter(|m| m.groups.iter().any(|g| g == "fc")).count(
 org::discord_send(&format!("{in_fc} FCs are registered."))?;
 ```
 
-`esi-token` works only for characters whose pilot agreed to lend this add-on its categories.
-The first time a pilot opens one of its pages, Sovrel asks them, and they can take it back on
-Connected Services. What you get:
+`esi-token` works for any member's character that shares one of its categories, unless the pilot
+turned this add-on off on Connected Services. Sovrel asks nobody, so say on your page what you
+borrow and why. What you get:
 
 - **Scope:** narrowed to what the character shares now;
 - **Lifetime:** about 20 minutes; never a refresh token;
 - **Record:** every loan is recorded;
-- **Refusals:** all give the same error, so an add-on can't tell who exists or who agreed.
+- **Refusals:** all give the same error, so an add-on can't tell who exists or who turned it off.
 
 It works in jobs too.
 
@@ -525,7 +525,8 @@ Add-ons). Before they install, they see:
 - its signing key's fingerprint;
 - on an update, what changed.
 
-Pilots are asked again when an update borrows a new ESI category.
+Pilots aren't asked when an update borrows a new ESI category: the admin's approval covers it, and
+pilots who turned the add-on off stay off.
 
 ## Examples
 

@@ -25,6 +25,20 @@ Install it by naming it; the normal install commands stay on the newest release.
 
 ### Changed
 
+- **What a pilot shares stays shared until they turn it off.** Nobody is asked again after an
+  update, or when you connect another app or add-on:
+  - Signing in has no extra screen. The sign-in page says what is read and links the privacy policy.
+  - Adding a character can share what your organisation asks for, and what the pilot's other
+    characters share, in the same EVE sign-in (**Add and share** or **Just add**).
+  - Signing a character in again asks EVE for everything it shared before.
+  - Connected apps open straight away, and add-ons may borrow what a character shares. Your access
+    rules, and the categories you approve, decide what they get. Pilots turn a category off on
+    Characters & Tokens, or one app or add-on on Connected Services, and it stays off.
+
+  **After updating:** installed add-ons can use the categories you approved for every member who
+  shares them, also members who were never asked. Apps and add-ons a pilot had revoked or stopped
+  stay off, going by the audit log. The privacy policy says all this, so its version is now **5**:
+  if your `.env` or settings file sets `CONSENT_POLICY_VERSION`, raise it to 5.
 - **Change a setting in one place.** On an install without Docker, `sovrel setup --public-url
   https://auth.example.com` now moves the whole install to that address: the settings, Caddy's
   certificate or the tunnel and its DNS record, and the services. `--https`, `--port` and the EVE

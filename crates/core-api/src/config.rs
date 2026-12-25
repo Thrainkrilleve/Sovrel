@@ -280,7 +280,7 @@ impl AppConfig {
             .ok()
             .map(|v| v.trim().to_string())
             .filter(|v| !v.is_empty())
-            .unwrap_or_else(|| "4".to_string());
+            .unwrap_or_else(|| "5".to_string());
 
         if eve_client_id.is_empty() {
             tracing::warn!(

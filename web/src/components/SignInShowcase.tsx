@@ -6,7 +6,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { LogIn, Megaphone } from "lucide-react";
 import { typeRender } from "../lib/eveImages";
 import { prefersReducedMotion } from "../lib/motion";
-import { Disclosure } from "./Disclosure";
+import { Disclosure, EveSignIn, useDisclosure } from "./Disclosure";
 import { SourceLink } from "./SourceLink";
 import { LanguagePicker } from "./LanguagePicker";
 import { useT } from "../i18n";
@@ -19,12 +19,16 @@ interface ShowcaseShip {
 
 const ROTATE_MS = 6500;
 
+const signInButton =
+  "inline-flex items-center gap-2.5 rounded-full bg-white px-6 py-3 text-sm font-bold text-black transition-transform hover:scale-[1.03] active:scale-[0.98] disabled:opacity-40";
+
 /**
  * "New look" sign-in screen: CCP's studio renders of capital hulls, crossfading behind the sign-in.
  * Ships come from GET /api/v1/showcase (names from the SDE); with no SDE imported yet it shows no ships.
  */
 export function SignInShowcase({ ssoCancelled }: { ssoCancelled: boolean }) {
-  const { t } = useT();
+  const { t, rich } = useT();
+  const { info, error } = useDisclosure();
   const [params] = useSearchParams();
   const hrApply = params.get("apply") === "hr";
   const [disclosing, setDisclosing] = useState(false);
@@ -98,13 +102,31 @@ export function SignInShowcase({ ssoCancelled }: { ssoCancelled: boolean }) {
             {continuing ? t("signIn.introOidc") : t("signIn.intro")}
           </p>
           {ssoCancelled && <p className="mt-4 text-sm text-warn">{t("signIn.cancelled")}</p>}
-          <button
-            onClick={() => setDisclosing(true)}
-            className="nx-rise mt-8 inline-flex items-center gap-2.5 rounded-full bg-white px-6 py-3 text-sm font-bold text-black transition-transform hover:scale-[1.03] active:scale-[0.98]"
-            style={{ "--i": 2 } as React.CSSProperties}
-          >
-            <LogIn className="h-4 w-4" /> {t("signIn.button")}
-          </button>
+          <div className="nx-rise mt-8" style={{ "--i": 2 } as React.CSSProperties}>
+            {hrApply ? (
+              // An application shares everything the corporation asks for: show the list first.
+              <button onClick={() => setDisclosing(true)} className={signInButton}>
+                <LogIn className="h-4 w-4" /> {t("signIn.button")}
+              </button>
+            ) : (
+              <>
+                <EveSignIn policyVersion={info?.policy_version} fields={{}} className={signInButton}>
+                  <LogIn className="h-4 w-4" /> {t("signIn.button")}
+                </EveSignIn>
+                <p className="mt-4 text-xs leading-relaxed text-slate-400">
+                  {t("signIn.shares", { org: info?.org_name ?? "Sovrel" })}{" "}
+                  {rich("signIn.agree", {
+                    policy: (
+                      <a href="/privacy" target="_blank" rel="noopener" className="text-slate-200 underline underline-offset-2 hover:text-white">
+                        {t("signIn.policy", { version: info?.policy_version ?? "…" })}
+                      </a>
+                    ),
+                  })}
+                </p>
+                {error && <p className="mt-2 text-xs text-crit">{error}</p>}
+              </>
+            )}
+          </div>
           {recruiting > 0 && !continuing && (
             <Link
               to="/join"
@@ -114,7 +136,7 @@ export function SignInShowcase({ ssoCancelled }: { ssoCancelled: boolean }) {
               <Megaphone className="h-4 w-4" /> {t("signIn.recruiting", { count: recruiting })}
             </Link>
           )}
-          {disclosing && <Disclosure link={false} hrApply={hrApply} onClose={() => setDisclosing(false)} />}
+          {disclosing && <Disclosure link={false} hrApply onClose={() => setDisclosing(false)} />}
         </div>
       </main>
 

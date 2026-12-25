@@ -18,7 +18,10 @@ interface Consent {
   needs_consent: boolean;
 }
 
-/** The screen a pilot sees before another app receives their Sovrel sign-in. */
+/**
+ * Between Sovrel's sign-in and an app. It goes straight on, unless the pilot turned the app off on
+ * Connected Services or the app itself wants the screen shown.
+ */
 export function OidcConsent() {
   const txn = new URLSearchParams(window.location.search).get("txn") ?? "";
   const [view, setView] = useState<Consent | null>(null);
@@ -49,7 +52,7 @@ export function OidcConsent() {
 
   useEffect(() => {
     if (view && !view.needs_consent && !busy && !error) void decide(true);
-    // Continuing an existing grant should not wait on a click.
+    // Nothing to ask: don't wait on a click.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view]);
 
@@ -62,7 +65,7 @@ export function OidcConsent() {
           </span>
           <div>
             <h1 className="text-base font-bold text-slate-100">
-              {view ? `Allow ${view.client_name}?` : "Sign in with Sovrel"}
+              {view?.needs_consent ? `Allow ${view.client_name}?` : view ? `Signing in to ${view.client_name}` : "Sign in with Sovrel"}
             </h1>
             <p className="mt-0.5 text-xs text-slate-400">
               {view
@@ -98,12 +101,12 @@ export function OidcConsent() {
               </ul>
               <p className="mt-1.5 text-xs text-slate-400">
                 Only categories a character shares are lent, never your EVE sign-in itself. Switch a category off on
-                Characters, or revoke the app on Connected Services, and it stops.
+                Characters, or turn the app off on Connected Services, and it stops.
               </p>
             </div>
           )}
           {view && !view.needs_consent && !error && (
-            <p className="text-sm text-slate-300">You've already allowed this. Sending you back…</p>
+            <p className="text-sm text-slate-300">Sending you to the app…</p>
           )}
         </div>
         {view?.needs_consent && (

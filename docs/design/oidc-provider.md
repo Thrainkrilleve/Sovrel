@@ -9,9 +9,8 @@ install's `PUBLIC_URL`. Federation between installs is this provider (see
 
 An admin opens **Admin → OIDC Clients**, registers the app, and copies the client id and
 (for a confidential app) the secret. The secret is shown once. The pilot hits the app, the
-app sends them to Sovrel, Sovrel shows a consent screen the first time and again if the app
-asks for more, then sends them back with a code. The app exchanges the code for tokens.
-The pilot can revoke the app later on **Connected Services**.
+app sends them to Sovrel, and Sovrel sends them back with a code. The app exchanges the code for
+tokens. The pilot can turn the app off later on **Connected Services**.
 
 ## Endpoints
 
@@ -79,9 +78,11 @@ hold it. Anyone else needs it granted through Access Control.
 
 ## Consent
 
-The first time, and whenever the requested scopes are not already granted, and whenever the
-app sends `prompt=consent`. Allowed scopes are the intersection of what the app registered,
-what it asked for, and what the pilot agreed to. The consent POST checks the redirect URI
+What a pilot shares stays shared until they turn it off, so a first visit or a wider request asks
+nothing: the admin registered the app and its access rule says who may use it. Sovrel connects it
+(`oidc_grants`, audit `oidc.app_connected`) and sends the pilot on. The consent screen appears only
+when the pilot turned the app off (`sharing_off`), which allowing it undoes, or when the app sends
+`prompt=consent`. Allowed scopes are what the app registered and asked for. The consent POST checks the redirect URI
 and the scopes against the client as it is now, and that the client is still enabled.
 `prompt=none` never shows a screen: `login_required` when a sign-in (or a fresh one) is
 needed, `consent_required` when consent is. `prompt=login` and `max_age` send the pilot
@@ -94,7 +95,7 @@ same reason: `SameSite=Lax` still sends the session cookie on a top-level GET.
 
 If the pilot is not signed in, Sovrel remembers the request in an encrypted cookie
 (`sovrel_oidc_resume`, 10 minutes) and sends them through the normal EVE sign-in. Afterwards
-they land on the consent screen.
+the request goes on where it stopped.
 
 ## Tokens and keys
 
@@ -146,7 +147,8 @@ Nothing else is released. The superadmin flag is not a claim.
    set) or call userinfo with the bearer access token.
 5. Map `groups` and `state` onto the app's own roles. Check `state` on every sign-in; Sovrel
    also re-checks on refresh.
-6. The pilot revokes the app on Connected Services, which deletes consent and live tokens.
+6. The pilot turns the app off on Connected Services, which ends its tokens and keeps it off until
+   they allow it again.
 
 To read more than the claims, call the [read API](read-api.md) (`/ext/v1`) with the same
 access token.

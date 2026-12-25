@@ -145,8 +145,8 @@ main character, then link the alt again.
 
 ### `Sign-in from this address only accepts publicData`
 Someone opened an old sign-in link that asks for mail, wallet, assets or contracts directly.
-Sign in with the button on the Sovrel front page (or **Link Alt Character**): it shows what is
-shared and records the pilot's agreement first.
+Sign in with the button on the Sovrel front page (or **Link Alt Character**): those share
+only what the page says and record the pilot's agreement.
 
 ### EVE's sign-in page says the scope is invalid
 The EVE application doesn't allow a scope Sovrel asks for. Open **Admin → Organisation → What
@@ -154,7 +154,7 @@ Sovrel asks pilots for**, choose **Show the … scopes your EVE application must
 developers.eveonline.com (or untick the categories you don't want).
 
 ### `What Sovrel asks for has changed; please review it again and continue`
-`CONSENT_POLICY_VERSION` changed while the disclosure screen was open. Close it and sign in again.
+`CONSENT_POLICY_VERSION` changed while the page was open. Reload it and try again.
 
 ---
 

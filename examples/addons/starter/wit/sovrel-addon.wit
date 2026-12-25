@@ -163,8 +163,8 @@ interface org {
   groups: func() -> result<list<slugged>, string>;
   /// Every State. Needs `members = true`.
   states: func() -> result<list<slugged>, string>;
-  /// Borrows a token for a character whose pilot agreed to lend this add-on its
-  /// `esi_categories`, for the categories the character shares now. Works in jobs too.
+  /// Borrows a token for a member's character, for those of this add-on's `esi_categories` the
+  /// character shares now. Refused if the pilot turned this add-on off. Works in jobs too.
   esi-token: func(character-id: s64) -> result<lent-token, string>;
   /// Posts `text` (at most 2000 characters, mentions off) to the Discord channel an admin set
   /// for this add-on. Needs `discord = true`. 30 posts a minute.

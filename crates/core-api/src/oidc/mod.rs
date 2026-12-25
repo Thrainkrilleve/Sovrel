@@ -638,7 +638,7 @@ async fn revoke_app(
     if had.is_none() {
         return Err((StatusCode::NOT_FOUND, "App not found".into()));
     }
-    protocol::revoke_grants_for_account(&state.db, account.account_id, id)
+    protocol::turn_off(&state.db, account.account_id, id)
         .await
         .map_err(|e| {
             tracing::error!(error = %e, "OIDC grant was not revoked");

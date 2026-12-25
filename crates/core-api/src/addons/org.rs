@@ -9,9 +9,9 @@
 //! - **`members`** opens the member list, groups, States and any member's characters. Members
 //!   are active accounts outside the default (Guest) State. Without it an add-on sees only the
 //!   characters of the pilot calling it.
-//! - **`esi_categories`** lets it borrow tokens like an app does (`oidc/esi_loan.rs`): only for
-//!   pilots who agreed on the add-on's consent screen, only the categories they agreed to that
-//!   the character shares now, narrowed at CCP, never a refresh token. Every loan fetched from
+//! - **`esi_categories`** lets it borrow tokens like an app does (`oidc/esi_loan.rs`): only
+//!   categories the character shares now, unless its pilot turned the add-on off on Connected
+//!   Services, narrowed at CCP, never a refresh token. Every loan fetched from
 //!   CCP is written to `esi_token_loans` and the audit log.
 //! - **`discord`** lets it post to the one webhook an admin set for it, mentions off, as the
 //!   add-on's name, 30 posts a minute. Each post is audited.
@@ -299,7 +299,7 @@ async fn slugged(state: &AppState, sql: &'static str) -> Result<Vec<OrgSlugged>,
 }
 
 /// Any refusal about the character is this one message, so an add-on can't probe whose
-/// characters exist or who agreed.
+/// characters exist or who turned it off.
 const NO_TOKEN: &str = "No ESI token can be lent for this character";
 
 pub async fn esi_token(
@@ -325,21 +325,21 @@ pub async fn esi_token(
     if status != "valid" || !is_member(state, account).await? {
         return Err(NO_TOKEN.into());
     }
-    let agreed: Option<Vec<String>> = sqlx::query_scalar(
-        "SELECT esi_categories FROM addon_consents WHERE addon_id = $1 AND account_id = $2",
+    let off: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM sharing_off WHERE addon_id = $1 AND account_id = $2)",
     )
     .bind(who.addon_id)
     .bind(account)
-    .fetch_optional(&state.db)
+    .fetch_one(&state.db)
     .await
     .map_err(unavailable)?;
-    let Some(agreed) = agreed else {
+    if off {
         return Err(NO_TOKEN.into());
-    };
+    }
     let restricted = scopes::restricted_categories(&state.db, character_id)
         .await
         .map_err(unavailable)?;
-    let categories = esi_loan::lendable(&who.reads.esi_categories, &agreed, &restricted, &granted);
+    let categories = esi_loan::lendable(&who.reads.esi_categories, &restricted, &granted);
     let wanted = esi_loan::loan_scopes(&categories, &granted);
     if wanted.is_empty() {
         return Err(NO_TOKEN.into());
@@ -568,17 +568,16 @@ pub async fn set_webhook(
     Ok(StatusCode::NO_CONTENT)
 }
 
-// ---- Pilots: consent to lend ESI ---------------------------------------------------------
+// ---- Pilots: lending ESI -----------------------------------------------------------------
 
 #[derive(Serialize)]
-pub struct Consent {
+pub struct Lending {
     slug: String,
     name: String,
-    /// What the add-on borrows now, catalogue keys and labels.
+    /// What the add-on borrows, catalogue keys and labels.
     categories: Vec<Category>,
-    /// What the pilot agreed to, if anything.
-    agreed: Option<Vec<String>>,
-    agreed_at: Option<chrono::DateTime<chrono::Utc>>,
+    /// When the pilot turned it off; `null` while it may borrow.
+    off_since: Option<chrono::DateTime<chrono::Utc>>,
     /// Loans in the last 30 days, and for which characters.
     loans_30d: i64,
     characters: Vec<String>,
@@ -590,23 +589,23 @@ struct Category {
     label: String,
 }
 
-type ConsentRow = (
+type LendingRow = (
     String,
     String,
     serde_json::Value,
-    Option<Vec<String>>,
     Option<chrono::DateTime<chrono::Utc>>,
     i64,
     Vec<String>,
 );
 
-/// `GET /me/addon-consents`: every enabled add-on that borrows ESI, with what the pilot agreed.
-pub async fn my_consents(
+/// `GET /me/addon-lending`: every enabled add-on that borrows ESI, and whether the pilot turned
+/// it off.
+pub async fn my_lending(
     State(state): State<AppState>,
     account: CurrentAccount,
-) -> Result<Json<Vec<Consent>>, AdminError> {
-    let rows: Vec<ConsentRow> = sqlx::query_as(
-        "SELECT a.slug, a.name, a.manifest->'sovrel'->'esi_categories', c.esi_categories, c.agreed_at,
+) -> Result<Json<Vec<Lending>>, AdminError> {
+    let rows: Vec<LendingRow> = sqlx::query_as(
+        "SELECT a.slug, a.name, a.manifest->'sovrel'->'esi_categories', o.since,
                 (SELECT COUNT(*) FROM esi_token_loans l WHERE l.addon_id = a.id
                    AND l.account_id = $1 AND l.lent_at > NOW() - INTERVAL '30 days'),
                 ARRAY(SELECT DISTINCT ch.character_name FROM esi_token_loans l
@@ -614,7 +613,7 @@ pub async fn my_consents(
                       WHERE l.addon_id = a.id AND l.account_id = $1
                         AND l.lent_at > NOW() - INTERVAL '30 days' ORDER BY 1)
          FROM addons a
-         LEFT JOIN addon_consents c ON c.addon_id = a.id AND c.account_id = $1
+         LEFT JOIN sharing_off o ON o.addon_id = a.id AND o.account_id = $1
          WHERE a.status = 'enabled'
            AND jsonb_array_length(COALESCE(a.manifest->'sovrel'->'esi_categories', '[]')) > 0
          ORDER BY a.name",
@@ -625,11 +624,11 @@ pub async fn my_consents(
     .map_err(db_error)?;
     Ok(Json(
         rows.into_iter()
-            .map(|r| {
-                let keys: Vec<String> = serde_json::from_value(r.2).unwrap_or_default();
-                Consent {
-                    slug: r.0,
-                    name: r.1,
+            .map(|(slug, name, keys, off_since, loans_30d, characters)| {
+                let keys: Vec<String> = serde_json::from_value(keys).unwrap_or_default();
+                Lending {
+                    slug,
+                    name,
                     categories: keys
                         .into_iter()
                         .map(|k| Category {
@@ -637,91 +636,64 @@ pub async fn my_consents(
                             key: k,
                         })
                         .collect(),
-                    agreed: r.3,
-                    agreed_at: r.4,
-                    loans_30d: r.5,
-                    characters: r.6,
+                    off_since,
+                    loans_30d,
+                    characters,
                 }
             })
             .collect(),
     ))
 }
 
-/// `PUT /me/addon-consents/{slug}`: agrees to lend everything the add-on borrows now.
-pub async fn agree(
-    State(state): State<AppState>,
-    account: CurrentAccount,
-    ClientIp(ip): ClientIp,
-    headers: HeaderMap,
-    Path(slug): Path<String>,
-) -> Result<StatusCode, AdminError> {
-    session::require_same_origin(&headers, &state.config.public_origin())?;
-    let mut tx = state.db.begin().await.map_err(db_error)?;
-    let found: Option<(Uuid, serde_json::Value)> = sqlx::query_as(
-        "SELECT id, manifest->'sovrel'->'esi_categories' FROM addons
-         WHERE slug = $1 AND status = 'enabled'",
-    )
-    .bind(&slug)
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(db_error)?;
-    let Some((id, cats)) = found else {
-        return Err(not_found("Add-on"));
-    };
-    let cats: Vec<String> = serde_json::from_value(cats).unwrap_or_default();
-    if cats.is_empty() {
-        return Err(bad("This add-on doesn't borrow EVE access"));
-    }
-    sqlx::query(
-        "INSERT INTO addon_consents (addon_id, account_id, esi_categories) VALUES ($1, $2, $3)
-         ON CONFLICT (addon_id, account_id)
-         DO UPDATE SET esi_categories = EXCLUDED.esi_categories, agreed_at = NOW()",
-    )
-    .bind(id)
-    .bind(account.account_id)
-    .bind(&cats)
-    .execute(&mut *tx)
-    .await
-    .map_err(db_error)?;
-    audit(
-        &mut tx,
-        account.account_id,
-        ip,
-        "addon.consent_given",
-        "addon",
-        id,
-        json!({ "slug": slug, "categories": cats }),
-    )
-    .await?;
-    tx.commit().await.map_err(db_error)?;
-    Ok(StatusCode::NO_CONTENT)
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LendingInput {
+    on: bool,
 }
 
-/// `DELETE /me/addon-consents/{slug}`: stops lending to the add-on from the next call.
-pub async fn withdraw(
+/// `PUT /me/addon-lending/{slug}`: turns lending to the add-on off, or on again. Off counts from
+/// the next call and stays, whatever the add-on's updates ask for.
+pub async fn set_lending(
     State(state): State<AppState>,
     account: CurrentAccount,
     ClientIp(ip): ClientIp,
     headers: HeaderMap,
     Path(slug): Path<String>,
+    Json(input): Json<LendingInput>,
 ) -> Result<StatusCode, AdminError> {
     session::require_same_origin(&headers, &state.config.public_origin())?;
     let mut tx = state.db.begin().await.map_err(db_error)?;
-    let id: Option<Uuid> = sqlx::query_scalar(
-        "DELETE FROM addon_consents c USING addons a
-         WHERE c.addon_id = a.id AND a.slug = $1 AND c.account_id = $2 RETURNING a.id",
-    )
-    .bind(&slug)
+    let id: Option<Uuid> =
+        sqlx::query_scalar("SELECT id FROM addons WHERE slug = $1 AND status = 'enabled'")
+            .bind(&slug)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(db_error)?;
+    let Some(id) = id else {
+        return Err(not_found("Add-on"));
+    };
+    let changed = sqlx::query(if input.on {
+        "DELETE FROM sharing_off WHERE account_id = $1 AND addon_id = $2"
+    } else {
+        "INSERT INTO sharing_off (account_id, addon_id) VALUES ($1, $2)
+         ON CONFLICT (account_id, addon_id) DO NOTHING"
+    })
     .bind(account.account_id)
-    .fetch_optional(&mut *tx)
+    .bind(id)
+    .execute(&mut *tx)
     .await
-    .map_err(db_error)?;
-    if let Some(id) = id {
+    .map_err(db_error)?
+    .rows_affected();
+    if changed > 0 {
         audit(
             &mut tx,
             account.account_id,
             ip,
-            "addon.consent_withdrawn",
+            if input.on {
+                "addon.lending_on"
+            } else {
+                "addon.lending_off"
+            },
             "addon",
             id,
             json!({ "slug": slug }),
@@ -730,4 +702,137 @@ pub async fn withdraw(
     }
     tx.commit().await.map_err(db_error)?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What a character shares is lent to any add-on that borrows it, until its pilot turns
+    /// that add-on off.
+    #[tokio::test]
+    async fn lending_follows_what_is_shared_until_turned_off() {
+        let Ok(url) = std::env::var("DATABASE_URL") else {
+            assert!(
+                std::env::var("CI").is_err(),
+                "DATABASE_URL must be set in CI"
+            );
+            eprintln!("DATABASE_URL not set; skipping");
+            return;
+        };
+        let _lock = crate::exclusive_db_test(&url).await;
+        let db = sqlx::PgPool::connect(&url).await.unwrap();
+        sqlx::migrate!("../../migrations").run(&db).await.unwrap();
+        let state = crate::emergency::tests::test_state(
+            db.clone(),
+            crate::vault::TokenVault::from_env_str(
+                "1:00000000000000000000000000000000000000000000000000000000000000aa",
+            )
+            .unwrap(),
+            "http://127.0.0.1/revoke".into(),
+        )
+        .await;
+        let n = rand::random::<u32>();
+        let member: Uuid = sqlx::query_scalar(
+            "INSERT INTO states (slug, name, priority) VALUES ($1, $1, $2) RETURNING id",
+        )
+        .bind(format!("lend-{n}"))
+        .bind((n % 1_000_000) as i32 + 1000)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+        let account: Uuid =
+            sqlx::query_scalar("INSERT INTO accounts (state_id) VALUES ($1) RETURNING id")
+                .bind(member)
+                .fetch_one(&db)
+                .await
+                .unwrap();
+        let character = 2_121_000_000 + i64::from(n % 1_000_000);
+        sqlx::query(
+            "INSERT INTO characters
+                 (character_id, account_id, character_name, owner_hash, is_main, corporation_id)
+             VALUES ($1, $2, 'Pilot', 'lending-test', TRUE, 0)",
+        )
+        .bind(character)
+        .bind(account)
+        .execute(&db)
+        .await
+        .unwrap();
+        let shared = scopes::scopes_of(&["location"]);
+        sqlx::query(
+            "INSERT INTO esi_tokens (character_id, key_version, encrypted_refresh_token, nonce,
+                                     granted_scopes, ccp_scopes, status)
+             VALUES ($1, 1, '\\x00', '\\x00', $2, $2, 'valid')",
+        )
+        .bind(character)
+        .bind(&shared)
+        .execute(&db)
+        .await
+        .unwrap();
+        let addon: Uuid = sqlx::query_scalar(
+            "INSERT INTO addons (slug, name, version, status, manifest, approved)
+             VALUES ($1, 'Test', '1.0.0', 'enabled', '{}', '[]') RETURNING id",
+        )
+        .bind(format!("lend-{n}"))
+        .fetch_one(&db)
+        .await
+        .unwrap();
+        let who = |categories: &[&str]| Who {
+            addon_id: addon,
+            slug: "test".into(),
+            name: "Test".into(),
+            reads: Reads {
+                esi_categories: categories.iter().map(|c| (*c).to_string()).collect(),
+                ..Default::default()
+            },
+            caller: None,
+        };
+        // A token already fetched, so nothing goes to EVE. Its scopes must match exactly.
+        let wanted = esi_loan::loan_scopes(&["location"], &shared);
+        let fill = || {
+            state.esi_loan_cache.put(
+                addon,
+                character,
+                &zeroize::Zeroizing::new("lent".into()),
+                &wanted,
+                chrono::Utc::now().timestamp() + 1200,
+            )
+        };
+        fill();
+        // An update that borrows more gets what is shared, and no one is asked.
+        for asks in [&["location"][..], &["location", "wallet"][..]] {
+            let lent = esi_token(&state, &who(asks), character).await.unwrap();
+            assert_eq!(lent.access_token, "lent");
+            assert_eq!(lent.scopes, wanted);
+        }
+        assert!(
+            esi_token(&state, &who(&["wallet"]), character)
+                .await
+                .is_err()
+        );
+
+        fill();
+        sqlx::query("INSERT INTO sharing_off (account_id, addon_id) VALUES ($1, $2)")
+            .bind(account)
+            .bind(addon)
+            .execute(&db)
+            .await
+            .unwrap();
+        assert_eq!(
+            esi_token(&state, &who(&["location"]), character)
+                .await
+                .err()
+                .as_deref(),
+            Some(NO_TOKEN)
+        );
+        for (table, id) in [("addons", addon), ("accounts", account), ("states", member)] {
+            sqlx::query(sqlx::AssertSqlSafe(format!(
+                "DELETE FROM {table} WHERE id = $1"
+            )))
+            .bind(id)
+            .execute(&db)
+            .await
+            .unwrap();
+        }
+    }
 }

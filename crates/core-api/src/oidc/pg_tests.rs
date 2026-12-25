@@ -590,8 +590,10 @@ async fn code_pkce_refresh_and_denials() {
     )
     .await
     {
-        AuthorizeOutput::Redirect(url) => assert!(url.contains("/oauth/consent"), "{url}"),
-        _ => panic!("superadmin can start consent when there are no rules"),
+        AuthorizeOutput::Redirect(url) => {
+            assert!(query_of(&url, "code").starts_with("svcd_"), "{url}")
+        }
+        _ => panic!("a superadmin may use an app without rules"),
     }
     match protocol::authorize(
         &db,
@@ -1332,9 +1334,9 @@ async fn read_api_unknown_paths_are_json_404() {
     assert_eq!(res.status(), StatusCode::METHOD_NOT_ALLOWED);
 }
 
-/// Live updates carry what the `groups` scope does, so turning them on asks nobody again.
+/// Nobody is asked about an app until they turn it off; then it asks, and stays off until allowed.
 #[tokio::test]
-async fn live_updates_ask_nobody_again() {
+async fn only_an_app_turned_off_asks() {
     let Some((db, _lock, _vault)) = connect().await else {
         eprintln!("DATABASE_URL not set; skipping");
         return;
@@ -1367,19 +1369,15 @@ async fn live_updates_ask_nobody_again() {
     .await
     .unwrap();
     let (id, public) = (created.client.id, created.client.client_id);
-    let asks = |scope: &'static str| {
+    let asks = |scope: &'static str, prompt: &'static str| {
         let (db, public) = (db.clone(), public.clone());
         async move {
             let (_, challenge) = pkce();
-            match protocol::authorize(
-                &db,
-                signed_in(admin),
-                &auth_input(&public, &challenge, scope),
-                None,
-            )
-            .await
-            {
-                AuthorizeOutput::Redirect(url) => url.contains("/oauth/consent"),
+            let mut input = auth_input(&public, &challenge, scope);
+            input.prompt = prompt.into();
+            match protocol::authorize(&db, signed_in(admin), &input, None).await {
+                AuthorizeOutput::Redirect(url) if url.contains("code=") => None,
+                AuthorizeOutput::Redirect(url) => Some(url),
                 _ => panic!("signed in"),
             }
         }
@@ -1388,8 +1386,36 @@ async fn live_updates_ask_nobody_again() {
         let db = db.clone();
         async move { protocol::list_grants(&db, admin).await.unwrap()[0].live_updates }
     };
-    obtain_code(&db, admin, &public, scope).await;
-    assert!(!asks(scope).await && !told().await);
+    let connected = || protocol::connected(&db, admin, id);
+    let scopes = || {
+        let db = db.clone();
+        async move {
+            protocol::list_grants(&db, admin).await.unwrap()[0]
+                .scopes
+                .clone()
+        }
+    };
+    // An app never seen before, then one that asks for more than last time.
+    assert!(!connected().await.unwrap());
+    assert!(asks("openid", "none").await.is_none());
+    assert_eq!(scopes().await, ["openid"]);
+    assert!(asks(scope, "").await.is_none());
+    assert_eq!(scopes().await, ["groups", "openid"]);
+    assert!(asks("openid", "").await.is_none());
+    assert_eq!(scopes().await, ["groups", "openid"], "never narrowed");
+    let noted: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM audit_logs WHERE action = 'oidc.app_connected' AND target_id = $1",
+    )
+    .bind(id.to_string())
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(noted, 2, "only a new or wider connection is noted");
+    assert!(
+        asks(scope, "consent").await.is_some(),
+        "the app may ask for the screen"
+    );
+    assert!(!told().await);
 
     sqlx::query(
         "INSERT INTO oidc_webhooks (client_id, url, ciphertext, nonce, key_version)
@@ -1399,8 +1425,25 @@ async fn live_updates_ask_nobody_again() {
     .execute(&db)
     .await
     .unwrap();
-    assert!(!asks(scope).await);
+    assert!(asks(scope, "").await.is_none());
     assert!(told().await, "shown on Connected Services");
+
+    // Off stays off, whatever the app asks for, until the pilot allows it again.
+    protocol::turn_off(&db, admin, id).await.unwrap();
+    assert!(!connected().await.unwrap());
+    let screen = asks(scope, "").await.expect("asked");
+    let txn: Uuid = query_of(&screen, "txn").parse().unwrap();
+    let view = protocol::consent_view(&db, admin, txn).await.unwrap();
+    assert!(view.needs_consent);
+    let no = protocol::consent_submit(&db, admin, txn, false, None, chrono::Utc::now())
+        .await
+        .unwrap();
+    assert_eq!(query_of(&no, "error"), "access_denied");
+    assert!(!connected().await.unwrap());
+    let quiet = asks("openid", "none").await.expect("refused");
+    assert_eq!(query_of(&quiet, "error"), "consent_required");
+    obtain_code(&db, admin, &public, scope).await;
+    assert!(connected().await.unwrap() && asks(scope, "").await.is_none());
 
     sqlx::query("DELETE FROM oidc_clients WHERE id = $1")
         .bind(id)

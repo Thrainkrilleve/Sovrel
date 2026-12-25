@@ -14,7 +14,7 @@
 - **存储**，一个私有的键值存储；
 - 按计划运行的**后台任务**；
 - 对其列出的主机的**网络访问**；
-- **从 Sovrel 读取**：成员列表、飞行员同意借出的 ESI 令牌，以及一个 Discord 频道。
+- **从 Sovrel 读取**：成员列表、分享了相应类别的角色的 ESI 令牌，以及一个 Discord 频道。
 
 插件的安装和运行见[运维](Add-ons.md#add-ons)。本页面向作者。
 
@@ -110,7 +110,7 @@ hosts = ["zkillboard.com"]     # exact host names, https only
 
 [sovrel]
 members = true                 # read the member list
-esi_categories = ["killmails"] # borrow ESI tokens, for pilots who agree
+esi_categories = ["killmails"] # borrow ESI tokens, where characters share them
 discord = true                 # post to a Discord channel an admin picks
 structures = true              # read structures with their fuel and timers (WIT 0.1.4)
 ```
@@ -287,13 +287,13 @@ let in_fc = members.iter().filter(|m| m.groups.iter().any(|g| g == "fc")).count(
 org::discord_send(&format!("{in_fc} FCs are registered."))?;
 ```
 
-`esi-token` 只对那些飞行员同意把相应类别借给该插件的角色有效。飞行员第一次打开插件的某个页面时，Sovrel 会征求同意，
-之后他可以在“已连接服务”上撤回。你会得到：
+`esi-token` 对任何分享了相应类别的成员角色都有效，除非飞行员在“已连接服务”上关闭了该插件。Sovrel 不会询问任何人，
+所以请在你的页面上说明你借用什么以及原因。你会得到：
 
 - **范围**：收窄到该角色当前分享的内容；
 - **有效期**：约 20 分钟；绝不提供刷新令牌；
 - **记录**：每次借用都会被记录；
-- **拒绝**：所有拒绝都返回同样的错误，所以插件无法得知谁存在、谁同意了。
+- **拒绝**：所有拒绝都返回同样的错误，所以插件无法得知谁存在、谁关闭了它。
 
 它在任务中同样可用。
 
@@ -418,7 +418,7 @@ TypeScript 插件自带 JavaScript 引擎，因此打包后约 4 MB，而 Rust �
 - 其签名密钥的指纹；
 - 如果是更新，有哪些变化。
 
-当更新借用新的 ESI 类别时，会再次征求飞行员的同意。
+当更新借用新的 ESI 类别时，不会询问飞行员：管理员的批准已经涵盖，关闭了该插件的飞行员会保持关闭。
 
 ## 示例
 
