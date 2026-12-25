@@ -223,7 +223,7 @@ jobs:
           fi
 
       # `cargo deny` shells out to `cargo metadata`. ubuntu-latest has no toolchain.
-      # The self-hosted image already has 1.100.1 under CARGO_HOME (MSRV is 1.97).
+      # The self-hosted image already has 1.100.1 under CARGO_HOME (MSRV is 1.98).
       # Its /tmp is noexec, so this action's rustup-init cannot run there.
       - name: Install Rust toolchain
         if: steps.scope.outputs.run == 'true' && runner.environment != 'self-hosted'
@@ -407,7 +407,7 @@ jobs:
           echo "CARGO_HOME=/opt/cargo" >> "$GITHUB_ENV"
           echo "RUSTUP_HOME=/opt/rustup" >> "$GITHUB_ENV"
 
-      # Pinned at 1.100.1, the same toolchain as docker/ci-runner. Do not go below 1.97.
+      # Pinned at 1.100.1, the same toolchain as docker/ci-runner. Do not go below 1.98.
       - name: Install Rust toolchain
         if: steps.scope.outputs.run == 'true' && runner.environment != 'self-hosted'
         uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # stable
@@ -415,7 +415,7 @@ jobs:
           toolchain: "1.100.1"
           components: rustfmt, clippy
 
-      - name: Require Rust 1.97 or newer
+      - name: Require Rust 1.98 or newer
         if: steps.scope.outputs.run == 'true'
         run: |
           set -euo pipefail
@@ -423,11 +423,11 @@ jobs:
           major=${ver%%.*}
           minor=${ver#*.}
           minor=${minor%%.*}
-          if [ "$major" -lt 1 ] || { [ "$major" -eq 1 ] && [ "$minor" -lt 97 ]; }; then
-            echo "Rust ${ver} is older than 1.97" >&2
+          if [ "$major" -lt 1 ] || { [ "$major" -eq 1 ] && [ "$minor" -lt 98 ]; }; then
+            echo "Rust ${ver} is older than 1.98" >&2
             exit 1
           fi
-          echo "Rust ${ver} (>= 1.97)"
+          echo "Rust ${ver} (>= 1.98)"
 
       - name: Cache Cargo dependencies
         if: steps.scope.outputs.run == 'true'

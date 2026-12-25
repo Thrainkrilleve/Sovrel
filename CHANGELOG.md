@@ -46,6 +46,8 @@ Install it by naming it; the normal install commands stay on the newest release.
   first, and lists what only you can change, such as the EVE callback. With Docker, Caddy now
   takes its domain from `PUBLIC_URL`, so `SOVREL_DOMAIN` is no longer used.
 
+- **Wasmtime 52** runs the add-ons. Installed add-ons keep working as they are. Building Sovrel from
+  source now needs Rust 1.98 or newer.
 - **Setup explains the HTTPS choices.** The question now says what `tunnel`, `caddy`, `proxy` and
   `none` each mean and need, and which to take if you're not sure.
 - **Permission checks before the page's own code.** Admin and officer routes now refuse at the

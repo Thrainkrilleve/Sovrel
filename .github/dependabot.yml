@@ -12,6 +12,11 @@ updates:
     # security bump that does not fit either group.
     # Labels stay Dependabot's defaults: `dependencies` plus the ecosystem label.
     open-pull-requests-limit: 10
+    # Only crates/winsvc names windows-sys. Going ahead of tokio, windows-service and the rest
+    # adds another copy of it, so wait until they have left 0.61, then drop this.
+    ignore:
+      - dependency-name: windows-sys
+        versions: [">=0.62"]
     groups:
       # webauthn-rs and the test-only webauthn-authenticator-rs must move in one step.
       webauthn:
