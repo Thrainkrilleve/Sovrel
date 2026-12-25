@@ -5,9 +5,8 @@
 
 ## Unreleased
 
-`v0.7.0-rc.3` is a test release of what is listed here, for trying the installs without Docker.
-Install it by naming it; the normal install commands stay on the newest release. The items under
-**Added** came after it.
+`v0.7.0-rc.4` is a test release of what is listed here, for trying the installs without Docker.
+Install it by naming it; the normal install commands stay on the newest release.
 
 ### Added
 

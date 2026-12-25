@@ -61,7 +61,7 @@ services:
   # image changes (an update); `docker compose run --rm migrate` runs it by hand. Same image as
   # sovrel: a setup that overrides sovrel's image must override this one too.
   migrate:
-    image: ${SOVREL_IMAGE:-ghcr.io/thrainkrilleve/sovrel:v0.7.0-rc.3}
+    image: ${SOVREL_IMAGE:-ghcr.io/thrainkrilleve/sovrel:v0.7.0-rc.4}
     command: ["core-api", "migrate"]
     restart: "no"
     depends_on:
@@ -81,7 +81,7 @@ services:
       - internal
 
   sovrel:
-    image: ${SOVREL_IMAGE:-ghcr.io/thrainkrilleve/sovrel:v0.7.0-rc.3}
+    image: ${SOVREL_IMAGE:-ghcr.io/thrainkrilleve/sovrel:v0.7.0-rc.4}
     restart: unless-stopped
     depends_on:
       postgres:
@@ -170,7 +170,7 @@ services:
     build:
       context: .
       dockerfile: docker/backup/Dockerfile
-    image: ghcr.io/thrainkrilleve/sovrel-backup:v0.7.0-rc.3
+    image: ghcr.io/thrainkrilleve/sovrel-backup:v0.7.0-rc.4
     pull_policy: build
     restart: unless-stopped
     depends_on:
@@ -229,7 +229,7 @@ services:
     build:
       context: .
       dockerfile: docker/cloudflared/Dockerfile
-    image: ghcr.io/thrainkrilleve/sovrel-cloudflared:v0.7.0-rc.3
+    image: ghcr.io/thrainkrilleve/sovrel-cloudflared:v0.7.0-rc.4
     pull_policy: build
     restart: unless-stopped
     depends_on:

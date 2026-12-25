@@ -696,7 +696,7 @@ dependencies = [
 
 [[package]]
 name = "core-api"
-version = "0.7.0-rc.3"
+version = "0.7.0-rc.4"
 dependencies = [
  "aes-gcm 0.11.1",
  "argon2",
@@ -1554,7 +1554,7 @@ dependencies = [
 
 [[package]]
 name = "esi-engine"
-version = "0.7.0-rc.3"
+version = "0.7.0-rc.4"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -4140,7 +4140,7 @@ dependencies = [
 
 [[package]]
 name = "shared-models"
-version = "0.7.0-rc.3"
+version = "0.7.0-rc.4"
 dependencies = [
  "chrono",
  "serde",
@@ -4398,7 +4398,7 @@ dependencies = [
 
 [[package]]
 name = "sovrel-addon"
-version = "0.7.0-rc.3"
+version = "0.7.0-rc.4"
 dependencies = [
  "base64 0.23.1",
  "ed25519-dalek",
@@ -4416,7 +4416,7 @@ dependencies = [
 
 [[package]]
 name = "sovrel-backup"
-version = "0.7.0-rc.3"
+version = "0.7.0-rc.4"
 dependencies = [
  "chrono",
  "libc",
@@ -4431,7 +4431,7 @@ dependencies = [
 
 [[package]]
 name = "sovrel-installer"
-version = "0.7.0-rc.3"
+version = "0.7.0-rc.4"
 dependencies = [
  "axum",
  "dialoguer",
@@ -4446,7 +4446,7 @@ dependencies = [
 
 [[package]]
 name = "sovrel-release-verify"
-version = "0.7.0-rc.3"
+version = "0.7.0-rc.4"
 dependencies = [
  "regex",
  "serde_json",
@@ -4458,7 +4458,7 @@ dependencies = [
 
 [[package]]
 name = "sovrel-setup"
-version = "0.7.0-rc.3"
+version = "0.7.0-rc.4"
 dependencies = [
  "rand 0.10.5",
  "semver",
@@ -4468,7 +4468,7 @@ dependencies = [
 
 [[package]]
 name = "sovrel-winsvc"
-version = "0.7.0-rc.3"
+version = "0.7.0-rc.4"
 dependencies = [
  "chrono",
  "sha1",
