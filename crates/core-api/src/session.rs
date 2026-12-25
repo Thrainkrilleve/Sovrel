@@ -360,6 +360,10 @@ impl FromRequestParts<AppState> for CurrentAccount {
         parts: &mut Parts,
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
+        // A permission layer on this route already read the session (`rbac.rs`).
+        if let Some(account) = parts.extensions.get::<CurrentAccount>() {
+            return Ok(account.clone());
+        }
         let jar = CookieJar::from_request_parts(parts, state)
             .await
             .map_err(|_: Infallible| (StatusCode::INTERNAL_SERVER_ERROR, "Cookie error"))?;

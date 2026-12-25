@@ -34,6 +34,40 @@ eine Stufe von Hand. Automatic heißt *Requested*, solange ein eingeschaltetes M
 die Kategorie ausleiht, sie braucht, und sonst *Optional*; die Seite sagt, was sie braucht. Eine Stufe,
 die du von Hand wählst (Off, Optional oder Requested), bleibt, bis du sie wieder auf Automatic setzt.
 
+### Ein Sovrel pro Allianz oder Koalition
+
+Ein Sovrel dient einer Organisation: eine Datenbank, ein Vault-Schlüssel, ein Kreis von Admins. Das
+kann eine einzelne Corporation sein, eine Allianz oder eine Koalition mit ihren Mitgliedsallianzen,
+deren Corporations und Holding-Corporations. Blues brauchen keine Seite: Gib ihnen über die
+[State-Regeln](Access-Control.md) einen eigenen State.
+
+Zwei getrennte Organisationen auf einem Sovrel gehen nicht, und das ist auch nicht geplant.
+Superadmins sehen alles, Backups enthalten alles, und ein Fehler in der einen träfe auch die andere.
+Organisationen ohne gemeinsame Leitung sollten jeweils ihr eigenes betreiben.
+
+| Ihr seid | So geht es |
+|---|---|
+| Eine Koalition mit gemeinsamer Leitung und einem Kreis von Admins | Ein Sovrel, als Koalition eingerichtet |
+| Allianzen, die zusammenarbeiten, aber die Daten ihrer Piloten behalten | Je ein Sovrel, und ihr teilt die Tools (unten) |
+| Eine Corporation in einer Allianz, die schon Sovrel betreibt | Nutzt das der Allianz |
+
+**Ein Wiki, Forum oder einen Mapper mit getrennten Sovrels teilen.** Jedes Sovrel ist ein
+OpenID-Connect-Anbieter. Registriere das Tool in jedem davon, und füge jedes dem Tool als
+Anmeldemöglichkeit hinzu („Anmelden mit Allianz A“, „Anmelden mit Allianz B“). Jede Allianz
+entscheidet, wer von ihren Piloten das Tool nutzen darf, und wer geht, verliert es dort. Zwischen den
+Sovrels fließen keine Tokens, Charaktere oder Hintergrundprüfungen: Das Tool sieht nur, was die
+Anmeldung des Piloten mitschickt.
+
+- Das Tool muss mehr als einen OpenID-Connect-Anbieter unterstützen. Wiki.js 3 kann das, Discourse
+  nimmt nur einen. Betreibt ein solches Tool mit dem Sovrel einer Allianz, und gebt den Piloten der
+  anderen dort einen State.
+- Gruppennamen kommen von jedem Sovrel getrennt, und denselben Slug kann es in beiden geben. Gebt
+  geteilten Gruppen Namen, die sagen, wem sie gehören, etwa `alliance-a-fc`.
+- Ein Sovrel kann sich nicht bei einem anderen anmelden. Gruppen und States werden nicht abgeglichen.
+
+Wie du ein Tool registrierst, steht unter
+[Apps verbinden](Connecting-Apps.md#set-up-common-tools).
+
 ### Kontoübersicht
 
 Jedes Konto hat eine Übersicht (`/account/<account id>`). Links zu einem Charakter

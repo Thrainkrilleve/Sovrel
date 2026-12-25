@@ -376,8 +376,9 @@ fn must_manage(reach: &Reach, unit: Uuid) -> Result<(), AdminError> {
     if reach.manageable.contains(&unit) {
         Ok(())
     } else {
-        Err(bad(
-            "Only leaders of this page and pilots with doctrine rights can change it",
+        Err((
+            StatusCode::FORBIDDEN,
+            "Only leaders of this page and pilots with doctrine rights can change it".into(),
         ))
     }
 }

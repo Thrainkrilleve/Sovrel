@@ -17,6 +17,12 @@ Install it by naming it; the normal install commands stay on the newest release.
   first, and lists what only you can change, such as the EVE callback. With Docker, Caddy now
   takes its domain from `PUBLIC_URL`, so `SOVREL_DOMAIN` is no longer used.
 
+- **Permission checks before the page's own code.** Admin and officer routes now refuse at the
+  router, and a test fails if a new route has neither a permission nor a written reason. Reading
+  through every route found none that was open. Some refusals now answer 403 or 404 instead of 400.
+- **Docs for more than one alliance, and for other tools.** How separate alliances share a wiki or
+  forum, settings for Discourse and Wiki.js 3, and which common tools can't sign in with Sovrel yet.
+
 ### Fixed
 
 - **Setup no longer shows a used superadmin link.** Changing a setting showed the one-time link

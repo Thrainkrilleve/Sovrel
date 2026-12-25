@@ -70,8 +70,12 @@ pub struct BackupStatus {
     pub offsite_reason: Option<String>,
 }
 
-pub fn router() -> Router<AppState> {
-    Router::new().route("/admin/backup", get(current))
+pub fn router(state: &AppState) -> Router<AppState> {
+    crate::rbac::require_perm(
+        state,
+        &[crate::it::VIEW],
+        Router::new().route("/admin/backup", get(current)),
+    )
 }
 
 /// GET /api/v1/admin/backup — the last backup's result, for the "backups are not running"

@@ -9,7 +9,9 @@
 //! written to the audit log in the same transaction, and (for States) queues a re-evaluation of
 //! every account so the change takes effect without waiting for the hourly affiliation sweep.
 
-use crate::{AppState, client_ip::ClientIp, jobs, session, session::CurrentAccount};
+use crate::{
+    AppState, client_ip::ClientIp, jobs, rbac::require_perm, session, session::CurrentAccount,
+};
 use axum::{
     Json, Router,
     extract::{Path, Query, State},
@@ -68,25 +70,40 @@ pub(crate) fn db_error(e: sqlx::Error) -> AdminError {
     (StatusCode::INTERNAL_SERVER_ERROR, "Internal error".into())
 }
 
-pub fn router() -> Router<AppState> {
-    Router::new()
-        .route("/admin/access", get(overview))
-        .route("/admin/lookup", get(lookup))
-        .route("/admin/states", post(create_state))
-        .route("/admin/states/{id}", put(update_state).delete(delete_state))
-        .route("/admin/states/{id}/rules", post(add_rule))
-        .route("/admin/states/{id}/rules/{rule_id}", delete(delete_rule))
-        .route(
-            "/admin/states/{id}/members",
-            get(state_members).post(add_state_member),
-        )
-        .route(
-            "/admin/states/{id}/members/{account_id}",
-            delete(clear_state_member),
-        )
-        .route("/admin/states/{id}/pilots", get(search_state_pilots))
-        .route("/admin/groups", post(create_group))
-        .route("/admin/groups/{id}", put(update_group).delete(delete_group))
+pub fn router(state: &AppState) -> Router<AppState> {
+    let access = require_perm(
+        state,
+        &[PERMISSION],
+        Router::new()
+            .route("/admin/access", get(overview))
+            .route("/admin/states", post(create_state))
+            .route("/admin/states/{id}", put(update_state).delete(delete_state))
+            .route("/admin/states/{id}/rules", post(add_rule))
+            .route("/admin/states/{id}/rules/{rule_id}", delete(delete_rule))
+            .route("/admin/groups", post(create_group))
+            .route("/admin/groups/{id}", put(update_group).delete(delete_group)),
+    );
+    let state_members = require_perm(
+        state,
+        &[STATE_MEMBERS, PERMISSION],
+        Router::new()
+            .route(
+                "/admin/states/{id}/members",
+                get(state_members).post(add_state_member),
+            )
+            .route(
+                "/admin/states/{id}/members/{account_id}",
+                delete(clear_state_member),
+            )
+            .route("/admin/states/{id}/pilots", get(search_state_pilots)),
+    );
+    // Org admins look up alliances too.
+    let lookups = require_perm(
+        state,
+        &[PERMISSION, crate::org::PERMISSION],
+        Router::new().route("/admin/lookup", get(lookup)),
+    );
+    access.merge(state_members).merge(lookups)
 }
 
 pub(crate) fn require_read(account: &CurrentAccount) -> Result<(), AdminError> {

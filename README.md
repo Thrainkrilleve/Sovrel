@@ -39,17 +39,15 @@ who gets in and what each person can do, and the Discord roles follow along by t
 | | Sovrel | Alliance Auth | SeAT |
 |---|---|---|---|
 | Stack | A Rust server and a React web UI, with PostgreSQL | Python and Django | PHP and Laravel |
-| How you run it | Docker Compose. Sovrel itself is a signed container image | A Python application on a Linux server | Docker Compose |
+| How you run it | Docker Compose with a signed image, or straight on Linux or Windows (preview) | A Python application on a Linux server | Docker Compose |
 
-Sovrel is one program for sign-in, who can do what, member pages, and operations (structures, timers, fleets, doctrines, ship replacement and buyback). Alliance Auth is a sign-in and groups tool with optional community apps. SeAT reads corporation and alliance data from ESI.
+Sovrel is one program for sign-in, who can do what, member pages, and operations (structures, timers, fleets, doctrines, ship replacement and buyback). Alliance Auth handles sign-in and groups, connects Discord, Mumble and more, ships its own fleet, SRP, timer and recruitment apps, and has many community apps. SeAT reads corporation and alliance data from ESI.
 
 ## Not yet
 
 - Mumble registration or Mumble groups
-- An install that is not Docker Compose. There is no supported bare-metal setup
 - Importing a SeAT database
-- Hosting more than one coalition on a single install
-- A setup wizard. First-time setup is the [Installation guide](https://docs.thrainkrill.space/wiki/Installation/)
+- Hosting more than one coalition on a single install. Each runs its own, and they can [share tools](https://docs.thrainkrill.space/wiki/Organisation/#one-sovrel-per-alliance-or-coalition)
 
 ## Documentation
 
@@ -58,7 +56,7 @@ Everything is on the [documentation site](https://docs.thrainkrill.space/).
 | I want to… | Read |
 |---|---|
 | See what pilots, leaders and admins can do | [Using Sovrel](https://docs.thrainkrill.space/wiki/Using-Sovrel/) |
-| Install it | [Installation](https://docs.thrainkrill.space/wiki/Installation/) |
+| Install it | [Installation](https://docs.thrainkrill.space/wiki/Installation/), or without Docker on [Linux](https://docs.thrainkrill.space/wiki/Linux/) or [Windows](https://docs.thrainkrill.space/wiki/Windows/) (preview) |
 | Move from Alliance Auth | [Moving from Alliance Auth](https://docs.thrainkrill.space/wiki/Alliance-Auth/) |
 | Run, upgrade or back it up | [Operations](https://docs.thrainkrill.space/wiki/Operations/) |
 | Connect another app | [Connecting apps](https://docs.thrainkrill.space/wiki/Connecting-Apps/) |

@@ -55,8 +55,12 @@ pub(crate) fn page_window(
     Ok((limit, offset))
 }
 
-pub fn router() -> Router<AppState> {
-    Router::new().route("/admin/audit", get(list))
+pub fn router(state: &AppState) -> Router<AppState> {
+    crate::rbac::require_perm(
+        state,
+        &[PERMISSION],
+        Router::new().route("/admin/audit", get(list)),
+    )
 }
 
 #[derive(Serialize, sqlx::FromRow)]

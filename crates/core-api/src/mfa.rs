@@ -87,7 +87,11 @@ impl Level {
     }
 }
 
-pub fn router() -> Router<AppState> {
+pub fn router(state: &AppState) -> Router<AppState> {
+    let gated = crate::rbac::require_superadmin(
+        state,
+        Router::new().route("/admin/mfa/required", put(set_required)),
+    );
     Router::new()
         .route("/me/mfa", get(status))
         .route("/me/mfa/webauthn/register/start", post(register_start))
@@ -99,7 +103,7 @@ pub fn router() -> Router<AppState> {
         .route("/me/mfa/verify/webauthn/start", post(verify_start))
         .route("/me/mfa/verify/webauthn/finish", post(verify_finish))
         .route("/me/mfa/verify/totp", post(verify_totp))
-        .route("/admin/mfa/required", put(set_required))
+        .merge(gated)
 }
 
 // ---------------------------------------------------------------------------
@@ -1554,7 +1558,9 @@ mod tests {
         .execute(&db)
         .await
         .unwrap();
-        let app = Router::new().nest("/api/v1", router()).with_state(state);
+        let app = Router::new()
+            .nest("/api/v1", router(&state))
+            .with_state(state);
         let call = |method: &'static str, path: &'static str, body: serde_json::Value| {
             let app = app.clone();
             let cookie = format!("{}={token}", crate::session::SESSION_COOKIE_NAME);
@@ -1815,7 +1821,7 @@ mod tests {
         .await
         .unwrap();
         let app = Router::new()
-            .nest("/api/v1", router())
+            .nest("/api/v1", router(&state))
             .with_state(state.clone());
         let call =
             |method: &'static str, path: &'static str, body: serde_json::Value, token: String| {

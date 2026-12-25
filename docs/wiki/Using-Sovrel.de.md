@@ -199,8 +199,8 @@ oder [Add-ons schreiben](Writing-Add-ons.md), um selbst eines zu bauen.
 ### Von Alliance Auth umziehen
 
 **Admin → Import** übernimmt einen Export aus Alliance Auth: Konten, Charaktere, States, Gruppen
-und ihre Mitglieder, Gruppenanfragen, Discord-Verknüpfungen und Smart Groups. Daten aus den
-anderen Apps von Alliance Auth kommen noch nicht mit. Siehe
+und ihre Mitglieder, Gruppenanfragen, Discord-Verknüpfungen und Smart Groups. Blacklists, Fleets
+und PAPs, Fittings, SRP und Buyback-Programme kommen mit, wenn du diese Apps genutzt hast. Siehe
 [Umzug von Alliance Auth](Alliance-Auth.md).
 
 ### Online bringen

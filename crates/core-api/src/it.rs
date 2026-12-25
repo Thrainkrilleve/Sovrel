@@ -37,13 +37,23 @@ const ERROR_SHOWN: usize = 500;
 /// Recent IT actions listed on the page, from the last 90 days.
 const RECENT_SHOWN: i64 = 10;
 
-pub fn router() -> Router<AppState> {
-    Router::new()
-        .route("/admin/it", get(overview))
-        .route("/admin/it/jobs/{id}/retry", post(retry_job))
-        .route("/admin/it/sde-import", post(sde_import))
-        .route("/admin/it/discord-sync", post(discord_sync))
-        .route("/admin/it/maintenance", put(maintenance))
+pub fn router(state: &AppState) -> Router<AppState> {
+    crate::rbac::require_perm(
+        state,
+        &[
+            VIEW,
+            RETRY_JOB,
+            TRIGGER_SDE_IMPORT,
+            TRIGGER_DISCORD_SYNC,
+            MAINTENANCE_MODE,
+        ],
+        Router::new()
+            .route("/admin/it", get(overview))
+            .route("/admin/it/jobs/{id}/retry", post(retry_job))
+            .route("/admin/it/sde-import", post(sde_import))
+            .route("/admin/it/discord-sync", post(discord_sync))
+            .route("/admin/it/maintenance", put(maintenance)),
+    )
 }
 
 /// The IT page paths that stay open in maintenance mode: the page itself and the switch that

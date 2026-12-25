@@ -68,7 +68,7 @@ cargo test --workspace
 
 Tests that need PostgreSQL are skipped unless `DATABASE_URL` is set. The MFA database
 tests are the exception in CI: when `CI=true` they fail if `DATABASE_URL` is unset, instead
-of skipping. Point it at a
+of skipping. So is the route scan's test of other pilots' data. Point it at a
 **disposable** database: the tests apply migrations themselves and the queue test clears
 `background_jobs`. `SDE_LIVE=1` also runs a live import of CCP's current SDE.
 
@@ -90,6 +90,18 @@ $at = '@'
 $env:DATABASE_URL = "postgres://sovrel_owner:devpass$($at)127.0.0.1:55432/sovrel"
 cargo test --workspace
 ```
+
+### Permissions on routes
+
+`crates/core-api/src/routes/scan.rs` reads every `.route(` in the source and calls it as a member
+who holds no permission. Each route must be one of these, or `cargo test` fails:
+
+- behind `rbac::require_perm` (or `require_superadmin`) on its router, which answers 403 before the
+  handler runs. A 403 from the handler doesn't count.
+- in `PUBLIC_ROUTES` (no session needed), `MEMBER_SELF_ROUTES` (a member's own things) or
+  `OWNED_ROUTES` (someone's things, checked in the handler) in `routes.rs`, with the reason. For
+  `OWNED_ROUTES` the scan also asks for another pilot's real data, and the answer must be 403 or 404
+  with nothing changed.
 
 ## Running locally
 

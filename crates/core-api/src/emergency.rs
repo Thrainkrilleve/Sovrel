@@ -71,12 +71,16 @@ impl Pace {
     }
 }
 
-pub fn router() -> Router<AppState> {
-    Router::new()
-        .route("/admin/emergency/pilots", get(search_pilots))
-        .route("/admin/emergency", get(status).post(mass))
-        .route("/admin/emergency/maintenance", put(maintenance))
-        .route("/admin/users/{id}/revoke-esi", post(one_account))
+pub fn router(state: &AppState) -> Router<AppState> {
+    crate::rbac::require_perm(
+        state,
+        &[PERMISSION],
+        Router::new()
+            .route("/admin/emergency/pilots", get(search_pilots))
+            .route("/admin/emergency", get(status).post(mass))
+            .route("/admin/emergency/maintenance", put(maintenance))
+            .route("/admin/users/{id}/revoke-esi", post(one_account)),
+    )
 }
 
 fn require_actor(

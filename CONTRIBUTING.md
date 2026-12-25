@@ -37,6 +37,9 @@ New functionality comes with tests in the same pull request, and a bug fix comes
 that fails without the fix. Put unit tests next to the code (`#[cfg(test)]`) and database
 tests where the existing ones live. New API routes must refuse requests without a session
 unless they are meant to be public; the API scan in CI checks this for every route.
+A route that needs a permission goes behind `rbac::require_perm` on its router. One that doesn't
+goes in a list in `crates/core-api/src/routes.rs` with the reason. `cargo test` fails until you do
+one or the other.
 
 Run the checks locally before pushing. The commands are in
 [Development](docs/wiki/Development.md):

@@ -407,8 +407,9 @@ async fn create(
     session::require_same_origin(&headers, &state.config.public_origin())?;
     let reach = reach_of(&state, &viewer).await?;
     if !reach.postable.contains(&input.unit_id) {
-        return Err(bad(
-            "You can't post timers there. Leaders post for the pages they lead; pilots with timer rights post for their own corporation, alliance or coalition.",
+        return Err((
+            StatusCode::FORBIDDEN,
+            "You can't post timers there. Leaders post for the pages they lead; pilots with timer rights post for their own corporation, alliance or coalition.".into(),
         ));
     }
     let c = check(&input, Utc::now())?;
@@ -475,7 +476,10 @@ async fn editable(state: &AppState, reach: &Reach, id: Uuid) -> Result<Existing,
         return Err(not_found("Timer"));
     };
     if !reach.postable.contains(&t.unit_id) {
-        return Err(bad("You can see this timer but not change it"));
+        return Err((
+            StatusCode::FORBIDDEN,
+            "You can see this timer but not change it".into(),
+        ));
     }
     Ok(t)
 }
@@ -492,7 +496,10 @@ async fn update(
     let reach = reach_of(&state, &viewer).await?;
     let old = editable(&state, &reach, id).await?;
     if !reach.postable.contains(&input.unit_id) {
-        return Err(bad("You can't move a timer to that page"));
+        return Err((
+            StatusCode::FORBIDDEN,
+            "You can't move a timer to that page".into(),
+        ));
     }
     let mut tx = state.db.begin().await.map_err(db_error)?;
     if old.source != "manual" {

@@ -8,8 +8,9 @@
 //! class of character data goes through `account::access` (owner, ranked leader, or superadmin)
 //! or, for the member roster, through `hide_live_location`. A new `.route(` in those modules
 //! fails the test below until it is listed here as guarded or given an explicit exemption.
-//! Building every router in the process from one table (a wider proposal) is not what
-//! this module does.
+//!
+//! Every route in the app, in any module, is also asked what it does for a member without
+//! permissions: see [`PUBLIC_ROUTES`] and `routes/scan.rs`.
 
 /// `file` is the module source under `src/`. `guard` must appear in the handler body.
 pub struct GuardedRoute {
@@ -801,6 +802,440 @@ pub const EXEMPT: &[ExemptRoute] = &[
         reason: "cancels the caller's own open quote",
     },
 ];
+
+/// Open to anyone, signed in or not. Everything else answers 401 without a session.
+///
+/// This list, [`MEMBER_SELF_ROUTES`] and [`OWNED_ROUTES`] are the only ways for a route to
+/// answer someone without a permission: any other route must return 403 to a member who holds
+/// none (`routes/scan.rs`). To close a new route, put it in a router wrapped in
+/// `rbac::require_perm`. To open one, add it here with the reason.
+pub const PUBLIC_ROUTES: &[(&str, &str)] = &[
+    ("GET /api/v1/health", "is it up, for monitors"),
+    ("GET /api/v1/source", "the AGPL source link"),
+    (
+        "GET /api/v1/showcase",
+        "the names and logos on the sign-in page",
+    ),
+    (
+        "GET /api/v1/sign-in/disclosure",
+        "what signing in shares, read before signing in",
+    ),
+    (
+        "GET /api/v1/recruitment",
+        "recruiting pages a corporation chose to publish",
+    ),
+    (
+        "GET /api/v1/recruitment/{unit}",
+        "one published recruiting page",
+    ),
+    (
+        "POST /api/v1/local-admin/login",
+        "sign-in with a password, rate limited",
+    ),
+    (
+        "POST /api/v1/local-admin/logout",
+        "ends the caller's own session",
+    ),
+    ("GET /.well-known/openid-configuration", "OIDC discovery"),
+    (
+        "GET /.well-known/oauth-authorization-server",
+        "OAuth discovery",
+    ),
+    ("GET /oauth/jwks", "public signing keys"),
+    (
+        "GET /oauth/authorize",
+        "starts an app's sign-in; asks for a session itself",
+    ),
+    ("POST /oauth/token", "authenticates the client, not a pilot"),
+    (
+        "POST /oauth/revoke",
+        "authenticates the client, not a pilot",
+    ),
+    (
+        "GET /oauth/end_session",
+        "sign-out from an app; asks before it ends the session",
+    ),
+    ("GET /oauth/userinfo", "bearer token only"),
+    ("POST /oauth/userinfo", "bearer token only"),
+    ("GET /ext/v1/me", "bearer token only"),
+    ("GET /ext/v1/me/groups", "bearer token only"),
+    ("GET /ext/v1/me/characters", "bearer token only"),
+    ("POST /ext/v1/esi-token", "bearer token only"),
+    ("POST /ext/v1/app-setup", "a one-time setup code"),
+    ("GET /ext", "a JSON 404"),
+    ("GET /ext/", "a JSON 404"),
+    ("GET /ext/{*rest}", "a JSON 404"),
+    (
+        "GET /addon-ui/sovrel-addon.js",
+        "the script add-on pages load, the same for everyone",
+    ),
+    (
+        "GET /addon-ui/{slug}",
+        "an add-on's page files; its data needs a session",
+    ),
+    (
+        "GET /addon-ui/{slug}/",
+        "an add-on's page files; its data needs a session",
+    ),
+    (
+        "GET /addon-ui/{slug}/{*path}",
+        "an add-on's page files; its data needs a session",
+    ),
+    ("GET /sso/login", "starts EVE sign-in"),
+    ("POST /sso/start", "starts EVE sign-in"),
+    (
+        "GET /sso/callback",
+        "ends EVE sign-in, bound to the browser that started it",
+    ),
+    ("GET /sso/setup", "the one-time superadmin link"),
+    ("POST /sso/logout", "ends the caller's own session"),
+    (
+        "POST /discord/link",
+        "asks for a session itself, after checking Discord is set up",
+    ),
+    (
+        "GET /discord/callback",
+        "ends Discord linking, bound to the browser that started it",
+    ),
+];
+
+/// Open to every member, because the answer is only about the caller or is the same for all.
+pub const MEMBER_SELF_ROUTES: &[(&str, &str)] = &[
+    ("GET /api/v1/me", "the caller"),
+    ("GET /api/v1/me/sessions", "the caller's sessions"),
+    (
+        "POST /api/v1/me/sessions/revoke-others",
+        "the caller's sessions",
+    ),
+    ("GET /api/v1/me/export", "the caller's data"),
+    ("POST /api/v1/me/erase", "the caller's data"),
+    ("GET /api/v1/me/menu", "the caller's menu"),
+    ("PUT /api/v1/me/menu", "the caller's menu"),
+    ("DELETE /api/v1/me/menu", "the caller's menu"),
+    ("GET /api/v1/me/mfa", "the caller's second factors"),
+    (
+        "POST /api/v1/me/mfa/webauthn/register/start",
+        "the caller's second factors",
+    ),
+    (
+        "POST /api/v1/me/mfa/webauthn/register/finish",
+        "the caller's second factors",
+    ),
+    (
+        "DELETE /api/v1/me/mfa/webauthn/{id}",
+        "the caller's second factors",
+    ),
+    (
+        "POST /api/v1/me/mfa/totp/start",
+        "the caller's second factors",
+    ),
+    (
+        "POST /api/v1/me/mfa/totp/confirm",
+        "the caller's second factors",
+    ),
+    ("DELETE /api/v1/me/mfa/totp", "the caller's second factors"),
+    (
+        "POST /api/v1/me/mfa/verify/webauthn/start",
+        "the caller's second factors",
+    ),
+    (
+        "POST /api/v1/me/mfa/verify/webauthn/finish",
+        "the caller's second factors",
+    ),
+    (
+        "POST /api/v1/me/mfa/verify/totp",
+        "the caller's second factors",
+    ),
+    (
+        "POST /api/v1/local-admin/recovery-codes",
+        "the local admin's own codes",
+    ),
+    ("GET /api/v1/me/addon-consents", "the caller's consents"),
+    (
+        "PUT /api/v1/me/addon-consents/{slug}",
+        "the caller's consents",
+    ),
+    (
+        "DELETE /api/v1/me/addon-consents/{slug}",
+        "the caller's consents",
+    ),
+    (
+        "GET /api/v1/addon-pages",
+        "add-on pages the caller may open",
+    ),
+    (
+        "GET /api/v1/addons/{slug}",
+        "the add-on decides, from the caller's permissions",
+    ),
+    (
+        "GET /api/v1/addons/{slug}/",
+        "the add-on decides, from the caller's permissions",
+    ),
+    (
+        "GET /api/v1/addons/{slug}/{*rest}",
+        "the add-on decides, from the caller's permissions",
+    ),
+    ("GET /api/v1/discord", "the caller's Discord link"),
+    ("POST /api/v1/discord/unlink", "the caller's Discord link"),
+    ("POST /api/v1/discord/sync", "the caller's Discord roles"),
+    ("GET /api/v1/apps", "apps the caller may open"),
+    ("GET /api/v1/services/apps", "apps the caller has allowed"),
+    (
+        "POST /api/v1/services/apps/{client_id}/revoke",
+        "the caller's own grant",
+    ),
+    (
+        "GET /api/v1/oauth/consent",
+        "the caller's pending app sign-in",
+    ),
+    (
+        "POST /api/v1/oauth/consent",
+        "the caller's pending app sign-in",
+    ),
+    ("GET /api/v1/oauth/logout", "the caller's sign-out"),
+    ("POST /api/v1/oauth/logout", "the caller's sign-out"),
+    ("GET /api/v1/universe/names", "EVE names, rate limited"),
+    ("GET /api/v1/universe/types", "EVE item types, rate limited"),
+    (
+        "GET /api/v1/skills/{id}",
+        "the skill tree from EVE's static data",
+    ),
+    ("GET /api/v1/groups", "groups the caller may see"),
+    (
+        "POST /api/v1/groups/{id}/leave",
+        "the caller's own membership",
+    ),
+    (
+        "GET /api/v1/org",
+        "the caller's own corporation, alliance and coalition",
+    ),
+    ("GET /api/v1/memorials", "a page for every member"),
+    (
+        "GET /api/v1/applications",
+        "applications in units the caller reviews, or none",
+    ),
+    ("POST /api/v1/applications", "the caller's own application"),
+    (
+        "GET /api/v1/applications/mine",
+        "the caller's own applications",
+    ),
+    ("GET /api/v1/timers", "timers on the caller's own pages"),
+    ("GET /api/v1/timers/systems", "solar system names"),
+    ("GET /api/v1/fleets", "fleets on the caller's own pages"),
+    ("GET /api/v1/fleets/mine", "the caller's PAPs"),
+    (
+        "GET /api/v1/fleets/pap/{code}",
+        "whoever holds the link the FC posted",
+    ),
+    (
+        "POST /api/v1/fleets/pap/{code}",
+        "whoever holds the link the FC posted",
+    ),
+    (
+        "GET /api/v1/doctrines",
+        "doctrines on the caller's own pages",
+    ),
+    (
+        "GET /api/v1/doctrines/my-fittings",
+        "the caller's own fittings",
+    ),
+    (
+        "GET /api/v1/doctrines/augments",
+        "implants and boosters from EVE's data",
+    ),
+    ("GET /api/v1/srp/mine", "the caller's claims"),
+    ("POST /api/v1/srp", "a claim for the caller's own loss"),
+    ("GET /api/v1/buyback", "programs on the caller's own pages"),
+];
+
+/// Decided by the handler, from who owns the thing or who leads the unit. The scan asks for
+/// someone else's, with this body. The answer must be 403, or 404 where telling a member that
+/// the thing exists would already say too much, and nothing may change. `$unit`, `$account`
+/// and `$character` stand for the other pilot's.
+pub const OWNED_ROUTES: &[(&str, &str)] = &[
+    ("GET /api/v1/accounts/{id}", ""),
+    ("GET /api/v1/accounts/{id}/assets", ""),
+    ("GET /api/v1/accounts/{id}/clones", ""),
+    ("GET /api/v1/accounts/{id}/contacts", ""),
+    ("GET /api/v1/accounts/{id}/contracts", ""),
+    ("GET /api/v1/accounts/{id}/findings", ""),
+    ("GET /api/v1/accounts/{id}/history", ""),
+    ("GET /api/v1/accounts/{id}/hr-snapshots", ""),
+    ("GET /api/v1/accounts/{id}/kills", ""),
+    ("GET /api/v1/accounts/{id}/mail", ""),
+    ("GET /api/v1/accounts/{id}/mail/{character}/{mail_id}", ""),
+    ("GET /api/v1/accounts/{id}/market", ""),
+    ("GET /api/v1/accounts/{id}/notifications", ""),
+    ("GET /api/v1/accounts/{id}/report", ""),
+    ("GET /api/v1/accounts/{id}/skills", ""),
+    ("GET /api/v1/accounts/{id}/wallet", ""),
+    ("GET /api/v1/characters/{id}/account", ""),
+    ("GET /api/v1/characters/{id}/profile", ""),
+    ("POST /api/v1/characters/{id}/refresh", ""),
+    ("PUT /api/v1/characters/{id}/main", ""),
+    ("DELETE /api/v1/characters/{id}", ""),
+    (
+        "POST /api/v1/characters/{id}/categories",
+        r#"{"enabled":true}"#,
+    ),
+    (
+        "POST /api/v1/characters/{id}/categories/{key}",
+        r#"{"enabled":true}"#,
+    ),
+    (
+        "POST /api/v1/characters/{id}/categories/{key}/decline",
+        r#"{"declined":true}"#,
+    ),
+    ("GET /api/v1/org/units/{id}", ""),
+    ("GET /api/v1/org/units/{id}/holdings", ""),
+    (
+        "POST /api/v1/org/units/{id}/holdings",
+        r#"{"corporation_id":98000001}"#,
+    ),
+    ("DELETE /api/v1/org/units/{id}/holdings/{holding}", ""),
+    ("GET /api/v1/org/holdings/lookup?name=Demo", ""),
+    ("GET /api/v1/org/units/{id}/posts", ""),
+    ("POST /api/v1/org/units/{id}/posts", r#"{"title":"Demo"}"#),
+    ("PUT /api/v1/org/units/{id}/about", r#"{"about":"Demo"}"#),
+    ("PUT /api/v1/org/posts/{id}", r#"{"title":"Changed"}"#),
+    ("DELETE /api/v1/org/posts/{id}", ""),
+    ("GET /api/v1/leadership/units/{id}/members", ""),
+    ("GET /api/v1/leadership/units/{id}/members.csv", ""),
+    ("GET /api/v1/leadership/units/{id}/wallet", ""),
+    ("DELETE /api/v1/leadership/units/{id}/wallet", ""),
+    ("GET /api/v1/leadership/units/{id}/structures", ""),
+    ("DELETE /api/v1/leadership/units/{id}/structures", ""),
+    (
+        "PUT /api/v1/leadership/units/{id}/structures/webhook",
+        r#"{"url":null}"#,
+    ),
+    (
+        "POST /api/v1/leadership/units/{id}/structures/webhook/test",
+        "",
+    ),
+    ("POST /api/v1/groups/{id}/join", "{}"),
+    ("GET /api/v1/groups/{id}/manage", ""),
+    ("GET /api/v1/groups/{id}/pilots?q=Demo", ""),
+    (
+        "POST /api/v1/groups/{id}/requests/{request_id}",
+        r#"{"approve":true}"#,
+    ),
+    (
+        "POST /api/v1/groups/{id}/members",
+        r#"{"account_id":"$account"}"#,
+    ),
+    ("DELETE /api/v1/groups/{id}/members/{account_id}", ""),
+    (
+        "PUT /api/v1/groups/{id}/members/{account_id}/manager",
+        r#"{"is_manager":true}"#,
+    ),
+    ("GET /api/v1/recruitment/{unit}/settings", ""),
+    ("PUT /api/v1/recruitment/{unit}/settings", r#"{}"#),
+    ("GET /api/v1/applications/{id}", ""),
+    ("POST /api/v1/applications/{id}", r#"{"action":"claim"}"#),
+    ("POST /api/v1/applications/{id}/withdraw", ""),
+    (
+        "POST /api/v1/reporter/findings/{id}/status",
+        r#"{"status":"expected"}"#,
+    ),
+    (
+        "POST /api/v1/timers",
+        r#"{"unit_id":"$unit","kind":"armor","side":"friendly","system_id":30000142,"ends_at":"2030-01-01T00:00:00Z"}"#,
+    ),
+    (
+        "PUT /api/v1/timers/{id}",
+        r#"{"unit_id":"$unit","kind":"armor","side":"friendly","system_id":30000142,"ends_at":"2030-01-01T00:00:00Z"}"#,
+    ),
+    ("DELETE /api/v1/timers/{id}", ""),
+    ("GET /api/v1/timers/discord-roles", ""),
+    ("PUT /api/v1/timers/webhooks/{unit}", r#"{"url":null}"#),
+    (
+        "PUT /api/v1/timers/webhooks/{unit}/settings",
+        r#"{"ping":"none","ping_new":false,"announce_new":false,"remind_minutes":[]}"#,
+    ),
+    ("POST /api/v1/timers/webhooks/{unit}/test", ""),
+    (
+        "POST /api/v1/fleets",
+        r#"{"unit_id":"$unit","name":"Demo","kind":"cta"}"#,
+    ),
+    ("GET /api/v1/fleets/{id}", ""),
+    ("PUT /api/v1/fleets/{id}", r#"{"name":"Changed"}"#),
+    ("DELETE /api/v1/fleets/{id}", ""),
+    ("POST /api/v1/fleets/{id}/link", r#"{"minutes":30}"#),
+    ("DELETE /api/v1/fleets/{id}/link", ""),
+    ("POST /api/v1/fleets/{id}/record", ""),
+    ("DELETE /api/v1/fleets/{id}/paps/{character}", ""),
+    ("GET /api/v1/fleets/units/{unit}/stats", ""),
+    ("GET /api/v1/fleets/units/{unit}/stats.csv", ""),
+    (
+        "POST /api/v1/doctrines",
+        r#"{"unit_id":"$unit","name":"Demo"}"#,
+    ),
+    ("PUT /api/v1/doctrines/{id}", r#"{"name":"Changed"}"#),
+    ("DELETE /api/v1/doctrines/{id}", ""),
+    (
+        "POST /api/v1/doctrines/{id}/fits",
+        r#"{"eft":"[Rifter, Demo]"}"#,
+    ),
+    ("GET /api/v1/doctrines/fits/{fit}", ""),
+    (
+        "PUT /api/v1/doctrines/fits/{fit}",
+        r#"{"eft":"[Rifter, Demo]"}"#,
+    ),
+    ("DELETE /api/v1/doctrines/fits/{fit}", ""),
+    ("GET /api/v1/doctrines/fits/{fit}/pilots", ""),
+    ("GET /api/v1/doctrines/fits/{fit}/stats", ""),
+    ("POST /api/v1/doctrines/fits/{fit}/stats", r#"{"items":[]}"#),
+    (
+        "POST /api/v1/doctrines/fits/{fit}/save",
+        r#"{"character_id":$character}"#,
+    ),
+    ("GET /api/v1/srp/queue", ""),
+    ("GET /api/v1/srp/queue.csv", ""),
+    ("POST /api/v1/srp/paid", r#"{"ids":["$claim"]}"#),
+    (
+        "PUT /api/v1/srp/{id}/decision",
+        r#"{"approve":true,"payout":1}"#,
+    ),
+    ("DELETE /api/v1/srp/{id}", ""),
+    (
+        "PUT /api/v1/buyback/units/{unit}",
+        r#"{"name":"Changed","receiver_character_id":$character,"rate_percent":90,"quote_hours":24,"enabled":true}"#,
+    ),
+    ("DELETE /api/v1/buyback/units/{unit}", ""),
+    ("GET /api/v1/buyback/programs/{id}", ""),
+    (
+        "GET /api/v1/buyback/places?character_id=$character&q=Jita",
+        "",
+    ),
+    (
+        "POST /api/v1/buyback/programs/{id}/quote",
+        r#"{"items":"Tritanium 1"}"#,
+    ),
+    ("GET /api/v1/buyback/programs/{id}/quotes", ""),
+    ("POST /api/v1/buyback/programs/{id}/check", ""),
+    ("DELETE /api/v1/buyback/quotes/{id}", ""),
+];
+
+/// From [`OWNED_ROUTES`], what a pilot on the page may do without any permission. They may not
+/// do the others that write, even though they can see the page.
+pub const PAGE_MEMBER_ROUTES: &[(&str, &str)] = &[
+    (
+        "POST /api/v1/buyback/programs/{id}/quote",
+        "a price for the caller's own items",
+    ),
+    (
+        "POST /api/v1/doctrines/fits/{fit}/stats",
+        "the fit simulator; saves nothing",
+    ),
+    (
+        "POST /api/v1/doctrines/fits/{fit}/save",
+        "a fit into the caller's own game",
+    ),
+];
+
+#[cfg(test)]
+mod scan;
 
 #[cfg(test)]
 mod tests {

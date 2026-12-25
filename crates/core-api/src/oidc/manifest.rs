@@ -40,10 +40,14 @@ pub const WELL_KNOWN: &str = "/.well-known/sovrel-app.json";
 const MAX_BYTES: usize = 64 * 1024;
 const SETUP_MINUTES: i64 = 15;
 
-pub fn admin_router() -> Router<AppState> {
-    Router::new()
-        .route("/admin/oidc/manifest", post(read_new))
-        .route("/admin/oidc/clients/{id}/manifest", post(read_again))
+pub fn admin_router(state: &AppState) -> Router<AppState> {
+    crate::rbac::require_perm(
+        state,
+        &[super::registry::PERMISSION],
+        Router::new()
+            .route("/admin/oidc/manifest", post(read_new))
+            .route("/admin/oidc/clients/{id}/manifest", post(read_again)),
+    )
 }
 
 pub fn ext_router() -> Router<AppState> {

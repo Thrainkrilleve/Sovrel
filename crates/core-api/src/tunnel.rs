@@ -45,12 +45,15 @@ pub const CLOUDFLARE_API: &str = "https://api.cloudflare.com/client/v4";
 const AAD_API: &[u8] = b"tunnel:api_token";
 #[cfg_attr(not(test), allow(dead_code))]
 const AAD_CONNECTOR: &[u8] = b"tunnel:connector_token";
-pub fn router() -> Router<AppState> {
-    Router::new()
-        .route("/admin/tunnel", get(status).delete(remove))
-        .route("/admin/tunnel/setup", post(setup))
-        .route("/admin/tunnel/restart", post(restart))
-        .route("/admin/tunnel/enabled", put(set_enabled))
+pub fn router(state: &AppState) -> Router<AppState> {
+    crate::rbac::require_superadmin(
+        state,
+        Router::new()
+            .route("/admin/tunnel", get(status).delete(remove))
+            .route("/admin/tunnel/setup", post(setup))
+            .route("/admin/tunnel/restart", post(restart))
+            .route("/admin/tunnel/enabled", put(set_enabled)),
+    )
 }
 
 // ---------------------------------------------------------------------------

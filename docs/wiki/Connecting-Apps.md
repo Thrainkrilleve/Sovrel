@@ -288,6 +288,102 @@ curl -s https://auth.example.com/ext/v1/app-setup \
 
 Store both, and read everything else from discovery.
 
+## Set up common tools
+
+For each: an admin adds the app by hand on **Admin → OIDC Clients**
+([steps](Access-Control.md#oidc-clients-sign-in-with-sovrel)) as a **confidential** client with
+the scopes `openid`, `profile` and `groups`, and picks who may sign in.
+
+**Sovrel has no email addresses,** and sends none. A tool that needs one has to ask the pilot or
+use another claim. Use `sub`: it never changes, while `name` changes with the main character.
+
+| Tool | Works with Sovrel |
+|---|---|
+| [Discourse](#discourse) | Yes |
+| [Wiki.js 3](#wikijs) | Yes, with `sub` in place of the email address |
+| Wiki.js 2 | No: its OpenID Connect sign-in doesn't use PKCE, which Sovrel requires |
+| [BookStack](#bookstack) | No: it only accepts RS256 signatures and needs an email address |
+| [Wanderer and Pathfinder](#wanderer-and-pathfinder) | Not as a sign-in. Sovrel can guard the door in front of them |
+
+These settings come from each tool's documentation and source code in December 2026. Try them
+with one account before you announce them.
+
+### Discourse
+
+Redirect URI: `https://forum.example.com/auth/oidc/callback`. In Discourse, open the settings
+and search for `openid_connect`:
+
+| Setting | Value |
+|---|---|
+| `openid_connect_enabled` | on |
+| `openid_connect_discovery_document` | `https://auth.example.com/.well-known/openid-configuration` |
+| `openid_connect_client_id`, `openid_connect_client_secret` | from Sovrel |
+| `openid_connect_authorize_scope` | `openid profile groups` |
+| `openid_connect_use_pkce` | on. It is off by default, and Sovrel refuses the sign-in without it |
+| `openid_connect_groups_claim` | `groups` |
+
+Discourse asks each pilot for an email address the first time. To fill a Discourse group from a
+Sovrel group, pick it in the Discourse group's membership settings, after someone in it has
+signed in once.
+
+### Wiki.js
+
+Wiki.js 3 only. Add the **OIDC / OpenID Connect** strategy. It shows its callback URL, like
+`https://wiki.example.com/_api/auth/<id>/callback`: that is the redirect URI.
+
+| Setting | Value |
+|---|---|
+| Client ID, Client Secret | from Sovrel |
+| Issuer | `https://auth.example.com` |
+| Use Discovery | on |
+| Scopes | `openid profile groups`. The default asks for `email`, which Sovrel refuses |
+| Email Claim | `sub` |
+| Require Verified Email | off |
+| Registration | on, or only pilots who already have an account get in |
+| Map Groups | on, to use Sovrel's groups |
+| Unassign from groups no longer present in claim | on, so a pilot who loses a group loses it here too |
+
+Make the groups in Wiki.js first, named like the group slugs in Sovrel. The wiki can't send mail
+to these accounts, because their "address" is an account id. Don't allow only certain email
+addresses on this strategy.
+
+### BookStack
+
+BookStack can't sign in with Sovrel today. It refuses any ID token not signed with RS256, and
+Sovrel signs with ES256. It also refuses accounts without an email address.
+
+### Wanderer and Pathfinder
+
+Both sign pilots in with EVE directly and have no OpenID Connect setting, so each keeps its own
+EVE application and its own access lists. What you can do is put
+[oauth2-proxy](https://oauth2-proxy.github.io/oauth2-proxy/) in front, so only pilots Sovrel lets
+in reach the mapper at all. They then sign in to the mapper with EVE as before.
+
+Redirect URI: `https://map.example.com/oauth2/callback`. In `oauth2-proxy.cfg`, with the mapper
+on port 8000 of the same machine:
+
+```ini
+provider = "oidc"
+oidc_issuer_url = "https://auth.example.com"
+client_id = "svc_…"
+client_secret = "svs_…"
+redirect_url = "https://map.example.com/oauth2/callback"
+scope = "openid profile groups"
+code_challenge_method = "S256"
+oidc_email_claim = "sub"
+email_domains = ["*"]
+upstreams = ["http://127.0.0.1:8000/"]
+```
+
+Also set `cookie_secret`; oauth2-proxy's documentation shows how to make one. The mapper itself
+must not be reachable except through the proxy. If other programs call the mapper's API, they
+stop at the proxy too, unless you exempt those paths there. Sovrel is asked again only when the
+proxy's session ends, a week by default: set `cookie_expire` shorter if a pilot who leaves should
+lose the mapper sooner.
+
+A mapper that supports Sign in with Sovrel or Alliance Auth itself is simpler: see
+[Apps built for Alliance Auth](#apps-built-for-alliance-auth).
+
 ## Apps built for Alliance Auth
 
 Userinfo carries the claims mapper-style apps written for Alliance Auth read:

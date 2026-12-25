@@ -222,8 +222,12 @@ async fn send_if_due(db: &PgPool, client: &reqwest::Client, url: &str) -> Result
 // GET/PUT /api/v1/admin/telemetry
 // ---------------------------------------------------------------------------
 
-pub fn router() -> Router<AppState> {
-    Router::new().route("/admin/telemetry", get(status).put(set_enabled))
+pub fn router(state: &AppState) -> Router<AppState> {
+    crate::rbac::require_perm(
+        state,
+        &[crate::it::VIEW],
+        Router::new().route("/admin/telemetry", get(status).put(set_enabled)),
+    )
 }
 
 #[derive(Serialize)]

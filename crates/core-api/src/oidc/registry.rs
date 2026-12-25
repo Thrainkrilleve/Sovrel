@@ -30,13 +30,17 @@ use super::{
 
 pub const PERMISSION: &str = "admin.oidc.manage";
 
-pub fn router() -> Router<AppState> {
-    Router::new()
-        .route("/admin/oidc", get(overview))
-        .route("/admin/oidc/clients", post(create))
-        .route("/admin/oidc/clients/{id}", put(update).delete(remove))
-        .route("/admin/oidc/clients/{id}/secret", post(rotate_secret))
-        .route("/admin/oidc/keys/rotate", post(rotate_key))
+pub fn router(state: &AppState) -> Router<AppState> {
+    crate::rbac::require_perm(
+        state,
+        &[PERMISSION],
+        Router::new()
+            .route("/admin/oidc", get(overview))
+            .route("/admin/oidc/clients", post(create))
+            .route("/admin/oidc/clients/{id}", put(update).delete(remove))
+            .route("/admin/oidc/clients/{id}/secret", post(rotate_secret))
+            .route("/admin/oidc/keys/rotate", post(rotate_key)),
+    )
 }
 
 pub(super) fn require_write(

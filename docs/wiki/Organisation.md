@@ -35,6 +35,38 @@ level by hand. Automatic means *Requested* while a module that's on, or an enabl
 borrows it, needs the category, and *Optional* otherwise; the page says what needs it. A level
 you choose by hand (Off, Optional or Requested) stays until you set it back to Automatic.
 
+### One Sovrel per alliance or coalition
+
+One Sovrel serves one organisation: one database, one vault key, one set of admins. That can be a
+single corporation, an alliance, or a coalition with its member alliances, their corporations and
+[holding corporations](#holding-corporations). Blues don't need a page: give them a State of their
+own with [state rules](Access-Control.md).
+
+There is no way to host two separate organisations on one Sovrel, and none is planned. Superadmins
+see everything, backups hold everything, and a mistake in one would reach the other. Two
+organisations that don't share leadership should each run their own.
+
+| You are | Do this |
+|---|---|
+| A coalition with shared leadership and one set of admins | One Sovrel, set up as a coalition |
+| Alliances that work together but keep their own pilots' data | One Sovrel each, and share the tools (below) |
+| A corporation in an alliance that already runs Sovrel | Use the alliance's |
+
+**Sharing a wiki, forum or mapper between separate Sovrels.** Each Sovrel is an OpenID Connect
+provider. Register the tool on each one, and add each one to the tool as a sign-in choice
+("Sign in with Alliance A", "Sign in with Alliance B"). Each alliance decides who of its own pilots
+may use the tool, and a pilot who leaves loses it there. No tokens, characters or background
+checks pass between the Sovrels: the tool sees only what each pilot's sign-in sends it.
+
+- The tool has to support more than one OpenID Connect provider. Wiki.js 3 does; Discourse takes
+  only one. For a tool with one, run it with one alliance's Sovrel and make the others' pilots a
+  State there.
+- Group names come from each Sovrel separately, and the same slug can exist in both. Give shared
+  groups names that say whose they are, such as `alliance-a-fc`.
+- One Sovrel can't sign in to another. Groups and States don't sync between them.
+
+How to register a tool is in [Connecting apps](Connecting-Apps.md#set-up-common-tools).
+
 ### Account overview
 
 Every account has an overview (`/account/<account id>`). Links to a character

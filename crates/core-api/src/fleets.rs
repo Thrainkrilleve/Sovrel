@@ -189,8 +189,9 @@ fn must_manage(r: Rights) -> Result<(), AdminError> {
     if r.manage {
         Ok(())
     } else {
-        Err(bad(
-            "Only the fleet's creator and leaders of its page can change it",
+        Err((
+            StatusCode::FORBIDDEN,
+            "Only the fleet's creator and leaders of its page can change it".into(),
         ))
     }
 }
@@ -455,8 +456,9 @@ async fn create(
     session::require_same_origin(&headers, &state.config.public_origin())?;
     let reach = reach_of(&state, &viewer).await?;
     if !reach.postable.contains(&input.unit_id) {
-        return Err(bad(
-            "You can't create fleets there. Leaders create them for the pages they lead; pilots with fleet rights for their own corporation, alliance or coalition.",
+        return Err((
+            StatusCode::FORBIDDEN,
+            "You can't create fleets there. Leaders create them for the pages they lead; pilots with fleet rights for their own corporation, alliance or coalition.".into(),
         ));
     }
     let name = clean_name(&input.name)?;

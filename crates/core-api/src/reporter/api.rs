@@ -28,6 +28,7 @@ use crate::{
     account::{access, best_post, blacklist_protected, strictly_outranks},
     admin::{AdminError, audit, bad, conflict, db_error, not_found},
     client_ip::ClientIp,
+    rbac::require_perm,
     session::{self, CurrentAccount},
     state_engine,
 };
@@ -45,26 +46,55 @@ use uuid::Uuid;
 const HR_VIEW: &str = "hr.audit.view";
 const HR_ACT: &str = "hr.applications.act";
 
-pub fn router() -> Router<AppState> {
+pub fn router(state: &AppState) -> Router<AppState> {
+    let manage = require_perm(
+        state,
+        &[MANAGE_PERMISSION],
+        Router::new()
+            .route("/reporter/settings", get(settings).put(save_settings))
+            .route("/reporter/webhook", put(save_webhook))
+            .route("/reporter/actions/{action}", post(action))
+            .route("/reporter/lists", get(lists).post(add_list_entry))
+            .route("/reporter/lists/{id}", delete(remove_list_entry))
+            .route("/reporter/patterns/{key}", put(save_pattern)),
+    );
+    let read_blacklist = require_perm(
+        state,
+        &[BLACKLIST_PERMISSION, MANAGE_PERMISSION, HR_VIEW],
+        Router::new().route("/blacklist", get(list_blacklist)),
+    );
+    let blacklist = require_perm(
+        state,
+        &[BLACKLIST_PERMISSION],
+        Router::new()
+            .route("/blacklist", post(add_blacklist_entry))
+            .route("/blacklist/{id}", delete(remove_blacklist_entry))
+            .route(
+                "/accounts/{id}/blacklist",
+                post(blacklist_account).delete(lift_account),
+            ),
+    );
+    let hr = require_perm(
+        state,
+        &[HR_VIEW, HR_ACT],
+        Router::new().route("/hr/applicants", get(applicants)),
+    );
+    let hr_act = require_perm(
+        state,
+        &[HR_ACT],
+        Router::new().route("/hr/applicants/{id}", post(review_applicant)),
+    );
+    // Reports are also for leaders, who hold no permission code: the handlers decide.
     Router::new()
         .route("/accounts/{id}/report", get(view_report))
         .route("/accounts/{id}/findings", get(list_findings))
-        .route(
-            "/accounts/{id}/blacklist",
-            post(blacklist_account).delete(lift_account),
-        )
         .route("/reporter/findings/{id}/status", post(set_status))
-        .route("/reporter/settings", get(settings).put(save_settings))
-        .route("/reporter/webhook", put(save_webhook))
-        .route("/reporter/actions/{action}", post(action))
-        .route("/reporter/lists", get(lists).post(add_list_entry))
-        .route("/reporter/lists/{id}", delete(remove_list_entry))
-        .route("/reporter/patterns/{key}", put(save_pattern))
-        .route("/blacklist", get(list_blacklist).post(add_blacklist_entry))
-        .route("/blacklist/{id}", delete(remove_blacklist_entry))
-        .route("/hr/applicants", get(applicants))
-        .route("/hr/applicants/{id}", post(review_applicant))
-        .merge(super::rules::router())
+        .merge(manage)
+        .merge(read_blacklist)
+        .merge(blacklist)
+        .merge(hr)
+        .merge(hr_act)
+        .merge(super::rules::router(state))
 }
 
 fn require(viewer: &CurrentAccount, code: &str) -> Result<(), AdminError> {

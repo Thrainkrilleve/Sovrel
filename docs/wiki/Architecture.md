@@ -37,8 +37,9 @@ flowchart LR
 2. Middleware adds security headers (CSP, HSTS on HTTPS, frame denial), applies the maintenance
    gate and rate limits sign-in.
 3. The session extractor reads the `sovrel_session` cookie, looks up the SHA-256 of its token and
-   loads the account with its permissions. API routes are deny-by-default: each handler asks for
-   a named permission (`account.require("…")`), and dangerous admin actions also require a fresh
+   loads the account with its permissions. API routes are deny-by-default: a permission layer on
+   the router (`rbac::require_perm`) refuses first, handlers check anything finer
+   (`account.require("…")`), and dangerous admin actions also require a fresh
    second factor (step-up).
 4. Handlers talk to PostgreSQL with SQLx (parameterised queries only) and write an audit row in
    the same transaction for anything that changes access.

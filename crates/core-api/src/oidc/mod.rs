@@ -44,10 +44,10 @@ use protocol::{AuthorizeInput, EndSessionInput, EndSessionOutcome, TokenInput};
 
 pub use protocol::purge_expired;
 
-pub fn api_router() -> Router<AppState> {
+pub fn api_router(state: &AppState) -> Router<AppState> {
     Router::new()
-        .merge(registry::router())
-        .merge(manifest::admin_router())
+        .merge(registry::router(state))
+        .merge(manifest::admin_router(state))
         .route("/oauth/consent", get(consent_get).post(consent_post))
         .route("/oauth/logout", get(logout_get).post(logout_post))
         .route("/services/apps", get(apps))

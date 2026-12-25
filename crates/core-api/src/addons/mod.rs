@@ -50,25 +50,30 @@ const MAX_RESPONSE: usize = 1024 * 1024;
 /// Days an uninstalled add-on's data is kept.
 const KEEP_DAYS: i32 = 30;
 
-pub fn router() -> Router<AppState> {
+pub fn router(state: &AppState) -> Router<AppState> {
+    let gated = crate::rbac::require_perm(
+        state,
+        &[PERMISSION],
+        Router::new()
+            .route("/admin/addons", get(list))
+            .route(
+                "/admin/addons/inspect",
+                post(inspect_upload).layer(DefaultBodyLimit::max(package::MAX_PACKAGE)),
+            )
+            .route("/admin/addons/inspect-url", post(inspect_url))
+            .route("/admin/addons/install", post(install))
+            .route("/admin/addons/{slug}", axum::routing::delete(uninstall))
+            .route("/admin/addons/{slug}/status", put(set_status))
+            .route("/admin/addons/{slug}/logs", get(logs))
+            .route(
+                "/admin/addons/{slug}/jobs/{name}/run",
+                post(schedule::run_now),
+            )
+            .route("/admin/addons/{slug}/discord", put(org::set_webhook))
+            .route("/admin/addons/pages", get(fleets::page_choices))
+            .route("/admin/addons/{slug}/fleet-pages", put(fleets::set_pages)),
+    );
     Router::new()
-        .route("/admin/addons", get(list))
-        .route(
-            "/admin/addons/inspect",
-            post(inspect_upload).layer(DefaultBodyLimit::max(package::MAX_PACKAGE)),
-        )
-        .route("/admin/addons/inspect-url", post(inspect_url))
-        .route("/admin/addons/install", post(install))
-        .route("/admin/addons/{slug}", axum::routing::delete(uninstall))
-        .route("/admin/addons/{slug}/status", put(set_status))
-        .route("/admin/addons/{slug}/logs", get(logs))
-        .route(
-            "/admin/addons/{slug}/jobs/{name}/run",
-            post(schedule::run_now),
-        )
-        .route("/admin/addons/{slug}/discord", put(org::set_webhook))
-        .route("/admin/addons/pages", get(fleets::page_choices))
-        .route("/admin/addons/{slug}/fleet-pages", put(fleets::set_pages))
         .route("/me/addon-consents", get(org::my_consents))
         .route(
             "/me/addon-consents/{slug}",
@@ -87,6 +92,7 @@ pub fn router() -> Router<AppState> {
             "/addons/{slug}/{*rest}",
             any(call).layer(DefaultBodyLimit::max(MAX_REQUEST)),
         )
+        .merge(gated)
 }
 
 fn require(account: &CurrentAccount) -> Result<(), AdminError> {
