@@ -16,7 +16,7 @@ COPY web/ ./
 RUN npm run build
 
 # 2. Server. Migrations are compiled in, too.
-FROM rust:1.100-slim-bookworm@sha256:e7e97f5b70b6b2ddad4aa07a235d2cf56863618ea254483aebf9e93fbac6f3bc AS server
+FROM rust:1.100-slim-bookworm@sha256:47145dcd375f5f2a29b245a79009b5a341c6001cf42e9bff5f5e5ab9f4abf16a AS server
 # One target cache per platform, so amd64 and arm64 builds never share build output.
 ARG TARGETPLATFORM
 # What the IT page shows as this build: the commit it came from, and `release` for the signed
