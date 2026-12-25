@@ -82,7 +82,7 @@ RUN set -eu; \
     cp age/LICENSE /out/licenses/age-LICENSE
 
 # 4. The tarball: fixed owner, order and times, so two builds of one commit match.
-FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS pack
+FROM debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c AS pack
 ARG TARGETARCH
 ARG SOVREL_VERSION=v0.0.0-dev
 ARG SOURCE_DATE_EPOCH=0
