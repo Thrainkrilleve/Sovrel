@@ -162,6 +162,23 @@ pub fn access_allowed(
     active && !blacklisted && (superadmin || (rule_count > 0 && matches_rule))
 }
 
+/// The rule columns [`access_allowed`] needs, `rule_count` and `matches_rule`, for the account
+/// row `a` and the client `$1`. One text for every query, so they can't drift apart.
+macro_rules! rule_columns {
+    () => {
+        "(SELECT COUNT(*) FROM oidc_client_rules WHERE client_id = $1) AS rule_count,
+         EXISTS (
+             SELECT 1 FROM oidc_client_rules r
+             WHERE r.client_id = $1
+               AND (
+                 (a.state_id IS NOT NULL AND r.state_id = a.state_id)
+                 OR r.group_id IN (SELECT group_id FROM group_memberships WHERE account_id = a.id)
+               )
+         ) AS matches_rule"
+    };
+}
+pub(super) use rule_columns;
+
 pub fn append_query(url: &str, pairs: &[(&str, &str)]) -> Option<String> {
     let mut u = Url::parse(url).ok()?;
     {
@@ -300,13 +317,15 @@ pub struct ClientRow {
     pub created_at: DateTime<Utc>,
     /// Scope categories the app may borrow ESI tokens for (`docs/design/esi-token-loan.md`).
     pub esi_categories: Vec<String>,
+    /// An admin turned on live updates for the app (`webhooks.rs`).
+    pub live_updates: bool,
 }
 
 /// Full static statements. sqlx 0.9 only accepts `&'static str` unless the string is
 /// wrapped in `AssertSqlSafe`, so these are not built with `format!`.
-pub const SELECT_CLIENT_BY_PUBLIC_ID: &str = "SELECT id, client_id, name, kind, secret_hash, redirect_uris, allowed_scopes, allow_refresh, enabled, created_at, esi_categories FROM oidc_clients WHERE client_id = $1";
-pub const SELECT_CLIENT_BY_ID: &str = "SELECT id, client_id, name, kind, secret_hash, redirect_uris, allowed_scopes, allow_refresh, enabled, created_at, esi_categories FROM oidc_clients WHERE id = $1";
-pub const SELECT_CLIENTS: &str = "SELECT id, client_id, name, kind, secret_hash, redirect_uris, allowed_scopes, allow_refresh, enabled, created_at, esi_categories FROM oidc_clients ORDER BY name";
+pub const SELECT_CLIENT_BY_PUBLIC_ID: &str = "SELECT id, client_id, name, kind, secret_hash, redirect_uris, allowed_scopes, allow_refresh, enabled, created_at, esi_categories, EXISTS (SELECT 1 FROM oidc_webhooks w WHERE w.client_id = oidc_clients.id AND w.enabled) AS live_updates FROM oidc_clients WHERE client_id = $1";
+pub const SELECT_CLIENT_BY_ID: &str = "SELECT id, client_id, name, kind, secret_hash, redirect_uris, allowed_scopes, allow_refresh, enabled, created_at, esi_categories, EXISTS (SELECT 1 FROM oidc_webhooks w WHERE w.client_id = oidc_clients.id AND w.enabled) AS live_updates FROM oidc_clients WHERE id = $1";
+pub const SELECT_CLIENTS: &str = "SELECT id, client_id, name, kind, secret_hash, redirect_uris, allowed_scopes, allow_refresh, enabled, created_at, esi_categories, EXISTS (SELECT 1 FROM oidc_webhooks w WHERE w.client_id = oidc_clients.id AND w.enabled) AS live_updates FROM oidc_clients ORDER BY name";
 
 #[cfg(test)]
 mod tests {

@@ -45,6 +45,8 @@ EXCLUDED = [
     (r"^/api/v1/me/erase$", "deletes the scan account"),
     (r"^/api/v1/characters/\{id\}$", "removing a character calls EVE SSO to revoke it"),
     (r"^/api/v1/admin/users/\{id\}/(delete|characters/)", "deleting an account or removing a character calls EVE SSO"),
+    (r"^/api/v1/admin/oidc/(clients/\{id\}/)?manifest$", "fetches an outside URL"),
+    (r"^/api/v1/admin/oidc/clients/\{id\}/webhook/test$", "posts to an outside URL"),
     (r"^/api/v1/reporter/webhook$", "posts to an outside URL"),
     (r"^/api/v1/reporter/settings$", "can fetch an outside URL (alliance sheet)"),
     (r"^/api/v1/reporter/actions/", "runs lookups against ESI"),
@@ -75,6 +77,21 @@ def module_files(path: str) -> list[Path]:
     if base.is_dir():
         return sorted(base.rglob("*.rs"))
     raise SystemExit(f"module {path} not found")
+
+
+def exists(path: str) -> bool:
+    base = SRC.joinpath(*path.split("::"))
+    return base.with_suffix(".rs").exists() or base.is_dir()
+
+
+def resolve(parent: str, mod: str) -> str:
+    """The full path of `mod` named inside `parent`: `registry` in `oidc` is `oidc::registry`."""
+    if mod.startswith("super::"):
+        return resolve(parent.rpartition("::")[0], mod.removeprefix("super::"))
+    if mod.startswith("crate::"):
+        return mod.removeprefix("crate::")
+    inside = f"{parent}::{mod}" if parent else mod
+    return inside if exists(inside) else mod
 
 
 def strip_tests(text: str) -> str:
@@ -153,11 +170,11 @@ def collect() -> dict[str, set[str]]:
             full = (prefix + path).rstrip("/") or "/"
             routes.setdefault(full, set()).update(methods)
 
-    def add_router(prefix: str, body: str) -> None:
+    def add_router(prefix: str, body: str, parent: str = "") -> None:
         add(prefix, routes_in(body))
         for mod, fn in re.findall(rf"\.merge\(\s*{CALL}", body):
-            if (SRC / f"{mod.split('::')[0]}.rs").exists() or (SRC / mod.split("::")[0]).is_dir():
-                add_router(prefix, fn_body(mod, fn))
+            full = resolve(parent, mod)
+            add_router(prefix, fn_body(full, fn), full)
 
     add_router("/api/v1", api_block)
     add_router("", app_block)

@@ -15,6 +15,8 @@ interface Consent {
   redirect_host: string;
   scopes: Scope[];
   esi_categories: { key: string; label: string; description: string }[];
+  /** Sovrel tells the app when the pilot's State or groups change. */
+  live_updates: boolean;
   needs_consent: boolean;
 }
 
@@ -83,6 +85,15 @@ export function OidcConsent() {
                 <p className="text-xs text-slate-400">{s.description}</p>
               </div>
             ))}
+          {view?.needs_consent && view.live_updates && (
+            <div className="rounded-xl border border-line px-3.5 py-2.5">
+              <div className="text-sm font-semibold text-slate-100">Live updates</div>
+              <p className="text-xs text-slate-400">
+                Sovrel tells the app when your State or groups change, also while you're not using it. Revoke the app
+                on Connected Services and it stops.
+              </p>
+            </div>
+          )}
           {view?.needs_consent && view.esi_categories.length > 0 && (
             <div className="rounded-xl border border-warn/40 bg-warn/5 px-3.5 py-2.5">
               <div className="text-sm font-semibold text-slate-100">Borrow EVE access</div>

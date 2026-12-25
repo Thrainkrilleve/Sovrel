@@ -214,6 +214,67 @@ curl -s https://auth.example.com/ext/v1/me/characters \
 
 Чтобы проверить, что токен ещё действителен, вызови `/ext/v1/me`.
 
+Те же маршруты в файле OpenAPI 3.1, чтобы сгенерировать клиент:
+[`openapi-read-api.yaml`](../openapi-read-api.yaml).
+
+## Узнавай об изменениях сразу
+
+Вместо постоянных запросов приложение может получать от Sovrel сообщение, когда меняются State или
+группы пилота. Админ настраивает это на карточке приложения (**Live updates** в Admin → OIDC Clients):
+адрес для отправки, обязательно публичный `https`, и секрет подписи, который показывается один раз.
+Приложению нужен скоуп `groups`, а каждый пилот соглашается на экране согласия при следующем входе в
+приложение. До этого о нём ничего не отправляется.
+
+```json
+{
+  "type": "account.groups_changed",
+  "timestamp": "2026-12-24T18:00:00Z",
+  "data": {
+    "sub": "5f0c…",
+    "app_access": true,
+    "state": "member",
+    "groups": ["capitals", "fc"]
+  }
+}
+```
+
+| `type` | Когда отправляется |
+|---|---|
+| `account.state_changed` | изменился State пилота или его право пользоваться приложением |
+| `account.groups_changed` | изменились группы пилота |
+| `webhook.test` | админ нажал **Send a test**. `data` пуст |
+
+- `data` — это пилот в его нынешнем виде, а не только изменение. `sub` — id из входа, `state` и
+  `groups` — slug-и. Когда Sovrel впервые сообщает приложению о пилоте, приходят оба события.
+- **Если `app_access` равно `false`, заверши сеанс пилота.** Он отозвал приложение, потерял State или
+  группу, дававшие доступ, или был удалён. Тогда `state` равен `null`, а `groups` пуст.
+- Изменения приходят примерно в течение минуты. Ответь любым `2xx` за 10 секунд. При другом ответе
+  отправка повторится через 1, 2, 4 и так далее до 60 минут.
+- Событие может прийти дважды с тем же `webhook-id`. Повторная обработка ничему не навредит.
+
+Проверяй подпись, прежде чем доверять сообщению. Она соответствует
+[Standard Webhooks](https://www.standardwebhooks.com/), для которого есть библиотеки на большинстве
+языков. Вручную, на Python:
+
+```python
+import base64, hashlib, hmac, time
+
+def genuine(secret: str, headers, body: bytes) -> bool:
+    msg_id, sent = headers["webhook-id"], headers["webhook-timestamp"]
+    if abs(time.time() - int(sent)) > 300:
+        return False
+    key = base64.b64decode(secret.removeprefix("whsec_"))
+    mac = hmac.new(key, f"{msg_id}.{sent}.".encode() + body, hashlib.sha256)
+    return hmac.compare_digest(
+        "v1," + base64.b64encode(mac.digest()).decode(), headers["webhook-signature"]
+    )
+```
+
+`body` — байты в том виде, в каком они пришли, до разбора JSON.
+
+У моста к голосовому серверу в частной сети нет публичного адреса. Дай ему адрес за своим
+веб-сервером или пусть он читает `/ext/v1/me/groups`.
+
 ## Взять доступ к EVE взаймы
 
 Конфиденциальное приложение может взять взаймы короткоживущий access-токен ESI для одного из персонажей пилота,

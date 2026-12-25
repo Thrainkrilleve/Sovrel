@@ -198,6 +198,58 @@ Sovrel 不知道时，`corporation` 和 `alliance` 为 `null`。错误的格式�
 
 要检查令牌是否仍然有效，调用 `/ext/v1/me`。
 
+同样的路由也有 OpenAPI 3.1 文件，可用来生成客户端：[`openapi-read-api.yaml`](../openapi-read-api.yaml)。
+
+## 有变化时收到通知
+
+应用不必反复查询，可以让 Sovrel 在飞行员的 State 或群组变化时通知它。管理员在应用的卡片上设置（Admin → OIDC Clients 中的
+**Live updates**）：接收地址（必须是公开的 `https` 地址）和只显示一次的签名密钥。应用需要 `groups` 权限范围，每位飞行员在下次登录该应用时
+在同意页面上确认。在此之前不会发送任何与其有关的内容。
+
+```json
+{
+  "type": "account.groups_changed",
+  "timestamp": "2026-12-24T18:00:00Z",
+  "data": {
+    "sub": "5f0c…",
+    "app_access": true,
+    "state": "member",
+    "groups": ["capitals", "fc"]
+  }
+}
+```
+
+| `type` | 发送时机 |
+|---|---|
+| `account.state_changed` | 飞行员的 State 变化，或其能否使用该应用发生变化 |
+| `account.groups_changed` | 飞行员的群组变化 |
+| `webhook.test` | 管理员按下了 **Send a test**。`data` 为空 |
+
+- `data` 是飞行员当前的状态，而不只是变化的部分。`sub` 是登录时的 id，`state` 和 `groups` 是 slug。Sovrel 第一次向应用通知某位飞行员时，两个事件都会发送。
+- **当 `app_access` 为 `false` 时，请让该飞行员登出。** 他撤销了应用、失去了允许其进入的 State 或群组，或已被删除。此时 `state` 为 `null`，`groups` 为空。
+- 变化大约一分钟内送达。请在 10 秒内返回任意 `2xx`。否则会在 1、2、4 分钟后重试，依此类推，最长 60 分钟。
+- 同一事件可能送达两次，`webhook-id` 相同。处理两次没有坏处。
+
+信任请求之前先检查签名。它遵循 [Standard Webhooks](https://www.standardwebhooks.com/)，大多数语言都有现成的库。用 Python 手动检查：
+
+```python
+import base64, hashlib, hmac, time
+
+def genuine(secret: str, headers, body: bytes) -> bool:
+    msg_id, sent = headers["webhook-id"], headers["webhook-timestamp"]
+    if abs(time.time() - int(sent)) > 300:
+        return False
+    key = base64.b64decode(secret.removeprefix("whsec_"))
+    mac = hmac.new(key, f"{msg_id}.{sent}.".encode() + body, hashlib.sha256)
+    return hmac.compare_digest(
+        "v1," + base64.b64encode(mac.digest()).decode(), headers["webhook-signature"]
+    )
+```
+
+`body` 是收到时的原始字节，未经任何 JSON 解析。
+
+私有网络中语音服务器的桥接程序没有可供发送的公开地址。请在你的 Web 服务器后面给它一个地址，或让它改为读取 `/ext/v1/me/groups`。
+
 ## 借用 EVE 访问权限
 
 机密应用可以为飞行员的某个角色借用一个短期的 ESI 访问令牌，因此不需要自己的 EVE 应用。管理员在客户端上勾选应用可以借用的类别，

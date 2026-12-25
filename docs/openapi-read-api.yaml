@@ -1,0 +1,440 @@
+# SPDX-FileCopyrightText: 2026 Thrainkrilleve
+# SPDX-License-Identifier: AGPL-3.0-only
+
+# What an app connected to Sovrel can call, and what Sovrel can post to it. The guide is
+# docs/wiki/Connecting-Apps.md. A test in crates/core-api/src/oidc/read_api.rs compares the
+# routes and fields here with the code.
+openapi: 3.1.0
+info:
+  title: Sovrel read API
+  version: "1"
+  summary: Read what a pilot shares with a connected app.
+  description: |
+    An app that signs pilots in with Sovrel (OpenID Connect, authorization code with PKCE) reads
+    what each pilot agreed to share, with the access token from that sign-in.
+
+    - Send the token as `Authorization: Bearer <token>`. Cookies are never read, and a token in
+      the query string is refused.
+    - A token lasts 10 minutes. Every call checks it again, along with the app, the pilot's
+      consent and the app's access rules. A pilot who may no longer use the app gets `401`.
+    - Everything is read-only and about the signed-in pilot. There are no lists of other pilots.
+    - A breaking change gets a new version (`/ext/v2`). New fields can appear in v1: ignore the
+      ones you don't know.
+
+    For the sign-in itself, read `/.well-known/openid-configuration` on the same server.
+  license:
+    name: AGPL-3.0-only
+    identifier: AGPL-3.0-only
+externalDocs:
+  description: Connecting apps
+  url: https://github.com/Thrainkrilleve/Sovrel/blob/main/docs/wiki/Connecting-Apps.md
+servers:
+  - url: https://{host}
+    description: A Sovrel server (its PUBLIC_URL)
+    variables:
+      host:
+        default: auth.example.com
+security:
+  - accessToken: []
+tags:
+  - name: Pilot
+    description: Read with the pilot's access token.
+  - name: App
+    description: Called by the app's server with its own secret or a setup code.
+  - name: Live updates
+    description: Posted by Sovrel to the app's webhook address.
+
+paths:
+  /ext/v1/me:
+    get:
+      tags: [Pilot]
+      operationId: getMe
+      summary: The signed-in pilot
+      description: |
+        Works with any token. `main_character` is there with the `profile` or `eve` scope, and
+        `state` and `groups` with the `groups` scope. Also the way to check that a token is
+        still good.
+      responses:
+        "200":
+          description: The pilot, as far as the token's scopes allow
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        "400": { $ref: "#/components/responses/TokenInQuery" }
+        "401": { $ref: "#/components/responses/InvalidToken" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "503": { $ref: "#/components/responses/Maintenance" }
+  /ext/v1/me/groups:
+    get:
+      tags: [Pilot]
+      operationId: getMyGroups
+      summary: The pilot's State and groups
+      description: Needs the `groups` scope.
+      responses:
+        "200":
+          description: State and groups
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Membership" }
+        "400": { $ref: "#/components/responses/TokenInQuery" }
+        "401": { $ref: "#/components/responses/InvalidToken" }
+        "403": { $ref: "#/components/responses/MissingScope" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "503": { $ref: "#/components/responses/Maintenance" }
+  /ext/v1/me/characters:
+    get:
+      tags: [Pilot]
+      operationId: getMyCharacters
+      summary: Every character on the account
+      description: Needs the `characters` scope. The main comes first, then by name.
+      responses:
+        "200":
+          description: The characters
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [characters]
+                properties:
+                  characters:
+                    type: array
+                    items: { $ref: "#/components/schemas/Character" }
+        "400": { $ref: "#/components/responses/TokenInQuery" }
+        "401": { $ref: "#/components/responses/InvalidToken" }
+        "403": { $ref: "#/components/responses/MissingScope" }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "503": { $ref: "#/components/responses/Maintenance" }
+  /ext/v1/esi-token:
+    post:
+      tags: [App]
+      operationId: borrowEsiToken
+      summary: Borrow a short-lived EVE access token
+      description: |
+        For one character of a pilot who agreed, covering only the categories the admin gave the
+        app, the pilot agreed to and the character shares now. Server to server only: the app
+        signs in with its client id and secret, as HTTP Basic or in the body. Keep the token
+        until `expires_in` runs out instead of asking again.
+      security:
+        - appSecret: []
+        - {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [character_id]
+              properties:
+                character_id: { $ref: "#/components/schemas/EveId" }
+                client_id:
+                  type: string
+                  description: Only without HTTP Basic.
+                client_secret:
+                  type: string
+                  description: Only without HTTP Basic.
+      responses:
+        "200":
+          description: An EVE access token. Never a refresh token
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [access_token, token_type, expires_in, scopes, character_id]
+                properties:
+                  access_token: { type: string }
+                  token_type: { const: Bearer }
+                  expires_in:
+                    type: integer
+                    description: Seconds.
+                  scopes:
+                    type: array
+                    items: { type: string }
+                    examples: [["esi-location.read_location.v1"]]
+                  character_id: { $ref: "#/components/schemas/EveId" }
+        "400":
+          description: "`invalid_request`: the body isn't as described"
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "401":
+          description: "`invalid_client`: wrong client id or secret"
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "403":
+          description: "`unauthorized_client`: the app is public, disabled or borrows nothing"
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "404":
+          description: |
+            `no_token`: nothing to lend for this character. The same answer for every reason
+            (unknown, no consent, not allowed, not shared), so it doesn't tell which characters
+            exist.
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "503":
+          description: "`temporarily_unavailable`: EVE's sign-in is down, or Sovrel is in maintenance. Try again later"
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/Error" } }
+            text/plain: { schema: { type: string } }
+  /ext/v1/app-setup:
+    post:
+      tags: [App]
+      operationId: claimCredentials
+      summary: Swap a setup code for the app's client id and secret
+      description: |
+        For apps with a manifest and a `setup_uri`. The code works once, for 15 minutes.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code:
+                  type: string
+                  pattern: "^svsu_"
+      responses:
+        "200":
+          description: The credentials. The secret isn't shown again
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [client_id, client_secret, issuer]
+                properties:
+                  client_id: { type: string, examples: [svc_example] }
+                  client_secret: { type: string, examples: [svs_example] }
+                  issuer: { type: string, format: uri, examples: ["https://auth.example.com"] }
+        "400":
+          description: "`invalid_request`, or `invalid_grant` when the code is unknown, used or expired"
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "429": { $ref: "#/components/responses/TooMany" }
+        "503": { $ref: "#/components/responses/Maintenance" }
+
+webhooks:
+  account.state_changed:
+    post:
+      tags: [Live updates]
+      operationId: onStateChanged
+      summary: A pilot's State changed, or whether they may use the app
+      description: |
+        `data` is the pilot as they are now, not only what changed, so a missed or repeated
+        event does no harm. When `app_access` is false the pilot was revoked, refused or
+        deleted: sign them out. Answer with any 2xx within 10 seconds. Anything else is tried
+        again after 1, 2, 4 and so on up to 60 minutes, with the same `webhook-id`.
+      security: []
+      parameters: &signature
+        - { $ref: "#/components/parameters/WebhookId" }
+        - { $ref: "#/components/parameters/WebhookTimestamp" }
+        - { $ref: "#/components/parameters/WebhookSignature" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: "#/components/schemas/AccountEvent" }
+                - { properties: { type: { const: account.state_changed } } }
+      responses: &taken
+        "2XX":
+          description: Taken
+  account.groups_changed:
+    post:
+      tags: [Live updates]
+      operationId: onGroupsChanged
+      summary: A pilot's groups changed
+      description: Like `account.state_changed`.
+      security: []
+      parameters: *signature
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: "#/components/schemas/AccountEvent" }
+                - { properties: { type: { const: account.groups_changed } } }
+      responses: *taken
+  webhook.test:
+    post:
+      tags: [Live updates]
+      operationId: onTest
+      summary: An admin pressed "Send a test"
+      description: Signed like the others, with no pilot in it.
+      security: []
+      parameters: *signature
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type, timestamp, data]
+              properties:
+                type: { const: webhook.test }
+                timestamp: { type: string, format: date-time }
+                data: { type: object }
+      responses: *taken
+
+components:
+  securitySchemes:
+    accessToken:
+      type: http
+      scheme: bearer
+      description: |
+        The access token from the token endpoint. Only in the `Authorization` header: in the
+        query string it is refused.
+    appSecret:
+      type: http
+      scheme: basic
+      description: The app's client id and secret. Never from a browser.
+  headers:
+    NoStore:
+      description: Don't cache.
+      schema: { const: no-store }
+  parameters:
+    WebhookId:
+      name: webhook-id
+      in: header
+      required: true
+      description: The same on every try, so you can skip one you already handled.
+      schema: { type: string, pattern: "^msg_" }
+    WebhookTimestamp:
+      name: webhook-timestamp
+      in: header
+      required: true
+      description: Unix seconds. Refuse anything more than 5 minutes off.
+      schema: { type: string, pattern: "^[0-9]+$" }
+    WebhookSignature:
+      name: webhook-signature
+      in: header
+      required: true
+      description: |
+        `v1,` and the base64 HMAC-SHA256 of `<webhook-id>.<webhook-timestamp>.<body>`, as in
+        [Standard Webhooks](https://www.standardwebhooks.com/). The key is the signing secret
+        after `whsec_`, base64-decoded. Check it over the body's bytes as they arrived.
+      schema: { type: string, pattern: "^v1," }
+  responses:
+    TokenInQuery:
+      description: "`invalid_request`: the token was in the query string"
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    InvalidToken:
+      description: "`invalid_token`: no token, or it is unknown, expired, revoked or no longer allowed"
+      headers:
+        WWW-Authenticate: { schema: { type: string } }
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    MissingScope:
+      description: "`insufficient_scope`: the token lacks the route's scope"
+      headers:
+        WWW-Authenticate: { schema: { type: string } }
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    TooMany:
+      description: Too many requests from this address
+      headers:
+        Retry-After:
+          description: Seconds to wait.
+          schema: { type: integer }
+      content: { text/plain: { schema: { type: string } } }
+    Maintenance:
+      description: Sovrel is in maintenance. Try again later
+      content: { text/plain: { schema: { type: string } } }
+  schemas:
+    EveId:
+      type: integer
+      format: int64
+      examples: [2112345678]
+    Named:
+      type: object
+      required: [id, name]
+      properties:
+        id: { $ref: "#/components/schemas/EveId" }
+        name:
+          type: [string, "null"]
+          description: "`null` until Sovrel has looked the name up."
+    Character:
+      type: object
+      required: [character_id, name, is_main, corporation, alliance]
+      properties:
+        character_id: { $ref: "#/components/schemas/EveId" }
+        name: { type: string }
+        is_main: { type: boolean }
+        corporation:
+          description: "`null` when Sovrel doesn't know it."
+          oneOf: [{ $ref: "#/components/schemas/Named" }, { type: "null" }]
+        alliance:
+          description: "`null` when there is none, or Sovrel doesn't know it."
+          oneOf: [{ $ref: "#/components/schemas/Named" }, { type: "null" }]
+    Slugged:
+      type: object
+      required: [slug, name]
+      properties:
+        slug:
+          type: string
+          description: Stable. Map this one to your app's roles.
+          examples: [member]
+        name: { type: string, examples: [Member] }
+    Membership:
+      type: object
+      required: [state, groups]
+      properties:
+        state:
+          oneOf: [{ $ref: "#/components/schemas/Slugged" }, { type: "null" }]
+        groups:
+          type: array
+          description: By slug.
+          items: { $ref: "#/components/schemas/Slugged" }
+    Me:
+      type: object
+      required: [account_id, scopes]
+      properties:
+        account_id:
+          type: string
+          format: uuid
+          description: The same as `sub` in the ID token. It never changes.
+        scopes:
+          type: array
+          items: { type: string }
+        main_character: { $ref: "#/components/schemas/Character" }
+        state:
+          oneOf: [{ $ref: "#/components/schemas/Slugged" }, { type: "null" }]
+        groups:
+          type: array
+          items: { $ref: "#/components/schemas/Slugged" }
+    Error:
+      type: object
+      required: [error, error_description]
+      properties:
+        error: { type: string }
+        error_description: { type: string }
+    AccountEvent:
+      type: object
+      required: [type, timestamp, data]
+      properties:
+        type: { type: string }
+        timestamp: { type: string, format: date-time }
+        data:
+          type: object
+          required: [sub, app_access, state, groups]
+          properties:
+            sub:
+              type: string
+              format: uuid
+              description: The account id, as in the ID token.
+            app_access:
+              type: boolean
+              description: Whether the pilot may use the app now.
+            state:
+              type: [string, "null"]
+              description: "The State's slug. `null` without access."
+            groups:
+              type: array
+              description: Group slugs. Empty without access.
+              items: { type: string }

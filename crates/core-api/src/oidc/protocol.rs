@@ -245,6 +245,7 @@ fn client_clone(c: &ClientRow) -> ClientRow {
         enabled: c.enabled,
         created_at: c.created_at,
         esi_categories: c.esi_categories.clone(),
+        live_updates: c.live_updates,
     }
 }
 
@@ -365,9 +366,17 @@ pub async fn authorize(
             return reject(StatusCode::INTERNAL_SERVER_ERROR, "Something went wrong");
         }
     };
+    let live_agreed = match grant_live(db, account_id, ready.client.id).await {
+        Ok(g) => g,
+        Err(e) => {
+            tracing::error!(error = %e, "OIDC grant lookup failed");
+            return reject(StatusCode::INTERNAL_SERVER_ERROR, "Something went wrong");
+        }
+    };
     let needs_consent = ready.prompt.consent
         || !granted.as_ref().is_some_and(|g| covers(g, &ready.scopes))
-        || esi_needs_consent(&ready.client, esi_agreed.as_deref());
+        || esi_needs_consent(&ready.client, esi_agreed.as_deref())
+        || (sends_live(&ready.client, &ready.scopes) && !live_agreed);
     if ready.prompt.none && needs_consent {
         return redirect_err(input, "consent_required", "Consent is required");
     }
@@ -529,6 +538,8 @@ pub struct ConsentView {
     pub scopes: Vec<ScopeView>,
     /// ESI categories the app may borrow tokens for, once the pilot agrees.
     pub esi_categories: Vec<EsiCategoryView>,
+    /// The app hears about State and group changes between sign-ins, once the pilot agrees.
+    pub live_updates: bool,
     pub needs_consent: bool,
 }
 
@@ -557,6 +568,12 @@ pub fn esi_needs_consent(client: &ClientRow, agreed: Option<&[String]>) -> bool 
     !client.esi_categories.is_empty() && !agreed.is_some_and(|a| covers(a, &client.esi_categories))
 }
 
+/// The app gets live updates about a pilot who signs in with these scopes. They carry what the
+/// `groups` scope does, so only with it.
+fn sends_live(client: &ClientRow, scopes: &[String]) -> bool {
+    client.live_updates && scopes.iter().any(|s| s == "groups")
+}
+
 pub async fn consent_view(
     db: &PgPool,
     account_id: Uuid,
@@ -573,9 +590,14 @@ pub async fn consent_view(
     let esi_agreed = grant_esi(db, account_id, client.id)
         .await
         .map_err(db_status)?;
+    let live_updates = sends_live(&client, &txn.scopes);
+    let live_agreed = grant_live(db, account_id, client.id)
+        .await
+        .map_err(db_status)?;
     let needs_consent = txn.prompt_consent
         || !granted.as_ref().is_some_and(|g| covers(g, &txn.scopes))
-        || esi_needs_consent(&client, esi_agreed.as_deref());
+        || esi_needs_consent(&client, esi_agreed.as_deref())
+        || (live_updates && !live_agreed);
     let host = UrlHost::of(&txn.redirect_uri);
     let esi_categories = esi_category_views(&client.esi_categories);
     Ok(ConsentView {
@@ -594,6 +616,7 @@ pub async fn consent_view(
             })
             .collect(),
         esi_categories,
+        live_updates,
         needs_consent,
     })
 }
@@ -693,22 +716,25 @@ pub async fn consent_submit(
             &txn.state,
         ));
     }
+    let live_updates = sends_live(&client, &txn.scopes);
     let mut tx = db.begin().await.map_err(db_status)?;
     sqlx::query(
-        "INSERT INTO oidc_grants (account_id, client_id, scopes, esi_categories)
-         VALUES ($1, $2, $3, $4)
+        "INSERT INTO oidc_grants (account_id, client_id, scopes, esi_categories, live_updates)
+         VALUES ($1, $2, $3, $4, $5)
          ON CONFLICT (account_id, client_id) DO UPDATE
          SET scopes = (
                 SELECT COALESCE(ARRAY_AGG(DISTINCT s ORDER BY s), '{}')
                 FROM unnest(oidc_grants.scopes || EXCLUDED.scopes) AS s
              ),
              esi_categories = EXCLUDED.esi_categories,
+             live_updates = oidc_grants.live_updates OR EXCLUDED.live_updates,
              granted_at = NOW()",
     )
     .bind(account_id)
     .bind(client.id)
     .bind(&txn.scopes)
     .bind(&client.esi_categories)
+    .bind(live_updates)
     .execute(&mut *tx)
     .await
     .map_err(db_status)?;
@@ -722,6 +748,7 @@ pub async fn consent_submit(
             "client_id": client.client_id,
             "scopes": txn.scopes,
             "esi_categories": client.esi_categories,
+            "live_updates": live_updates,
         }),
     )
     .await
@@ -1892,26 +1919,13 @@ pub(super) async fn account_may<'e, E>(
 where
     E: sqlx::Executor<'e, Database = Postgres>,
 {
-    let row: Option<(bool, bool, bool, i64, bool)> = sqlx::query_as(
-        "SELECT a.is_active,
-                a.blacklisted_at IS NOT NULL,
-                a.is_superadmin,
-                (SELECT COUNT(*) FROM oidc_client_rules WHERE client_id = $2),
-                EXISTS (
-                    SELECT 1 FROM oidc_client_rules r
-                    WHERE r.client_id = $2
-                      AND (
-                        (a.state_id IS NOT NULL AND r.state_id = a.state_id)
-                        OR r.group_id IN (
-                            SELECT group_id FROM group_memberships WHERE account_id = a.id
-                        )
-                      )
-                )
-         FROM accounts a
-         WHERE a.id = $1",
-    )
-    .bind(account_id)
+    let row: Option<(bool, bool, bool, i64, bool)> = sqlx::query_as(concat!(
+        "SELECT a.is_active, a.blacklisted_at IS NOT NULL, a.is_superadmin, ",
+        super::model::rule_columns!(),
+        " FROM accounts a WHERE a.id = $2",
+    ))
     .bind(client_id)
+    .bind(account_id)
     .fetch_optional(exec)
     .await?;
     let Some((active, blacklisted, superadmin, rule_count, matches)) = row else {
@@ -1957,6 +1971,18 @@ where
     .bind(client)
     .fetch_optional(exec)
     .await
+}
+
+/// Whether the pilot agreed that the app hears about changes between sign-ins.
+async fn grant_live(db: &PgPool, account: Uuid, client: Uuid) -> Result<bool, sqlx::Error> {
+    let agreed: Option<bool> = sqlx::query_scalar(
+        "SELECT live_updates FROM oidc_grants WHERE account_id = $1 AND client_id = $2",
+    )
+    .bind(account)
+    .bind(client)
+    .fetch_optional(db)
+    .await?;
+    Ok(agreed.unwrap_or(false))
 }
 
 async fn load_client(db: &PgPool, client_id: &str) -> Result<Option<ClientRow>, sqlx::Error> {
@@ -2137,6 +2163,8 @@ pub struct ConnectedApp {
     pub granted_at: chrono::DateTime<Utc>,
     /// ESI categories the app may borrow: what the pilot agreed to and the app still declares.
     pub esi_categories: Vec<String>,
+    /// Sovrel tells the app when the pilot's State or groups change.
+    pub live_updates: bool,
     /// ESI tokens lent to the app in the last 30 days, and for which characters.
     pub loans_30d: i64,
     pub last_lent_at: Option<chrono::DateTime<Utc>>,
@@ -2148,6 +2176,9 @@ pub async fn list_grants(db: &PgPool, account: Uuid) -> Result<Vec<ConnectedApp>
         "SELECT c.client_id, c.name, g.scopes, g.granted_at,
                 ARRAY(SELECT unnest(g.esi_categories) INTERSECT SELECT unnest(c.esi_categories)
                       ORDER BY 1) AS esi_categories,
+                (g.live_updates AND 'groups' = ANY(g.scopes) AND EXISTS (
+                    SELECT 1 FROM oidc_webhooks w WHERE w.client_id = c.id AND w.enabled
+                )) AS live_updates,
                 (SELECT COUNT(*) FROM esi_token_loans l
                  WHERE l.client_id = g.client_id AND l.account_id = g.account_id
                    AND l.lent_at > NOW() - INTERVAL '30 days') AS loans_30d,

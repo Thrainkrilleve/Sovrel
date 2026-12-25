@@ -213,6 +213,67 @@ curl -s https://auth.example.com/ext/v1/me/characters \
 
 To check that a token is still good, call `/ext/v1/me`.
 
+The same routes as an OpenAPI 3.1 file, for generating a client:
+[`openapi-read-api.yaml`](../openapi-read-api.yaml).
+
+## Get told when something changes
+
+Instead of asking again and again, an app can have Sovrel tell it when a pilot's State or groups
+change. An admin sets this up on the app's card (**Live updates** on Admin → OIDC Clients): the
+address to post to, which has to be a public `https` one, and a signing secret, shown once. The app
+needs the `groups` scope, and each pilot agrees on the consent screen the next time they sign in to
+the app. Until then nothing is sent about them.
+
+```json
+{
+  "type": "account.groups_changed",
+  "timestamp": "2026-12-24T18:00:00Z",
+  "data": {
+    "sub": "5f0c…",
+    "app_access": true,
+    "state": "member",
+    "groups": ["capitals", "fc"]
+  }
+}
+```
+
+| `type` | Sent when |
+|---|---|
+| `account.state_changed` | The pilot's State changed, or whether they may use the app |
+| `account.groups_changed` | The pilot's groups changed |
+| `webhook.test` | An admin pressed **Send a test**. `data` is empty |
+
+- `data` is the pilot as they are now, not only what changed. `sub` is the id from sign-in, `state`
+  and `groups` are slugs. The first time Sovrel tells the app about a pilot, it sends both events.
+- **When `app_access` is `false`, sign the pilot out.** They revoked the app, lost the State or group
+  that let them in, or were deleted. `state` is then `null` and `groups` is empty.
+- Changes arrive within about a minute. Answer with any `2xx` within 10 seconds. Anything else is
+  tried again after 1, 2, 4 and so on up to 60 minutes.
+- An event can come twice, with the same `webhook-id`. Handling it twice does no harm.
+
+Check the signature before you trust a post. It follows
+[Standard Webhooks](https://www.standardwebhooks.com/), which has libraries for most languages. By
+hand, in Python:
+
+```python
+import base64, hashlib, hmac, time
+
+def genuine(secret: str, headers, body: bytes) -> bool:
+    msg_id, sent = headers["webhook-id"], headers["webhook-timestamp"]
+    if abs(time.time() - int(sent)) > 300:
+        return False
+    key = base64.b64decode(secret.removeprefix("whsec_"))
+    mac = hmac.new(key, f"{msg_id}.{sent}.".encode() + body, hashlib.sha256)
+    return hmac.compare_digest(
+        "v1," + base64.b64encode(mac.digest()).decode(), headers["webhook-signature"]
+    )
+```
+
+`body` is the bytes as they arrived, before any JSON parsing.
+
+A bridge to a voice server on a private network has no public address to post to. Give it one behind
+your web server, or have it read `/ext/v1/me/groups` instead.
+
 ## Borrow EVE access
 
 A confidential app can borrow a short-lived ESI access token for one of a pilot's characters,
