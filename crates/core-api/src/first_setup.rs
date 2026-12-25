@@ -91,11 +91,7 @@ pub(crate) async fn open_link(
     let Some(expected) = state.config.setup_token.as_deref() else {
         return Ok((jar, Redirect::to("/")));
     };
-    let closed = match (any_superadmin(&state.db).await, spent(&state.db).await) {
-        (Ok(a), Ok(b)) => Ok(a || b),
-        (Err(e), _) | (_, Err(e)) => Err(e),
-    };
-    match closed {
+    match closed(&state.db).await {
         Ok(true) => return Ok((jar.remove(setup_cookie_removal()), Redirect::to("/"))),
         Ok(false) => {}
         Err(e) => {
@@ -224,6 +220,11 @@ pub(crate) async fn spent(db: &PgPool) -> Result<bool, sqlx::Error> {
         .await
 }
 
+/// Whether the setup link does nothing any more: it was used, or a superadmin exists.
+pub(crate) async fn closed(db: &PgPool) -> Result<bool, sqlx::Error> {
+    Ok(any_superadmin(db).await? || spent(db).await?)
+}
+
 /// Compares two digests in constant time.
 pub(crate) fn same(a: &str, b: &str) -> bool {
     a.len() == b.len()
@@ -235,9 +236,9 @@ pub(crate) fn same(a: &str, b: &str) -> bool {
 
 /// One line at startup that says how to make the first superadmin, or that the link is spent.
 pub async fn log_status(db: &PgPool, public_url: &str, token: Option<&str>) {
-    let taken = match (any_superadmin(db).await, spent(db).await) {
-        (Ok(a), Ok(b)) => a || b,
-        (Err(e), _) | (_, Err(e)) => {
+    let taken = match closed(db).await {
+        Ok(t) => t,
+        Err(e) => {
             tracing::warn!(error = %e, "Could not check for a superadmin");
             return;
         }

@@ -19,6 +19,10 @@ Install it by naming it; the normal install commands stay on the newest release.
 
 ### Fixed
 
+- **Setup no longer shows a used superadmin link.** Changing a setting showed the one-time link
+  again after the superadmin had signed in. It never worked twice, but it looked like it would.
+- **Cloudflare's new permission name.** The API token's `Cloudflare Tunnel` permission is also
+  called `Cloudflare One Connector: cloudflared` now; setup, Admin → Tunnel and the guide name both.
 - **`sovrel setup` works over SSH on Windows.** PostgreSQL's installer stopped with `Error
   writing file ... temp_check_comspec.bat`, because over SSH Windows gives `WORKGROUP` as the
   account's domain. Setup now gives the installer the real account. When that installer does

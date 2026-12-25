@@ -98,7 +98,7 @@ function SetupForm({ current, tokenStored, onDone }: { current: TunnelStatus["se
           <a href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noreferrer" className="text-accent">
             dash.cloudflare.com → API Tokens <ExternalLink className="inline h-3 w-3" />
           </a>{" "}
-          with <b>Account › Cloudflare Tunnel: Edit</b>, <b>Zone › DNS: Edit</b> and <b>Zone › Zone: Read</b>, limited to your domain. Sovrel stores it encrypted with the
+          with <b>Account › Cloudflare Tunnel: Edit</b> (also called <b>Cloudflare One Connector: cloudflared: Write</b>), <b>Zone › DNS: Edit</b> and <b>Zone › Zone: Read</b>, limited to your domain. Sovrel stores it encrypted with the
           vault key, moves it to the newest key when the vault key is rotated, and never shows it again.
         </span>
       </label>

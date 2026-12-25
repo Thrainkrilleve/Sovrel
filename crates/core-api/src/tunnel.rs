@@ -236,7 +236,7 @@ impl Cloudflare<'_> {
             .join("; ");
         Err(CfError::Api(match status.as_u16() {
             401 | 403 => format!(
-                "Cloudflare refused the token: {msg}. It needs Account › Cloudflare Tunnel: Edit, Zone › DNS: Edit and Zone › Zone: Read."
+                "Cloudflare refused the token: {msg}. It needs Account › Cloudflare Tunnel: Edit (also called Cloudflare One Connector: cloudflared: Write), Zone › DNS: Edit and Zone › Zone: Read."
             ),
             _ => format!(
                 "Cloudflare: {}",

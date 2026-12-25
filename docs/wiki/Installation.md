@@ -186,7 +186,7 @@ sign in on the server with the [local admin account](Local-Admin.md) instead of 
 1. Create a Cloudflare API token at <https://dash.cloudflare.com/profile/api-tokens>
    (**Create Token → Create Custom Token**) with these three permissions, and limit
    **Zone Resources** to the domain Sovrel will use:
-    - Account › **Cloudflare Tunnel** › Edit
+    - Account › **Cloudflare Tunnel** › Edit (also called **Cloudflare One Connector: cloudflared** › Write)
     - Zone › **DNS** › Edit
     - Zone › **Zone** › Read
 2. Make the local admin account: `docker compose exec sovrel core-api admin init`.

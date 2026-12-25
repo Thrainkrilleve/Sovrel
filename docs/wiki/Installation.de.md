@@ -198,7 +198,7 @@ und den DNS-Eintrag anlegen. Solange der Tunnel nicht existiert, kann EVE dich n
 1. Leg unter <https://dash.cloudflare.com/profile/api-tokens> ein Cloudflare-API-Token an
    (**Create Token → Create Custom Token**) mit diesen drei Berechtigungen, und beschränke
    **Zone Resources** auf die Domain, die Sovrel benutzt:
-    - Account › **Cloudflare Tunnel** › Edit
+    - Account › **Cloudflare Tunnel** › Edit (heißt auch **Cloudflare One Connector: cloudflared** › Write)
     - Zone › **DNS** › Edit
     - Zone › **Zone** › Read
 2. Leg das lokale Admin-Konto an: `docker compose exec sovrel core-api admin init`.

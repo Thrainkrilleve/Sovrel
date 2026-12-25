@@ -241,6 +241,11 @@ EOF
             on_box sh -c "printf %s '$EVE_SECRET' > /etc/sovrel/credentials/eve-client-secret"
             ;;
     esac
+    # Nobody signed in yet, so the link still works; once it was used, setup leaves it out.
+    grep -q "/sso/setup?token=" "$WORK/change-$n.txt" || fail "the unused setup link wasn't shown"
+    on_box runuser -u postgres -- psql -qd sovrel -c "INSERT INTO system_config (key, value) VALUES ('setup.link_spent', '{}')"
+    change
+    if grep -q "/sso/setup?token=" "$WORK/change-$n.txt"; then fail "a used setup link was shown again"; fi
     setting "# kept by hand" || fail "a line of the operator's own was lost"
     [ "$keys" = "$(on_box sh -c 'sha256sum /etc/sovrel/credentials/*')" ] || fail "the change touched another secret"
 
