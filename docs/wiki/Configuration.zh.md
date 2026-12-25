@@ -55,7 +55,7 @@ Sovrel 从环境变量读取设置。使用 Docker Compose 时，把它们写在
 | `CF_HEADER_PEERS` | 否 | 由 Compose 设置 | 除回环地址和 Cloudflare 自己的 IP 范围外，允许设置 `CF-Connecting-IP` 的对端。Compose 设为 `cloudflared` 连接器的地址。Caddy 是受信任的代理，但有意不列入，这样它就不能通过这个头选择客户端地址。只在 `TRUST_CLOUDFLARE_IPS=true` 时使用。 |
 | `HSTS_INCLUDE_SUBDOMAINS` | 否 | `false` | 设为 `true` 时，Sovrel 通过 HTTPS 发送的 HSTS 头会加上 `includeSubDomains`。只有在上级域名下的所有名称都使用 HTTPS 时才设置。 |
 | `CLOUDFLARE_TUNNEL_TOKEN` | 否 | 未设置 | 隧道的连接器令牌：来自 系统管理 → 隧道 或 Cloudflare 控制台安装命令中那串很长的 `eyJ...`，而不是隧道 ID。Compose 只把它传给 `cloudflared` 服务（一个独立的容器）；Sovrel 本身永远拿不到它。公共主机名的服务必须是 `http://sovrel:8080`。为空时连接器处于空闲状态。设置后，系统管理 → 隧道 变为只读。**机密。** |
-| `CONSENT_POLICY_VERSION` | 否 | `4` | 飞行员在授予邮件、钱包、资产或合同访问权限之前所同意的条款文本的版本标签。默认文本包括背景审查和 HR 快照。修改该文本时请提高版本号；飞行员随后需要重新确认。 |
+| `CONSENT_POLICY_VERSION` | 否 | `5` | 飞行员在登录或分享内容时所同意的隐私政策的版本。默认文本涵盖背景审查、HR 快照以及应用和插件。修改该文本时请提高版本号；飞行员会在下次登录时看到新版本。 |
 | `DISCORD_CLIENT_ID` | Discord 需要 | 未设置 | 你的 Discord 应用的 Application ID（Developer Portal → General Information）。只有下面四个 `DISCORD_*` 设置全部设置后，Discord 同步才会开启。 |
 | `DISCORD_CLIENT_SECRET` | Discord 需要 | 未设置 | 该应用的 OAuth2 client secret。**机密。** |
 | `DISCORD_BOT_TOKEN` | Discord 需要 | 未设置 | 该应用的机器人令牌（Bot → Reset Token）。**机密。** |

@@ -750,7 +750,7 @@ function Editor({
         <fieldset className="space-y-1">
           <legend className="text-xs text-slate-400">
             ESI token loan. The app may borrow short-lived EVE access for these categories, so it needs no EVE
-            application of its own. Each pilot agrees on the consent screen, and only categories they share are lent.
+            application of its own. Only categories a character shares are lent, for pilots who signed in to the app and have not turned it off.
           </legend>
           <div className="grid gap-1 sm:grid-cols-2">
             {overview.esi_categories.map((c) => (

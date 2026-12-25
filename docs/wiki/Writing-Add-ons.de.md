@@ -16,8 +16,8 @@ Ein Add-on kann haben:
 - **Speicher**, einen privaten Key-Value-Store;
 - **Hintergrundjobs** nach Zeitplan;
 - **Netzwerkzugriff** auf die Hosts, die es auflistet;
-- **Lesezugriff auf Sovrel**: die Mitgliederliste, ESI-Tokens, die Piloten zu leihen bereit
-  sind, und einen Discord-Kanal.
+- **Lesezugriff auf Sovrel**: die Mitgliederliste, ESI-Tokens für Charaktere, die sie
+  teilen, und einen Discord-Kanal.
 
 Installieren und Betreiben von Add-ons steht unter [Betrieb](Add-ons.md#add-ons). Diese
 Seite ist für Autoren.
@@ -126,7 +126,7 @@ hosts = ["zkillboard.com"]     # exact host names, https only
 
 [sovrel]
 members = true                 # read the member list
-esi_categories = ["killmails"] # borrow ESI tokens, for pilots who agree
+esi_categories = ["killmails"] # borrow ESI tokens, where characters share them
 discord = true                 # post to a Discord channel an admin picks
 structures = true              # read structures with their fuel and timers (WIT 0.1.4)
 ```
@@ -310,15 +310,15 @@ let in_fc = members.iter().filter(|m| m.groups.iter().any(|g| g == "fc")).count(
 org::discord_send(&format!("{in_fc} FCs are registered."))?;
 ```
 
-`esi-token` funktioniert nur für Charaktere, deren Pilot zugestimmt hat, diesem Add-on seine
-Kategorien zu leihen. Wenn ein Pilot zum ersten Mal eine seiner Seiten öffnet, fragt Sovrel ihn,
-und er kann es unter Verbundene Dienste zurücknehmen. Was du bekommst:
+`esi-token` funktioniert für jeden Charakter eines Mitglieds, der eine seiner Kategorien teilt, außer
+der Pilot hat dieses Add-on unter Verbundene Dienste ausgeschaltet. Sovrel fragt niemanden, also
+schreib auf deine Seite, was du leihst und warum. Was du bekommst:
 
 - **Scope:** eingeschränkt auf das, was der Charakter gerade teilt;
 - **Lebensdauer:** etwa 20 Minuten; nie ein Refresh-Token;
 - **Protokoll:** jede Leihe wird festgehalten;
 - **Ablehnungen:** alle liefern denselben Fehler, damit ein Add-on nicht erkennen kann, wer
-  existiert oder wer zugestimmt hat.
+  existiert oder wer es ausgeschaltet hat.
 
 Es funktioniert auch in Jobs.
 
@@ -459,7 +459,8 @@ Admin → Add-ons). Vor dem Installieren sehen sie:
 - den Fingerprint seines Signaturschlüssels;
 - bei einem Update, was sich geändert hat.
 
-Piloten werden erneut gefragt, wenn ein Update eine neue ESI-Kategorie leiht.
+Piloten werden nicht gefragt, wenn ein Update eine neue ESI-Kategorie leiht: Die Genehmigung des
+Admins deckt das ab, und wer das Add-on ausgeschaltet hat, bei dem bleibt es aus.
 
 ## Beispiele
 

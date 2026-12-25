@@ -74,7 +74,8 @@ url = "https://auth.example.com/oauth/authorize?" + urlencode({
 ```
 
 Use the system browser, not an embedded web view. The pilot signs in with EVE if they need to,
-and sees a consent screen the first time, or when the app asks for more.
+and comes straight back to your app. Sovrel shows a screen only when the pilot turned your app off
+earlier, or when you send `prompt=consent`.
 
 `prompt=login` or `max_age` makes the pilot sign in with EVE again. `prompt=none` never shows
 a screen, and answers `login_required` or `consent_required` instead.
@@ -245,7 +246,7 @@ asked again.
 
 - `data` is the pilot as they are now, not only what changed. `sub` is the id from sign-in, `state`
   and `groups` are slugs. The first time Sovrel tells the app about a pilot, it sends both events.
-- **When `app_access` is `false`, sign the pilot out.** They revoked the app, lost the State or group
+- **When `app_access` is `false`, sign the pilot out.** They turned the app off, lost the State or group
   that let them in, or were deleted. `state` is then `null` and `groups` is empty.
 - Changes arrive within about a minute. Answer with any `2xx` within 10 seconds. Anything else is
   tried again after 1, 2, 4 and so on up to 60 minutes.
@@ -278,7 +279,7 @@ your web server, or have it read `/ext/v1/me/groups` instead.
 
 A confidential app can borrow a short-lived ESI access token for one of a pilot's characters,
 so it needs no EVE application of its own. The admin ticks the categories the app may borrow
-on its client, the pilot agrees on the consent screen, and the character must share the
+on its client, the pilot must have signed in to the app, and the character must share the
 category on **Characters & Tokens**. Call it from your server, never from a browser:
 
 ```sh
@@ -307,7 +308,7 @@ curl -s https://esi.evetech.net/characters/2112345678/location \
 ```
 
 You never get a refresh token, and the token covers only the lent scopes. Every reason a loan
-can be refused for a character (unknown, no consent, not allowed, nothing to lend) answers the
+can be refused for a character (unknown, turned off, not allowed, nothing to lend) answers the
 same `404 no_token`, so an app can't probe which characters exist. Other answers: `401
 invalid_client` (wrong id or secret), `403 unauthorized_client` (the app is public, disabled or
 borrows nothing), `429` and `503 temporarily_unavailable` (EVE SSO is down; try again). The

@@ -10,7 +10,7 @@
 它只能访问它声明过且经你批准的内容：没有文件、没有环境变量、除你批准的主机外没有网络，也不能访问 Sovrel 自己的任何数据表。
 
 插件可以拥有**自己的 API、存储、页面、后台任务以及对你批准的主机的网络访问**，并且在其包请求且你批准的情况下，可以**读取 Sovrel 的成员**、
-为同意的飞行员**借用 ESI**，以及**向你选择的 Discord 频道发帖**。
+为分享了相应内容的角色**借用 ESI**，以及**向你选择的 Discord 频道发帖**。
 
 ### 安装
 
@@ -33,8 +33,8 @@
   连续失败五次的任务会被**暂停**并显示最后的错误；**Resume**（或 **Run now**）会立即运行它。安装更新会恢复已暂停的任务。
 - **成员**：读取成员的插件（“Reads every member's main…”）能看到每个成员的主号、军团、联盟、State 和群组，以及他们的角色。
   成员是 Guest State 之外的活跃账户。没有这项权限时，插件只能看到调用它的飞行员。
-- **ESI**：借用某个类别的插件（“Borrows Location & ship access…”）只能为同意的飞行员获得短期令牌。飞行员第一次打开它的某个页面时，
-  Sovrel 会征求同意；他可以回答“Not now”，之后也可以在**已连接服务**上撤回，那里还会显示插件借用了多少次。令牌只覆盖该角色当前分享的内容
+- **ESI**：借用某个类别的插件（“Borrows Location & ship access…”）会为分享该类别的角色获得短期令牌。不会询问飞行员，
+  更新借用更多内容时也不会，所以批准之前请检查它借用什么。飞行员可以在**已连接服务**上关闭某个插件，之后它会保持关闭；那里还会显示插件借用了多少次。令牌只覆盖该角色当前分享的内容
   （角色与令牌），从不包括访客的角色，每次借用都会被记录（审计日志 `esi.token_lent`）。它借用的类别会在 系统管理 → 组织 上的自动权限级别中被视为需要。
 - **建筑**：读取建筑的插件（“Reads every corporation's structures…”）能看到 **Structures** 页面上每座建筑的名称、类型、星系、
   状态、燃料和计时器，控股军团的除外。它可以在自己的页面上向拥有其权限的飞行员显示，也可以发到它的 Discord 频道，所以请确认谁能看到这两处。
@@ -49,7 +49,7 @@
   所以重新安装会恢复数据；勾选“Delete its data now”可立即删除。
 
 它的数据保存在 Sovrel 的数据库中，所以每份备份都包含它们。审计日志：`addon.installed`、`addon.updated`、`addon.enabled`、`addon.disabled`、
-`addon.uninstalled`、`addon.job_run`、`addon.discord_set`、`addon.discord_posted`、`addon.consent_given`、`addon.consent_withdrawn`。
+`addon.uninstalled`、`addon.job_run`、`addon.discord_set`、`addon.discord_posted`、`addon.lending_off`、`addon.lending_on`。
 
 ### 自己编写
 

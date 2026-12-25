@@ -16,14 +16,14 @@ Decided 2026-12-08.
   **Admin → OIDC Clients** (the same categories as the Characters page: Location, Wallet and
   so on). Only a confidential app, one with a secret, can borrow: the loan is authenticated
   with that secret. An app with no categories can't borrow anything.
-- **The pilot** sees the categories on the app's consent screen ("Borrow EVE access") and
-  agrees once. If the admin later adds a category, the pilot is asked again on their next
-  sign-in to the app; until then the app gets only what was agreed.
+- **The pilot** signs in to the app once, and can turn it off on **Connected Services**; it then
+  stays off until they allow it again. What a character shares stays shared until it is turned off,
+  so a category the admin adds later needs no new question (decided 2026-12-24).
 - **Each character** keeps its own switches on the Characters page. A category switched off
   there, or never granted to Sovrel, is never lent.
 
-A token is lent for exactly the categories that pass all three: the app declares them, the
-pilot agreed to them, and the character shares them now.
+A token is lent for exactly the categories that pass both: the app declares them
+and the character shares them now. The pilot must have the app connected.
 
 ## The call
 
@@ -49,12 +49,12 @@ pilot agreed to them, and the character shares them now.
 | 400 | `invalid_request` | The body isn't `{"character_id": …}` JSON |
 | 401 | `invalid_client` | Wrong client id or secret |
 | 403 | `unauthorized_client` | The app is disabled, public, or borrows no categories |
-| 404 | `no_token` | Anything about the character: unknown, no consent, not allowed by the app's access rules, no usable token, nothing left to lend. One answer for all, so an app can't probe which characters exist |
+| 404 | `no_token` | Anything about the character: unknown, not connected or turned off, not allowed by the app's access rules, no usable token, nothing left to lend. One answer for all, so an app can't probe which characters exist |
 | 429 | | Over the rate limit (the same budget as `/oauth/token`, per app and per IP) |
 | 503 | `temporarily_unavailable` | EVE SSO couldn't be reached; try again |
 
-Every check runs on every call: the app, the consent, the app's State and group rules, the
-token's status and the character's switches. Revoking the app on **Connected Services**,
+Every check runs on every call: the app, the pilot's connection to it, the app's State and group rules, the
+token's status and the character's switches. Turning the app off on **Connected Services**,
 switching a category off, or removing the pilot from the app's groups stops the next call.
 
 ## The token
@@ -95,13 +95,13 @@ With the same change, userinfo carries what mapper-style apps built for Alliance
 ## Add-ons
 
 Add-ons installed in Sovrel borrow the same way, through the `esi-token` host call instead of
-this endpoint: the admin approves the categories at install, each pilot agrees on the add-on's
-consent screen, and the character's switches apply. Their loans are recorded in the same table
+this endpoint: the admin approves the categories at install, the pilot can turn the add-on off,
+and the character's switches apply. Their loans are recorded in the same table
 with `addon_id`, and show on **Connected Services**. See [add-ons](addons.md).
 
 ## Not built
 
 - Contracts, structures or other data **about other pilots** for an app. A loan is always for
-  one pilot's own character, with that pilot's agreement.
+  one pilot's own character, from what that pilot shares.
 - A category for in-game UI actions (setting a waypoint, `esi-ui.write_waypoint.v1`), which
   Wormies can use. It would be a new category on the Characters page.

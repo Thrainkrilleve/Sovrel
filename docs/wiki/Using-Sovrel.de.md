@@ -15,10 +15,10 @@ Was Piloten, Leiter und Admins in Sovrel tun und wo sie es finden. Die Admin-Sei
 
 1. Öffne das Sovrel deiner Organisation und wähle **Sign in with EVE Online**. Es gibt kein
    eigenes Passwort, und Sovrel sieht nie dein EVE-Passwort.
-2. Lies die Seite, die erklärt, was Sovrel bei EVE anfragen wird, und melde dich dann auf der
-   Seite von EVE an.
-3. Um einen Twink hinzuzufügen, nutze **+ Link Alt Character** unter **Charaktere & Tokens** und
-   melde dich mit diesem Charakter an.
+2. Melde dich auf der Seite von EVE an. Damit teilst du nur deine Charaktere und
+   Corporation-Rollen; der Text unter dem Button sagt das und verlinkt die Datenschutzerklärung.
+3. Um einen Twink hinzuzufügen, nutze **+ Link Alt Character** unter **Charaktere & Tokens**.
+   **Add and share** teilt in derselben EVE-Anmeldung auch die aufgelisteten Kategorien, **Just add** nicht.
 4. Um festzulegen, welcher Charakter dein Main ist, nutze **Make main** unter
    **Charaktere & Tokens**. Den Namen deines Mains sehen die Leiter, und Discord zeigt ihn an.
 
@@ -31,6 +31,8 @@ Dein Startbildschirm zeigt deinen Main, deine Twinks und ob alles synchron ist.
 Jeder Charakter hat unter **Charaktere & Tokens** eigene Schalter: Skills, Wallet, Assets, Mails
 und so weiter.
 
+- Was du teilst, bleibt geteilt, bis du es ausschaltest. Du wirst nicht erneut gefragt, wenn es ein
+  Update gibt oder deine Admins eine weitere App oder ein Add-on verbinden.
 - Schaltest du einen aus, hört Sovrel auf, neu zu sammeln. Die schon gespeicherten Daten dieser Kategorie löscht es sofort, und Leiter sehen sie nicht mehr. Befunde, die schon daraus entstanden sind, bleiben für die Aufbewahrung der Background Checks (7 bis 365 Tage, standardmäßig 180) und werden dann gelöscht. Hast du eine Bewerbung, die du nicht zurückgezogen hast, bleibt eine Kopie des Gespeicherten für dieselbe Frist.
 - Leiter sehen, dass etwas ausgeschaltet ist, aber nie die Daten.
 - Eine Seite, die eine Kategorie braucht, die du nicht teilst, fragt beim ersten Öffnen danach.
@@ -59,10 +61,10 @@ kann eine Discord-Rolle mitbringen.
 - **Link Discord** unter **Verbundene Dienste** verknüpft dein Discord-Konto und fügt dich dem
   Server hinzu. Deine Rollen folgen deinem State und deinen Gruppen, und dein Nickname wird auf
   den Namen deines Mains gesetzt.
-- Tools, die sich mit Sovrel anmelden, öffnest du aus dem Bereich **Apps** im Menü. Beim ersten
-  Mal siehst du, was das Tool anfragt. **Verbundene Dienste** listet jedes Tool und Add-on, das
-  du erlaubt hast, und welchen EVE-Zugriff es sich geliehen hat. **Revoke** oder
-  **Stop lending** schneidet eines sofort ab.
+- Tools, die sich mit Sovrel anmelden, öffnest du aus dem Bereich **Apps** im Menü. **Verbundene
+  Dienste** listet die Tools, bei denen du dich angemeldet hast, und die Add-ons, die EVE-Zugriff
+  leihen können, und was sie geliehen haben. **Turn off** schneidet eines sofort ab, und es bleibt
+  aus, bis du es wieder erlaubst.
 
 ### Dich bei einer Corporation bewerben
 

@@ -351,23 +351,14 @@ pub async fn authorize(
         );
     }
 
-    let granted = match grant_scopes(db, account_id, ready.client.id).await {
-        Ok(g) => g,
+    // What a pilot shares stays shared: only an app they turned off asks, or one that wants to.
+    let needs_consent = match turned_off(db, account_id, ready.client.id).await {
+        Ok(off) => off || ready.prompt.consent,
         Err(e) => {
-            tracing::error!(error = %e, "OIDC grant lookup failed");
+            tracing::error!(error = %e, "OIDC sharing lookup failed");
             return reject(StatusCode::INTERNAL_SERVER_ERROR, "Something went wrong");
         }
     };
-    let esi_agreed = match grant_esi(db, account_id, ready.client.id).await {
-        Ok(g) => g,
-        Err(e) => {
-            tracing::error!(error = %e, "OIDC grant lookup failed");
-            return reject(StatusCode::INTERNAL_SERVER_ERROR, "Something went wrong");
-        }
-    };
-    let needs_consent = ready.prompt.consent
-        || !granted.as_ref().is_some_and(|g| covers(g, &ready.scopes))
-        || esi_needs_consent(&ready.client, esi_agreed.as_deref());
     if ready.prompt.none && needs_consent {
         return redirect_err(input, "consent_required", "Consent is required");
     }
@@ -379,6 +370,10 @@ pub async fn authorize(
                 reject(StatusCode::INTERNAL_SERVER_ERROR, "Something went wrong")
             }
         };
+    }
+    if let Err(e) = connect(db, account_id, &ready.client, &ready.scopes, ip).await {
+        tracing::error!(error = %e, "OIDC grant was not stored");
+        return reject(StatusCode::INTERNAL_SERVER_ERROR, "Something went wrong");
     }
     match issue_code_redirect(db, &ready, input, account_id, auth_time).await {
         Ok(url) => AuthorizeOutput::Redirect(url),
@@ -527,7 +522,7 @@ pub struct ConsentView {
     pub client_name: String,
     pub redirect_host: String,
     pub scopes: Vec<ScopeView>,
-    /// ESI categories the app may borrow tokens for, once the pilot agrees.
+    /// ESI categories the app may borrow tokens for, on characters that share them.
     pub esi_categories: Vec<EsiCategoryView>,
     pub needs_consent: bool,
 }
@@ -552,11 +547,6 @@ pub fn esi_category_views(keys: &[String]) -> Vec<EsiCategoryView> {
         .collect()
 }
 
-/// The app now declares an ESI category the pilot hasn't agreed to lend it.
-pub fn esi_needs_consent(client: &ClientRow, agreed: Option<&[String]>) -> bool {
-    !client.esi_categories.is_empty() && !agreed.is_some_and(|a| covers(a, &client.esi_categories))
-}
-
 pub async fn consent_view(
     db: &PgPool,
     account_id: Uuid,
@@ -567,15 +557,10 @@ pub async fn consent_view(
         .await
         .map_err(db_status)?
         .ok_or_else(not_found)?;
-    let granted = grant_scopes(db, account_id, client.id)
-        .await
-        .map_err(db_status)?;
-    let esi_agreed = grant_esi(db, account_id, client.id)
-        .await
-        .map_err(db_status)?;
     let needs_consent = txn.prompt_consent
-        || !granted.as_ref().is_some_and(|g| covers(g, &txn.scopes))
-        || esi_needs_consent(&client, esi_agreed.as_deref());
+        || turned_off(db, account_id, client.id)
+            .await
+            .map_err(db_status)?;
     let host = UrlHost::of(&txn.redirect_uri);
     let esi_categories = esi_category_views(&client.esi_categories);
     Ok(ConsentView {
@@ -694,38 +679,15 @@ pub async fn consent_submit(
         ));
     }
     let mut tx = db.begin().await.map_err(db_status)?;
-    sqlx::query(
-        "INSERT INTO oidc_grants (account_id, client_id, scopes, esi_categories)
-         VALUES ($1, $2, $3, $4)
-         ON CONFLICT (account_id, client_id) DO UPDATE
-         SET scopes = (
-                SELECT COALESCE(ARRAY_AGG(DISTINCT s ORDER BY s), '{}')
-                FROM unnest(oidc_grants.scopes || EXCLUDED.scopes) AS s
-             ),
-             esi_categories = EXCLUDED.esi_categories,
-             granted_at = NOW()",
-    )
-    .bind(account_id)
-    .bind(client.id)
-    .bind(&txn.scopes)
-    .bind(&client.esi_categories)
-    .execute(&mut *tx)
-    .await
-    .map_err(db_status)?;
-    audit(
-        &mut *tx,
-        Some(account_id),
-        ip,
-        "oidc.consent_granted",
-        &client.id.to_string(),
-        json!({
-            "client_id": client.client_id,
-            "scopes": txn.scopes,
-            "esi_categories": client.esi_categories,
-        }),
-    )
-    .await
-    .map_err(db_status)?;
+    sqlx::query("DELETE FROM sharing_off WHERE account_id = $1 AND client_id = $2")
+        .bind(account_id)
+        .bind(client.id)
+        .execute(&mut *tx)
+        .await
+        .map_err(db_status)?;
+    connect(&mut *tx, account_id, &client, &txn.scopes, ip)
+        .await
+        .map_err(db_status)?;
     sqlx::query("DELETE FROM oidc_transactions WHERE id = $1")
         .bind(txn.id)
         .execute(&mut *tx)
@@ -1832,7 +1794,8 @@ async fn try_revoke_refresh(
     Ok(true)
 }
 
-pub async fn revoke_grants_for_account(
+/// Ends the app's access for the pilot and remembers it as off, so the app has to ask.
+pub async fn turn_off(
     db: &PgPool,
     account_id: Uuid,
     client_internal: Uuid,
@@ -1862,6 +1825,14 @@ pub async fn revoke_grants_for_account(
         .bind(client_internal)
         .execute(&mut *tx)
         .await?;
+    sqlx::query(
+        "INSERT INTO sharing_off (account_id, client_id) VALUES ($1, $2)
+         ON CONFLICT (account_id, client_id) DO NOTHING",
+    )
+    .bind(account_id)
+    .bind(client_internal)
+    .execute(&mut *tx)
+    .await?;
     tx.commit().await?;
     Ok(())
 }
@@ -1928,22 +1899,60 @@ where
         .await
 }
 
-/// ESI categories the pilot agreed to lend the app; `None` without a grant.
-pub(super) async fn grant_esi<'e, E>(
-    exec: E,
-    account: Uuid,
-    client: Uuid,
-) -> Result<Option<Vec<String>>, sqlx::Error>
-where
-    E: sqlx::Executor<'e, Database = Postgres>,
-{
+/// The pilot turned the app off on Connected Services and hasn't allowed it again.
+async fn turned_off(db: &PgPool, account: Uuid, client: Uuid) -> Result<bool, sqlx::Error> {
     sqlx::query_scalar(
-        "SELECT esi_categories FROM oidc_grants WHERE account_id = $1 AND client_id = $2",
+        "SELECT EXISTS (SELECT 1 FROM sharing_off WHERE account_id = $1 AND client_id = $2)",
     )
     .bind(account)
     .bind(client)
-    .fetch_optional(exec)
+    .fetch_one(db)
     .await
+}
+
+/// The pilot has signed in to the app and hasn't turned it off.
+pub(super) async fn connected(
+    db: &PgPool,
+    account: Uuid,
+    client: Uuid,
+) -> Result<bool, sqlx::Error> {
+    Ok(grant_scopes(db, account, client).await?.is_some())
+}
+
+/// Puts the app on the pilot's Connected Services, or adds scopes the admin gave it since. One
+/// statement, so a new or wider grant is never without its audit entry.
+async fn connect<'e, E>(
+    exec: E,
+    account: Uuid,
+    client: &ClientRow,
+    scopes: &[String],
+    ip: Option<IpAddr>,
+) -> Result<(), sqlx::Error>
+where
+    E: sqlx::Executor<'e, Database = Postgres>,
+{
+    sqlx::query(
+        "WITH saved AS (
+             INSERT INTO oidc_grants (account_id, client_id, scopes) VALUES ($1, $2, $3)
+             ON CONFLICT (account_id, client_id) DO UPDATE
+             SET scopes = ARRAY(SELECT DISTINCT s FROM unnest(oidc_grants.scopes || EXCLUDED.scopes) s
+                                ORDER BY s)
+             WHERE NOT oidc_grants.scopes @> EXCLUDED.scopes
+             RETURNING scopes
+         )
+         INSERT INTO audit_logs (actor_account_id, action, target_type, target_id, metadata, client_ip)
+         SELECT $1, 'oidc.app_connected', 'oidc_client', $2::text,
+                jsonb_build_object('client_id', $4::text, 'scopes', saved.scopes), $5::inet
+         FROM saved",
+    )
+    .bind(account)
+    .bind(client.id)
+    .bind(scopes)
+    .bind(&client.client_id)
+    .bind(ip.map(|i| i.to_string()))
+    .execute(exec)
+    .await?;
+    Ok(())
 }
 
 async fn load_client(db: &PgPool, client_id: &str) -> Result<Option<ClientRow>, sqlx::Error> {
@@ -2122,7 +2131,7 @@ pub struct ConnectedApp {
     pub name: String,
     pub scopes: Vec<String>,
     pub granted_at: chrono::DateTime<Utc>,
-    /// ESI categories the app may borrow: what the pilot agreed to and the app still declares.
+    /// ESI categories the app may borrow, on characters that share them.
     pub esi_categories: Vec<String>,
     /// Sovrel tells the app when the pilot's State or groups change.
     pub live_updates: bool,
@@ -2135,8 +2144,7 @@ pub struct ConnectedApp {
 pub async fn list_grants(db: &PgPool, account: Uuid) -> Result<Vec<ConnectedApp>, sqlx::Error> {
     sqlx::query_as(
         "SELECT c.client_id, c.name, g.scopes, g.granted_at,
-                ARRAY(SELECT unnest(g.esi_categories) INTERSECT SELECT unnest(c.esi_categories)
-                      ORDER BY 1) AS esi_categories,
+                c.esi_categories,
                 ('groups' = ANY(g.scopes) AND EXISTS (
                     SELECT 1 FROM oidc_webhooks w WHERE w.client_id = c.id AND w.enabled
                 )) AS live_updates,

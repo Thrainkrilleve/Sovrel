@@ -75,11 +75,8 @@ pub fn router(state: &AppState) -> Router<AppState> {
             .route("/admin/addons/{slug}/fleet-pages", put(fleets::set_pages)),
     );
     Router::new()
-        .route("/me/addon-consents", get(org::my_consents))
-        .route(
-            "/me/addon-consents/{slug}",
-            put(org::agree).delete(org::withdraw),
-        )
+        .route("/me/addon-lending", get(org::my_lending))
+        .route("/me/addon-lending/{slug}", put(org::set_lending))
         .merge(pages::api_router())
         .route(
             "/addons/{slug}",

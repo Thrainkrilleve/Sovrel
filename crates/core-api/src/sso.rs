@@ -101,6 +101,10 @@ pub struct StartForm {
     pub grant: Option<String>,
     #[serde(default)]
     pub character: Option<i64>,
+    /// With `link=1`: what the added character shares from the start (`skills,wallet`), in the
+    /// same EVE sign-in. Empty: the pilot was asked and chose to share nothing for now.
+    #[serde(default)]
+    pub share: Option<String>,
 }
 
 /// The character and categories a grant is for, carried through CCP in the PKCE cookie.
@@ -123,6 +127,15 @@ impl GrantTarget {
             .map(String::as_str)
             .collect()
     }
+}
+
+/// What the pilot chose for the character they are adding, whichever one EVE returns.
+#[derive(Default, Serialize, Deserialize)]
+struct AddTarget {
+    /// Shared from the start.
+    share: Vec<String>,
+    /// Requested by the organisation and left out: answered, so nothing reminds them.
+    declined: Vec<String>,
 }
 
 /// Where the callback sends the pilot after a grant: every category granted, or which ones CCP
@@ -174,6 +187,9 @@ struct PkceStatePayload {
     /// Set by a grant: the token must come back for this character.
     #[serde(default)]
     grant: Option<GrantTarget>,
+    /// Set when a character is added: what it shares.
+    #[serde(default)]
+    add: Option<AddTarget>,
 }
 
 #[derive(Deserialize)]
@@ -328,7 +344,16 @@ async fn start_login(
             "Adding a character starts from the sign-in form, not this address".into(),
         ));
     }
-    begin_sso(&state, None, jar, &scope, None, CorpUnits::default(), None)
+    begin_sso(
+        &state,
+        None,
+        jar,
+        &scope,
+        None,
+        CorpUnits::default(),
+        None,
+        None,
+    )
 }
 
 /// POST /sso/start — submitted by the disclosure screen. A sign-in asks CCP for the identity
@@ -380,6 +405,27 @@ async fn start_with_disclosure(
         .as_ref()
         .filter(|_| connecting || is_truthy(form.link.as_deref()))
         .map(|u| u.account_id);
+    let add = match (&form.share, link_to) {
+        (Some(raw), Some(_)) if !connecting && !hr_apply => {
+            let choice = crate::scopes::scope_choice(&state.db)
+                .await
+                .map_err(start_failed())?;
+            let add = add_target(&choice, raw).ok_or((
+                StatusCode::BAD_REQUEST,
+                "That category can't be shared here".into(),
+            ))?;
+            let keys: Vec<&str> = add.share.iter().map(String::as_str).collect();
+            scopes.extend(crate::scopes::scopes_of(&keys));
+            Some(add)
+        }
+        (Some(_), _) => {
+            return Err((
+                StatusCode::BAD_REQUEST,
+                "Choose what to share when you add a character".into(),
+            ));
+        }
+        (None, _) => None,
+    };
     // Keep asking for the corporation wallet scope while one of the account's characters reads
     // a corporation wallet, so signing in again doesn't take it away.
     let keeps_wallet = match &current_user {
@@ -418,6 +464,7 @@ async fn start_with_disclosure(
             structures: form.corp_structures,
         },
         None,
+        add,
     )
 }
 
@@ -456,15 +503,25 @@ async fn start_grant(
             "That category can't be shared here".into(),
         ));
     };
-    // The scopes Sovrel may use now, from a working token only.
+    // The scopes Sovrel may use now, from a working token only. A dead token's categories are
+    // named in the grant when the pilot reconnects; what a corporation feature needs isn't a
+    // category, so it is carried over here.
     let usable_now: Option<Vec<String>> = sqlx::query_scalar(
         "SELECT CASE WHEN t.status IN ('valid', 'missing_scopes') THEN t.granted_scopes
+                     WHEN t.status = 'revoked' THEN
+                         ARRAY(SELECT s FROM unnest(t.granted_scopes) s WHERE s = ANY($3))
                      ELSE '{}'::text[] END
          FROM characters c LEFT JOIN esi_tokens t USING (character_id)
          WHERE c.character_id = $1 AND c.account_id = $2",
     )
     .bind(character_id)
     .bind(user.account_id)
+    .bind(
+        [crate::corp_wallet::SCOPE]
+            .into_iter()
+            .chain(crate::structures::SCOPES)
+            .collect::<Vec<_>>(),
+    )
     .fetch_optional(&state.db)
     .await
     .map_err(start_failed())?
@@ -488,7 +545,26 @@ async fn start_grant(
             categories: keys.iter().map(|k| k.to_string()).collect(),
             category: None,
         }),
+        None,
     )
+}
+
+/// The choice made on "Add a character": what is shared, and which requested categories weren't.
+/// `None` when a category isn't one a pilot can share here.
+fn add_target(choice: &crate::scopes::ScopeChoice, raw: &str) -> Option<AddTarget> {
+    let share = if raw.trim().is_empty() {
+        Vec::new()
+    } else {
+        crate::scopes::grant_keys(choice, raw)?
+    };
+    Some(AddTarget {
+        declined: crate::scopes::requested(choice)
+            .into_iter()
+            .filter(|k| !share.contains(k))
+            .map(str::to_string)
+            .collect(),
+        share: share.into_iter().map(str::to_string).collect(),
+    })
 }
 
 /// CCP's authorize URL. `scope` is the space-separated list sign-in will ask for.
@@ -575,6 +651,7 @@ struct CorpUnits {
     structures: Option<Uuid>,
 }
 
+#[allow(clippy::too_many_arguments)]
 fn begin_sso(
     state: &AppState,
     link_to_account_id: Option<Uuid>,
@@ -583,6 +660,7 @@ fn begin_sso(
     consent_policy_version: Option<String>,
     corp: CorpUnits,
     grant: Option<GrantTarget>,
+    add: Option<AddTarget>,
 ) -> Result<(PrivateCookieJar, Redirect), ApiError> {
     let csrf_state = random_url_safe(24);
     let code_verifier = random_url_safe(48);
@@ -598,6 +676,7 @@ fn begin_sso(
         corp_wallet_unit: corp.wallet,
         corp_structures_unit: corp.structures,
         grant,
+        add,
     })
     .map_err(fail(
         StatusCode::INTERNAL_SERVER_ERROR,
@@ -786,6 +865,32 @@ async fn handle_callback(
         ))?;
     }
 
+    let lost = lost_categories(&state.db, character_id, &claims.owner, &effective_scopes)
+        .await
+        .map_err(fail(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Could not save character",
+        ))?;
+    if let (Some(add), Some(account)) = (&pkce.add, link_to_account_id) {
+        // Sharing a category switches it back on. Not for a character that turns out to be on
+        // another account: adding it is refused below.
+        sqlx::query(
+            "DELETE FROM scope_restrictions
+             WHERE character_id = $1 AND category = ANY($2)
+               AND NOT EXISTS (SELECT 1 FROM characters
+                               WHERE character_id = $1 AND account_id <> $3)",
+        )
+        .bind(character_id)
+        .bind(&add.share)
+        .bind(account)
+        .execute(&state.db)
+        .await
+        .map_err(fail(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Could not save character",
+        ))?;
+    }
+
     // 4. Upsert account, character (alt-linking + owner-hash transfer check), and token.
     let upsert = upsert_character_and_token(
         &state,
@@ -800,6 +905,23 @@ async fn handle_callback(
     )
     .await?;
     let account_id = upsert.account_id;
+
+    if let Some(add) = &pkce.add {
+        let keys: Vec<&str> = add.share.iter().map(String::as_str).collect();
+        // A character added before may share it already.
+        let declined: Vec<&str> = add
+            .declined
+            .iter()
+            .map(String::as_str)
+            .filter(|k| !crate::scopes::category_granted(k, &effective_scopes))
+            .collect();
+        answer_added(&state.db, character_id, &keys, &declined)
+            .await
+            .map_err(fail(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Could not save what this character shares",
+            ))?;
+    }
 
     // A suspended or disabled account can't sign in. A suspension that ran out is lifted here.
     if let Some(why) = crate::account_tools::sign_in_refusal(&state.db, account_id)
@@ -924,6 +1046,21 @@ async fn handle_callback(
             ),
             // A new superadmin adds a passkey next (docs/wiki/Admin-MFA.md).
             _ if made_superadmin => (pkce_jar, "/security?setup=1".to_string()),
+            _ if pkce.add.as_ref().is_some_and(|a| !a.share.is_empty()) => {
+                let add = pkce.add.as_ref().expect("checked above");
+                let keys: Vec<&str> = add.share.iter().map(String::as_str).collect();
+                (
+                    pkce_jar,
+                    grant_redirect(character_id, &keys, &effective_scopes),
+                )
+            }
+            _ if !lost.is_empty() => (
+                pkce_jar,
+                format!(
+                    "/characters?lost={}&character={character_id}",
+                    lost.join(",")
+                ),
+            ),
             _ => (pkce_jar, "/".to_string()),
         },
     };
@@ -1354,6 +1491,60 @@ async fn keep_wider_stored_token(
     is_strict_superset(&live, new_scopes).then_some(live)
 }
 
+/// What this character shared until EVE ended Sovrel's access, and doesn't after a plain sign-in,
+/// which asks for identity only. The pilot is offered it back in one EVE sign-in.
+async fn lost_categories(
+    db: &sqlx::PgPool,
+    character_id: i64,
+    owner_hash: &str,
+    now: &[String],
+) -> Result<Vec<&'static str>, sqlx::Error> {
+    // `granted_scopes` leaves out what the pilot switched off.
+    let before: Option<Vec<String>> = sqlx::query_scalar(
+        "SELECT t.granted_scopes FROM esi_tokens t JOIN characters c USING (character_id)
+         WHERE t.character_id = $1 AND c.owner_hash = $2",
+    )
+    .bind(character_id)
+    .bind(owner_hash)
+    .fetch_optional(db)
+    .await?;
+    let Some(before) = before else {
+        return Ok(Vec::new());
+    };
+    let choice = crate::scopes::scope_choice(db).await?;
+    Ok(crate::scopes::CATEGORIES
+        .iter()
+        .map(|c| c.key)
+        .filter(|k| crate::scopes::grantable(&choice, k))
+        .filter(|k| crate::scopes::category_granted(k, &before))
+        .filter(|k| !crate::scopes::category_granted(k, now))
+        .collect())
+}
+
+/// Records the answers given on "Add a character": sharing drops an earlier decline, leaving a
+/// requested category out is one.
+async fn answer_added(
+    db: &sqlx::PgPool,
+    character_id: i64,
+    share: &[&str],
+    declined: &[&str],
+) -> Result<(), sqlx::Error> {
+    let mut tx = db.begin().await?;
+    for key in share {
+        crate::scopes::clear_answer(&mut *tx, character_id, key).await?;
+    }
+    sqlx::query(
+        "INSERT INTO scope_answers (character_id, category, answer)
+         SELECT $1, k, 'declined' FROM unnest($2::text[]) k
+         ON CONFLICT (character_id, category) DO NOTHING",
+    )
+    .bind(character_id)
+    .bind(declined)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await
+}
+
 /// Whether `wider` holds every scope in `narrower` and at least one more.
 fn is_strict_superset(wider: &[String], narrower: &[String]) -> bool {
     narrower.iter().all(|s| wider.contains(s)) && wider.iter().any(|s| !narrower.contains(s))
@@ -1403,6 +1594,106 @@ mod tests {
         let old: GrantTarget =
             serde_json::from_str(r#"{"character_id":7,"category":"mail"}"#).unwrap();
         assert_eq!(old.keys(), vec!["mail"]);
+    }
+
+    #[test]
+    fn adding_a_character_answers_every_request() {
+        let choice = crate::scopes::parse_scope_choice(Some(&serde_json::json!(
+            {"mail": "off", "wallet": "requested", "skills": "requested"}
+        )));
+        let add = add_target(&choice, "skills,location").unwrap();
+        assert_eq!(add.share, ["skills", "location"]);
+        assert_eq!(add.declined, ["wallet"]);
+        let none = add_target(&choice, "").unwrap();
+        assert!(none.share.is_empty());
+        assert_eq!(none.declined.len(), 2);
+        for refused in ["mail", "core", "skills,nonsense"] {
+            assert!(add_target(&choice, refused).is_none(), "{refused}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_plain_sign_in_names_what_a_dead_token_shared() {
+        let Ok(url) = std::env::var("DATABASE_URL") else {
+            assert!(
+                std::env::var("CI").is_err(),
+                "DATABASE_URL must be set in CI"
+            );
+            eprintln!("DATABASE_URL not set; skipping");
+            return;
+        };
+        let _lock = crate::exclusive_db_test(&url).await;
+        let db = sqlx::PgPool::connect(&url).await.unwrap();
+        sqlx::migrate!("../../migrations").run(&db).await.unwrap();
+        let account: Uuid = sqlx::query_scalar("INSERT INTO accounts DEFAULT VALUES RETURNING id")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+        let character = 2_120_000_000 + i64::from(rand::random::<u32>() % 1_000_000);
+        sqlx::query(
+            "INSERT INTO characters
+                 (character_id, account_id, character_name, owner_hash, is_main, corporation_id)
+             VALUES ($1, $2, 'Pilot', 'owner-a', TRUE, 0)",
+        )
+        .bind(character)
+        .bind(account)
+        .execute(&db)
+        .await
+        .unwrap();
+        let mut before = crate::scopes::identity_scopes();
+        before.extend(crate::scopes::scopes_of(&["wallet"]));
+        sqlx::query(
+            "INSERT INTO esi_tokens (character_id, key_version, encrypted_refresh_token, nonce,
+                                     granted_scopes, ccp_scopes, status)
+             VALUES ($1, 1, '\\x00', '\\x00', $2, $2, 'revoked')",
+        )
+        .bind(character)
+        .bind(&before)
+        .execute(&db)
+        .await
+        .unwrap();
+        let now = crate::scopes::identity_scopes();
+        let lost = lost_categories(&db, character, "owner-a", &now)
+            .await
+            .unwrap();
+        assert_eq!(lost, ["wallet"]);
+        assert!(
+            lost_categories(&db, character, "owner-a", &before)
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        // Another owner never hears what the last one shared.
+        assert!(
+            lost_categories(&db, character, "owner-b", &now)
+                .await
+                .unwrap()
+                .is_empty()
+        );
+
+        // The answers from "Add a character": left out counts as declined, shared as not.
+        let declined = || async {
+            sqlx::query_scalar::<_, String>(
+                "SELECT category FROM scope_answers WHERE character_id = $1 ORDER BY 1",
+            )
+            .bind(character)
+            .fetch_all(&db)
+            .await
+            .unwrap()
+        };
+        answer_added(&db, character, &[], &["skills", "wallet"])
+            .await
+            .unwrap();
+        assert_eq!(declined().await, ["skills", "wallet"]);
+        answer_added(&db, character, &["skills"], &["wallet"])
+            .await
+            .unwrap();
+        assert_eq!(declined().await, ["wallet"]);
+        sqlx::query("DELETE FROM accounts WHERE id = $1")
+            .bind(account)
+            .execute(&db)
+            .await
+            .unwrap();
     }
 
     #[test]

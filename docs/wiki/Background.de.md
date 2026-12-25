@@ -53,10 +53,18 @@ alle Piloten von der Adresse des Proxys zu kommen und teilen sich ein Kontingent
 ## Einwilligung und Pilotendaten
 
 - **Was die Anmeldung erfragt.** Die Anmeldung fragt EVE nur nach *Identity & corporation roles*,
-  nach einem Bildschirm, der das erklärt. Jede andere Kategorie wird pro Charakter geteilt, aus dem
+  und die Anmeldeseite sagt das. Jede andere Kategorie wird pro Charakter geteilt, aus dem
   Bereich, der sie braucht (oder aus Charaktere): ein kurzer Bildschirm dazu, was geteilt wird, dann
   EVEs Seite, auf der der Pilot genau diesen Charakter wählen muss (jeder andere wird ignoriert). Die Anfrage
   behält, was der Charakter bereits teilt.
+- **Geteilt, bis es ausgeschaltet wird.** Was ein Charakter teilt, muss er nie erneut teilen: nicht nach
+  einem Update und nicht für eine App oder ein Add-on, das du später verbindest. Ein Pilot schaltet eine
+  Kategorie unter **Charaktere & Tokens** aus oder eine einzelne App oder ein Add-on unter
+  **Verbundene Dienste** (`sharing_off`), und das bleibt aus. Beendet EVE Sovrels Zugriff auf einen
+  Charakter, fragt **Re-auth** bei EVE alles an, was er vorher geteilt hat.
+- **Einen Charakter hinzufügen.** Der Bildschirm listet die Kategorien mit Stufe Requested und das, was die
+  anderen Charaktere des Piloten teilen. **Add and share** erledigt alles mit einer EVE-Anmeldung;
+  **Just add** teilt sonst nichts.
 - **Mehrere auf einmal.** Auf **Charaktere & Tokens** hakt ein Pilot jede gewünschte Kategorie für einen Charakter an
   und drückt dann **Share N with one EVE sign-in**: ein Bildschirm listet sie alle, und eine EVE-Anmeldung
   fragt alle an (`POST /sso/start` mit `grant=skills,wallet`). **Turn all on** macht dasselbe

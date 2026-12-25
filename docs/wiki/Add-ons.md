@@ -14,7 +14,7 @@ and none of Sovrel's own tables.
 
 An add-on can have its **own API, storage, pages, background jobs and network access** to the
 hosts you approve, and, as its package asks and you approve, **read Sovrel's members**, **borrow
-ESI** for pilots who agree, and **post to a Discord channel** you pick.
+ESI** for characters that share it, and **post to a Discord channel** you pick.
 
 ### Installing
 
@@ -49,9 +49,9 @@ An update lists what it asks for that the installed version didn't.
   main character, corporation, alliance, State and groups, and their characters. Members are
   active accounts outside the Guest State. Without it, an add-on sees only the pilot calling it.
 - **ESI:** an add-on that borrows a category ("Borrows Location & ship access…") gets
-  short-lived tokens only for pilots who agree. The first time a pilot opens one of its pages,
-  Sovrel asks them; they can say "Not now", and take it back later on **Connected Services**,
-  which also shows how often it borrowed. A token covers only what the character shares now
+  short-lived tokens for characters that share it. Pilots aren't asked, also not when an update
+  borrows more, so check what it borrows before you approve it. A pilot can turn an add-on off on
+  **Connected Services**, where it stays off, and see there how often it borrowed. A token covers only what the character shares now
   (Characters & Tokens), never a Guest's characters, and every loan is recorded (audit log
   `esi.token_lent`). The categories it borrows count as needed for automatic scope levels on
   Admin → Organisation.
@@ -78,7 +78,7 @@ An update lists what it asks for that the installed version didn't.
 
 Its data is in Sovrel's database, so every backup has it. Audit log: `addon.installed`,
 `addon.updated`, `addon.enabled`, `addon.disabled`, `addon.uninstalled`, `addon.job_run`,
-`addon.discord_set`, `addon.discord_posted`, `addon.consent_given`, `addon.consent_withdrawn`.
+`addon.discord_set`, `addon.discord_posted`, `addon.lending_off`, `addon.lending_on`.
 
 ### Writing one
 

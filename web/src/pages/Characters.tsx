@@ -7,7 +7,7 @@ import { ChevronRight, Loader2, Lock } from "lucide-react";
 import { useMe, type CharacterInfo } from "../lib/me";
 import { evePortrait } from "../lib/eveImages";
 import { apiSend, errorMessage } from "../lib/api";
-import { Disclosure, useDisclosure, type GrantTarget, type ScopeCategory } from "../components/Disclosure";
+import { Disclosure, EveSignIn, useDisclosure, type GrantTarget, type ScopeCategory } from "../components/Disclosure";
 import { ShareReminder } from "../components/ShareReminder";
 
 /** Mirrors `Switched` in crates/core-api/src/scopes.rs. */
@@ -35,8 +35,7 @@ const STATUS_LABEL: Record<string, string> = {
 export function Characters() {
   const { state, reload } = useMe();
   const { info } = useDisclosure();
-  /** null: closed; "": link a new character; a name: sign in again with that character. */
-  const [disclose, setDisclose] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
   const [open, setOpen] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busyMain, setBusyMain] = useState<number | null>(null);
@@ -53,6 +52,7 @@ export function Characters() {
       .filter(Boolean)
       .map((k) => categories.find((c) => c.key === k)?.label ?? k)
       .join(", ") || "it";
+  const lost = params.get("lost") ? me.characters.find((c) => String(c.character_id) === params.get("character")) : undefined;
   const result =
     params.get("granted") && !params.get("grant_error")
     ? { ok: true, text: `${nameOf(params.get("character"))} now shares ${labelOf(params.get("granted"))}.` }
@@ -74,7 +74,7 @@ export function Characters() {
             {me.token_health.valid_tokens}/{me.token_health.total_characters} characters fully synced
           </p>
         </div>
-        <button onClick={() => setDisclose("")} className="rounded-lg bg-accent px-3.5 py-2 text-xs font-semibold text-canvas hover:brightness-110">
+        <button onClick={() => setAdding(true)} className="rounded-lg bg-accent px-3.5 py-2 text-xs font-semibold text-canvas hover:brightness-110">
           + Link Alt Character
         </button>
       </div>
@@ -89,6 +89,21 @@ export function Characters() {
         </p>
       )}
 
+      {lost && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warn/40 bg-warn/10 p-3 text-xs text-warn">
+          <span>
+            EVE had ended Sovrel&apos;s access to {lost.character_name}, so it no longer shares {labelOf(params.get("lost"))}. One EVE sign-in brings that
+            back.
+          </span>
+          <EveSignIn
+            policyVersion={info?.policy_version}
+            fields={{ grant: params.get("lost") ?? "", character: lost.character_id }}
+            className="rounded-lg bg-accent px-3 py-1 font-semibold text-canvas hover:brightness-110"
+          >
+            Share again
+          </EveSignIn>
+        </div>
+      )}
       <ShareReminder info={info} />
 
       <div className="rounded-xl border border-line bg-surface p-4">
@@ -204,9 +219,13 @@ export function Characters() {
                       </button>
                     )}
                     {status !== "valid" && (
-                      <button onClick={() => setDisclose(c.character_name)} className="text-xs font-semibold text-accent hover:brightness-125">
+                      <EveSignIn
+                        policyVersion={info?.policy_version}
+                        fields={reconnect(c, categories)}
+                        className="text-xs font-semibold text-accent hover:brightness-125"
+                      >
                         Re-auth
-                      </button>
+                      </EveSignIn>
                     )}
                   </td>
                 </tr>
@@ -231,16 +250,27 @@ export function Characters() {
       </div>
 
       <p className="text-xs text-slate-400">
-        Signing in shares only your identity and corporation roles. Share anything else per character, here or from the page that needs it. Turning a
+        Signing in shares only your identity and corporation roles. Share anything else per character, here or from the page that needs it. It stays
+        shared, also with the apps and add-ons your admins connect, until you turn it off; Connected Services turns off one app or add-on. Turning a
         category off stops new collection for that character. Sovrel deletes the data it stored for that category, and leaders can no longer see it. Findings
         already made are kept for the background-check retention (7 to 365 days, 180 unless an administrator changed it), then deleted. It stays off when you
         sign in again. To remove Sovrel from your EVE account entirely, use CCP's third-party applications page.
       </p>
 
-      {disclose !== null && <Disclosure link characterName={disclose || undefined} onClose={() => setDisclose(null)} />}
+      {adding && <Disclosure link onClose={() => setAdding(false)} />}
       {grant && <Disclosure link={false} grant={grant} onClose={() => setGrant(null)} />}
     </div>
   );
+}
+
+/**
+ * Signing in again with a character asks EVE for everything it shared before, so nothing has to be
+ * shared twice. Not after it changed owner: that is a new pilot's choice.
+ */
+function reconnect(c: CharacterInfo, categories: ScopeCategory[]): Record<string, string | number> {
+  const shared = categories.filter((cat) => !cat.required && switchState(c, cat) === "on").map((cat) => cat.key);
+  if (c.token_status === "owner_changed" || shared.length === 0) return { link: 1 };
+  return { grant: shared.join(","), character: c.character_id };
 }
 
 type SwitchState = "on" | "off" | "missing";

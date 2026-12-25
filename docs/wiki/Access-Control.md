@@ -80,12 +80,13 @@ access: a page a pilot may not open doesn't show, wherever it's placed.
 5. Save. Copy the client id and, for a confidential client, the secret. The secret is shown
    once. Rotating it replaces the old one immediately and signs pilots out of that app,
    unless you tick **Keep current sign-ins**.
-6. Pilots see a consent screen the first time, and again if the app asks for more. They can
-   revoke an app on **Connected Services**.
+6. Pilots go straight to the app: your access rule decides who gets in, and nobody is asked again
+   when the app wants more. A pilot can turn an app off on **Connected Services**. It then stays
+   off until they open the app and allow it on the screen Sovrel shows.
 7. Optional, confidential clients only: tick **ESI token loan** categories. The app can then
    borrow short-lived EVE access for pilots' characters (`POST /ext/v1/esi-token` with its
-   client id and secret), limited to those categories, to what each pilot agreed to on the
-   consent screen, and to what each character shares. Pilots see which apps borrowed what on
+   client id and secret), limited to those categories and to what each character
+   shares, for pilots who signed in to the app and haven't turned it off. Pilots see which apps borrowed what on
    **Connected Services**. See [Borrow EVE access](Connecting-Apps.md#borrow-eve-access).
 
 8. Optional, apps with the `groups` scope: press **Set up** next to **Live updates** on the app's

@@ -123,7 +123,7 @@ CCP 拒绝了登录码。通常是 `EVE_CLIENT_ID` 或 `EVE_CLIENT_SECRET` 错�
 
 ### `Sign-in from this address only accepts publicData`
 有人打开了一个旧的登录链接，它直接请求邮件、钱包、资产或合同。请使用 Sovrel 首页上的按钮登录（或 **Link Alt Character**）：
-它会显示将分享什么，并先记录飞行员的同意。
+它们只分享页面上写明的内容，并记录飞行员的同意。
 
 ### EVE 的登录页面说权限范围无效
 EVE 应用不允许 Sovrel 请求的某个权限范围。打开**系统管理 → 组织 → What Sovrel asks pilots for**，选择
@@ -131,7 +131,7 @@ EVE 应用不允许 Sovrel 请求的某个权限范围。打开**系统管理 �
 （或取消勾选你不需要的类别）。
 
 ### `What Sovrel asks for has changed; please review it again and continue`
-说明界面打开期间 `CONSENT_POLICY_VERSION` 发生了变化。关闭它，重新登录。
+页面打开期间 `CONSENT_POLICY_VERSION` 发生了变化。刷新页面后再试一次。
 
 ---
 

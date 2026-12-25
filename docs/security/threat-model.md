@@ -217,7 +217,10 @@ Other apps authenticate here instead of holding an EVE application. The issuer i
 not the request's Host header. A client with no access rule allows only superadmins. Authorize,
 refresh, and userinfo re-check State, group, and the blacklist; a failed refresh revokes that
 token family. Consent and logout are POSTs with the same origin check as the rest of Sovrel.
-Userinfo accepts a bearer token only. The consent page cannot be framed. Live updates to an app
+Userinfo accepts a bearer token only. The consent page cannot be framed. It is
+shown only for an app the pilot turned off, or on `prompt=consent`: registering an app, with its
+scopes, borrowed categories and access rule, is the admin's decision and is audited, and pilots see
+every app and loan on Connected Services. Live updates to an app
 are off until an admin sets an address with a passkey, cover only pilots who share their groups
 with it, and go only to public `https` addresses, signed with a secret sealed by the vault. See
 [the design note](../design/oidc-provider.md).

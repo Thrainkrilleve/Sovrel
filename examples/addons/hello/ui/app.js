@@ -38,7 +38,7 @@
     $("org").textContent = `${n} members. Your characters: ${org.body.characters.join(", ")}.`;
   }
 
-  // Borrows a Location token for your main ([sovrel] esi_categories), with your agreement.
+  // Borrows a Location token for your main ([sovrel] esi_categories), if it shares Location.
   $("where").addEventListener("click", async () => {
     $("loc").textContent = "…";
     const r = await Sovrel.call("GET", "/where");

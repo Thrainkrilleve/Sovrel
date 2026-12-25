@@ -6,7 +6,6 @@ import { AlertTriangle, CheckCircle2, Loader2, RefreshCw, Unlink } from "lucide-
 import { apiGet, apiSend, errorMessage } from "../lib/api";
 import { useT } from "../i18n";
 import { ListSkeleton } from "../components/Skeleton";
-import { type AddonConsent, laterKey, needsConsent } from "../lib/addonConsents";
 import { useMe } from "../lib/me";
 
 /** Mirrors `StatusResponse` in crates/core-api/src/discord.rs. */
@@ -50,6 +49,17 @@ const ago = (iso: string) => {
   return new Date(iso).toLocaleDateString();
 };
 
+/** Mirrors `Lending` in crates/core-api/src/addons/org.rs. */
+interface AddonLending {
+  slug: string;
+  name: string;
+  categories: { key: string; label: string }[];
+  /** When the pilot turned it off; null while it may borrow. */
+  off_since: string | null;
+  loans_30d: number;
+  characters: string[];
+}
+
 interface ConnectedApp {
   client_id: string;
   name: string;
@@ -63,8 +73,8 @@ interface ConnectedApp {
 }
 
 /**
- * Connected Services: Discord, apps the pilot has allowed to sign in with Sovrel, and add-ons
- * the pilot lends EVE access to.
+ * Connected Services: Discord, apps the pilot signs in to with Sovrel, and add-ons that borrow
+ * EVE access. Each can be turned off here, and stays off.
  */
 /** A stored nickname refusal, or the raw 403 this used to save, in the pilot's language. */
 function nickNote(raw: string, t: ReturnType<typeof useT>["t"]): string {
@@ -100,7 +110,7 @@ export function Services() {
   const { t } = useT();
   const [status, setStatus] = useState<DiscordStatus | null>(null);
   const [apps, setApps] = useState<ConnectedApp[] | null>(null);
-  const [addons, setAddons] = useState<AddonConsent[] | null>(null);
+  const [addons, setAddons] = useState<AddonLending[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [outcome] = useState(() => new URLSearchParams(window.location.search).get("discord"));
@@ -119,7 +129,7 @@ export function Services() {
       setAddons([]);
       return;
     }
-    apiGet<AddonConsent[]>("/api/v1/me/addon-consents")
+    apiGet<AddonLending[]>("/api/v1/me/addon-lending")
       .then(setAddons)
       .catch(() => setAddons([]));
   }, [guest]);
@@ -262,12 +272,12 @@ export function Services() {
       <section className="overflow-hidden rounded-xl border border-line bg-surface">
         <div className="border-b border-line px-5 py-4">
           <h2 className="font-semibold text-slate-100">Apps using your Sovrel sign-in</h2>
-          <p className="text-xs text-slate-400">Revoking one stops that app from refreshing your sign-in. It does not sign you out of Sovrel.</p>
+          <p className="text-xs text-slate-400">Turning one off ends its access. It stays off until you open the app and allow it again.</p>
         </div>
         <div className="p-5">
           {!apps && !error && <ListSkeleton rows={3} />}
           {apps && apps.length === 0 && (
-            <p className="text-sm text-slate-400">You haven't allowed any apps yet. When you sign in to another tool with Sovrel, it shows up here.</p>
+            <p className="text-sm text-slate-400">No apps yet. When you sign in to another tool with Sovrel, it shows up here.</p>
           )}
           <ul className="space-y-3">
             {apps?.map((app) => (
@@ -290,13 +300,13 @@ export function Services() {
                 <button
                   disabled={busy}
                   onClick={() => {
-                    if (window.confirm(`Revoke ${app.name}? It will have to ask you again next time.`)) {
+                    if (window.confirm(`Turn off ${app.name}? It loses access now and has to ask you the next time you open it.`)) {
                       void act(() => apiSend("POST", `/api/v1/services/apps/${encodeURIComponent(app.client_id)}/revoke`));
                     }
                   }}
                   className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs text-crit hover:bg-crit/10"
                 >
-                  <Unlink className="h-3.5 w-3.5" /> Revoke
+                  <Unlink className="h-3.5 w-3.5" /> Turn off
                 </button>
               </li>
             ))}
@@ -308,61 +318,41 @@ export function Services() {
         <section className="overflow-hidden rounded-xl border border-line bg-surface">
           <div className="border-b border-line px-5 py-4">
             <h2 className="font-semibold text-slate-100">Add-ons that borrow EVE access</h2>
-            <p className="text-xs text-slate-400">Add-ons installed in Sovrel that can borrow tokens for your characters, if you allow them.</p>
+            <p className="text-xs text-slate-400">Add-ons your admins installed that can use what your characters share. Turn one off and it stays off.</p>
           </div>
           <ul className="space-y-3 p-5">
             {addons.map((a) => {
-              const asks = needsConsent(a);
-              const allow = () =>
-                void act(async () => {
-                  await apiSend("PUT", `/api/v1/me/addon-consents/${encodeURIComponent(a.slug)}`);
-                  sessionStorage.removeItem(laterKey(a.slug));
-                });
-              const stop = () => {
-                if (window.confirm(`Stop lending to ${a.name}? It can't borrow for your characters from now on.`)) {
-                  void act(() => apiSend("DELETE", `/api/v1/me/addon-consents/${encodeURIComponent(a.slug)}`));
-                }
-              };
+              const off = a.off_since !== null;
+              const set = (on: boolean) => void act(() => apiSend("PUT", `/api/v1/me/addon-lending/${encodeURIComponent(a.slug)}`, { on }));
               return (
                 <li key={a.slug} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line px-3.5 py-3">
                   <div>
                     <div className="font-semibold text-slate-100">{a.name}</div>
-                    {asks && (
-                      <div className="text-xs text-slate-400">
-                        {a.agreed ? "Now asks for" : "Asks for"}: {a.categories.map((c) => c.label).join(", ")}.{" "}
-                        {a.agreed ? "It keeps what you allowed until you allow the rest." : "It can't borrow until you allow it."}
-                      </div>
-                    )}
-                    {a.agreed && (
-                      <div className="text-xs text-slate-400">
-                        May borrow: {a.categories.filter((c) => a.agreed?.includes(c.key)).map((c) => c.label).join(", ")}
-                        {a.agreed_at && <> · since {new Date(a.agreed_at).toLocaleDateString()}</>}.{" "}
-                        {a.loans_30d === 0
-                          ? "Nothing borrowed in the last 30 days."
-                          : `Borrowed ${a.loans_30d} time${a.loans_30d === 1 ? "" : "s"} in 30 days, for ${a.characters.join(", ")}.`}
-                      </div>
-                    )}
+                    <div className="text-xs text-slate-400">
+                      {off ? `Off since ${new Date(a.off_since!).toLocaleDateString()}. Would borrow` : "May borrow"}:{" "}
+                      {a.categories.map((c) => c.label).join(", ")}.{" "}
+                      {a.loans_30d === 0
+                        ? "Nothing borrowed in the last 30 days."
+                        : `Borrowed ${a.loans_30d} time${a.loans_30d === 1 ? "" : "s"} in 30 days, for ${a.characters.join(", ")}.`}
+                    </div>
                   </div>
-                  <div className="flex gap-1">
-                    {asks && (
-                      <button
-                        disabled={busy}
-                        onClick={allow}
-                        className="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-canvas hover:brightness-110"
-                      >
-                        Allow
-                      </button>
-                    )}
-                    {a.agreed && (
-                      <button
-                        disabled={busy}
-                        onClick={stop}
-                        className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs text-crit hover:bg-crit/10"
-                      >
-                        <Unlink className="h-3.5 w-3.5" /> Stop lending
-                      </button>
-                    )}
-                  </div>
+                  {off ? (
+                    <button
+                      disabled={busy}
+                      onClick={() => set(true)}
+                      className="rounded-lg border border-line px-3 py-1.5 text-xs text-slate-200 hover:border-slate-600"
+                    >
+                      Turn on
+                    </button>
+                  ) : (
+                    <button
+                      disabled={busy}
+                      onClick={() => set(false)}
+                      className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs text-crit hover:bg-crit/10"
+                    >
+                      <Unlink className="h-3.5 w-3.5" /> Turn off
+                    </button>
+                  )}
                 </li>
               );
             })}

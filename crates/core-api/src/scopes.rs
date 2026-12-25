@@ -374,6 +374,15 @@ fn categories_for(choice: &ScopeChoice) -> Vec<&'static str> {
         .collect()
 }
 
+/// The categories the organisation asks pilots to share.
+pub fn requested(choice: &ScopeChoice) -> Vec<&'static str> {
+    CATEGORIES
+        .iter()
+        .filter(|c| !c.required && level_of(choice, c.key) == Level::Requested)
+        .map(|c| c.key)
+        .collect()
+}
+
 /// Whether a pilot may grant this category from its section.
 pub fn grantable(choice: &ScopeChoice, key: &str) -> bool {
     category(key).is_some_and(|c| !c.required) && level_of(choice, key) != Level::Off

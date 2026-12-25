@@ -10,7 +10,7 @@
 //! - `GET /api/v1/addons/hello/tranquility` is what the `status` job last read from ESI.
 //! - `GET /api/v1/addons/hello/org` counts Sovrel's members and lists the pilot's characters.
 //! - `GET /api/v1/addons/hello/where` borrows a Location token for the pilot's main and asks
-//!   ESI where it is. The pilot agrees on the consent screen first.
+//!   ESI where it is. Works if the main shares Location.
 //! - Resetting the counts posts a line to the Discord channel an admin set.
 //! - The `status` job runs every 5 minutes and reads EVE's server status from ESI, the one
 //!   host in its `network.hosts`.

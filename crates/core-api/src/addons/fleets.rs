@@ -336,7 +336,7 @@ pub async fn set_pages(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[test]
@@ -401,21 +401,22 @@ mod tests {
         }
     }
 
-    async fn root(db: &PgPool) -> Uuid {
-        if let Some(id) = sqlx::query_scalar("SELECT id FROM org_units WHERE parent_id IS NULL")
-            .fetch_optional(db)
+    /// The top page, made if there is none yet. Tests run at the same time, so another one may
+    /// be making it too.
+    pub(crate) async fn root(db: &PgPool) -> Uuid {
+        sqlx::query(
+            "INSERT INTO org_units (kind, name, slug)
+             SELECT 'coalition', 'Test', 'coalition'
+             WHERE NOT EXISTS (SELECT 1 FROM org_units WHERE parent_id IS NULL)
+             ON CONFLICT DO NOTHING",
+        )
+        .execute(db)
+        .await
+        .unwrap();
+        sqlx::query_scalar("SELECT id FROM org_units WHERE parent_id IS NULL")
+            .fetch_one(db)
             .await
             .unwrap()
-        {
-            return id;
-        }
-        sqlx::query_scalar(
-            "INSERT INTO org_units (kind, name, slug) VALUES ('coalition', 'Test', 'coalition')
-             RETURNING id",
-        )
-        .fetch_one(db)
-        .await
-        .unwrap()
     }
 
     async fn unit(db: &PgPool, kind: &str, parent: Uuid) -> Uuid {

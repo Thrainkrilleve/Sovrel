@@ -11,12 +11,12 @@ info:
   summary: Read what a pilot shares with a connected app.
   description: |
     An app that signs pilots in with Sovrel (OpenID Connect, authorization code with PKCE) reads
-    what each pilot agreed to share, with the access token from that sign-in.
+    what each pilot shares with it, with the access token from that sign-in.
 
     - Send the token as `Authorization: Bearer <token>`. Cookies are never read, and a token in
       the query string is refused.
     - A token lasts 10 minutes. Every call checks it again, along with the app, the pilot's
-      consent and the app's access rules. A pilot who may no longer use the app gets `401`.
+      connection to it and the app's access rules. A pilot who may no longer use the app gets `401`.
     - Everything is read-only and about the signed-in pilot. There are no lists of other pilots.
     - A breaking change gets a new version (`/ext/v2`). New fields can appear in v1: ignore the
       ones you don't know.
@@ -116,8 +116,8 @@ paths:
       operationId: borrowEsiToken
       summary: Borrow a short-lived EVE access token
       description: |
-        For one character of a pilot who agreed, covering only the categories the admin gave the
-        app, the pilot agreed to and the character shares now. Server to server only: the app
+        For one character of a pilot who signed in to the app and hasn't turned it off, covering only
+        the categories the admin gave the app and the character shares now. Server to server only: the app
         signs in with its client id and secret, as HTTP Basic or in the body. Keep the token
         until `expires_in` runs out instead of asking again.
       security:
@@ -171,7 +171,7 @@ paths:
         "404":
           description: |
             `no_token`: nothing to lend for this character. The same answer for every reason
-            (unknown, no consent, not allowed, not shared), so it doesn't tell which characters
+            (unknown, turned off, not allowed, not shared), so it doesn't tell which characters
             exist.
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
         "429": { $ref: "#/components/responses/TooMany" }
@@ -227,7 +227,7 @@ webhooks:
       summary: A pilot's State changed, or whether they may use the app
       description: |
         `data` is the pilot as they are now, not only what changed, so a missed or repeated
-        event does no harm. When `app_access` is false the pilot was revoked, refused or
+        event does no harm. When `app_access` is false the pilot turned the app off, was refused or
         deleted: sign them out. Answer with any 2xx within 10 seconds. Anything else is tried
         again after 1, 2, 4 and so on up to 60 minutes, with the same `webhook-id`.
       security: []

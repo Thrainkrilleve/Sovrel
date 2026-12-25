@@ -158,8 +158,8 @@ ist abgelaufen). Melde dich mit dem Main an und verknüpfe den Twink noch einmal
 ### `Sign-in from this address only accepts publicData`
 Jemand hat einen alten Anmeldelink geöffnet, der direkt Mails, Wallet, Assets oder Verträge
 anfragt. Melde dich mit dem Button auf der Startseite von Sovrel an (oder
-**Link Alt Character**): Er zeigt, was geteilt wird, und hält zuerst die Zustimmung des Piloten
-fest.
+**Link Alt Character**): Beide teilen nur, was auf der Seite steht, und halten die Zustimmung des
+Piloten fest.
 
 ### Die Anmeldeseite von EVE sagt, der Scope sei ungültig
 Die EVE-Anwendung erlaubt einen Scope nicht, den Sovrel anfragt. Öffne **Admin → Organisation →
@@ -168,8 +168,8 @@ füge jeden davon der Anwendung auf developers.eveonline.com hinzu (oder nimm da
 Kategorien weg, die du nicht willst).
 
 ### `What Sovrel asks for has changed; please review it again and continue`
-`CONSENT_POLICY_VERSION` hat sich geändert, während der Hinweisbildschirm offen war. Schließ ihn
-und melde dich neu an.
+`CONSENT_POLICY_VERSION` hat sich geändert, während die Seite offen war. Lade sie neu
+und versuch es noch einmal.
 
 ---
 

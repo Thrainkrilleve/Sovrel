@@ -14,9 +14,10 @@ covered in more depth in [Operations](Operations.md).
 
 1. Open your organisation's Sovrel and choose **Sign in with EVE Online**. There's no separate
    password, and Sovrel never sees your EVE password.
-2. Read the page that explains what Sovrel will ask EVE for, then sign in on EVE's site.
-3. To add an alt, use **+ Link Alt Character** on **Characters & Tokens** and sign in with that
-   character.
+2. Sign in on EVE's site. This shares only your characters and corporation roles; the text under the
+   button says so and links the privacy policy.
+3. To add an alt, use **+ Link Alt Character** on **Characters & Tokens**. **Add and share** also
+   shares the listed categories in the same EVE sign-in; **Just add** doesn't.
 4. To pick which character is your main, use **Make main** on **Characters & Tokens**. Your main's name
    is the one leaders see, and the one Discord shows.
 
@@ -28,6 +29,8 @@ Your home screen shows your main, your alts and whether everything is synced.
 
 Every character has its own switches on **Characters & Tokens**: skills, wallet, assets, mail and so on.
 
+- What you share stays shared until you turn it off. You aren't asked again after an update, or when
+  your admins connect another app or add-on.
 - Turning one off stops new collection. Sovrel deletes the data it stored for that category straight away, and leaders no longer see it. Findings already made are kept for the background-check retention (7 to 365 days, 180 by default), then deleted. If you have an application you have not withdrawn, a copy of what was stored is kept for that same period.
 - Leaders can see that something is switched off, but never the data.
 - A page that needs a category you don't share asks for it the first time you open it.
@@ -53,9 +56,9 @@ meet their rules. A group can come with a Discord role.
 
 - **Link Discord** on **Connected Services** links your Discord account and adds you to the server. Your
   roles follow your State and groups, and your nickname is set to your main's name.
-- Tools that sign in with Sovrel open from the **Apps** section of the menu. The first time, you
-  see what the tool asks for. **Connected Services** lists every tool and add-on you've allowed,
-  and what EVE access each borrowed. **Revoke** or **Stop lending** cuts one off at once.
+- Tools that sign in with Sovrel open from the **Apps** section of the menu. **Connected
+  Services** lists the tools you've signed in to and the add-ons that can borrow EVE access, and
+  what each borrowed. **Turn off** cuts one off at once, and it stays off until you allow it again.
 
 ### Apply to a corporation
 
