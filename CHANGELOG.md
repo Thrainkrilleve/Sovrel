@@ -13,7 +13,7 @@ Install it by naming it; the normal install commands stay on the newest release.
 
 - **Live updates for connected apps.** An admin can give an app a webhook address, and Sovrel tells
   it within about a minute when a pilot's State or groups change or they lose access, so it doesn't
-  have to keep asking. Posts are signed. Each pilot agrees on the app's consent screen first.
+  have to keep asking. Posts are signed. They cover pilots who share their groups with the app.
 - **Two more add-ons.** *Fleet Activity* is a leaderboard of fleets by pilot and corporation, with
   an optional weekly summary on Discord. *Structure Fuel* shows every structure's fuel and timers on
   one page and alerts Discord at the hours you choose.

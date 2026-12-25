@@ -63,7 +63,7 @@
    见[借用 EVE 访问权限](Connecting-Apps.md#borrow-eve-access)。
 
 8. 可选，适用于有 `groups` 权限范围的应用：在应用卡片上按 **Live updates** 旁边的 **Set up**，输入其 webhook 地址。之后当飞行员的 State 或群组变化、
-   或失去访问权限时，Sovrel 会通知该应用。此操作需要你的通行密钥，并会显示一次供应用使用的签名密钥。飞行员在下次登录该应用时在同意界面上确认。
+   或失去访问权限时，Sovrel 会通知该应用。此操作需要你的通行密钥，并会显示一次供应用使用的签名密钥。不会再次询问飞行员。
    **Send a test** 用来检查地址，卡片会显示最近一次送达或出错原因。参见[有变化时收到通知](Connecting-Apps.md#get-told-when-something-changes)。
 
 **示例：Wormies**（虫洞星图工具，位于 `https://map.example.com`）：一个机密客户端，重定向地址为 `https://map.example.com/auth/allianceauth/callback`，

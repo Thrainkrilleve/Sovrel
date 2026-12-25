@@ -1332,9 +1332,9 @@ async fn read_api_unknown_paths_are_json_404() {
     assert_eq!(res.status(), StatusCode::METHOD_NOT_ALLOWED);
 }
 
-/// Turning on live updates asks each pilot again before the app hears anything about them.
+/// Live updates carry what the `groups` scope does, so turning them on asks nobody again.
 #[tokio::test]
-async fn live_updates_need_the_pilots_consent() {
+async fn live_updates_ask_nobody_again() {
     let Some((db, _lock, _vault)) = connect().await else {
         eprintln!("DATABASE_URL not set; skipping");
         return;
@@ -1384,20 +1384,12 @@ async fn live_updates_need_the_pilots_consent() {
             }
         }
     };
-    let agreed = || {
+    let told = || {
         let db = db.clone();
-        async move {
-            sqlx::query_scalar::<_, bool>(
-                "SELECT live_updates FROM oidc_grants WHERE client_id = $1",
-            )
-            .bind(id)
-            .fetch_one(&db)
-            .await
-            .unwrap()
-        }
+        async move { protocol::list_grants(&db, admin).await.unwrap()[0].live_updates }
     };
     obtain_code(&db, admin, &public, scope).await;
-    assert!(!asks(scope).await && !agreed().await);
+    assert!(!asks(scope).await && !told().await);
 
     sqlx::query(
         "INSERT INTO oidc_webhooks (client_id, url, ciphertext, nonce, key_version)
@@ -1407,12 +1399,8 @@ async fn live_updates_need_the_pilots_consent() {
     .execute(&db)
     .await
     .unwrap();
-    assert!(asks(scope).await, "the pilot is asked again");
-    assert!(!asks("openid").await, "nothing to agree to without groups");
-    assert!(!agreed().await);
-    obtain_code(&db, admin, &public, scope).await;
-    assert!(agreed().await && !asks(scope).await);
-    assert!(protocol::list_grants(&db, admin).await.unwrap()[0].live_updates);
+    assert!(!asks(scope).await);
+    assert!(told().await, "shown on Connected Services");
 
     sqlx::query("DELETE FROM oidc_clients WHERE id = $1")
         .bind(id)

@@ -88,11 +88,11 @@ Built in `oidc/webhooks.rs`. An app with the `groups` scope can have one webhook
 app receives them is in [Connecting apps](../wiki/Connecting-Apps.md#get-told-when-something-changes).
 
 - **Off by default.** An admin with `admin.oidc.manage` sets the address, with a passkey step-up.
-- **The pilot agrees.** Live updates tell the app something while the pilot isn't using it, which
-  signing in doesn't. So the consent screen has its own line, and pilots who allowed the app
-  earlier are asked again. `oidc_grants.live_updates` records it. Nothing is sent before.
+- **Nobody is asked again.** Live updates carry only what the `groups` scope already gives the app,
+  so they cover every pilot who shares it. Connected Services says the app is told, and revoking
+  the app there stops it.
 - **Compared, not hooked.** State and groups change in many places (sync, admins, smart groups,
-  merges, emergency stop). Every 30 seconds a job compares each agreed account with what the app
+  merges, emergency stop). Every 30 seconds a job compares each of those accounts with what the app
   was last told (`oidc_webhook_seen`), so no change can be missed by forgetting a hook, and an app
   that was down gets the current state, not a backlog.
 - **The current state, never a difference.** A lost or repeated event can't leave the app wrong.

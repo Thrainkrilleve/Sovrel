@@ -463,11 +463,10 @@ function LiveUpdates({ client, onChanged }: { client: Client; onChanged: () => v
         >
           <p>
             Sovrel posts to the app when a pilot&apos;s State or groups change, or when they lose access to it, so the
-            app doesn&apos;t have to keep asking. Only for pilots who agree: each one sees it on the consent screen the
-            next time they sign in to the app.
+            app doesn&apos;t have to keep asking. It covers everyone who signs in to the app and shares their groups with it.
           </p>
           {!groups && (
-            <p className="text-warn">Give the app the groups scope first; that&apos;s what a pilot agrees to share.</p>
+            <p className="text-warn">Give the app the groups scope first; that&apos;s what live updates carry.</p>
           )}
           <label className="block">
             Webhook address of the app. A public https address.

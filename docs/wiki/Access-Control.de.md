@@ -90,9 +90,8 @@ Zugriff: Eine Seite, die ein Pilot nicht öffnen darf, erscheint nicht, wo immer
 8. Optional, Apps mit dem Scope `groups`: Drücke auf der Karte der App neben **Live updates** auf
    **Set up** und trage ihre Webhook-Adresse ein. Sovrel sagt der App dann, wenn sich State oder
    Gruppen eines Piloten ändern oder er den Zugang verliert. Dafür brauchst du deinen Passkey, und ein
-   Signaturgeheimnis für die App wird einmal angezeigt. Piloten stimmen auf dem
-   Einwilligungsbildschirm zu, wenn sie sich das nächste Mal bei der App anmelden. **Send a test**
-   prüft die Adresse, und die Karte zeigt die letzte Zustellung oder was schiefging. Siehe
+   Signaturgeheimnis für die App wird einmal angezeigt. Piloten werden nicht
+   erneut gefragt. **Send a test** prüft die Adresse, und die Karte zeigt die letzte Zustellung oder was schiefging. Siehe
    [Bei Änderungen benachrichtigt werden](Connecting-Apps.md#get-told-when-something-changes).
 
 **Beispiel Wormies** (der Wurmloch-Mapper unter `https://map.example.com`): ein vertraulicher

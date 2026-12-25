@@ -3,7 +3,7 @@
 
 -- Live updates for connected apps: a signed POST when a pilot's State, groups or access to the
 -- app changes (docs/design/read-api.md). Off unless an admin sets an address for the app, and
--- only for pilots who agreed to it on the app's consent screen.
+-- only about pilots who share their groups with it.
 
 CREATE TABLE oidc_webhooks (
     client_id      UUID PRIMARY KEY REFERENCES oidc_clients(id) ON DELETE CASCADE,
@@ -38,6 +38,3 @@ CREATE TABLE oidc_webhook_seen (
     groups_sent_at  TIMESTAMPTZ,
     PRIMARY KEY (client_id, account_id)
 );
-
--- The pilot agreed that the app hears about changes between sign-ins.
-ALTER TABLE oidc_grants ADD COLUMN live_updates BOOLEAN NOT NULL DEFAULT FALSE;

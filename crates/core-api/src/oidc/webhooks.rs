@@ -5,8 +5,8 @@
 //! the app changes, so an app (or a chat-server bridge) doesn't have to ask again and again.
 //! The app's side is in `docs/wiki/Connecting-Apps.md`, the choices in `docs/design/read-api.md`.
 //!
-//! - **Opt-in twice.** An admin sets an address on the app, and each pilot agrees on its consent
-//!   screen (`oidc_grants.live_updates`). It carries nothing the `groups` scope doesn't.
+//! - **Off until an admin sets an address on the app,** and only about pilots who share the
+//!   `groups` scope with it. It carries nothing that scope doesn't, so nobody is asked again.
 //! - **Fail closed.** An account the app's access rules refuse is sent as `app_access: false`,
 //!   with no State and no groups. So is one that revoked the app or was deleted.
 //! - **The difference, not a queue.** Every [`TICK`] Sovrel compares each account with what the
@@ -72,8 +72,8 @@ pub fn admin_router(state: &AppState) -> Router<AppState> {
 #[derive(sqlx::FromRow, Debug, Clone)]
 struct Row {
     account_id: Uuid,
-    /// The pilot's grant is there, includes `groups`, and agrees to live updates.
-    agreed: bool,
+    /// The pilot's grant is there, includes `groups`.
+    shares: bool,
     active: bool,
     blacklisted: bool,
     superadmin: bool,
@@ -84,7 +84,7 @@ struct Row {
     seen_access: Option<bool>,
     seen_state: Option<String>,
     seen_groups: Option<Vec<String>>,
-    /// When the app was last told the State, or the pilot agreed. Part of the message id.
+    /// When the app was last told the State, or the pilot allowed it. Part of the message id.
     state_since: DateTime<Utc>,
     /// The same for the groups.
     groups_since: DateTime<Utc>,
@@ -113,9 +113,9 @@ impl Kind {
 }
 
 /// What the app may know about the account now. Nothing but "no access" unless the pilot
-/// agreed and the app's rules let them in.
+/// shares their groups with it and the app's rules let them in.
 fn view(r: &Row) -> View {
-    let app_access = r.agreed
+    let app_access = r.shares
         && model::access_allowed(
             r.active,
             r.blacklisted,
@@ -362,17 +362,17 @@ pub fn spawn(state: AppState) {
     });
 }
 
-/// Every account the app hears about: those who agreed, and those it was told about before.
+/// Every account the app hears about: those who share their groups with it, and those it was told about before.
 async fn rows(db: &PgPool, client: Uuid) -> Result<Vec<Row>, sqlx::Error> {
     sqlx::query_as(concat!(
         "WITH who AS (
              SELECT account_id FROM oidc_grants
-             WHERE client_id = $1 AND live_updates AND 'groups' = ANY(scopes)
+             WHERE client_id = $1 AND 'groups' = ANY(scopes)
              UNION
              SELECT account_id FROM oidc_webhook_seen WHERE client_id = $1
          )
          SELECT who.account_id,
-                COALESCE(g.live_updates AND 'groups' = ANY(g.scopes), FALSE) AS agreed,
+                COALESCE('groups' = ANY(g.scopes), FALSE) AS shares,
                 COALESCE(a.is_active, FALSE) AS active,
                 a.blacklisted_at IS NOT NULL AS blacklisted,
                 COALESCE(a.is_superadmin, FALSE) AS superadmin,
@@ -428,7 +428,7 @@ async fn run(db: &PgPool, vault: &TokenVault, hook: &Hook, dev: bool) -> Result<
     // Accounts the app has been told the end of.
     let done: Vec<Uuid> = todo
         .iter()
-        .filter(|r| !r.agreed && due(r, &view(r)).is_empty())
+        .filter(|r| !r.shares && due(r, &view(r)).is_empty())
         .map(|r| r.account_id)
         .collect();
     if !done.is_empty() {
@@ -573,7 +573,7 @@ pub(super) struct WebhookOut {
     last_ok_at: Option<DateTime<Utc>>,
     last_error: Option<String>,
     last_error_at: Option<DateTime<Utc>>,
-    /// Pilots who agreed to live updates for this app.
+    /// Pilots who share their groups with this app.
     pilots: i64,
 }
 
@@ -581,7 +581,7 @@ pub(super) async fn list(db: &PgPool) -> Result<Vec<WebhookOut>, sqlx::Error> {
     sqlx::query_as(
         "SELECT w.client_id, w.url, w.enabled, w.last_ok_at, w.last_error, w.last_error_at,
                 (SELECT COUNT(*) FROM oidc_grants g WHERE g.client_id = w.client_id
-                   AND g.live_updates AND 'groups' = ANY(g.scopes)) AS pilots
+                   AND 'groups' = ANY(g.scopes)) AS pilots
          FROM oidc_webhooks w",
     )
     .fetch_all(db)
@@ -777,7 +777,7 @@ mod tests {
     fn row() -> Row {
         Row {
             account_id: Uuid::from_u128(1),
-            agreed: true,
+            shares: true,
             active: true,
             blacklisted: false,
             superadmin: false,
@@ -830,7 +830,7 @@ mod tests {
         let open = view(&row());
         assert!(open.app_access && open.state.is_some() && !open.groups.is_empty());
         let closed: [fn(&mut Row); 5] = [
-            |r| r.agreed = false,
+            |r| r.shares = false,
             |r| r.active = false,
             |r| r.blacklisted = true,
             |r| r.matches_rule = false,
@@ -1050,15 +1050,15 @@ mod tests {
             .execute(&db)
             .await
             .unwrap();
-        // `silent` uses the app but never agreed to live updates.
-        for (a, live) in [(pilot, true), (silent, false)] {
+        // `silent` uses the app without sharing groups.
+        for (a, scopes) in [(pilot, "{groups,openid}"), (silent, "{openid}")] {
             sqlx::query(
-                "INSERT INTO oidc_grants (account_id, client_id, scopes, live_updates)
-                 VALUES ($1, $2, '{groups,openid}', $3)",
+                "INSERT INTO oidc_grants (account_id, client_id, scopes)
+                 VALUES ($1, $2, $3::text[])",
             )
             .bind(a)
             .bind(client)
-            .bind(live)
+            .bind(scopes)
             .execute(&db)
             .await
             .unwrap();
@@ -1079,7 +1079,7 @@ mod tests {
         .await
         .unwrap();
 
-        // Catching up: both messages for the pilot who agreed, none for the other.
+        // Catching up: both messages for the pilot who shares groups, none for the other.
         sweep(&db, &vault, client).await;
         let first = app.take(&secret);
         assert_eq!(first.len(), 2);

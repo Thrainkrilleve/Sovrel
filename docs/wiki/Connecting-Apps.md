@@ -221,8 +221,8 @@ The same routes as an OpenAPI 3.1 file, for generating a client:
 Instead of asking again and again, an app can have Sovrel tell it when a pilot's State or groups
 change. An admin sets this up on the app's card (**Live updates** on Admin → OIDC Clients): the
 address to post to, which has to be a public `https` one, and a signing secret, shown once. The app
-needs the `groups` scope, and each pilot agrees on the consent screen the next time they sign in to
-the app. Until then nothing is sent about them.
+needs the `groups` scope. Updates cover every pilot who signs in to the app with it, and nobody is
+asked again.
 
 ```json
 {
