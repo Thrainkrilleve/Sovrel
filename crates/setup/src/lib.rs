@@ -124,6 +124,24 @@ pub fn check_site_text(key: &str, value: &str) -> Result<String, String> {
     Ok(v.to_string())
 }
 
+/// What each HTTPS answer means, shown above the question. `none` is left out where the address
+/// is already a public one.
+pub fn https_note(with_none: bool) -> String {
+    let mut s = String::from(
+        "How will pilots reach this server over HTTPS?\n\n\
+         \x20 tunnel  Cloudflare Tunnel. No ports to open. Your domain has to be on Cloudflare.\n\
+         \x20 caddy   Sovrel runs the Caddy web server for you, which gets a free certificate.\n\
+         \x20         Your domain has to point at this server, with ports 80 and 443 open.\n\
+         \x20 proxy   You already run a web server or proxy that does HTTPS, such as nginx or\n\
+         \x20         Traefik. You point it at Sovrel yourself.\n",
+    );
+    if with_none {
+        s.push_str("  none    No HTTPS. Only for trying Sovrel on this computer.\n");
+    }
+    s.push_str("\nNot sure? Take tunnel if your domain is on Cloudflare, otherwise caddy.");
+    s
+}
+
 /// The questions, in order. The address comes first: the EVE application's callback is made
 /// from it, and so is the HTTPS default. The tunnel question depends on the HTTPS answer. So
 /// the list is built from the answers so far.
@@ -161,8 +179,8 @@ pub fn questions(public_url: Option<&str>, https: Option<Https>) -> Vec<Question
         },
         Question {
             key: HTTPS,
-            prompt: "HTTPS: tunnel (Cloudflare Tunnel), caddy (built-in Caddy), proxy (your own), none (this PC only)",
-            note: None,
+            prompt: "Type tunnel, caddy, proxy or none",
+            note: Some(https_note(true)),
             default: Some(Https::default_for(url).as_str().into()),
             optional: false,
             secret: false,
@@ -909,6 +927,14 @@ mod tests {
         assert_eq!(q[1].key, EVE_CLIENT_ID);
         let note = q[1].note.as_deref().unwrap();
         assert!(note.contains("\n  https://auth.example.com/sso/callback\n"));
+        // Every HTTPS answer is explained above the question.
+        let note = q[3].note.as_deref().unwrap();
+        for word in ["tunnel", "caddy", "proxy", "none"] {
+            assert!(Https::parse(word).is_ok());
+            assert!(note.contains(&format!("\n  {word} ")), "{word}: {note}");
+        }
+        assert!(!https_note(false).contains("  none "));
+        assert!(note.lines().all(|l| l.len() <= 88), "{note}");
         // A refused answer stops with the reason; a given one isn't asked.
         let mut a = Answers::default();
         let mut s = Script(vec!["costs $5"], vec![]);
