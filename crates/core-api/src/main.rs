@@ -19,6 +19,7 @@ mod contacts;
 mod corp_wallet;
 mod discord;
 mod doctrines;
+mod drain;
 mod emergency;
 mod first_setup;
 mod fitsim;

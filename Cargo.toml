@@ -31,6 +31,7 @@ chrono = { version = "0.4", features = ["serde"] }
 csv = "1"
 hex = "0.4"
 hmac = "0.13"
+http-body = "1"
 httpdate = "1"
 # rust_crypto: pure-Rust backend. Without a backend feature, jsonwebtoken 12 panics on first decode.
 jsonwebtoken = { version = "12", features = ["rust_crypto"] }
