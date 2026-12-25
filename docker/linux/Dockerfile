@@ -26,7 +26,7 @@ COPY web/ ./
 RUN npm run build
 
 # 2. The two programs, on the bookworm builder the Sovrel image uses.
-FROM rust:1.100-slim-bookworm@sha256:e7e97f5b70b6b2ddad4aa07a235d2cf56863618ea254483aebf9e93fbac6f3bc AS server
+FROM rust:1.100-slim-bookworm@sha256:47145dcd375f5f2a29b245a79009b5a341c6001cf42e9bff5f5e5ab9f4abf16a AS server
 ARG TARGETPLATFORM
 # cargo-auditable writes the crate list into the binary (a `.dep-v0` section), so image scanners
 # (Trivy, Syft, Grype) can match the shipped Rust crates against advisories. Pinned version,
