@@ -84,4 +84,4 @@ tokio = { workspace = true, features = ["test-util"] }
 webauthn-authenticator-rs = { version = "0.6", features = ["softpasskey"] }
 # Builds the misbehaving WebAssembly the add-on runtime's tests run (addons/runtime.rs). The
 # version Wasmtime already uses, so nothing new is built.
-wasm-encoder = "0.263"
+wasm-encoder = "0.264"
