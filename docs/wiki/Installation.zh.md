@@ -164,7 +164,7 @@ Sovrel 使用明文 HTTP，Compose 只在 `127.0.0.1` 上发布它。必须由�
 
 1. 在 <https://dash.cloudflare.com/profile/api-tokens> 创建一个 Cloudflare API 令牌（**Create Token → Create Custom Token**），
    授予以下三项权限，并把 **Zone Resources** 限制为 Sovrel 要使用的域名：
-    - Account › **Cloudflare Tunnel** › Edit
+    - Account › **Cloudflare Tunnel** › Edit（也叫 **Cloudflare One Connector: cloudflared** › Write）
     - Zone › **DNS** › Edit
     - Zone › **Zone** › Read
 2. 创建本地管理员账户：`docker compose exec sovrel core-api admin init`。

@@ -445,7 +445,7 @@ const PAGE: &str = r#"<!DOCTYPE html>
         <option value="none">This host only, no HTTPS</option>
       </select>
       <div id="tunnel" class="hidden">
-        <label>Cloudflare API token <small>Setup creates the tunnel and DNS record. Account: Cloudflare Tunnel Edit; Zone: DNS Edit, Zone Read.</small></label>
+        <label>Cloudflare API token <small>Setup creates the tunnel and DNS record. Account: Cloudflare Tunnel Edit, also called Cloudflare One Connector: cloudflared Write; Zone: DNS Edit, Zone Read.</small></label>
         <input id="cloudflare_api_token" type="password" autocomplete="off">
         <label>Or a connector token from the Cloudflare dashboard</label>
         <input id="tunnel_token" type="password" autocomplete="off">

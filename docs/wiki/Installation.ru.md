@@ -189,7 +189,7 @@ DNS-запись. Пока туннеля нет, EVE не может верну
 1. Создай API-токен Cloudflare на <https://dash.cloudflare.com/profile/api-tokens>
    (**Create Token → Create Custom Token**) с этими тремя разрешениями и ограничь
    **Zone Resources** доменом, который будет использовать Sovrel:
-    - Account › **Cloudflare Tunnel** › Edit
+    - Account › **Cloudflare Tunnel** › Edit (также называется **Cloudflare One Connector: cloudflared** › Write)
     - Zone › **DNS** › Edit
     - Zone › **Zone** › Read
 2. Создай локальную учётную запись администратора: `docker compose exec sovrel core-api admin init`.

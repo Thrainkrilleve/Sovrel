@@ -26,7 +26,8 @@ Answers (each can also be an environment variable of the same name in capitals):
   --https tunnel|caddy|proxy|none   Cloudflare Tunnel, Caddy with its own certificate, a proxy
                                     you already run (to 127.0.0.1:PORT), or this host only
   --cloudflare-api-token TOKEN      tunnel: create the tunnel and DNS record with this API token
-                                    (Account: Cloudflare Tunnel Edit, Zone: DNS Edit, Zone Read)
+                                    (Account: Cloudflare Tunnel Edit, also called Cloudflare One
+                                    Connector: cloudflared Write; Zone: DNS Edit, Zone Read)
   --tunnel-token TOKEN              tunnel: or run a tunnel made on the dashboard, by its token
   --replace-dns                     tunnel: replace a DNS record that already has the hostname
   --site-operator TEXT              who runs this site, for the privacy page (optional)
@@ -634,13 +635,31 @@ pub fn execute(d: Decided, out: &Out) -> Res<Outcome> {
         outcome.save = Some(save(cx.backup_key.as_ref()));
     }
     let token = platform::setup_token();
-    if !token.trim().is_empty() {
+    if !token.trim().is_empty() && setup_link_works(cx.pg_port) {
         outcome.setup_link = Some(sovrel_setup::setup_link(&site.public_url, token.trim()));
     }
     let checks = platform::doctor();
     outcome.doctor_ok = !checks.iter().any(|c| c.0 == super::check::Level::Fail);
     outcome.doctor = checks.iter().map(super::check::line).collect();
     Ok(outcome)
+}
+
+/// Whether the setup link can still make a superadmin. Shown when that can't be read: the
+/// server refuses a used link anyway, and hiding an unused one would lock the operator out.
+fn setup_link_works(pg_port: u16) -> bool {
+    let closed = || -> Res<bool> {
+        let url = super::os::owner_url(pg_port)?;
+        tokio::runtime::Runtime::new()
+            .map_err(|e| e.to_string())?
+            .block_on(async {
+                let db = sqlx::PgPool::connect(&url).await?;
+                let closed = crate::first_setup::closed(&db).await;
+                db.close().await;
+                closed
+            })
+            .map_err(|e| e.to_string())
+    };
+    !closed().unwrap_or(false)
 }
 
 pub fn finish(o: &Outcome, out: &Out) {

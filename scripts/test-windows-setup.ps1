@@ -294,7 +294,11 @@ try {
             (Get-Output { & $curl -sS -o NUL -w '%{http_code} %{redirect_url}' -H 'Host: moved.example.com' http://127.0.0.1/ }) -match '^308 https://moved\.example\.com/'
         }
     }
-    Invoke-Setup 'another way in, on another port' @('--https', 'proxy', '--port', '8090') | Out-Null
+    # As after the superadmin's sign-in: the setup link is used, so setup leaves it out.
+    Invoke-Sql 'sovrel_app' $appPass 'sovrel' "INSERT INTO system_config (key, value) VALUES ('setup.link_spent', '{}')" | Out-Null
+    if ($LASTEXITCODE -ne 0) { Fail 'could not mark the setup link as used' }
+    $changed = Invoke-Setup 'another way in, on another port' @('--https', 'proxy', '--port', '8090')
+    if ($changed -match '/sso/setup\?token=') { Fail 'a used setup link was shown again' }
     if ((Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8090/api/v1/health).StatusCode -ne 200) { Fail 'not on the new port' }
     if (Get-Service SovrelCaddy, SovrelTunnel -ErrorAction SilentlyContinue) { Fail 'the old way in still has its service' }
     if (Get-NetFirewallRule -DisplayName 'Sovrel*' -ErrorAction SilentlyContinue) { Fail 'the firewall still lets Caddy in' }
