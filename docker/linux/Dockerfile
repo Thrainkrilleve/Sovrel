@@ -53,7 +53,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
 
 # 3. age v1.4.0, the official Linux build. The file must match the hash pinned here and its
 #    Sigsum proof must verify against age's published keys (filippo.io/age, SIGSUM.md).
-FROM golang:1.25-bookworm@sha256:3b4a11519ad929d1e1d261a12cff056f0c85b735253d7d861346b9c6f8b36437 AS age
+FROM golang:1.27-bookworm@sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e AS age
 ARG TARGETARCH
 ARG AGE_VERSION=v1.4.0
 ARG AGE_SHA256_AMD64=63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd
