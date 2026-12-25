@@ -1,0 +1,66 @@
+# SPDX-FileCopyrightText: 2026 Thrainkrilleve
+# SPDX-License-Identifier: AGPL-3.0-only
+
+# Scans the newest full release's images every night, as people run them. Trivy's own workflow
+# reads the source tree, so it can't see a package inside an image that was fine when the
+# release was built and has a known hole today.
+name: Image scan
+
+on:
+  schedule:
+    - cron: "20 5 * * *"
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Release to scan, for example v0.7.0. Empty means the newest full release.
+        required: false
+        type: string
+  # Only to try a change to the scan itself. It reports, and fails only when an image can't be
+  # scanned: a pull request can't change images that are already released.
+  pull_request:
+    branches: ["main"]
+    paths:
+      - .github/workflows/image-scan.yml
+      - scripts/scan_release_images.py
+      - .trivyignore.yaml
+      - scripts/install-trivy.sh
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-scan-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  images:
+    name: Released images
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out (SHA-256 repository)
+        env:
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          # actions/checkout creates a SHA-1 repository and cannot fetch this one.
+          git init --quiet --object-format=sha256 .
+          git remote add origin "https://github.com/${REPO}"
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          git -c "http.extraheader=AUTHORIZATION: basic ${auth}" fetch --quiet --depth 1 origin "$SHA"
+          git checkout --quiet --detach FETCH_HEAD
+
+      - name: Install Trivy
+        run: scripts/install-trivy.sh
+
+      - name: Scan the release's images
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ inputs.release }}
+          REPORT_ONLY: ${{ github.event_name == 'pull_request' && '--report-only' || '' }}
+        run: |
+          set -euo pipefail
+          tag=${RELEASE:-$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" -q .tag_name)}
+          python3 scripts/scan_release_images.py "$tag" ${REPORT_ONLY:+"$REPORT_ONLY"}

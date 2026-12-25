@@ -32,9 +32,13 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     cargo auditable build --release --locked -p sovrel-backup \
  && cp target/release/sovrel-backup /sovrel-backup
 
-FROM postgres:18.7-alpine@sha256:160c9d77c84f677c94b26bd4756374f9e5a482a2d225b727776e4d8ad864bf58
+FROM postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
 
-RUN apk add --no-cache age
+# The base image lags Alpine's own fixes, so upgrade first. gosu is the PostgreSQL image's way to
+# start the server as another user; nothing here runs it, and it is built with an old Go.
+RUN apk upgrade --no-cache \
+ && apk add --no-cache age \
+ && rm -f /usr/local/bin/gosu
 
 COPY --from=build /sovrel-backup /usr/local/bin/sovrel-backup
 # backup.sh and restore.sh call the program, for installers and compose files that name them.
