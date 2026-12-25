@@ -185,8 +185,8 @@ See [Add-ons](Add-ons.md#add-ons), or [Writing add-ons](Writing-Add-ons.md) to m
 ### Move from Alliance Auth
 
 **Admin → Import** brings in an export from Alliance Auth: accounts, characters, States, groups
-and their members, group requests, Discord links and smart groups. Data from Alliance Auth's
-other apps doesn't come across yet. See
+and their members, group requests, Discord links and smart groups. Blacklists,
+fleets and PAPs, fittings, SRP and buyback programs come too, if you used those apps. See
 [Moving from Alliance Auth](Alliance-Auth.md).
 
 ### Put it online

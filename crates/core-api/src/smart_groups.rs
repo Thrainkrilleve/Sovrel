@@ -913,10 +913,14 @@ fn reaches(edges: &BTreeMap<Uuid, BTreeSet<Uuid>>, start: Uuid) -> bool {
 // Admin API
 // ---------------------------------------------------------------------------
 
-pub fn router() -> Router<AppState> {
-    Router::new()
-        .route("/admin/groups/{id}/rules", get(get_rules).put(put_rules))
-        .route("/admin/groups/{id}/rules/preview", post(preview))
+pub fn router(state: &AppState) -> Router<AppState> {
+    crate::rbac::require_perm(
+        state,
+        &[admin::PERMISSION],
+        Router::new()
+            .route("/admin/groups/{id}/rules", get(get_rules).put(put_rules))
+            .route("/admin/groups/{id}/rules/preview", post(preview)),
+    )
 }
 
 type RulesRow = (

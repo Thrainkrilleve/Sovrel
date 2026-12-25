@@ -126,13 +126,18 @@ async fn org_default(db: &sqlx::PgPool) -> Result<Option<Layout>, sqlx::Error> {
     Ok(parse(v))
 }
 
-pub fn router() -> Router<AppState> {
-    Router::new()
-        .route("/me/menu", get(mine).put(save_mine).delete(reset_mine))
-        .route(
+pub fn router(state: &AppState) -> Router<AppState> {
+    let gated = crate::rbac::require_perm(
+        state,
+        &[crate::org::PERMISSION],
+        Router::new().route(
             "/admin/org/menu",
             get(admin_get).put(admin_put).delete(admin_reset),
-        )
+        ),
+    );
+    Router::new()
+        .route("/me/menu", get(mine).put(save_mine).delete(reset_mine))
+        .merge(gated)
 }
 
 #[derive(Serialize)]

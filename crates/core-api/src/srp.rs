@@ -736,6 +736,12 @@ async fn mark_paid(
 ) -> Result<Json<Value>, AdminError> {
     session::require_same_origin(&headers, &state.config.public_origin())?;
     let reach = reach_of(&state, &viewer).await?;
+    if reach.approvable.is_empty() {
+        return Err((
+            StatusCode::FORBIDDEN,
+            "You don't approve SRP for any page".into(),
+        ));
+    }
     if input.ids.is_empty() || input.ids.len() > 500 {
         return Err(bad("Pick between 1 and 500 claims"));
     }

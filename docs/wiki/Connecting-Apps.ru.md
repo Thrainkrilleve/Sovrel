@@ -289,6 +289,103 @@ curl -s https://auth.example.com/ext/v1/app-setup \
 
 Сохрани оба значения, а всё остальное читай из discovery.
 
+## Настройка популярных инструментов
+
+Для каждого: админ вручную добавляет приложение в **Администрирование → Клиенты OIDC**
+([шаги](Access-Control.md#oidc-clients-sign-in-with-sovrel)) как **конфиденциальный** клиент со скоупами `openid`, `profile` и
+`groups` и выбирает, кому можно входить.
+
+**У Sovrel нет адресов электронной почты,** и он их не передаёт. Инструмент, которому нужен
+адрес, должен спросить пилота или взять другой claim. Бери `sub`: он никогда не меняется, а
+`name` меняется вместе с мейном.
+
+| Инструмент | Работает с Sovrel |
+|---|---|
+| Discourse | Да |
+| Wiki.js 3 | Да, с `sub` вместо адреса почты |
+| Wiki.js 2 | Нет: его вход через OpenID Connect не использует PKCE, а Sovrel его требует |
+| BookStack | Нет: он принимает только подписи RS256 и требует адрес почты |
+| Wanderer и Pathfinder | Не как вход. Но Sovrel может охранять дверь перед ними |
+
+Настройки взяты из документации и исходного кода инструментов за декабрь 2026 года. Проверь их на
+одном аккаунте, прежде чем объявлять всем.
+
+### Discourse
+
+Redirect URI: `https://forum.example.com/auth/oidc/callback`. В настройках Discourse найди
+`openid_connect`:
+
+| Настройка | Значение |
+|---|---|
+| `openid_connect_enabled` | вкл. |
+| `openid_connect_discovery_document` | `https://auth.example.com/.well-known/openid-configuration` |
+| `openid_connect_client_id`, `openid_connect_client_secret` | из Sovrel |
+| `openid_connect_authorize_scope` | `openid profile groups` |
+| `openid_connect_use_pkce` | вкл. По умолчанию выключено, а без PKCE Sovrel отклонит вход |
+| `openid_connect_groups_claim` | `groups` |
+
+При первом входе Discourse спросит у пилота адрес почты. Чтобы наполнять группу Discourse из
+группы Sovrel, выбери её в настройках членства группы Discourse, когда кто-нибудь из неё уже
+один раз вошёл.
+
+### Wiki.js
+
+Только Wiki.js 3. Добавь стратегию **OIDC / OpenID Connect**. Она показывает свой callback URL
+вида `https://wiki.example.com/_api/auth/<id>/callback`: это и есть redirect URI.
+
+| Настройка | Значение |
+|---|---|
+| Client ID, Client Secret | из Sovrel |
+| Issuer | `https://auth.example.com` |
+| Use Discovery | вкл. |
+| Scopes | `openid profile groups`. По умолчанию запрашивается `email`, который Sovrel отклоняет |
+| Email Claim | `sub` |
+| Require Verified Email | выкл. |
+| Registration | вкл., иначе войдут только пилоты, у которых уже есть аккаунт |
+| Map Groups | вкл., чтобы использовать группы Sovrel |
+| Unassign from groups no longer present in claim | вкл., чтобы пилот, потерявший группу, терял её и здесь |
+
+Сначала создай группы в Wiki.js с именами как у слагов групп в Sovrel. Вики не сможет слать письма
+этим аккаунтам: их «адрес» — это id аккаунта. Не ограничивай эту стратегию определёнными адресами
+почты.
+
+### BookStack
+
+Сейчас BookStack не может входить через Sovrel. Он отклоняет любой ID-токен, подписанный не RS256,
+а Sovrel подписывает ES256. Аккаунты без адреса почты он тоже отклоняет.
+
+### Wanderer и Pathfinder
+
+Оба входят напрямую через EVE и не имеют настройки OpenID Connect, поэтому у каждого остаётся своё
+приложение EVE и свои списки доступа. Зато можно поставить перед ними
+[oauth2-proxy](https://oauth2-proxy.github.io/oauth2-proxy/), и до маппера дойдут только пилоты,
+которых пускает Sovrel. В сам маппер они входят через EVE, как раньше.
+
+Redirect URI: `https://map.example.com/oauth2/callback`. В `oauth2-proxy.cfg`, если маппер на порту
+8000 той же машины:
+
+```ini
+provider = "oidc"
+oidc_issuer_url = "https://auth.example.com"
+client_id = "svc_…"
+client_secret = "svs_…"
+redirect_url = "https://map.example.com/oauth2/callback"
+scope = "openid profile groups"
+code_challenge_method = "S256"
+oidc_email_claim = "sub"
+email_domains = ["*"]
+upstreams = ["http://127.0.0.1:8000/"]
+```
+
+Задай ещё `cookie_secret`: как его создать, написано в документации oauth2-proxy. Сам маппер должен
+быть доступен только через прокси. Другие программы, которые обращаются к API маппера, тоже
+остановятся на прокси, если не исключить эти пути. Sovrel спрашивают снова, только когда
+заканчивается сессия прокси, по умолчанию через неделю: уменьши `cookie_expire`, если ушедший
+пилот должен терять маппер раньше.
+
+Проще с маппером, который сам поддерживает вход через Sovrel или Alliance Auth: см.
+[Приложения, написанные для Alliance Auth](#apps-built-for-alliance-auth).
+
 ## Приложения, написанные для Alliance Auth
 
 Userinfo содержит claims, которые читают приложения в стиле мапперов, написанные для Alliance Auth:

@@ -28,20 +28,24 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-pub fn router() -> Router<AppState> {
-    Router::new()
-        .route("/reporter/rules", get(list_rules).post(create_rule))
-        .route("/reporter/rules/catalog", get(catalog))
-        .route("/reporter/rules/export", get(export_rules))
-        .route("/reporter/rules/import", post(import_rules))
-        .route("/reporter/rules/starter", post(import_starter))
-        .route("/reporter/rules/test", post(test_rule))
-        .route("/reporter/rules/characters", get(search_characters))
-        .route(
-            "/reporter/rules/{id}",
-            get(get_rule).put(update_rule).delete(delete_rule),
-        )
-        .route("/reporter/rules/{id}/enabled", post(set_enabled))
+pub fn router(state: &AppState) -> Router<AppState> {
+    crate::rbac::require_perm(
+        state,
+        &[MANAGE_PERMISSION],
+        Router::new()
+            .route("/reporter/rules", get(list_rules).post(create_rule))
+            .route("/reporter/rules/catalog", get(catalog))
+            .route("/reporter/rules/export", get(export_rules))
+            .route("/reporter/rules/import", post(import_rules))
+            .route("/reporter/rules/starter", post(import_starter))
+            .route("/reporter/rules/test", post(test_rule))
+            .route("/reporter/rules/characters", get(search_characters))
+            .route(
+                "/reporter/rules/{id}",
+                get(get_rule).put(update_rule).delete(delete_rule),
+            )
+            .route("/reporter/rules/{id}/enabled", post(set_enabled)),
+    )
 }
 
 pub(crate) fn authorize(viewer: &CurrentAccount) -> Result<(), admin::AdminError> {

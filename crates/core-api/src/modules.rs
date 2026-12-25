@@ -135,8 +135,12 @@ pub async fn gate(State(state): State<AppState>, request: Request, next: Next) -
     next.run(request).await
 }
 
-pub fn router() -> Router<AppState> {
-    Router::new().route("/admin/org/modules", get(admin_get).put(admin_put))
+pub fn router(state: &AppState) -> Router<AppState> {
+    crate::rbac::require_perm(
+        state,
+        &[crate::org::PERMISSION],
+        Router::new().route("/admin/org/modules", get(admin_get).put(admin_put)),
+    )
 }
 
 #[derive(Serialize)]

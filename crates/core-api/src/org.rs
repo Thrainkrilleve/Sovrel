@@ -56,7 +56,20 @@ const MAX_ROLES_PER_SWEEP: i64 = 200;
 /// Members listed on a unit page; the full list belongs to the leadership tools (step 5).
 const MAX_MEMBERS_LISTED: i64 = 1000;
 
-pub fn router() -> Router<AppState> {
+pub fn router(state: &AppState) -> Router<AppState> {
+    let gated = crate::rbac::require_perm(
+        state,
+        &[PERMISSION],
+        Router::new()
+            .route("/admin/org", get(admin_overview))
+            .route("/admin/org/root", post(create_root))
+            .route("/admin/org/alliances", post(add_alliance))
+            .route(
+                "/admin/org/units/{id}",
+                put(update_unit).delete(delete_unit),
+            )
+            .route("/admin/org/sync", post(sync_now)),
+    );
     Router::new()
         .route("/org", get(my_org))
         .route("/org/units/{id}", get(unit_detail))
@@ -69,14 +82,7 @@ pub fn router() -> Router<AppState> {
             axum::routing::delete(remove_holding),
         )
         .route("/org/holdings/lookup", get(lookup_holding))
-        .route("/admin/org", get(admin_overview))
-        .route("/admin/org/root", post(create_root))
-        .route("/admin/org/alliances", post(add_alliance))
-        .route(
-            "/admin/org/units/{id}",
-            put(update_unit).delete(delete_unit),
-        )
-        .route("/admin/org/sync", post(sync_now))
+        .merge(gated)
 }
 
 // ---------------------------------------------------------------------------

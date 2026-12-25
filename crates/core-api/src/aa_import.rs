@@ -40,17 +40,20 @@ const MAX_UPLOAD: usize = 64 * 1024 * 1024;
 /// Limit after decompressing, so a small file can't expand without bound.
 const MAX_BODY: u64 = 512 * 1024 * 1024;
 
-pub fn router() -> Router<AppState> {
-    Router::new()
-        .route(
-            "/admin/imports",
-            get(list)
-                .post(upload)
-                .layer(DefaultBodyLimit::max(MAX_UPLOAD)),
-        )
-        .route("/admin/imports/{id}", get(preview))
-        .route("/admin/imports/{id}/apply", post(apply))
-        .route("/admin/imports/{id}/discard", post(discard))
+pub fn router(state: &AppState) -> Router<AppState> {
+    crate::rbac::require_superadmin(
+        state,
+        Router::new()
+            .route(
+                "/admin/imports",
+                get(list)
+                    .post(upload)
+                    .layer(DefaultBodyLimit::max(MAX_UPLOAD)),
+            )
+            .route("/admin/imports/{id}", get(preview))
+            .route("/admin/imports/{id}/apply", post(apply))
+            .route("/admin/imports/{id}/discard", post(discard)),
+    )
 }
 
 // ---------------------------------------------------------------------------

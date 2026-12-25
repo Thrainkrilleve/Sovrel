@@ -41,7 +41,7 @@ database never holds a secret in clear. See [Threat model](threat-model.md#trust
 | Principle | How Sovrel applies it |
 |---|---|
 | Economy of mechanism | One program and one database; the job queue is a PostgreSQL table, not another service. |
-| Fail-safe defaults | API routes refuse unless the handler grants a named permission. Telemetry, Discord and the tunnel are off until an admin turns them on. Unknown OIDC clients allow only superadmins. |
+| Fail-safe defaults | API routes refuse unless a permission layer or the handler grants a named permission. Telemetry, Discord and the tunnel are off until an admin turns them on. Unknown OIDC clients allow only superadmins. |
 | Complete mediation | The session and permissions are checked on every request; OIDC authorize, refresh and userinfo re-check State, group and blacklist each time. |
 | Least privilege | The API connects to PostgreSQL as a role that doesn't own the tables and can't disable the audit trigger. The container runs as a non-root user. The tunnel connector token is removed from the API process's environment at startup. |
 | Separation of privilege | Dangerous admin actions need a fresh second factor (passkey or authenticator code) on top of the session. |
@@ -56,7 +56,7 @@ database never holds a secret in clear. See [Threat model](threat-model.md#trust
 | SQL injection (CWE-89) | SQLx with bound parameters only; no SQL built from strings with user input | Code review; CodeQL |
 | Cross-site scripting (CWE-79) | React escapes output; strict Content-Security-Policy (`script-src 'self'`, no inline script) | CSP unit test in `main.rs`; CodeQL |
 | Cross-site request forgery (CWE-352) | `SameSite=Lax` session cookie plus a same-origin check on every state-changing request | `session::require_same_origin`; [CSRF and abuse](threat-model.md#csrf-and-abuse) |
-| Missing authorization (CWE-862) | Deny-by-default permission checks per handler | CI API scan: every `/api/v1` route must refuse a request without a session |
+| Missing authorization (CWE-862) | Deny-by-default permission layers on the routers, with finer checks in the handlers | `routes/scan.rs`: a member without permissions must be refused by a layer on every route not listed in `routes.rs`; CI API scan: every `/api/v1` route must refuse a request without a session |
 | Broken authentication (CWE-287) | EVE SSO with PKCE, JWT verified against CCP's keys; 256-bit random session tokens stored only as SHA-256; MFA step-up | [Cookies and tokens](threat-model.md#cookies-and-tokens) |
 | Sensitive data exposure (CWE-311, CWE-312) | AES-256-GCM sealing of every stored secret, enforced by a database CHECK constraint | Migration 0004; vault tests |
 | Clickjacking (CWE-1021) | `frame-ancestors 'none'` and `X-Frame-Options: DENY` | CSP unit test |

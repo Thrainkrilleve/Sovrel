@@ -131,19 +131,20 @@ def routes_in(text: str) -> list[tuple[str, list[str]]]:
 def fn_body(path: str, fn: str) -> str:
     for f in module_files(path):
         text = strip_tests(f.read_text(encoding="utf-8"))
-        m = re.search(rf"fn\s+{fn}\s*\(\s*\)\s*->\s*Router", text)
+        m = re.search(rf"fn\s+{fn}\s*\([^)]*\)\s*->\s*Router", text)
         if m:
             start = text.index("{", m.end())
             return text[start : match_close(text, start) + 1]
     raise SystemExit(f"router {path}::{fn} not found")
 
 
+# `module::router()` or `module::router(state)`.
+CALL = r"([\w:]+)::(\w+)\((?:state)?\)"
+
+
 def collect() -> dict[str, set[str]]:
-    main = strip_tests((SRC / "main.rs").read_text(encoding="utf-8"))
-    a = main.index("let api_routes = Router::new()")
-    api_block = main[a : main.index(";", a)]
-    b = main.index("let app = Router::new()")
-    app_block = main[b : main.index(";", b)]
+    api_block = fn_body("main", "api_routes")
+    app_block = fn_body("main", "site_routes")
 
     routes: dict[str, set[str]] = {}
 
@@ -152,13 +153,15 @@ def collect() -> dict[str, set[str]]:
             full = (prefix + path).rstrip("/") or "/"
             routes.setdefault(full, set()).update(methods)
 
-    add("/api/v1", routes_in(api_block))
-    for mod, fn in re.findall(r"\.merge\(\s*([\w:]+)::(\w+)\(\)", api_block):
-        add("/api/v1", routes_in(fn_body(mod, fn)))
-    add("", routes_in(app_block))
-    for mod, fn in re.findall(r"\.merge\(\s*([\w:]+)::(\w+)\(\)", app_block):
-        add("", routes_in(fn_body(mod, fn)))
-    for prefix, mod, fn in re.findall(r"\.nest\(\s*\"([^\"]+)\"\s*,\s*([\w:]+)::(\w+)\(\)", app_block):
+    def add_router(prefix: str, body: str) -> None:
+        add(prefix, routes_in(body))
+        for mod, fn in re.findall(rf"\.merge\(\s*{CALL}", body):
+            if (SRC / f"{mod.split('::')[0]}.rs").exists() or (SRC / mod.split("::")[0]).is_dir():
+                add_router(prefix, fn_body(mod, fn))
+
+    add_router("/api/v1", api_block)
+    add_router("", app_block)
+    for prefix, mod, fn in re.findall(rf"\.nest\(\s*\"([^\"]+)\"\s*,\s*{CALL}", app_block):
         add(prefix, routes_in(fn_body(mod, fn)))
     if len(routes) < 50:
         raise SystemExit(f"only {len(routes)} routes found; the parser no longer matches main.rs")

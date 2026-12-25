@@ -105,8 +105,8 @@ pub fn decide(o: &Options, was: Site, ask: &mut dyn Ask) -> Res<(Site, Change)> 
         None if was.https == Https::None && !secure(&was.public_url) => {
             Https::parse(&ask.ask(&Question {
                 key: HTTPS,
-                prompt: "HTTPS: tunnel (Cloudflare Tunnel), caddy (built-in Caddy), proxy (your own)",
-                note: None,
+                prompt: "Type tunnel, caddy or proxy",
+                note: Some(sovrel_setup::https_note(false)),
                 default: None,
                 optional: false,
                 secret: false,

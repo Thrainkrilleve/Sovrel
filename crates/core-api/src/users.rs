@@ -17,6 +17,7 @@ use crate::{
     admin::{AdminError, Tx, audit, bad, db_error, not_found},
     audit::{self as auditlog, Filter, like_escape},
     client_ip::ClientIp,
+    rbac::{require_perm, require_superadmin},
     session::{self, CurrentAccount},
 };
 use axum::{
@@ -36,22 +37,43 @@ pub const MANAGE: &str = "admin.users.manage";
 const PAGE_SIZE: i64 = 50;
 const HISTORY: i64 = 100;
 
-pub fn router() -> Router<AppState> {
-    Router::new()
-        .route("/admin/users", get(directory))
-        .route("/admin/users/{id}", get(detail))
-        .route("/admin/users/{id}/main", put(admin_set_main))
-        .route("/admin/users/{id}/recheck", post(recheck))
-        .route("/admin/users/{id}/discord-sync", post(discord_sync))
-        .route("/admin/users/{id}/sign-out", post(sign_out))
-        .route("/admin/users/{id}/superadmin", put(set_superadmin))
-        .route("/admin/users/{id}/groups", post(add_group))
-        .route("/admin/users/{id}/groups/{group_id}", delete(remove_group))
-        .route(
+pub fn router(state: &AppState) -> Router<AppState> {
+    let view = require_perm(
+        state,
+        &[VIEW, MANAGE],
+        Router::new()
+            .route("/admin/users", get(directory))
+            .route("/admin/users/{id}", get(detail)),
+    );
+    let manage = require_perm(
+        state,
+        &[MANAGE],
+        Router::new()
+            .route("/admin/users/{id}/main", put(admin_set_main))
+            .route("/admin/users/{id}/recheck", post(recheck))
+            .route("/admin/users/{id}/discord-sync", post(discord_sync))
+            .route("/admin/users/{id}/sign-out", post(sign_out))
+            .route("/admin/users/{id}/groups", post(add_group))
+            .route("/admin/users/{id}/groups/{group_id}", delete(remove_group)),
+    );
+    let state_override = require_perm(
+        state,
+        &[crate::admin::STATE_MEMBERS, crate::admin::PERMISSION],
+        Router::new().route(
             "/admin/users/{id}/state-override",
             put(set_state_override).delete(clear_state_override),
-        )
+        ),
+    );
+    let superadmin = require_superadmin(
+        state,
+        Router::new().route("/admin/users/{id}/superadmin", put(set_superadmin)),
+    );
+    Router::new()
         .route("/characters/{id}/main", put(own_set_main))
+        .merge(view)
+        .merge(manage)
+        .merge(state_override)
+        .merge(superadmin)
 }
 
 fn forbidden() -> AdminError {

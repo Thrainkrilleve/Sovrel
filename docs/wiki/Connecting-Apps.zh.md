@@ -266,6 +266,82 @@ curl -s https://auth.example.com/ext/v1/app-setup \
 
 把两者都保存好，其他一切从发现文档读取。
 
+## 设置常用工具
+
+每个工具都一样：管理员在 **系统管理 → OIDC 客户端** 手动添加应用（[步骤](Access-Control.md#oidc-clients-sign-in-with-sovrel)），选择**机密**客户端，权限范围为 `openid`、`profile` 和 `groups`，并选择谁可以登录。
+
+**Sovrel 没有电子邮件地址**，也不会发送。需要邮件地址的工具只能询问飞行员，或改用其他声明。请用 `sub`：它永远不变，而 `name` 会随主号改变。
+
+| 工具 | 能否与 Sovrel 一起使用 |
+|---|---|
+| Discourse | 可以 |
+| Wiki.js 3 | 可以，用 `sub` 代替邮件地址 |
+| Wiki.js 2 | 不行：它的 OpenID Connect 登录不使用 PKCE，而 Sovrel 要求 PKCE |
+| BookStack | 不行：它只接受 RS256 签名，并且需要邮件地址 |
+| Wanderer 和 Pathfinder | 不能作为登录方式，但 Sovrel 可以在它们前面把门 |
+
+这些设置来自各工具 2026 年 12 月的文档和源代码。公布之前，请先用一个账户试一试。
+
+### Discourse
+
+重定向 URI：`https://forum.example.com/auth/oidc/callback`。在 Discourse 设置中搜索 `openid_connect`：
+
+| 设置 | 值 |
+|---|---|
+| `openid_connect_enabled` | 开 |
+| `openid_connect_discovery_document` | `https://auth.example.com/.well-known/openid-configuration` |
+| `openid_connect_client_id`、`openid_connect_client_secret` | 来自 Sovrel |
+| `openid_connect_authorize_scope` | `openid profile groups` |
+| `openid_connect_use_pkce` | 开。默认关闭，没有它 Sovrel 会拒绝登录 |
+| `openid_connect_groups_claim` | `groups` |
+
+飞行员第一次登录时，Discourse 会询问邮件地址。要用 Sovrel 群组填充 Discourse 群组，请等该群组中有人登录过一次后，在 Discourse 群组的成员设置中选择它。
+
+### Wiki.js
+
+仅限 Wiki.js 3。添加 **OIDC / OpenID Connect** 策略。它会显示回调地址，例如 `https://wiki.example.com/_api/auth/<id>/callback`：这就是重定向 URI。
+
+| 设置 | 值 |
+|---|---|
+| Client ID、Client Secret | 来自 Sovrel |
+| Issuer | `https://auth.example.com` |
+| Use Discovery | 开 |
+| Scopes | `openid profile groups`。默认值会请求 `email`，Sovrel 会拒绝 |
+| Email Claim | `sub` |
+| Require Verified Email | 关 |
+| Registration | 开，否则只有已有账户的飞行员才能进入 |
+| Map Groups | 开，以使用 Sovrel 的群组 |
+| Unassign from groups no longer present in claim | 开，这样失去群组的飞行员在这里也会失去它 |
+
+先在 Wiki.js 中创建群组，名称与 Sovrel 群组的 slug 相同。Wiki 无法给这些账户发邮件，因为它们的“地址”是账户 ID。不要在此策略上只允许某些邮件地址。
+
+### BookStack
+
+BookStack 目前无法通过 Sovrel 登录。它拒绝任何不是用 RS256 签名的 ID 令牌，而 Sovrel 使用 ES256 签名。它也拒绝没有邮件地址的账户。
+
+### Wanderer 和 Pathfinder
+
+两者都直接用 EVE 登录，没有 OpenID Connect 设置，因此各自保留自己的 EVE 应用和访问列表。你可以在前面放一个 [oauth2-proxy](https://oauth2-proxy.github.io/oauth2-proxy/)，这样只有 Sovrel 放行的飞行员才能访问地图工具。之后他们照旧用 EVE 登录地图工具。
+
+重定向 URI：`https://map.example.com/oauth2/callback`。地图工具在同一台机器的 8000 端口时，`oauth2-proxy.cfg` 如下：
+
+```ini
+provider = "oidc"
+oidc_issuer_url = "https://auth.example.com"
+client_id = "svc_…"
+client_secret = "svs_…"
+redirect_url = "https://map.example.com/oauth2/callback"
+scope = "openid profile groups"
+code_challenge_method = "S256"
+oidc_email_claim = "sub"
+email_domains = ["*"]
+upstreams = ["http://127.0.0.1:8000/"]
+```
+
+还要设置 `cookie_secret`，方法见 oauth2-proxy 的文档。地图工具本身只能通过代理访问。调用地图工具 API 的其他程序也会被代理拦下，除非你在代理中排除这些路径。只有代理的会话结束时才会再次询问 Sovrel，默认是一周：如果希望离开的飞行员更早失去访问权限，请把 `cookie_expire` 设得更短。
+
+自身支持通过 Sovrel 或 Alliance Auth 登录的地图工具更简单：见[为 Alliance Auth 编写的应用](#apps-built-for-alliance-auth)。
+
 ## 为 Alliance Auth 编写的应用
 
 Userinfo 带有为 Alliance Auth 编写的星图类应用会读取的声明：主号的 `character_id` 和 `character_name`（需 `profile`），

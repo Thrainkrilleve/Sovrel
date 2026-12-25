@@ -27,7 +27,7 @@ use axum::{
     Json, Router,
     extract::{Path, Query, State},
     http::{HeaderMap, StatusCode},
-    routing::{get, put},
+    routing::{get, post, put},
 };
 use chrono::{NaiveDate, Utc};
 use esi_engine::client::EsiError;
@@ -94,11 +94,16 @@ const LISTED_MAINS_SQL: &str = concat!(
 
 const NOTE_MAX: usize = 500;
 
-pub fn router() -> Router<AppState> {
-    Router::new()
-        .route("/memorials", get(list).post(mark))
-        .route("/memorials/search", get(search))
-        .route("/memorials/{id}", put(edit).delete(undo))
+pub fn router(state: &AppState) -> Router<AppState> {
+    let gated = crate::rbac::require_perm(
+        state,
+        &[PERMISSION],
+        Router::new()
+            .route("/memorials", post(mark))
+            .route("/memorials/search", get(search))
+            .route("/memorials/{id}", put(edit).delete(undo)),
+    );
+    Router::new().route("/memorials", get(list)).merge(gated)
 }
 
 fn require_manage(
@@ -831,7 +836,7 @@ mod tests {
     #[test]
     fn mark_edit_and_undo_call_the_permission_gate() {
         let src = include_str!("memorial.rs");
-        assert!(src.contains(".route(\"/memorials\", get(list).post(mark))"));
+        assert!(src.contains(".route(\"/memorials\", post(mark))"));
         assert!(src.contains(".route(\"/memorials/{id}\", put(edit).delete(undo))"));
         for name in ["async fn mark(", "async fn edit(", "async fn undo("] {
             let start = src.find(name).unwrap_or_else(|| panic!("missing {name}"));

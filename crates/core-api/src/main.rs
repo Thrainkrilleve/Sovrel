@@ -498,72 +498,7 @@ async fn async_main(
         tracing::error!(error = ?e, "OIDC signing keys were not re-sealed");
     }
 
-    let api_routes = Router::new()
-        .route("/health", get(api::health))
-        .route("/source", get(api::source))
-        .route("/admin/health", get(api::admin_health))
-        .route("/me", get(api::me))
-        .route("/me/sessions", get(session::list_mine))
-        .route("/me/sessions/revoke-others", post(session::revoke_others))
-        .route("/me/export", get(api::export_mine))
-        .route("/me/erase", post(api::erase_mine))
-        .route("/universe/names", get(api::universe_names))
-        .route("/universe/types", get(api::universe_types))
-        .route("/showcase", get(api::showcase))
-        .merge(admin::router())
-        .merge(groups::router())
-        .merge(smart_groups::router())
-        .merge(scopes::router())
-        .merge(modules::router())
-        .merge(menu_layout::router())
-        .merge(addons::router())
-        .merge(org::router())
-        .merge(home::router())
-        .merge(pilot::router())
-        .merge(leadership::router())
-        .merge(memorial::router())
-        .merge(users::router())
-        .merge(account_tools::router())
-        .merge(account::router())
-        .merge(account_activity::router())
-        .merge(hr_snapshot::router())
-        .merge(recruitment::router())
-        .merge(aa_import::router())
-        .merge(corp_wallet::router())
-        .merge(structures::router())
-        .merge(timers::router())
-        .merge(fleets::router())
-        .merge(doctrines::router())
-        .merge(srp::router())
-        .merge(buyback::router())
-        .merge(audit::router())
-        .merge(reporter::api::router())
-        .merge(tunnel::router())
-        .merge(emergency::router())
-        .merge(it::router())
-        .merge(backup_status::router())
-        .merge(mfa::router())
-        .merge(local_admin::router())
-        .merge(telemetry::router())
-        .merge(discord::api_router())
-        .merge(oidc::api_router());
-
-    let sign_in_limit =
-        axum::middleware::from_fn_with_state(state.clone(), throttle::limit_sign_in);
-    let app = Router::new()
-        .route("/.well-known/openid-configuration", get(oidc::discovery))
-        .route(
-            "/.well-known/oauth-authorization-server",
-            get(oidc::discovery),
-        )
-        .merge(oidc::public_router())
-        .merge(oidc::read_router())
-        .merge(oidc::limited_router())
-        .merge(addons::pages::ui_router())
-        .nest("/api/v1", api_routes)
-        .nest("/sso", sso::router().layer(sign_in_limit.clone()))
-        .nest("/discord", discord::oauth_router().layer(sign_in_limit))
-        .fallback(serve_spa);
+    let app = site_routes(&state);
     // Modules turned off on Admin → Organisation answer 404.
     let app = app.layer(axum::middleware::from_fn_with_state(
         state.clone(),
@@ -605,6 +540,87 @@ async fn async_main(
     // client_ip can apply the listener's trust.
     listen::serve(bound, app, shutdown).await?;
     Ok(())
+}
+
+/// Everything under `/api/v1`.
+///
+/// A route here is closed to a member without permissions, or listed in `routes.rs` with the
+/// reason it is open. The tests there ask every route, so a new one can't be forgotten.
+fn api_routes(state: &AppState) -> Router<AppState> {
+    let health = rbac::require_perm(
+        state,
+        &[it::VIEW],
+        Router::new().route("/admin/health", get(api::admin_health)),
+    );
+    Router::new()
+        .route("/health", get(api::health))
+        .route("/source", get(api::source))
+        .route("/me", get(api::me))
+        .route("/me/sessions", get(session::list_mine))
+        .route("/me/sessions/revoke-others", post(session::revoke_others))
+        .route("/me/export", get(api::export_mine))
+        .route("/me/erase", post(api::erase_mine))
+        .route("/universe/names", get(api::universe_names))
+        .route("/universe/types", get(api::universe_types))
+        .route("/showcase", get(api::showcase))
+        .merge(admin::router(state))
+        .merge(groups::router())
+        .merge(smart_groups::router(state))
+        .merge(scopes::router(state))
+        .merge(modules::router(state))
+        .merge(menu_layout::router(state))
+        .merge(addons::router(state))
+        .merge(org::router(state))
+        .merge(home::router())
+        .merge(pilot::router())
+        .merge(leadership::router())
+        .merge(memorial::router(state))
+        .merge(users::router(state))
+        .merge(account_tools::router(state))
+        .merge(account::router())
+        .merge(account_activity::router())
+        .merge(hr_snapshot::router())
+        .merge(recruitment::router())
+        .merge(aa_import::router(state))
+        .merge(corp_wallet::router())
+        .merge(structures::router())
+        .merge(timers::router())
+        .merge(fleets::router())
+        .merge(doctrines::router())
+        .merge(srp::router())
+        .merge(buyback::router())
+        .merge(audit::router(state))
+        .merge(reporter::api::router(state))
+        .merge(tunnel::router(state))
+        .merge(emergency::router(state))
+        .merge(it::router(state))
+        .merge(backup_status::router(state))
+        .merge(mfa::router(state))
+        .merge(local_admin::router())
+        .merge(telemetry::router(state))
+        .merge(discord::api_router(state))
+        .merge(oidc::api_router(state))
+        .merge(health)
+}
+
+/// Every route Sovrel serves, before the layers that apply to all of them.
+fn site_routes(state: &AppState) -> Router<AppState> {
+    let sign_in_limit =
+        axum::middleware::from_fn_with_state(state.clone(), throttle::limit_sign_in);
+    Router::new()
+        .route("/.well-known/openid-configuration", get(oidc::discovery))
+        .route(
+            "/.well-known/oauth-authorization-server",
+            get(oidc::discovery),
+        )
+        .merge(oidc::public_router())
+        .merge(oidc::read_router())
+        .merge(oidc::limited_router())
+        .merge(addons::pages::ui_router())
+        .nest("/api/v1", api_routes(state))
+        .nest("/sso", sso::router().layer(sign_in_limit.clone()))
+        .nest("/discord", discord::oauth_router().layer(sign_in_limit))
+        .fallback(serve_spa)
 }
 
 /// Deletes expired sessions hourly so the table doesn't grow without bound.

@@ -503,16 +503,21 @@ pub async fn restricted_categories<'e, E: sqlx::PgExecutor<'e>>(
     .await
 }
 
-pub fn router() -> Router<AppState> {
+pub fn router(state: &AppState) -> Router<AppState> {
+    let gated = crate::rbac::require_perm(
+        state,
+        &[crate::org::PERMISSION],
+        Router::new().route("/admin/org/scopes", get(admin_get).put(admin_put)),
+    );
     Router::new()
         .route("/sign-in/disclosure", get(disclosure))
-        .route("/admin/org/scopes", get(admin_get).put(admin_put))
         .route("/characters/{id}/categories", post(set_categories))
         .route("/characters/{id}/categories/{key}", post(set_category))
         .route(
             "/characters/{id}/categories/{key}/decline",
             post(decline_category),
         )
+        .merge(gated)
 }
 
 // ---------------------------------------------------------------------------
@@ -845,7 +850,10 @@ async fn decline_category(
     .await
     .map_err(db_error)?;
     if owned.is_none() {
-        return Err(bad("That character isn't on your account"));
+        return Err((
+            StatusCode::FORBIDDEN,
+            "That character isn't on your account".into(),
+        ));
     }
     if input.declined {
         sqlx::query(
@@ -1000,7 +1008,10 @@ async fn switch(
     .await
     .map_err(db_error)?;
     let Some(ccp_scopes) = row else {
-        return Err(bad("That character isn't on your account"));
+        return Err((
+            StatusCode::FORBIDDEN,
+            "That character isn't on your account".into(),
+        ));
     };
 
     for cat in cats {

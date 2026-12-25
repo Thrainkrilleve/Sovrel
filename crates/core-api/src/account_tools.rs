@@ -38,24 +38,30 @@ const MERGE_PHRASE: &str = "MERGE";
 /// Typed to delete someone else's account.
 const DELETE_PHRASE: &str = "DELETE";
 
-pub fn router() -> Router<AppState> {
+pub fn router(state: &AppState) -> Router<AppState> {
+    let gated = crate::rbac::require_perm(
+        state,
+        &[crate::users::MANAGE],
+        Router::new()
+            .route(
+                "/admin/users/{id}/characters/{character_id}",
+                delete(admin_remove_character),
+            )
+            .route(
+                "/admin/users/{id}/characters/{character_id}/move",
+                post(move_character),
+            )
+            .route("/admin/users/{id}/merge", post(merge))
+            .route("/admin/users/{id}/delete", post(delete_account))
+            .route(
+                "/admin/users/{id}/suspension",
+                put(suspend).delete(lift_suspension),
+            )
+            .route("/admin/users/{id}/mfa-reset", post(reset_mfa)),
+    );
     Router::new()
-        .route(
-            "/admin/users/{id}/characters/{character_id}",
-            delete(admin_remove_character),
-        )
-        .route(
-            "/admin/users/{id}/characters/{character_id}/move",
-            post(move_character),
-        )
-        .route("/admin/users/{id}/merge", post(merge))
-        .route("/admin/users/{id}/delete", post(delete_account))
-        .route(
-            "/admin/users/{id}/suspension",
-            put(suspend).delete(lift_suspension),
-        )
-        .route("/admin/users/{id}/mfa-reset", post(reset_mfa))
         .route("/characters/{id}", delete(own_remove_character))
+        .merge(gated)
 }
 
 // ---------------------------------------------------------------------------

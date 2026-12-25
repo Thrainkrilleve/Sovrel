@@ -66,12 +66,17 @@ pub fn oauth_router() -> Router<AppState> {
 }
 
 /// Routes under `/api/v1`.
-pub fn api_router() -> Router<AppState> {
+pub fn api_router(state: &AppState) -> Router<AppState> {
+    let gated = crate::rbac::require_perm(
+        state,
+        &[admin::PERMISSION],
+        Router::new().route("/admin/discord", get(admin_overview)),
+    );
     Router::new()
         .route("/discord", get(status))
         .route("/discord/unlink", post(unlink))
         .route("/discord/sync", post(request_sync))
-        .route("/admin/discord", get(admin_overview))
+        .merge(gated)
 }
 
 fn config(state: &AppState) -> Result<&DiscordConfig, AdminError> {
