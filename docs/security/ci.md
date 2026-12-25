@@ -16,7 +16,7 @@ version that commit was. Dependabot's `github-actions` updates keep those pins c
 | Sovrel CI / SPDX headers | pull request and push to `main` | `scripts/check_spdx.py` | a first-party source file has no AGPL header |
 | Sovrel CI / Frontend | pull request and push to `main`. A docs-only diff exits 0 without building | `npm ci`, `npm audit --audit-level=high`, `npm run build` | a high or critical npm advisory, or a type or build error |
 | Sovrel CI / cargo-deny | pull request and push to `main`. A diff that does not touch Rust or `Cargo.lock` exits 0 | `cargo deny check` (`deny.toml`): vulnerabilities, licenses, bans, sources. The 0.22.2 musl binary is checksum-pinned into `CARGO_HOME/bin` | a vulnerability, a disallowed license, or a crate that is not from crates.io |
-| Sovrel CI / Backend | pull request and push to `main`. A docs-only diff exits 0 | Rust 1.100.1 (must be 1.97 or newer), `cargo fmt`, Clippy `-D warnings`, `cargo test` against Postgres 18. Self-hosted uses the compose service `postgres` on the `ci` network. GitHub-hosted starts Postgres with Docker | format, lint, or test failure |
+| Sovrel CI / Backend | pull request and push to `main`. A docs-only diff exits 0 | Rust 1.100.1 (must be 1.98 or newer), `cargo fmt`, Clippy `-D warnings`, `cargo test` against Postgres 18. Self-hosted uses the compose service `postgres` on the `ci` network. GitHub-hosted starts Postgres with Docker | format, lint, or test failure |
 | CodeQL | push to `main`, nightly, and every pull request | Rust and JavaScript/TypeScript, `build-mode: none` | the analysis itself fails |
 | Gitleaks | pull request and push to `main` | open-source gitleaks CLI, checksum-pinned, scans the checked-out tree | a secret finding |
 | Trivy | push to `main`, nightly, and pull requests that touch dependencies or Dockerfiles. Other pull requests exit 0 | `trivy fs` on the repository. No image build | a CRITICAL or HIGH vulnerability that has a fix |
@@ -120,9 +120,9 @@ draft release to publish; `release-latest.yml` then moves `latest` when it's pub
 ### Rust
 
 CI installs Rust 1.100.1, the same toolchain as `docker/ci-runner`, and refuses a
-compiler older than 1.97, the MSRV of the locked tree (wasmtime 51 / cranelift 0.138;
+compiler older than 1.98, the MSRV of the locked tree (wasmtime 52 / cranelift 0.139;
 declared as `rust-version` on the workspace). The image build uses the `rust` tag
-already in the Dockerfile, which is newer than 1.97.
+already in the Dockerfile, which is newer than 1.98.
 
 ## Branch protection for `main`
 
