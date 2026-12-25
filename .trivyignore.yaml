@@ -1,0 +1,12 @@
+# SPDX-FileCopyrightText: 2026 Thrainkrilleve
+# SPDX-License-Identifier: AGPL-3.0-only
+
+# Findings the nightly image scan accepts (scripts/scan_release_images.py). Every entry says why,
+# and ends: after `expired_at` the scan fails on it again.
+vulnerabilities:
+  - id: CVE-2026-124747
+    expired_at: 2027-02-28
+    statement: >-
+      busybox wget, only when resuming an FTP download. Nothing in Sovrel's images downloads over
+      FTP. The installer image takes Alpine as published, and Alpine 3.25.1 still has the old
+      busybox. Remove this once docker/installer/Dockerfile is on an Alpine image with 1.38.0-r12.

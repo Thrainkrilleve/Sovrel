@@ -52,6 +52,11 @@ jobs:
       - name: Require SPDX license headers
         run: python3 scripts/check_spdx.py
 
+      # Here because this job always runs and a version can drift in any file.
+      - name: Require one PostgreSQL version
+        if: always()
+        run: python3 scripts/check_postgres_version.py
+
   # 0b. A migration that shipped in a release must never change: sqlx checksums applied
   # migrations, so an edited, renamed or deleted one stops every live install at upgrade.
   # Always runs: it is cheap and needs no build.

@@ -76,20 +76,11 @@ jobs:
 
       # The trivy-action image runs through Docker. This job uses the CLI so a
       # self-hosted runner does not need a daemon. It does not see apt packages
-      # that exist only inside a built image; the release workflow still builds
-      # that image on GitHub-hosted runners.
+      # that exist only inside a built image; image-scan.yml scans the released
+      # images every night.
       - name: Install Trivy
         if: github.event_name != 'pull_request' || steps.scope.outputs.run == 'true'
-        run: |
-          set -euo pipefail
-          version=0.77.0
-          archive="trivy_${version}_Linux-64bit.tar.gz"
-          curl -fsSL -o "$archive" "https://github.com/aquasecurity/trivy/releases/download/v${version}/${archive}"
-          echo "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  ${archive}" | sha256sum -c -
-          tar -xzf "$archive" trivy
-          mkdir -p "$HOME/.local/bin"
-          install -m 0755 trivy "$HOME/.local/bin/trivy"
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+        run: scripts/install-trivy.sh
 
       # Do not pass --cache-dir. The self-hosted runner sets TRIVY_CACHE_DIR to
       # a persistent directory; overriding it puts the DB back on the 1 GB home tmpfs.

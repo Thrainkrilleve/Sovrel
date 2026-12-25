@@ -13,13 +13,14 @@ version that commit was. Dependabot's `github-actions` updates keep those pins c
 
 | Workflow | When | What it does | Fails the run when |
 | --- | --- | --- | --- |
-| Sovrel CI / SPDX headers | pull request and push to `main` | `scripts/check_spdx.py` | a first-party source file has no AGPL header |
+| Sovrel CI / SPDX headers | pull request and push to `main` | `scripts/check_spdx.py` and `scripts/check_postgres_version.py` | a first-party source file has no AGPL header, or a file names another PostgreSQL version than `docker-compose.yml` |
 | Sovrel CI / Frontend | pull request and push to `main`. A docs-only diff exits 0 without building | `npm ci`, `npm audit --audit-level=high`, `npm run build` | a high or critical npm advisory, or a type or build error |
 | Sovrel CI / cargo-deny | pull request and push to `main`. A diff that does not touch Rust or `Cargo.lock` exits 0 | `cargo deny check` (`deny.toml`): vulnerabilities, licenses, bans, sources. The 0.22.2 musl binary is checksum-pinned into `CARGO_HOME/bin` | a vulnerability, a disallowed license, or a crate that is not from crates.io |
 | Sovrel CI / Backend | pull request and push to `main`. A docs-only diff exits 0 | Rust 1.100.1 (must be 1.98 or newer), `cargo fmt`, Clippy `-D warnings`, `cargo test` against Postgres 18. Self-hosted uses the compose service `postgres` on the `ci` network. GitHub-hosted starts Postgres with Docker | format, lint, or test failure |
 | CodeQL | push to `main`, nightly, and every pull request | Rust and JavaScript/TypeScript, `build-mode: none` | the analysis itself fails |
 | Gitleaks | pull request and push to `main` | open-source gitleaks CLI, checksum-pinned, scans the checked-out tree | a secret finding |
 | Trivy | push to `main`, nightly, and pull requests that touch dependencies or Dockerfiles. Other pull requests exit 0 | `trivy fs` on the repository. No image build | a CRITICAL or HIGH vulnerability that has a fix |
+| Image scan | nightly, and by hand for any release | `trivy image` on the newest full release's images, by the digests in its compose file, plus its installer | one of Sovrel's images has a CRITICAL or HIGH vulnerability that Sovrel can fix (below), or can't be scanned |
 | API scan | pull request, push to `main`, weekly, and by hand. A diff without Rust, migration or web changes exits 0 | Starts Sovrel with an empty database inside the job, checks that every `/api/v1` route refuses a request without a session, then fuzzes the API as a superadmin with Schemathesis | a route answers without a session, any 5xx, or the scan session stops working |
 | Sovrel CI / Backup round trip | pull request and push to `main`. A diff that does not touch `docker/backup`, `docker-compose.yml`, the round-trip script, or this workflow exits 0. GitHub-hosted only | `scripts/test-backup-roundtrip.sh`: Postgres 18, age encryption, an S3 stand-in, prune, fetch, and restore including a missing `sovrel_app` role | a plaintext dump is written, the round trip does not match, or a secret appears in the log |
 | Coverage | push to `main`, weekly, and by hand, public repository only (GitHub-hosted) | `cargo llvm-cov` over the unit and PostgreSQL tests; the summary goes in the run summary and the LCOV file is kept as an artifact for 30 days. Nothing is sent to an outside service | the tests fail (a low number never fails it) |
@@ -48,6 +49,30 @@ that this tree actually uses. Sources are crates.io only.
 
 `npm audit --audit-level=high` runs in the frontend job, after `npm ci`. Moderate findings
 do not fail it.
+
+### When the image scan fails
+
+Only findings that have a fix count. In Sovrel's images, a system package, a Rust crate and anything
+CRITICAL fail the run. A HIGH finding in a Go program only warns: Sovrel has none of its own, so it is
+in cloudflared, cosign, Docker Compose or age, which are already on their newest version and have to
+be rebuilt by their own projects. PostgreSQL's and Caddy's own images only warn too.
+
+An image that was fine on release day can have a known vulnerability later. The run's summary
+names the image, and its log the package and the version that fixes it. GitHub emails whoever last
+changed the schedule.
+
+1. Read the finding. In a system package, a rebuild picks up the fix, because the images upgrade
+   their packages when they are built. The installer image doesn't: it only copies files, so move
+   its Alpine base to a newer digest first. For a Rust crate, update the crate first.
+2. Merge the fix, if there is one to merge, and release a patch version the usual way (below).
+   Every release rebuilds all images.
+3. Run **Image scan** from the Actions tab with the new version to confirm it is clean.
+
+If the vulnerable code can't be reached and no fixed version can be used yet, add it to
+`.trivyignore.yaml` with the reason and an end date.
+
+Dependabot brings new PostgreSQL and Caddy tags. For PostgreSQL, change every place
+`check_postgres_version.py` names.
 
 ### CodeQL, Trivy SARIF, Scorecard
 
@@ -218,8 +243,8 @@ published on the host. There is no named volume.
 | `postgres` | Postgres 18 for `cargo test`, uid 70, 1 GB, 1 CPU, CPU share 128. Not published. The backend job reaches it as host `postgres` on the `ci` network. GitHub-hosted jobs do not use this container; they start Postgres with Docker. |
 
 Trivy uses the CLI (`trivy fs`). It does not build images. That misses packages
-that exist only inside a built image. The release workflow still builds images
-on GitHub-hosted runners.
+that exist only inside a built image, which the nightly image scan covers on a
+GitHub-hosted runner.
 
 Labels: `self-hosted`, `linux`, `x64`, `sovrel`. Registration is the repository
 `https://github.com/your-org/Sovrel`, not an organisation runner. Each start
