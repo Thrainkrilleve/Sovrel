@@ -1,0 +1,37 @@
+# SPDX-FileCopyrightText: 2026 Thrainkrilleve
+# SPDX-License-Identifier: AGPL-3.0-only
+
+slug = "fleet-activity"
+name = "Fleet Activity"
+version = "0.1.0"
+description = "A leaderboard of who flies: fleets per pilot and corporation, by month or over the last 30 or 90 days, with an optional weekly summary on Discord."
+author = "Sovrel"
+homepage = "https://github.com/Thrainkrilleve/Sovrel/tree/main/addons/fleet-activity"
+sovrel_version = ">=0.7.0"
+
+[[pages]]
+path = "board"
+title = "Fleet Activity"
+section = "operations"
+
+[permissions]
+manage = "Change what Fleet Activity shows members and what it posts to Discord"
+
+# Reads fleets and their PAPs into one record a day.
+[[jobs]]
+name = "tally"
+every = "15m"
+
+# Posts the weekly summary, when a manager turned it on.
+[[jobs]]
+name = "digest"
+every = "30m"
+
+[storage]
+quota_mb = 100
+
+[sovrel]
+members = true
+pages = true
+fleets = true
+discord = true

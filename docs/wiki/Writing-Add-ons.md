@@ -55,6 +55,11 @@ API route, a background job and storage, with its own `README.md`.
 | `ui/` | Its pages. |
 | `wit/sovrel-addon.wit` | The interface to Sovrel. `sovrel-addon wit` refreshes it. |
 
+To see how a finished one is built, read [Fleet Activity](../../addons/fleet-activity) (fleets,
+members and a weekly Discord post) or [Structure Fuel](../../addons/structure-fuel) (structures and
+alerts). [`examples/addons/starter`](../../examples/addons/starter) is the Rust template as a folder
+to copy, with a build script that installs what it needs.
+
 ## Build, pack and sign
 
 ```sh
@@ -118,6 +123,7 @@ esi_categories = ["killmails"] # borrow ESI tokens, for pilots who agree
 discord = true                 # post to a Discord channel an admin picks
 pages = true                   # read pages and who belongs to and leads each (WIT 0.1.3)
 fleets = true                  # read fleets and PAPs (WIT 0.1.3)
+structures = true              # read structures with their fuel and timers (WIT 0.1.4)
 
 [ui]
 images = ["images.evetech.net"] # pages may show pictures from EVE's image server (WIT 0.1.3)
@@ -200,9 +206,9 @@ export!(Addon);
 The same in TypeScript:
 
 ```ts
-import { getCaller, log } from "sovrel:addon/host@0.1.3";
-import * as kv from "sovrel:addon/kv@0.1.3";
-import type { Request, Response } from "sovrel:addon/types@0.1.3";
+import { getCaller, log } from "sovrel:addon/host@0.1.4";
+import * as kv from "sovrel:addon/kv@0.1.4";
+import type { Request, Response } from "sovrel:addon/types@0.1.4";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -229,7 +235,7 @@ export function handleRequest(req: Request): Response {
 export function runJob(_name: string): void {}
 ```
 
-The version in the import names (`@0.1.3`) is the WIT version in your `wit/` folder;
+The version in the import names (`@0.1.4`) is the WIT version in your `wit/` folder;
 `sovrel-addon new` writes the right one.
 
 ## Host calls
@@ -238,7 +244,7 @@ Everything an add-on can do outside its own code goes through these calls. In Ru
 modules generated from the WIT (`sovrel::addon::kv::get`). In TypeScript they're imports:
 
 ```ts
-import * as kv from "sovrel:addon/kv@0.1.3";
+import * as kv from "sovrel:addon/kv@0.1.4";
 ```
 
 A call that fails returns an `Err` in Rust and throws the message in TypeScript.
@@ -262,9 +268,10 @@ A call that fails returns an `Err` in Rust and throws the message in TypeScript.
 | `fleets.paps(fleet)` | Who was in a fleet: character, account (none if unregistered), how it was recorded, when. Needs `fleets`. |
 | `kv.batch-if(checks, ops)` | Sets and deletes only if every check holds; false when one didn't. |
 | `host.audit(action, target, detail)` | An entry in Sovrel's audit log as `addon.<slug>.<action>`. |
+| `structures.list-structures()` | Every structure of the corporations connected on the Structures page: name, type, system, state, fuel expiry and timers. Not holding corporations. Needs `structures`. |
 
-The last six came with WIT 0.1.3, in Sovrel 0.6.7. An add-on built
-for 0.1.2 runs unchanged.
+The last one came with WIT 0.1.4, in Sovrel 0.7.0, and the six above it with WIT 0.1.3, in
+Sovrel 0.6.7. An add-on built for an older version runs unchanged.
 
 **Calling a listed host.** `fetch` takes the method, the full https URL, headers and a body,
 and returns the status, headers and body. A non-2xx answer is not an error; check the status:

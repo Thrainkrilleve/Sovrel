@@ -12,7 +12,7 @@
 //!   jobs together.
 //! - **Network.** `fetch` reaches only the hosts the admin approved ([`super::net`]).
 //! - **Sovrel.** Members, ESI tokens, Discord and pages only as approved ([`super::org`]);
-//!   fleets and PAPs likewise ([`super::fleets`]); audit entries only under the add-on's own
+//!   fleets and PAPs likewise ([`super::fleets`]), and structures ([`super::structures`]); audit entries only under the add-on's own
 //!   name ([`super::usage`]).
 //! - **Storage.** `batch-if` writes only when its checks hold, inside the same transaction and
 //!   lock as every write. Keys under the manifest's `storage.append_only` prefixes can be added
@@ -48,6 +48,7 @@ pub use sovrel::addon::org::{
     Character as OrgCharacter, Lead as OrgLead, LentToken as OrgEsiToken, Member as OrgMember,
     Named as OrgNamed, Page as OrgPage, Roles as OrgPageRoles, Slugged as OrgSlugged,
 };
+pub use sovrel::addon::structures::Structure;
 
 use super::org::{self, Who};
 use super::package::{Reads, is_append_only};
@@ -238,6 +239,13 @@ impl sovrel::addon::fleets::Host for Ctx {
     fn paps(&mut self, fleet_id: String) -> Result<Vec<Pap>, String> {
         let (state, who) = (&self.state, &self.who);
         self.block(async { super::fleets::paps(&state.db, who, &fleet_id).await })
+    }
+}
+
+impl sovrel::addon::structures::Host for Ctx {
+    fn list_structures(&mut self) -> Result<Vec<Structure>, String> {
+        let (state, who) = (&self.state, &self.who);
+        self.block(async { super::structures::list(&state.db, who).await })
     }
 }
 
@@ -867,17 +875,21 @@ mod tests {
         assert_eq!(add.call(&mut s, (1, 1)).unwrap(), 2);
     }
 
-    /// A real add-on, built for `wasm32-wasip2`, compiles and links against Sovrel's interface.
-    /// Runs when `SOVREL_TEST_ADDON_WASM` names the file (CI's Windows job builds fleet-rewards).
+    /// Real add-ons, built for `wasm32-wasip2`, compile and link against Sovrel's interface.
+    /// Runs when `SOVREL_TEST_ADDON_WASM` lists files, separated like `PATH` (CI's Windows job
+    /// builds the ones in `addons/` and the starter). All of them have jobs.
     #[test]
-    fn a_real_addon_compiles_and_links() {
-        let Ok(path) = std::env::var("SOVREL_TEST_ADDON_WASM") else {
+    fn real_addons_compile_and_link() {
+        let Some(list) = std::env::var_os("SOVREL_TEST_ADDON_WASM") else {
             eprintln!("SOVREL_TEST_ADDON_WASM not set; skipping");
             return;
         };
-        let wasm = std::fs::read(&path).expect("read the add-on");
-        let pre = compile(&wasm).expect("the add-on compiles and links");
-        assert!(runs_jobs(&pre), "fleet-rewards has jobs");
+        for path in std::env::split_paths(&list) {
+            let wasm = std::fs::read(&path).expect("read the add-on");
+            let pre = compile(&wasm).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            assert!(runs_jobs(&pre), "{} has jobs", path.display());
+            eprintln!("{} compiles and links", path.display());
+        }
     }
 
     #[test]

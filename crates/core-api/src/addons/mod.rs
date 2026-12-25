@@ -18,6 +18,7 @@ pub mod package;
 pub mod pages;
 pub mod runtime;
 pub mod schedule;
+pub mod structures;
 pub mod usage;
 
 use axum::{
@@ -122,7 +123,7 @@ struct AddonView {
     /// It reads fleets, and which pages' fleets (WIT 0.1.3).
     fleets: bool,
     fleet_pages: Option<fleets::FleetPages>,
-    /// What it read and wrote through the 0.1.3 calls in the last 7 days.
+    /// What it read and wrote through the 0.1.3 and later calls in the last 7 days.
     usage: usage::Week,
     installed_at: chrono::DateTime<chrono::Utc>,
     updated_at: chrono::DateTime<chrono::Utc>,

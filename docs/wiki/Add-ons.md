@@ -55,6 +55,10 @@ An update lists what it asks for that the installed version didn't.
   (Characters & Tokens), never a Guest's characters, and every loan is recorded (audit log
   `esi.token_lent`). The categories it borrows count as needed for automatic scope levels on
   Admin → Organisation.
+- **Structures:** an add-on that reads structures ("Reads every corporation's structures…") sees the
+  name, type, system, state, fuel and timers of every structure on the **Structures** page, except a
+  holding corporation's. Its own page may show them to pilots you give its permission, and it can
+  post them to its Discord channel, so check who can see both.
 - **Discord:** an add-on that posts to Discord has a **Discord channel** field on its card: paste
   a webhook from the channel's Integrations → Webhooks. Until then its posts are refused. Posts
   go out under the add-on's name with mentions off, 30 a minute at most, and are audited
@@ -82,3 +86,8 @@ Its data is in Sovrel's database, so every backup has it. Audit log: `addon.inst
 templates, every host call, the limits and how to publish. The Sovrel image also has the kit's
 commands (`docker compose exec sovrel core-api addon ...`), but no Rust or Node.js and a
 read-only file system, so build and pack add-ons on another machine.
+
+Three add-ons come with Sovrel's source: [R3V-Coin](../../addons/fleet-rewards) (coins for fleets,
+spent in a store), [Fleet Activity](../../addons/fleet-activity) (a leaderboard with a weekly Discord
+summary) and [Structure Fuel](../../addons/structure-fuel) (fuel and timers on one page, with alerts).
+Each one's README says how to build it and what it asks for.

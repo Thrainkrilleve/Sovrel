@@ -36,6 +36,8 @@
 - **ESI**：借用某个类别的插件（“Borrows Location & ship access…”）只能为同意的飞行员获得短期令牌。飞行员第一次打开它的某个页面时，
   Sovrel 会征求同意；他可以回答“Not now”，之后也可以在**已连接服务**上撤回，那里还会显示插件借用了多少次。令牌只覆盖该角色当前分享的内容
   （角色与令牌），从不包括访客的角色，每次借用都会被记录（审计日志 `esi.token_lent`）。它借用的类别会在 系统管理 → 组织 上的自动权限级别中被视为需要。
+- **建筑**：读取建筑的插件（“Reads every corporation's structures…”）能看到 **Structures** 页面上每座建筑的名称、类型、星系、
+  状态、燃料和计时器，控股军团的除外。它可以在自己的页面上向拥有其权限的飞行员显示，也可以发到它的 Discord 频道，所以请确认谁能看到这两处。
 - **Discord**：向 Discord 发帖的插件在其卡片上有一个 **Discord channel** 字段：粘贴该频道 整合 → Webhooks 中的 webhook。在此之前它的帖子会被拒绝。
   帖子以插件的名义发送，提及功能关闭，每分钟最多 30 条，并会写入审计日志（`addon.discord_posted`）。
 - **网络**：插件只能通过 https 访问其卡片上列出的主机（“Talks to …”），只限公开地址，并且从不跟随重定向。其他一切都会被拒绝。
@@ -54,3 +56,7 @@
 [编写插件](Writing-Add-ons.md)介绍了 `sovrel-addon` 工具包、Rust 和 TypeScript 模板、每个宿主调用、各项限制以及如何发布。
 Sovrel 镜像中也有工具包的命令（`docker compose exec sovrel core-api addon ...`），但没有 Rust 或 Node.js，文件系统也是只读的，
 所以请在另一台机器上构建和打包插件。
+
+Sovrel 的源代码附带三个插件：[R3V-Coin](../../addons/fleet-rewards)（参加舰队获得代币，在商店中消费）、
+[Fleet Activity](../../addons/fleet-activity)（排行榜，每周发送 Discord 摘要）和
+[Structure Fuel](../../addons/structure-fuel)（在一个页面上显示燃料和计时器，并发送提醒）。各自的 README 说明了如何构建以及它需要哪些权限。

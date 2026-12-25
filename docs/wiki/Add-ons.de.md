@@ -54,6 +54,10 @@ Ein Update listet, was es anfragt, was die installierte Version nicht angefragt 
   (Charaktere & Tokens), nie die Charaktere eines Gasts, und jede Ausleihe wird festgehalten (Audit-Log
   `esi.token_lent`). Die Kategorien, die es ausleiht, zählen als benötigt für die automatischen Scope-Stufen unter
   Admin → Organisation.
+- **Strukturen:** Ein Add-on, das Strukturen liest („Reads every corporation's structures…“), sieht
+  Name, Typ, System, Zustand, Treibstoff und Timer jeder Struktur auf der Seite **Structures**, außer
+  denen einer Holding-Corporation. Es kann sie auf seiner Seite Piloten mit seiner Berechtigung zeigen
+  und in seinen Discord-Kanal posten. Prüfe also, wer beides sehen kann.
 - **Discord:** Ein Add-on, das in Discord postet, hat auf seiner Karte ein Feld **Discord channel**: Füge
   einen Webhook aus Integrationen → Webhooks des Kanals ein. Bis dahin werden seine Posts abgelehnt. Posts
   gehen unter dem Namen des Add-ons mit abgeschalteten Erwähnungen raus, höchstens 30 pro Minute, und werden protokolliert
@@ -81,3 +85,9 @@ Seine Daten liegen in Sovrels Datenbank, also hat jedes Backup sie. Audit-Log: `
 Vorlagen, jeden Host-Aufruf, die Grenzen und das Veröffentlichen. Das Sovrel-Image enthält auch die Befehle des Kits
 (`docker compose exec sovrel core-api addon ...`), aber weder Rust noch Node.js und ein
 schreibgeschütztes Dateisystem, also baue und packe Add-ons auf einem anderen Rechner.
+
+Drei Add-ons liegen Sovrels Quellcode bei: [R3V-Coin](../../addons/fleet-rewards) (Coins für Flotten,
+die man in einem Shop ausgibt), [Fleet Activity](../../addons/fleet-activity) (eine Rangliste mit
+wöchentlicher Discord-Zusammenfassung) und [Structure Fuel](../../addons/structure-fuel) (Treibstoff
+und Timer auf einer Seite, mit Warnungen). In der README steht jeweils, wie du es baust und was es
+verlangt.

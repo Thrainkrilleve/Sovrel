@@ -124,6 +124,24 @@ pub fn files(lang: Lang, slug: &str, name: &str) -> Vec<(String, String)> {
 mod tests {
     use super::*;
 
+    /// `examples/addons/starter` is what `sovrel-addon new starter` makes, with a README and
+    /// build scripts of its own.
+    #[test]
+    fn the_starter_example_is_the_template() {
+        let dir =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/addons/starter");
+        for (path, text) in files(Lang::Rust, "starter", "Starter") {
+            if path == "README.md" {
+                continue;
+            }
+            let there = std::fs::read_to_string(dir.join(&path)).unwrap_or_default();
+            assert!(
+                there.replace("\r\n", "\n") == text.replace("\r\n", "\n"),
+                "examples/addons/starter/{path} differs: run `sovrel-addon new starter` and copy it"
+            );
+        }
+    }
+
     #[test]
     fn every_placeholder_is_filled_and_the_manifest_is_valid() {
         for lang in [Lang::Rust, Lang::TypeScript] {

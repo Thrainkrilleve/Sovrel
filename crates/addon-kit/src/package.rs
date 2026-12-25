@@ -145,6 +145,9 @@ pub struct Reads {
     /// Pages, and who is a member or leader of each (WIT 0.1.3).
     #[serde(default, skip_serializing_if = "is_false")]
     pub pages: bool,
+    /// Structures, their fuel and state timers (WIT 0.1.4).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub structures: bool,
 }
 
 /// Image hosts an add-on page may load pictures from. Only EVE's image server, so a page can
@@ -725,7 +728,7 @@ esi_categories = ["killmails"]
     #[test]
     fn fleets_pages_and_append_only_read_back() {
         let m: Manifest = toml::from_str(&format!(
-            "{}\nfleets = true\npages = true\n",
+            "{}\nfleets = true\npages = true\nstructures = true\n",
             TOML.replace(
                 "[storage]\nquota_mb = 50",
                 "[storage]\nquota_mb = 50\nappend_only = [\"ledger/\"]"
@@ -733,14 +736,16 @@ esi_categories = ["killmails"]
         ))
         .unwrap();
         validate(&m).unwrap();
-        assert!(m.sovrel.fleets && m.sovrel.pages);
+        assert!(m.sovrel.fleets && m.sovrel.pages && m.sovrel.structures);
         assert!(is_append_only(&m.storage.append_only, "ledger/a/1"));
         assert!(!is_append_only(&m.storage.append_only, "balance/a"));
         // A manifest without them still says nothing about them when saved.
         let plain: Manifest = toml::from_str(TOML).unwrap();
         let json = serde_json::to_string(&plain).unwrap();
         assert!(
-            !json.contains("fleets") && !json.contains("append_only"),
+            !json.contains("fleets")
+                && !json.contains("append_only")
+                && !json.contains("structures"),
             "{json}"
         );
     }

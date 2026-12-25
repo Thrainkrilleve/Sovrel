@@ -17,8 +17,9 @@ import argparse
 import sys
 
 WORKFLOW = ".github/workflows/"
-RUST_PREFIXES = ("crates/", "migrations/", "addons/")
-RUST_FILES = {"Cargo.toml", "Cargo.lock", "deny.toml"}
+# The starter and the OpenAPI file are compared with the code by Rust tests.
+RUST_PREFIXES = ("crates/", "migrations/", "addons/", "examples/addons/starter/")
+RUST_FILES = {"Cargo.toml", "Cargo.lock", "deny.toml", "docs/openapi-read-api.yaml"}
 WEB_PREFIXES = ("web/",)
 DOCKER_PREFIXES = ("docker/",)
 DOCKER_FILES = {
@@ -72,7 +73,7 @@ def _hits(path: str) -> set[str]:
         hit.add("linux")
     # The Windows zip: its build, install.ps1, the add-on engine it tests, and what most often
     # breaks a Windows build (dependencies, start-up, backups, platform code under host/).
-    if path.startswith(("packaging/windows/", "migrations/", "crates/core-api/src/host/", "crates/core-api/src/addons/", "crates/backup/", "crates/winsvc/", "crates/setup/", "addons/fleet-rewards/")) or path in {
+    if path.startswith(("packaging/windows/", "migrations/", "crates/core-api/src/host/", "crates/core-api/src/addons/", "crates/backup/", "crates/winsvc/", "crates/setup/", "addons/", "examples/addons/starter/")) or path in {
         "Cargo.toml",
         "Cargo.lock",
         ".gitattributes",
@@ -114,6 +115,9 @@ def self_test() -> None:
     assert not job_needed("docker", docs)
     assert job_needed("app", ["crates/core-api/src/main.rs"])
     assert job_needed("app", ["addons/fleet-rewards/src/lib.rs"])
+    assert job_needed("app", ["docs/openapi-read-api.yaml"])
+    assert job_needed("app", ["examples/addons/starter/src/lib.rs"])
+    assert job_needed("windows", ["addons/structure-fuel/src/watch.rs"])
     assert job_needed("app", ["web/src/pages/Groups.tsx"])
     assert job_needed("deps", ["Cargo.lock"])
     assert not job_needed("deps", ["web/src/pages/Groups.tsx"])

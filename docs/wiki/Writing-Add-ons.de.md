@@ -60,6 +60,12 @@ eigenen `README.md`.
 | `ui/` | Seine Seiten. |
 | `wit/sovrel-addon.wit` | Die Schnittstelle zu Sovrel. `sovrel-addon wit` aktualisiert sie. |
 
+Wie ein fertiges Add-on aufgebaut ist, siehst du in [Fleet Activity](../../addons/fleet-activity)
+(Flotten, Mitglieder und ein wöchentlicher Discord-Post) und
+[Structure Fuel](../../addons/structure-fuel) (Strukturen und Warnungen).
+[`examples/addons/starter`](../../examples/addons/starter) ist die Rust-Vorlage als Ordner zum
+Kopieren, mit einem Build-Skript, das alles Nötige installiert.
+
 ## Bauen, packen und signieren
 
 ```sh
@@ -122,6 +128,7 @@ hosts = ["zkillboard.com"]     # exact host names, https only
 members = true                 # read the member list
 esi_categories = ["killmails"] # borrow ESI tokens, for pilots who agree
 discord = true                 # post to a Discord channel an admin picks
+structures = true              # read structures with their fuel and timers (WIT 0.1.4)
 ```
 
 Unbekannte Schlüssel werden abgelehnt, damit kein Tippfehler durchrutscht. Die ESI-Kategorien
@@ -200,9 +207,9 @@ export!(Addon);
 Dasselbe in TypeScript:
 
 ```ts
-import { getCaller, log } from "sovrel:addon/host@0.1.3";
-import * as kv from "sovrel:addon/kv@0.1.3";
-import type { Request, Response } from "sovrel:addon/types@0.1.3";
+import { getCaller, log } from "sovrel:addon/host@0.1.4";
+import * as kv from "sovrel:addon/kv@0.1.4";
+import type { Request, Response } from "sovrel:addon/types@0.1.4";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -229,7 +236,7 @@ export function handleRequest(req: Request): Response {
 export function runJob(_name: string): void {}
 ```
 
-Die Version in den Importnamen (`@0.1.3`) ist die WIT-Version in deinem Ordner `wit/`;
+Die Version in den Importnamen (`@0.1.4`) ist die WIT-Version in deinem Ordner `wit/`;
 `sovrel-addon new` schreibt die richtige.
 
 ## Host-Aufrufe
@@ -238,7 +245,7 @@ Alles, was ein Add-on außerhalb seines eigenen Codes tun kann, läuft über die
 sind es aus dem WIT erzeugte Module (`sovrel::addon::kv::get`). In TypeScript sind es Importe:
 
 ```ts
-import * as kv from "sovrel:addon/kv@0.1.3";
+import * as kv from "sovrel:addon/kv@0.1.4";
 ```
 
 Ein Aufruf, der scheitert, liefert in Rust ein `Err` und wirft in TypeScript die Meldung.
@@ -256,6 +263,7 @@ Ein Aufruf, der scheitert, liefert in Rust ein `Err` und wirft in TypeScript die
 | `org.groups()`, `org.states()` | Slugs und Namen. Brauchen `members`. |
 | `org.esi-token(character)` | Ein Access-Token für einen Charakter. Braucht `esi_categories`; mehr unten. |
 | `org.discord-send(text)` | Bis zu 2.000 Zeichen in den Discord-Kanal des Add-ons, Erwähnungen aus. Braucht `discord`. |
+| `structures.list-structures()` | Jede Struktur der auf der Structures-Seite verbundenen Corporations: Name, Typ, System, Zustand, Treibstoffende und Timer. Ohne Holding-Corporations. Braucht `structures`. |
 
 **Einen aufgelisteten Host aufrufen.** `fetch` nimmt die Methode, die volle https-URL, Header und
 einen Body und liefert Status, Header und Body. Eine Antwort außerhalb von 2xx ist kein Fehler;

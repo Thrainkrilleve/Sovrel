@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Thrainkrilleve
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! What an add-on read and wrote through the WIT 0.1.3 calls, counted per day
+//! What an add-on read and wrote through the WIT 0.1.3 and later calls, counted per day
 //! (`addon_usage`), and its own audit-log entries (`host.audit`).
 //!
 //! Counting is how an admin sees an add-on's reach without the audit log filling up with a job
@@ -23,6 +23,7 @@ use crate::AppState;
 pub const FLEET_READS: &str = "fleet_reads";
 pub const PAP_ROWS: &str = "pap_rows";
 pub const PAGE_READS: &str = "page_reads";
+pub const STRUCTURE_ROWS: &str = "structure_rows";
 pub const AUDIT_ENTRIES: &str = "audit_entries";
 
 /// Audit entries per add-on per minute.
@@ -52,6 +53,7 @@ pub struct Week {
     pub fleet_reads: i64,
     pub pap_rows: i64,
     pub page_reads: i64,
+    pub structure_rows: i64,
     pub audit_entries: i64,
 }
 
@@ -69,6 +71,7 @@ pub async fn weeks(db: &PgPool) -> Result<HashMap<Uuid, Week>, sqlx::Error> {
             FLEET_READS => w.fleet_reads = n,
             PAP_ROWS => w.pap_rows = n,
             PAGE_READS => w.page_reads = n,
+            STRUCTURE_ROWS => w.structure_rows = n,
             AUDIT_ENTRIES => w.audit_entries = n,
             _ => {}
         }

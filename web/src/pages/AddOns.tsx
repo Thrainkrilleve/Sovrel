@@ -45,6 +45,7 @@ interface Usage {
   fleet_reads: number;
   pap_rows: number;
   page_reads: number;
+  structure_rows: number;
   audit_entries: number;
 }
 /* Mirrors crates/core-api/src/addons/fleets.rs */
@@ -548,6 +549,7 @@ function UsageLine({ usage: u }: { usage: Usage }) {
     u.fleet_reads > 0 && `${u.fleet_reads.toLocaleString()} fleet list reads`,
     u.pap_rows > 0 && `${u.pap_rows.toLocaleString()} PAPs read`,
     u.page_reads > 0 && `${u.page_reads.toLocaleString()} page reads`,
+    u.structure_rows > 0 && `${u.structure_rows.toLocaleString()} structures read`,
     u.audit_entries > 0 && `${u.audit_entries.toLocaleString()} audit entries written`,
   ].filter(Boolean);
   if (parts.length === 0) return null;

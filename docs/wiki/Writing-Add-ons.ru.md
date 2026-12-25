@@ -56,6 +56,11 @@ sovrel-addon new my-addon --ts     # TypeScript
 | `ui/` | Его страницы. |
 | `wit/sovrel-addon.wit` | Интерфейс к Sovrel. `sovrel-addon wit` обновляет его. |
 
+Как устроено готовое дополнение, видно в [Fleet Activity](../../addons/fleet-activity) (флоты,
+участники и еженедельный пост в Discord) и [Structure Fuel](../../addons/structure-fuel)
+(сооружения и оповещения). [`examples/addons/starter`](../../examples/addons/starter) — шаблон на
+Rust в виде папки для копирования, со скриптом сборки, который установит всё нужное.
+
 ## Сборка, упаковка и подпись
 
 ```sh
@@ -116,6 +121,7 @@ hosts = ["zkillboard.com"]     # exact host names, https only
 members = true                 # read the member list
 esi_categories = ["killmails"] # borrow ESI tokens, for pilots who agree
 discord = true                 # post to a Discord channel an admin picks
+structures = true              # read structures with their fuel and timers (WIT 0.1.4)
 ```
 
 Неизвестные ключи отклоняются, так что опечатка не проскочит. Категории ESI — те же, что на странице
@@ -193,9 +199,9 @@ export!(Addon);
 То же на TypeScript:
 
 ```ts
-import { getCaller, log } from "sovrel:addon/host@0.1.3";
-import * as kv from "sovrel:addon/kv@0.1.3";
-import type { Request, Response } from "sovrel:addon/types@0.1.3";
+import { getCaller, log } from "sovrel:addon/host@0.1.4";
+import * as kv from "sovrel:addon/kv@0.1.4";
+import type { Request, Response } from "sovrel:addon/types@0.1.4";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -222,7 +228,7 @@ export function handleRequest(req: Request): Response {
 export function runJob(_name: string): void {}
 ```
 
-Версия в именах импорта (`@0.1.3`) — это версия WIT в твоей папке `wit/`;
+Версия в именах импорта (`@0.1.4`) — это версия WIT в твоей папке `wit/`;
 `sovrel-addon new` пишет правильную.
 
 ## Вызовы хоста
@@ -231,7 +237,7 @@ export function runJob(_name: string): void {}
 модули, сгенерированные из WIT (`sovrel::addon::kv::get`). В TypeScript это импорты:
 
 ```ts
-import * as kv from "sovrel:addon/kv@0.1.3";
+import * as kv from "sovrel:addon/kv@0.1.4";
 ```
 
 Неудачный вызов возвращает `Err` в Rust и выбрасывает сообщение в TypeScript.
@@ -249,6 +255,7 @@ import * as kv from "sovrel:addon/kv@0.1.3";
 | `org.groups()`, `org.states()` | Slug-и и названия. Требуют `members`. |
 | `org.esi-token(character)` | Access-токен для одного персонажа. Требует `esi_categories`; подробнее ниже. |
 | `org.discord-send(text)` | До 2000 символов в канал Discord дополнения, упоминания выключены. Требует `discord`. |
+| `structures.list-structures()` | Все сооружения корпораций, подключённых на странице Structures: название, тип, система, состояние, конец топлива и таймеры. Без холдинговых корпораций. Требует `structures`. |
 
 **Вызов перечисленного хоста.** `fetch` принимает метод, полный https-URL, заголовки и тело
 и возвращает статус, заголовки и тело. Ответ не из 2xx — не ошибка; проверяй статус:
