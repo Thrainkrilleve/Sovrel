@@ -282,7 +282,10 @@ pub async fn serve(
     let (stop, stopped) = tokio::sync::watch::channel(false);
     let mut tasks = tokio::task::JoinSet::new();
     for Bound { listen, socket } in bound {
-        let app = app.clone().layer(Extension(Arc::clone(&listen)));
+        let app = app
+            .clone()
+            .layer(Extension(Arc::clone(&listen)))
+            .layer(axum::middleware::from_fn(crate::drain::unread_bodies));
         let mut stopped = stopped.clone();
         let signal = async move {
             let _ = stopped.wait_for(|s| *s).await;

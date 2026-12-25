@@ -54,6 +54,9 @@ Install it by naming it; the normal install commands stay on the newest release.
   `PUT /api/v1/admin/it/maintenance`, which turns on the same gate as Admin → Emergency.
   Later requests then answered 503. That path is left out of the fuzzing, as the emergency
   routes already were.
+- **A refused request no longer turns into a 502.** When Sovrel answered without reading what was
+  sent, for example because the session had ended, it closed the connection while Caddy or
+  another proxy was still sending. The visitor then saw a 502 instead of Sovrel's answer.
 
 ### Added
 

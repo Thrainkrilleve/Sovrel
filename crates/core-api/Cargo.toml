@@ -33,6 +33,7 @@ esf-format.workspace = true
 flate2.workspace = true
 hex.workspace = true
 hmac.workspace = true
+http-body.workspace = true
 jsonwebtoken.workspace = true
 mime_guess.workspace = true
 p256.workspace = true
