@@ -97,6 +97,18 @@ $env:DATABASE_URL = "postgres://sovrel_owner:devpass$($at)127.0.0.1:55432/sovrel
 cargo test --workspace
 ```
 
+### Berechtigungen auf Routen
+
+`crates/core-api/src/routes/scan.rs` liest jedes `.route(` im Quellcode und ruft es als Mitglied
+ohne jede Berechtigung auf. Jede Route muss eines davon sein, sonst schlägt `cargo test` fehl:
+
+- hinter `rbac::require_perm` (oder `require_superadmin`) an ihrem Router, das mit 403 antwortet,
+  bevor der Handler läuft. Ein 403 aus dem Handler zählt nicht.
+- in `PUBLIC_ROUTES` (keine Sitzung nötig), `MEMBER_SELF_ROUTES` (die eigenen Dinge eines
+  Mitglieds) oder `OWNED_ROUTES` (die Dinge von jemandem, geprüft im Handler) in `routes.rs`, mit
+  dem Grund. Bei `OWNED_ROUTES` fragt der Scan auch nach echten Daten eines anderen Piloten, und
+  die Antwort muss 403 oder 404 sein, ohne dass sich etwas ändert.
+
 ## Lokal ausführen
 
 - **Server:** `cargo run -p core-api` mit einer `.env` im Repository-Ordner. Er lauscht auf

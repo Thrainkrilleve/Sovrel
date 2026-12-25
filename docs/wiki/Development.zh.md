@@ -86,6 +86,13 @@ $env:DATABASE_URL = "postgres://sovrel_owner:devpass$($at)127.0.0.1:55432/sovrel
 cargo test --workspace
 ```
 
+### 路由权限
+
+`crates/core-api/src/routes/scan.rs` 会读取源代码中的每个 `.route(`，并以没有任何权限的成员身份调用它。每个路由必须属于以下之一，否则 `cargo test` 会失败：
+
+- 在其路由器上由 `rbac::require_perm`（或 `require_superadmin`）保护，在处理函数运行之前就返回 403。处理函数自己返回的 403 不算。
+- 列在 `routes.rs` 的 `PUBLIC_ROUTES`（不需要会话）、`MEMBER_SELF_ROUTES`（成员自己的内容）或 `OWNED_ROUTES`（属于某人的内容，由处理函数检查）中，并写明原因。对于 `OWNED_ROUTES`，扫描还会请求另一名飞行员的真实数据，回答必须是 403 或 404，且不能改变任何内容。
+
 ## 本地运行
 
 - **服务器**：在仓库目录中放一个 `.env`，运行 `cargo run -p core-api`。它监听 `:8080`。下面是一个最小配置，
