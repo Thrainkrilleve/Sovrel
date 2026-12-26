@@ -67,8 +67,9 @@ mod users;
 mod vault;
 
 /// Database tests that delete rows across all characters (retention and scope purges) hold
-/// this lock, and so do tests whose rows such a purge would remove. Closing the returned
-/// connection releases it.
+/// this lock, and so do tests whose rows such a purge would remove, and tests that make a
+/// superadmin (the setup link only works while there is none). Closing the returned connection
+/// releases it.
 #[cfg(test)]
 pub async fn exclusive_db_test(url: &str) -> sqlx::PgConnection {
     use sqlx::Connection;

@@ -1772,6 +1772,8 @@ mod tests {
         let Some(url) = database_url() else {
             return;
         };
+        // Makes its account superadmin and requires MFA for the whole install for a while.
+        let _lock = crate::exclusive_db_test(&url).await;
         let db = PgPool::connect(&url).await.expect("connect");
         sqlx::migrate!("../../migrations")
             .run(&db)

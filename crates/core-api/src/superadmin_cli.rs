@@ -203,6 +203,8 @@ mod tests {
             eprintln!("DATABASE_URL not set; skipping");
             return;
         };
+        // The setup link's test needs a moment without any superadmin.
+        let _lock = crate::exclusive_db_test(&std::env::var("DATABASE_URL").unwrap()).await;
         let character_id = 3_000_000_000_000 + (rand::random::<u32>() as i64);
         // An apostrophe must be data, not a broken SQL literal.
         let name = format!("O'Brien {character_id}");
