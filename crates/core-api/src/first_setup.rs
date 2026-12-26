@@ -306,7 +306,8 @@ mod tests {
             eprintln!("DATABASE_URL not set; skipping");
             return;
         };
-        // Other tests may leave superadmins behind; this one needs none.
+        // Other tests may leave superadmins behind; this one needs none. A test that makes one
+        // takes the same lock.
         let _guard = crate::exclusive_db_test(&std::env::var("DATABASE_URL").unwrap()).await;
         let existing: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM accounts WHERE is_superadmin")
             .fetch_all(&db)
@@ -339,7 +340,7 @@ mod tests {
             grant_first(&db, &token, accounts[1], None)
         );
         let (a, b) = (a.unwrap(), b.unwrap());
-        assert!(a ^ b, "exactly one claim wins");
+        assert!(a ^ b, "exactly one claim wins, not {a} and {b}");
         assert!(spent(&db).await.unwrap());
         // Spent stays spent, even with no superadmin left.
         sqlx::query("UPDATE accounts SET is_superadmin = FALSE WHERE id = ANY($1)")
