@@ -70,6 +70,9 @@ Install it by naming it; the normal install commands stay on the newest release.
 - **A new Docker install no longer fails on its first backup.** The backup could start while the
   database's tables were still being made, fail, and wait an hour, so the installer reported the
   whole install as failed. A first failure is now tried again after 30 seconds.
+- **A new database is ready before anything uses it.** On the first start of an empty Docker
+  install, PostgreSQL could be reported healthy a moment before its first restart. Restoring a
+  backup on a new machine could fail at that moment and had to be run again.
 - **Setup says how to make the EVE application.** It now asks for the address first, then shows
   where to create the application and the exact callback URL for that address. A required answer
   left empty says so instead of asking again without a word. The Docker installer asks in the

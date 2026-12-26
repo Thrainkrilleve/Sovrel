@@ -48,8 +48,10 @@ services:
       - source: init_app_role
         target: /docker-entrypoint-initdb.d/10-app-role.sh
     # No ports: Postgres is only reachable on the sovrel network.
+    # Over TCP: on an empty volume the image first runs a temporary server that answers only on
+    # its socket, sets up the database, and restarts. Without -h that one looks ready.
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U sovrel_owner -d sovrel"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U sovrel_owner -d sovrel"]
       interval: 5s
       timeout: 5s
       retries: 12

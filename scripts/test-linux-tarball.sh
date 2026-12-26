@@ -96,16 +96,19 @@ docker run -d --name "$PG" --network "$NET" \
     "$PG_IMAGE" >/dev/null
 docker run -d --name "$WEB" --network "$NET" -v "$WORK/www:/www:ro" \
     "$WEB_IMAGE" httpd -f -p 8000 -h /www >/dev/null
+# Over TCP: the image's first-start server, which runs the init script and then stops, answers
+# only on its socket.
+ready=0
 for _ in $(seq 1 60); do
-    # Ready once the init script has run and the server restarted on its real socket.
-    if docker exec "$PG" psql -U sovrel_owner -d sovrel -tAc "SELECT 1 FROM pg_roles WHERE rolname='sovrel_app'" 2>/dev/null | grep -q 1; then
+    if docker exec "$PG" pg_isready -h 127.0.0.1 -U sovrel_owner -d sovrel >/dev/null 2>&1; then
+        ready=1
         break
     fi
     sleep 1
 done
+[ "$ready" = 1 ] || fail "Postgres did not become ready"
 docker exec "$PG" psql -U sovrel_owner -d sovrel -tAc "SELECT 1 FROM pg_roles WHERE rolname='sovrel_app'" | grep -q 1 \
     || fail "Postgres didn't come up with the sovrel_app role"
-sleep 2
 
 # One database per distribution, so each starts from an empty schema.
 n=0

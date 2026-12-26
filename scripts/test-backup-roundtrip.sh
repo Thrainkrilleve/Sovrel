@@ -84,16 +84,17 @@ docker run -d --name "$S3" --network "$NET" --network-alias s3 \
     "$RCLONE" \
     serve s3 /data --addr :9000 --auth-key "${S3_KEY},${S3_SECRET}" >/dev/null
 
-for _ in $(seq 1 40); do
-    if docker exec "$PG" pg_isready -U sovrel_owner -d sovrel >/dev/null 2>&1; then
+# Over TCP: the image's first-start server, which runs the init scripts and then stops, answers
+# only on its socket.
+ready=0
+for _ in $(seq 1 60); do
+    if docker exec "$PG" pg_isready -h 127.0.0.1 -U sovrel_owner -d sovrel >/dev/null 2>&1; then
+        ready=1
         break
     fi
     sleep 1
 done
-docker exec "$PG" pg_isready -U sovrel_owner -d sovrel >/dev/null || fail "Postgres did not become ready"
-# Init scripts finish, then the server restarts once. Ready twice means the real server.
-sleep 2
-docker exec "$PG" pg_isready -U sovrel_owner -d sovrel >/dev/null || fail "Postgres went away after init"
+[ "$ready" = 1 ] || fail "Postgres did not become ready"
 
 sql() {
     docker exec "$PG" psql -v ON_ERROR_STOP=1 -U sovrel_owner -d sovrel -X -A -t -c "$1"
