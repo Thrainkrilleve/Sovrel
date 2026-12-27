@@ -31,6 +31,9 @@ any new setting that needs a value of yours, and then:
 7. if anything fails, puts `docker-compose.yml` and `.env` back, restores the database from the
    rollback copy if new database changes ran, and starts the old release again.
 
+If an update is cut off halfway, by a reboot or a closed terminal, run `update` again: it says so
+and finishes it. `rollback` goes back to the old release instead.
+
 The result is added to `updates.log` in the folder, and sent to the operations Discord webhook
 when `OPS_DISCORD_WEBHOOK` is set. Then check **Admin → IT**.
 
@@ -63,12 +66,12 @@ finished update keeps the files of the release it left, and the name of the back
 in `.sovrel/` in the install folder. Rollback:
 
 1. checks the old release's images are signed;
-2. puts its `docker-compose.yml` and `.env` back;
-3. if the update ran database changes, restores the backup from step 3, after a backup of the
+2. if the update ran database changes, restores the backup from step 3, after a backup of the
    database as it is now. **Everything written since the update is lost** then, and rollback
    asks for the backup secret key (or `-e BACKUP_KEY`). It says how long ago the update was
    before it asks to go ahead. An update without database changes is undone without touching
    the database, so nothing is lost;
+3. puts the old `docker-compose.yml` and `.env` back;
 4. starts the old release. If any step fails, the newer release is put back and started.
 
 Only the last update can be undone, once. It is recorded in `updates.log`, sent to Discord, and

@@ -125,6 +125,9 @@ bis es antwortet. Startet das neue Release nicht, stellt es Datenbank und altes 
 Lauf von selbst wieder her und sagt, warum. `sudo sovrel update --check` zeigt, was ein Update
 tun würde, ohne etwas zu ändern.
 
+**Bricht ein Update ab**, durch einen Neustart oder ein geschlossenes Terminal, führe `sudo sovrel update`
+noch einmal aus. Das schließt es ab; `sudo sovrel rollback` macht es rückgängig.
+
 **Ein Update rückgängig machen:** `sudo sovrel rollback`. Hat das Update die Datenbank nicht
 geändert, startet einfach das alte Release wieder und nichts geht verloren. Hat es sie geändert,
 wird das Backup von direkt vor dem Update wiederhergestellt; alles seitdem Geschriebene geht

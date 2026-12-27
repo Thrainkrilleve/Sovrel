@@ -247,9 +247,11 @@ cmd_upgrade() {
         cp "$WORK/docker-compose.yml" "$WORK/docker-compose.yml.bak"
         give "$WORK/docker-compose.yml.bak"
     fi
-    cp "$COMPOSE_SRC" "$WORK/docker-compose.yml"
-    chmod 644 "$WORK/docker-compose.yml"
+    # Last, and in one move: an update cut off here leaves the old file or the new one, whole.
     chmod 600 "$env"
+    cp "$COMPOSE_SRC" "$WORK/docker-compose.yml.new"
+    chmod 644 "$WORK/docker-compose.yml.new"
+    mv -f "$WORK/docker-compose.yml.new" "$WORK/docker-compose.yml"
     give "$env" "$WORK/docker-compose.yml"
 
     say ""

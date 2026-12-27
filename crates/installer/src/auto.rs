@@ -256,10 +256,18 @@ pub fn launch(ctx: &Ctx, r: &dyn Report) -> Res<()> {
 pub fn apply(ctx: &Ctx, r: &dyn Report) -> Res<()> {
     let env = ctx.read(&ctx.env_file())?;
     let (policy, _) = saved(&env);
+    if history::load(ctx).is_some_and(|l| l.may_be_running()) {
+        r.info("An update started less than an hour ago and hasn't finished. Looking again later.");
+        return Ok(());
+    }
     let plan = update::plan(ctx)?;
     if plan.up_to_date {
         r.info(&format!("Already on {}.", plan.current));
         return Ok(());
+    }
+    if plan.interrupted {
+        // It was allowed when it started.
+        return update::run(ctx, &plan, &update::Answers::default(), r).map(|_| ());
     }
     let (Some(cur), Some(tgt)) = (
         envfile::parse_version(&plan.current),

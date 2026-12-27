@@ -120,6 +120,19 @@ fn parse_listing(out: &str) -> Vec<Backup> {
 /// Replaces the database with the backup `name`. `key` is the backup secret key, needed for
 /// an encrypted backup.
 pub fn run(ctx: &Ctx, name: &str, key: Option<&str>, r: &dyn Report) -> Res<Outcome> {
+    run_then(ctx, name, key, &|| Ok(()), r)
+}
+
+/// Like [`run`], with `before_start` once the database is restored and before Sovrel starts.
+/// `rollback` puts the old release's files back there: until then the compose file names the
+/// newer release, so it is that one's restore program that runs.
+pub fn run_then(
+    ctx: &Ctx,
+    name: &str,
+    key: Option<&str>,
+    before_start: &dyn Fn() -> Res<()>,
+    r: &dyn Report,
+) -> Res<Outcome> {
     if !valid_name(name) {
         return Err(format!(
             "\"{name}\" isn't a backup name. Use a file name from the backup folder, ending in .dump.age or .dump."
@@ -204,6 +217,9 @@ pub fn run(ctx: &Ctx, name: &str, key: Option<&str>, r: &dyn Report) -> Res<Outc
     ]);
     let input = key.filter(|_| backup.encrypted).map(|k| format!("{k}\n"));
     let restored = docker::run_input(&mut cmd, input.as_deref().map(str::as_bytes), r);
+    if restored.is_ok() {
+        before_start()?;
+    }
 
     // Start Sovrel again either way: a failed restore changed nothing, since it runs in one
     // transaction.

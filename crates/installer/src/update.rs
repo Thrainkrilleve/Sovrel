@@ -37,6 +37,8 @@ pub struct Plan {
     pub current: String,
     pub target: String,
     pub up_to_date: bool,
+    /// The last update was cut off after it switched to `target`; `run` finishes it.
+    pub interrupted: bool,
     /// Why this update can't run here, and what to do instead.
     pub blocked: Option<String>,
     pub changed: Vec<Change>,
@@ -95,6 +97,7 @@ pub fn plan(ctx: &Ctx) -> Res<Plan> {
         current: current.clone(),
         target: target.clone(),
         up_to_date: tgt == cur,
+        interrupted: false,
         blocked: None,
         changed: Vec::new(),
         sovrel_image: envfile::get(&env, "SOVREL_IMAGE").filter(|s| !s.trim().is_empty()),
@@ -112,6 +115,15 @@ pub fn plan(ctx: &Ctx) -> Res<Plan> {
         return Ok(plan);
     }
     if plan.up_to_date {
+        if let Some(last) = history::load(ctx).filter(|l| l.cut_off(&current)) {
+            plan.up_to_date = false;
+            plan.interrupted = true;
+            plan.current = last.from;
+            // Its settings are in place: they are written before the compose file.
+            plan.sovrel_image = None;
+            let old = images(ctx.compose_file_cmd(&history::previous_compose(ctx)));
+            plan.changed = changes(&old.unwrap_or_default(), &images(ctx.compose()?)?);
+        }
         return Ok(plan);
     }
     if let Some(step) = ctx.manual_step() {
@@ -143,20 +155,37 @@ pub fn plan(ctx: &Ctx) -> Res<Plan> {
         new_cmd.env(&s.key, "x");
     }
     let new = images(new_cmd)?;
-    for (service, to) in &new {
-        let from = old.get(service).cloned().unwrap_or_default();
-        if &from != to {
-            if service == "postgres" {
-                plan.postgres_changes = true;
-            }
-            plan.changed.push(Change {
-                service: service.clone(),
-                from,
-                to: to.clone(),
-            });
-        }
-    }
+    plan.changed = changes(&old, &new);
+    plan.postgres_changes = plan.changed.iter().any(|c| c.service == "postgres");
     Ok(plan)
+}
+
+/// The services whose image differs between two releases.
+fn changes(old: &BTreeMap<String, String>, new: &BTreeMap<String, String>) -> Vec<Change> {
+    new.iter()
+        .filter(|(service, to)| old.get(*service) != Some(*to))
+        .map(|(service, to)| Change {
+            service: service.clone(),
+            from: old.get(service).cloned().unwrap_or_default(),
+            to: to.clone(),
+        })
+        .collect()
+}
+
+/// What to add to "already on this release" when not everything runs. The compose file alone
+/// doesn't show that.
+pub fn not_running(ctx: &Ctx) -> Option<String> {
+    let services = ops::services(ctx).ok()?;
+    let mut wrong: Vec<String> = services.iter().filter_map(ops::Service::problem).collect();
+    if services.is_empty() {
+        wrong.push("nothing is started".into());
+    }
+    (!wrong.is_empty()).then(|| {
+        format!(
+            "Not everything runs: {}. Start Sovrel with start.",
+            wrong.join(", ")
+        )
+    })
 }
 
 /// `name:tag@sha256:…` → `name@sha256:…`, which is what cosign verifies.
@@ -230,7 +259,7 @@ pub(crate) fn verify_compose(ctx: &Ctx, file: &std::path::Path, r: &dyn Report) 
 }
 
 /// Count and highest version in `_sqlx_migrations`. A change means new migrations ran.
-fn migrations(ctx: &Ctx) -> Res<String> {
+pub(crate) fn migrations(ctx: &Ctx) -> Res<String> {
     let out = docker::capture(ctx.compose()?.args([
         "exec",
         "-T",
@@ -374,6 +403,9 @@ pub fn run(ctx: &Ctx, plan: &Plan, answers: &Answers, r: &dyn Report) -> Res<Out
         r.ok(&outcome.message);
         return Ok(outcome);
     }
+    if plan.interrupted {
+        return finish(ctx, plan, outcome, r);
+    }
     if plan.sovrel_image.is_some() && answers.keep_sovrel_image.is_none() {
         return Err("decide whether to keep SOVREL_IMAGE first".into());
     }
@@ -401,12 +433,8 @@ pub fn run(ctx: &Ctx, plan: &Plan, answers: &Answers, r: &dyn Report) -> Res<Out
     for (k, v) in &answers.values {
         pull.env(k, v);
     }
-    if let Ok(dir) = ctx.host_dir() {
-        let env = ctx.read(&ctx.env_file())?;
-        let bd = envfile::get(&env, "BACKUP_DIR")
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| "./backups".into());
-        pull.env("BACKUP_DIR", envfile::host_join(&dir, &bd));
+    if let Ok(dir) = ctx.backup_dir() {
+        pull.env("BACKUP_DIR", dir);
     }
     docker::run(pull.args(["pull", "--quiet", "--policy", "missing"]), r)?;
 
@@ -422,8 +450,18 @@ pub fn run(ctx: &Ctx, plan: &Plan, answers: &Answers, r: &dyn Report) -> Res<Out
         recreated: outcome.recreated.clone(),
         backup,
         migrations_before: copy.migrations.clone(),
+        result: history::STARTED.into(),
+        at: history::now_utc(),
         ..Default::default()
     };
+    // Kept before anything changes, so a run that is cut off can be finished or undone.
+    if let Err(e) = history::keep_previous(ctx, &old_env, &old_compose) {
+        r.warn(&format!(
+            "couldn't keep {}'s files, so rollback won't be able to undo this update: {e}",
+            plan.current
+        ));
+    }
+    history::save(ctx, &rec, r);
     match apply(ctx, plan, answers, r) {
         Ok(()) => {
             outcome.updated = true;
@@ -431,12 +469,6 @@ pub fn run(ctx: &Ctx, plan: &Plan, answers: &Answers, r: &dyn Report) -> Res<Out
             r.ok(&outcome.message);
             rec.result = "updated".into();
             rec.migrations_after = migrations(ctx).unwrap_or_default();
-            if let Err(e) = history::keep_previous(ctx, &old_env, &old_compose) {
-                r.warn(&format!(
-                    "couldn't keep {}'s files, so rollback won't be able to undo this update: {e}",
-                    plan.current
-                ));
-            }
         }
         Err(e) => {
             r.error(&format!("The update failed: {e}"));
@@ -475,6 +507,40 @@ pub fn run(ctx: &Ctx, plan: &Plan, answers: &Answers, r: &dyn Report) -> Res<Out
     Ok(outcome)
 }
 
+/// Finishes an update that was cut off after the files moved to the new release: the same start
+/// and health check. Its backup and the old release's files are kept from the first run, so
+/// `rollback` can still undo it. The rollback copy is gone, so a failure here changes nothing back
+/// by itself.
+fn finish(ctx: &Ctx, plan: &Plan, mut outcome: Outcome, r: &dyn Report) -> Res<Outcome> {
+    let mut rec = history::load(ctx).ok_or("the record of the interrupted update is gone")?;
+    r.step(&format!(
+        "Finishing the update {} → {}, which was interrupted",
+        rec.from, rec.to
+    ));
+    verify_compose(ctx, &ctx.compose_file(), r)?;
+    docker::run(
+        ctx.compose()?
+            .args(["pull", "--quiet", "--policy", "missing"]),
+        r,
+    )?;
+    start_release(ctx, r).map_err(|e| {
+        format!(
+            "the update to {} couldn't be finished: {e}. Run update to try again, or rollback to go back to {}.",
+            plan.target, rec.from
+        )
+    })?;
+    outcome.updated = true;
+    outcome.recreated = rec.recreated.clone();
+    outcome.message = format!("Sovrel is on {} and healthy.", plan.target);
+    r.ok(&outcome.message);
+    rec.result = "updated".into();
+    rec.migrations_after = migrations(ctx).unwrap_or_default();
+    rec.at = history::now_utc();
+    history::save(ctx, &rec, r);
+    record(ctx, &outcome, r);
+    Ok(outcome)
+}
+
 /// Moves the compose file and `.env` to the new release with the shell installer, then
 /// starts it. Any error here rolls back.
 fn apply(ctx: &Ctx, plan: &Plan, answers: &Answers, r: &dyn Report) -> Res<()> {
@@ -501,6 +567,11 @@ fn apply(ctx: &Ctx, plan: &Plan, answers: &Answers, r: &dyn Report) -> Res<()> {
             r,
         )?;
     }
+    start_release(ctx, r)
+}
+
+/// Runs the migrations, starts the release the compose file names, and checks its health.
+fn start_release(ctx: &Ctx, r: &dyn Report) -> Res<()> {
     r.step(
         "Migrating the database and starting the new release (only changed services are recreated)",
     );

@@ -75,6 +75,13 @@ Install it by naming it; the normal install commands stay on the newest release.
 - **A new database is ready before anything uses it.** On the first start of an empty Docker
   install, PostgreSQL could be reported healthy a moment before its first restart. Restoring a
   backup on a new machine could fail at that moment and had to be run again.
+- **Going back to an older release works after an update that added tables.** Undoing an update
+  with the Docker installer, and restoring a backup made by an older release, stopped with `cannot
+  drop constraint`. Nothing was lost, but Sovrel stayed on the newer release. A restore now empties
+  the database first, in the same step, so if it fails the database is still as it was.
+- **An update that is cut off can be finished.** After a reboot or a closed terminal halfway,
+  `update` said Sovrel was already on the new release while the old one still ran, or nothing did.
+  Running `update` again now finishes it, and `rollback` undoes it, with and without Docker.
 - **Setup says how to make the EVE application.** It now asks for the address first, then shows
   where to create the application and the exact callback URL for that address. A required answer
   left empty says so instead of asking again without a word. The Docker installer asks in the

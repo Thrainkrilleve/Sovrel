@@ -138,18 +138,24 @@ impl Ctx {
             .clone()
     }
 
+    /// The backup folder's path on the host.
+    pub fn backup_dir(&self) -> Res<String> {
+        let env = self.read(&self.env_file())?;
+        let dir = envfile::get(&env, "BACKUP_DIR")
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| "./backups".to_string());
+        if envfile::is_absolute_host_path(&dir) {
+            Ok(dir)
+        } else {
+            Ok(envfile::host_join(&self.host_dir()?, &dir))
+        }
+    }
+
     /// `docker compose` for the install in the folder, with relative mounts turned into host
     /// paths.
     pub fn compose(&self) -> Res<Command> {
         let env = self.read(&self.env_file())?;
-        let backup_dir = envfile::get(&env, "BACKUP_DIR")
-            .filter(|s| !s.trim().is_empty())
-            .unwrap_or_else(|| "./backups".to_string());
-        let backup_dir = if envfile::is_absolute_host_path(&backup_dir) {
-            backup_dir
-        } else {
-            envfile::host_join(&self.host_dir()?, &backup_dir)
-        };
+        let backup_dir = self.backup_dir()?;
         self.check_project(&env, &backup_dir)?;
         let mut c = Command::new("docker");
         c.arg("compose").current_dir(&self.work);

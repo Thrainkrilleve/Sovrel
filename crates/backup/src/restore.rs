@@ -7,7 +7,8 @@
 //! `/run/secrets/backup.key`), mounted for this command only. On a database that never ran
 //! Sovrel's init script, `sovrel_app` is created first so the dump's grants succeed; it gets
 //! `POSTGRES_APP_PASSWORD` when that is set. Other client sessions stop the restore unless
-//! `RESTORE_FORCE=1`. The decrypted dump is written next to the source (or in the backup folder)
+//! `RESTORE_FORCE=1`. The database is emptied first, in the same transaction, so what a newer
+//! release added is gone too and a failed restore changes nothing. The decrypted dump is written next to the source (or in the backup folder)
 //! and removed when the restore ends, whatever happens.
 
 use std::io::{Read, Write};
@@ -60,6 +61,55 @@ fn psql_script(sql: &str, vars: &[(&str, &str)]) -> Result<(), String> {
     match child.wait() {
         Ok(s) if s.success() => Ok(()),
         _ => Err("a statement on the database failed".into()),
+    }
+}
+
+/// Everything Sovrel has is in `public`. `pg_restore --clean` drops only what the dump names, so
+/// a table a newer release added stays: its foreign keys then stop the restore, and without any
+/// it would stop that release's migration later. The new schema is as initdb makes it.
+const EMPTY: &str = "SET client_min_messages = warning;
+DROP SCHEMA IF EXISTS public CASCADE;
+CREATE SCHEMA public AUTHORIZATION pg_database_owner;
+COMMENT ON SCHEMA public IS 'standard public schema';
+GRANT USAGE ON SCHEMA public TO PUBLIC;
+";
+
+/// Empties the database and loads `dump`, in one transaction. `pg_restore` writes SQL, which goes
+/// to `psql`; COMMIT is sent only once `pg_restore` has written all of it without an error.
+fn replace_all(db: &str, dump: &Path) -> Result<(), String> {
+    let mut to = Command::new("psql")
+        .args(["-q", "-X", "-v", "ON_ERROR_STOP=1", "-d", db])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .spawn()
+        .map_err(|e| format!("psql: {e}"))?;
+    let mut from = Command::new("pg_restore")
+        .args(["--clean", "--if-exists", "-f", "-"])
+        .arg(dump)
+        .stdout(Stdio::piped())
+        .spawn()
+        .map_err(|e| {
+            let _ = to.kill();
+            let _ = to.wait();
+            format!("pg_restore: {e}")
+        })?;
+    let (Some(mut sql), Some(mut out)) = (to.stdin.take(), from.stdout.take()) else {
+        return Err("no pipe to psql".into());
+    };
+    let sent = sql
+        .write_all(format!("BEGIN;\n{EMPTY}").as_bytes())
+        .and_then(|_| std::io::copy(&mut out, &mut sql));
+    // Closed before waiting, so a pg_restore still writing to a psql that stopped ends too.
+    drop(out);
+    let read = from.wait().is_ok_and(|s| s.success());
+    let committed = sent.is_ok() && read && sql.write_all(b"\nCOMMIT;\n").is_ok();
+    // Without the COMMIT, psql reaches the end of its input and the transaction is undone.
+    drop(sql);
+    let loaded = to.wait().is_ok_and(|s| s.success());
+    if committed && loaded {
+        Ok(())
+    } else {
+        Err("pg_restore failed; the database was left as it was".into())
     }
 }
 
@@ -221,21 +271,7 @@ pub fn restore(s: &Settings, env: Env, src: &Path) -> Result<(), String> {
         "GRANT CONNECT ON DATABASE :\"dbname\" TO sovrel_app;\n",
         &[("dbname", &db)],
     )?;
-    let restored = Command::new("pg_restore")
-        .args([
-            "--exit-on-error",
-            "--single-transaction",
-            "--clean",
-            "--if-exists",
-            "-d",
-        ])
-        .arg(&db)
-        .arg(&dump)
-        .status()
-        .is_ok_and(|s| s.success());
-    if !restored {
-        return Err("pg_restore failed; the database was left as it was".into());
-    }
+    replace_all(&db, &dump)?;
     say("done");
     say(
         "the age identity only decrypted the file. ESI tokens inside still need the same VAULT_MASTER_KEYS that was in use when the dump was taken. Start Sovrel with that key.",

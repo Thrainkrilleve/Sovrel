@@ -40,6 +40,7 @@ const STRINGS = {
     plan_title: "Update", recreated: "Will be recreated:", new_settings: "New settings:", needs_value: "needs a value",
     keep_image: ".env sets SOVREL_IMAGE. An old release's image would keep Sovrel on the old version. Keep it?",
     yes: "Yes", no: "No",
+    update_interrupted: "This update was interrupted. This finishes it. To go back instead, choose Undo the last update.",
     update_note: "A backup and a rollback copy are taken first. If the new release isn't healthy, everything goes back to how it was.",
     update_now: "Update now", cancel: "Cancel", confirm_update: "Update Sovrel now?",
     working: "Working…", done_ok: "Done.", done_bad: "Stopped. The last red line says why.", back: "Back",
@@ -91,6 +92,7 @@ const STRINGS = {
     plan_title: "Aktualisierung", recreated: "Wird neu erstellt:", new_settings: "Neue Einstellungen:", needs_value: "braucht einen Wert",
     keep_image: ".env setzt SOVREL_IMAGE. Das Image einer alten Version hielte Sovrel auf der alten Version. Behalten?",
     yes: "Ja", no: "Nein",
+    update_interrupted: "Dieses Update wurde unterbrochen. Hiermit wird es abgeschlossen. Um stattdessen zurückzugehen, wähle „Letztes Update rückgängig machen“.",
     update_note: "Zuerst werden ein Backup und eine Rücksicherungskopie erstellt. Ist die neue Version nicht gesund, wird alles zurückgesetzt.",
     update_now: "Jetzt aktualisieren", cancel: "Abbrechen", confirm_update: "Sovrel jetzt aktualisieren?",
     working: "Läuft…", done_ok: "Fertig.", done_bad: "Angehalten. Die letzte rote Zeile sagt, warum.", back: "Zurück",
@@ -142,6 +144,7 @@ const STRINGS = {
     plan_title: "Обновление", recreated: "Будут пересозданы:", new_settings: "Новые настройки:", needs_value: "нужно значение",
     keep_image: ".env задаёт SOVREL_IMAGE. Образ старой версии оставит Sovrel на старой версии. Оставить?",
     yes: "Да", no: "Нет",
+    update_interrupted: "Это обновление было прервано. Так оно будет завершено. Чтобы вернуться назад, выберите «Отменить последнее обновление».",
     update_note: "Сначала создаются резервная копия и копия для отката. Если новая версия нездорова, всё вернётся как было.",
     update_now: "Обновить сейчас", cancel: "Отмена", confirm_update: "Обновить Sovrel сейчас?",
     working: "Выполняется…", done_ok: "Готово.", done_bad: "Остановлено. Последняя красная строка объясняет почему.", back: "Назад",
@@ -193,6 +196,7 @@ const STRINGS = {
     plan_title: "更新", recreated: "将重新创建：", new_settings: "新设置：", needs_value: "需要填写",
     keep_image: ".env 设置了 SOVREL_IMAGE。旧版本的镜像会让 Sovrel 停留在旧版本。是否保留？",
     yes: "是", no: "否",
+    update_interrupted: "此次更新被中断。这样可以完成更新。如果想恢复原状，请选择“撤销上次更新”。",
     update_note: "会先做一次备份和一份回滚副本。如果新版本不健康，一切都会恢复原样。",
     update_now: "立即更新", cancel: "取消", confirm_update: "现在更新 Sovrel？",
     working: "进行中…", done_ok: "完成。", done_bad: "已停止。最后一行红字说明了原因。", back: "返回",
@@ -603,7 +607,7 @@ async function updateView() {
     await runJob(t("update"), "POST", "/update", answers).catch((e) => jobLog.append(el("li", { class: "error" }, e.message)));
     render();
   });
-  card.append(banner("ok", t("update_note")), el("div", { class: "actions" }, go, back));
+  card.append(plan.interrupted ? banner("warn", t("update_interrupted")) : banner("ok", t("update_note")), el("div", { class: "actions" }, go, back));
   show(card);
 }
 
