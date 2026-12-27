@@ -7,7 +7,8 @@ import { useDisclosure } from "../components/Disclosure";
 /**
  * The privacy policy the sign-in screen links to. Public: readable before signing in. The
  * categories, who sees them, the version and the report retention come from the same API as
- * the sign-in screen, so the two can't drift apart.
+ * the sign-in screen, so the two can't drift apart. When this text changes, raise
+ * `BUILT_IN_POLICY` in `crates/core-api/src/config.rs`.
  */
 export function Privacy() {
   const { info, error } = useDisclosure(false);

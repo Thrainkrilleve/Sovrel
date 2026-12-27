@@ -24,6 +24,7 @@ S3DATA="$WORK/s3"
 NET=sovrel-bktest
 PG=sovrel-bktest-pg
 S3=sovrel-bktest-s3
+FRESH=sovrel-bktest-fresh
 IMAGE=sovrel-backup:18.7
 # The last release whose backups were taken by backup.sh, pinned as that release pins it.
 OLD_IMAGE=ghcr.io/thrainkrilleve/sovrel-backup:v0.6.8@sha256:c8fac27d24e7c8c1a31e02c8c55750a3778068c97eb650874f524f203c0fd94e
@@ -46,7 +47,7 @@ cleanup() {
         echo "--- s3 log ---" >&2
         docker logs --tail 40 "$S3" >&2 || true
     fi
-    docker rm -f "$PG" "$S3" >/dev/null 2>&1 || true
+    docker rm -f "$PG" "$S3" "$FRESH" >/dev/null 2>&1 || true
     docker network rm "$NET" >/dev/null 2>&1 || true
     if [ "${KEEP:-0}" = 1 ]; then
         echo "KEEP=1: work folder $WORK left in place"
@@ -63,7 +64,7 @@ trap cleanup EXIT
 command -v docker >/dev/null || fail "docker is required"
 docker info >/dev/null 2>&1 || fail "docker is not running"
 
-docker rm -f "$PG" "$S3" >/dev/null 2>&1 || true
+docker rm -f "$PG" "$S3" "$FRESH" >/dev/null 2>&1 || true
 docker network rm "$NET" >/dev/null 2>&1 || true
 mkdir -p "$BACKUPS" "$S3DATA/$S3_BUCKET"
 docker network create "$NET" >/dev/null
@@ -152,6 +153,39 @@ assert_log_clean() {
         fail "the log contains the object-store secret"
     fi
 }
+
+step "the service waits for the tables before a new install's first backup"
+sql "CREATE DATABASE fresh" >/dev/null
+fresh_sql() {
+    docker exec "$PG" psql -v ON_ERROR_STOP=1 -U sovrel_owner -d fresh -X -A -t -c "$1"
+}
+docker run -d --name "$FRESH" --network "$NET" \
+    -e PGHOST=postgres -e PGUSER=sovrel_owner -e PGDATABASE=fresh -e PGPASSWORD="$DB_PASS" \
+    -e BACKUP_ALLOW_PLAINTEXT=1 --tmpfs /backups "$IMAGE" >/dev/null
+waited=0
+for _ in $(seq 1 30); do
+    if docker logs "$FRESH" 2>&1 | grep -q "waiting for Sovrel's tables"; then
+        waited=1
+        break
+    fi
+    sleep 1
+done
+[ "$waited" = 1 ] || fail "the service did not wait for the tables"
+if docker logs "$FRESH" 2>&1 | grep -q 'starting sovrel-'; then
+    fail "the service backed up a database without tables"
+fi
+fresh_sql "CREATE TABLE system_config (
+        key text PRIMARY KEY, value jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now());
+    CREATE TABLE _sqlx_migrations (version bigint PRIMARY KEY, installed_on timestamptz NOT NULL DEFAULT now());
+    INSERT INTO _sqlx_migrations VALUES (1)" >/dev/null
+first=
+for _ in $(seq 1 40); do
+    first=$(fresh_sql "SELECT value->>'ok' FROM system_config WHERE key = 'backup.status'")
+    [ -n "$first" ] && break
+    sleep 1
+done
+[ "$first" = true ] || { docker logs "$FRESH" >&2; fail "the first backup was not recorded"; }
+docker rm -f "$FRESH" >/dev/null
 
 step "refuse to write when encryption is not configured"
 if run_backup -- now >"$WORK/log.txt" 2>&1; then

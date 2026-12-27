@@ -213,6 +213,37 @@ pub fn wait_for_db() -> bool {
     false
 }
 
+/// True once Sovrel's tables are there and no migration has finished in the last 10 seconds.
+/// Both containers start together on a new install, and a dump taken before the tables exist
+/// is empty but would count as that day's backup.
+fn migrated() -> bool {
+    Command::new("psql")
+        .args([
+            "-X",
+            "-tAc",
+            "SELECT count(*) > 0 AND bool_and(installed_on < now() - interval '10 seconds') \
+             FROM _sqlx_migrations",
+        ])
+        .stderr(Stdio::null())
+        .output()
+        .is_ok_and(|o| o.status.success() && o.stdout.trim_ascii() == b"t")
+}
+
+/// Waits up to five minutes for `migrated`.
+fn wait_for_tables() -> bool {
+    for i in 0..150 {
+        if migrated() {
+            return true;
+        }
+        if i == 0 {
+            log("waiting for Sovrel's tables before the first backup");
+        }
+        std::thread::sleep(Duration::from_secs(2));
+    }
+    log("the database has no Sovrel tables yet, so there is nothing to back up");
+    false
+}
+
 impl Job<'_> {
     fn hook(&self) -> Option<String> {
         (self.env)("OPS_DISCORD_WEBHOOK")
@@ -518,7 +549,9 @@ impl Job<'_> {
             log(why);
         }
         let mut failures = 0;
-        if !recent_daily(&self.s) && !(wait_for_db() && self.backup().await.is_ok()) {
+        if !recent_daily(&self.s)
+            && !(wait_for_db() && wait_for_tables() && self.backup().await.is_ok())
+        {
             failures = 1;
         }
         loop {
@@ -531,7 +564,7 @@ impl Job<'_> {
                 plan::until_next(now, self.s.hour)
             };
             tokio::time::sleep(Duration::from_secs(wait)).await;
-            if wait_for_db() && self.backup().await.is_ok() {
+            if wait_for_db() && wait_for_tables() && self.backup().await.is_ok() {
                 failures = 0;
             } else {
                 failures += 1;
