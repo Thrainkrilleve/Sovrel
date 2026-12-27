@@ -253,6 +253,8 @@ function lastUpdateText(last: AdminHealth["installer_update"]["last"], install: 
       return `${last.from} → ${last.to} failed ${at} and was rolled back${last.message ? `: ${last.message}` : ""}`;
     case "undone":
       return `${last.from} → ${last.to} (${at}), undone by rollback ${when(last.undone_at)}`;
+    case "started":
+      return `${last.from} → ${last.to} started ${at} and hasn't finished. If it isn't running any more, run the update again to finish it, or roll it back`;
     default:
       return `${last.from} → ${last.to}, ${last.result}, ${at}`;
   }

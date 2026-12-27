@@ -32,6 +32,10 @@ nach jeder neuen Einstellung, die einen Wert von dir braucht, und dann:
    Datenbank aus der Rücksicherungskopie wieder her, falls neue Datenbankänderungen gelaufen
    sind, und startet die alte Version wieder.
 
+Bricht ein Update mittendrin ab, durch einen Neustart oder ein geschlossenes Terminal, führe
+`update` noch einmal aus: Es sagt das und schließt das Update ab. `rollback` geht stattdessen zur
+alten Version zurück.
+
 Das Ergebnis landet in `updates.log` im Ordner und geht an den Discord-Webhook für den Betrieb,
 wenn `OPS_DISCORD_WEBHOOK` gesetzt ist. Prüfe danach **Admin → IT**.
 
@@ -64,13 +68,13 @@ es tun würde). Jedes abgeschlossene Update behält die Dateien der verlassenen 
 Namen des Backups aus Schritt 3 in `.sovrel/` im Installationsordner. Rollback:
 
 1. prüft, dass die Images der alten Version signiert sind;
-2. legt deren `docker-compose.yml` und `.env` zurück;
-3. stellt, wenn das Update Datenbankänderungen ausgeführt hat, das Backup aus Schritt 3 wieder
+2. stellt, wenn das Update Datenbankänderungen ausgeführt hat, das Backup aus Schritt 3 wieder
    her, nach einem Backup des aktuellen Stands. **Alles, was seit dem Update geschrieben wurde,
    geht dann verloren**, und Rollback fragt nach dem geheimen Backup-Schlüssel (oder
    `-e BACKUP_KEY`). Es sagt vorher, wie lange das Update her ist. Ein Update ohne
    Datenbankänderungen wird rückgängig gemacht, ohne die Datenbank anzufassen; es geht nichts
    verloren;
+3. legt die alte `docker-compose.yml` und `.env` zurück;
 4. startet die alte Version. Schlägt ein Schritt fehl, wird die neuere Version zurückgelegt und
    gestartet.
 

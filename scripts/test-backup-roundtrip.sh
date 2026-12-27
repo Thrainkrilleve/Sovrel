@@ -53,7 +53,7 @@ cleanup() {
         echo "KEEP=1: work folder $WORK left in place"
         return
     fi
-    docker run --rm -v "$WORK:/w" --entrypoint sh "$IMAGE" -c 'rm -rf /w/backups /w/key.txt /w/bad-recipient /w/s3 /w/log.txt' \
+    docker run --rm -v "$WORK:/w" --entrypoint sh "$IMAGE" -c 'rm -rf /w/backups /w/key.txt /w/bad-recipient /w/s3 /w/log.txt /w/whole.dump /w/damaged.dump' \
         >/dev/null 2>&1 || true
     rm -rf "$WORK"
     # The trap's own commands must not decide the exit code.
@@ -333,6 +333,37 @@ fi
 docker run --rm -v "$BACKUPS:/backups" --entrypoint cmp "$IMAGE" \
     "/backups/$newest" "/backups/$newest.aside" || fail "the downloaded file differs from the local one"
 docker run --rm -v "$BACKUPS:/backups" --entrypoint rm "$IMAGE" -f "/backups/$newest.aside"
+
+step "a restore removes what a newer release added, and a damaged file changes nothing"
+# A table with a foreign key to an older one: pg_restore --clean alone can't drop the older table.
+sql "CREATE TABLE newer (id int PRIMARY KEY REFERENCES backup_probe(id)); INSERT INTO newer VALUES (1)" >/dev/null
+restore_newest() { # <file name in the backup folder>
+    docker run --rm --network "$NET" \
+        -e PGHOST=postgres -e PGUSER=sovrel_owner -e PGDATABASE=sovrel -e PGPASSWORD="$DB_PASS" \
+        -v "$WORK/key.txt:/run/secrets/backup.key:ro" -v "$BACKUPS:/backups" \
+        "$IMAGE" restore "/backups/$1" >"$WORK/log.txt" 2>&1
+}
+# The contents list is at the front and reads fine; the rows after it don't.
+sql "CREATE TABLE pad AS SELECT md5(g::text) AS t FROM generate_series(1, 20000) g" >/dev/null
+docker exec "$PG" sh -c 'pg_dump -U sovrel_owner -Fc sovrel' >"$WORK/whole.dump"
+python3 - "$WORK/whole.dump" "$WORK/damaged.dump" <<'PY'
+import sys
+b = bytearray(open(sys.argv[1], "rb").read())
+at = len(b) * 7 // 10
+b[at:at + 64] = b"X" * 64
+open(sys.argv[2], "wb").write(b)
+PY
+docker run --rm -v "$WORK:/w:ro" -v "$BACKUPS:/backups" --entrypoint cp "$IMAGE" /w/damaged.dump /backups/damaged.dump
+docker run --rm -v "$BACKUPS:/backups" --entrypoint pg_restore "$IMAGE" --list /backups/damaged.dump >/dev/null \
+    || fail "the damaged dump's contents list should still read"
+if restore_newest damaged.dump; then fail "a damaged dump was restored"; fi
+grep -q 'the database was left as it was' "$WORK/log.txt" || { cat "$WORK/log.txt" >&2; fail "no clear message for a damaged dump"; }
+[ "$(sql "SELECT count(*) FROM newer")" = 1 ] || fail "a failed restore changed the database"
+[ "$(sql "SELECT count(*) FROM pad")" = 20000 ] || fail "a failed restore lost rows"
+docker run --rm -v "$BACKUPS:/backups" --entrypoint rm "$IMAGE" -f /backups/damaged.dump
+restore_newest "$newest" || { cat "$WORK/log.txt" >&2; fail "the restore over a newer database failed"; }
+[ "$(sql "SELECT count(*) FROM pg_tables WHERE tablename IN ('newer', 'pad')")" = 0 ] || fail "the restore left newer tables"
+[ "$(sql "SELECT note FROM backup_probe WHERE id = 1")" = "round-trip" ] || fail "the restore over a newer database lost the row"
 
 step "without sovrel_app, pg_restore fails; restore creates the role and loads the dump"
 docker run --rm \

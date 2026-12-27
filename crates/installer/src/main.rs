@@ -327,9 +327,15 @@ fn cli_update(ctx: &Ctx, rest: &[String], tty: bool) -> Res<()> {
     }
     if plan.up_to_date {
         r.ok(&format!("Already on {}.", plan.current));
+        if let Some(why) = update::not_running(ctx) {
+            r.warn(&why);
+        }
         return Ok(());
     }
     r.step(&format!("Update {} → {}", plan.current, plan.target));
+    if plan.interrupted {
+        r.warn("This update was interrupted. Running it again finishes it; rollback undoes it. If another terminal is still running it, wait for that one.");
+    }
     for c in &plan.changed {
         r.info(&format!("{}: {} → {}", c.service, c.from, c.to));
     }
@@ -373,7 +379,11 @@ fn cli_update(ctx: &Ctx, rest: &[String], tty: bool) -> Res<()> {
         if !tty {
             return Err("add --yes to update without a terminal".into());
         }
-        print!("Update now? A backup and a rollback copy are taken first. [y/N] ");
+        if plan.interrupted {
+            print!("Finish the update now? [y/N] ");
+        } else {
+            print!("Update now? A backup and a rollback copy are taken first. [y/N] ");
+        }
         let _ = std::io::stdout().flush();
         let mut line = String::new();
         let _ = std::io::stdin().read_line(&mut line);

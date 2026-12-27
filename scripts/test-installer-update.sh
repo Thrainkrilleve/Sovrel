@@ -4,7 +4,7 @@
 
 # The installer's update, rollback, export, doctor and update policy, end to end, as a pull
 # request can run it. It needs real
-# signed images, so it makes its own: a local registry, a throwaway cosign key, and three fake
+# signed images, so it makes its own: a local registry, a throwaway cosign key, and six fake
 # releases built from this tree.
 #
 #   v0.0.1  the install it starts from
@@ -13,6 +13,10 @@
 #           healthy, so the installer must roll back the images and the database
 #   v0.0.4  an update whose Sovrel image is not signed: the installer must refuse it before
 #           anything changes
+#   v0.0.5  a good update whose own restore program always fails, as an older release's can when
+#           the database has tables it doesn't know
+#   v0.0.6  a good update that adds a table linked to an older one. It is cut off halfway, finished,
+#           and rolled back to v0.0.5, which must not run v0.0.5's restore program
 #
 # The Sovrel image is the published release named in docker-compose.yml: this test is about the
 # installer, not the app. The installer runs with --network host so it reaches the registry,
@@ -47,7 +51,7 @@ cleanup() {
     if [ -f "$INSTALL/docker-compose.yml" ]; then
         compose down -v >/dev/null 2>&1 || true
     fi
-    docker rm -f sovrel-test-registry >/dev/null 2>&1 || true
+    docker rm -f sovrel-test-registry sovrel-test-cut >/dev/null 2>&1 || true
     docker run --rm -v "$WORK:/w" --entrypoint sh alpine:3.25 -c 'rm -rf /w/install/backups' >/dev/null 2>&1 || true
     rm -rf "$WORK" "$REPO/docker/installer/release-compose.yml"
     # The trap's own commands must not decide the exit code.
@@ -65,7 +69,7 @@ fi
 installer() {
     local tag=$1
     shift
-    docker run --rm --network host \
+    docker run --rm --network host ${INSTALLER_NAME:+--name "$INSTALLER_NAME"} \
         -v "$INSTALL:/work" -v /var/run/docker.sock:/var/run/docker.sock -v "$WORK/keys:/keys:ro" \
         -e SOVREL_DIR="$INSTALL" -e SOVREL_TEST_COSIGN_KEY=/keys/cosign.pub -e SOVREL_TEST_REGISTRY="$REG/" \
         -e BACKUP_KEY \
@@ -131,6 +135,30 @@ SH
 HEALTHCHECK --interval=2s --timeout=2s --start-period=0s --retries=2 CMD ["false"]
 CMD ["core-api"]
 EOF
+# The same, but healthy: a newer release whose table links to one an older release has. Run twice,
+# as when an update is finished after it was cut off, it changes nothing more.
+docker build -q -t sovrel-test-newer - >/dev/null <<'EOF'
+FROM postgres:18.7-alpine
+COPY --chmod=755 <<'SH' /usr/local/bin/core-api
+#!/bin/sh
+probe() {
+    psql "$DATABASE_MIGRATE_URL" -v ON_ERROR_STOP=1 -c "CREATE TABLE IF NOT EXISTS newer_probe (client_id uuid REFERENCES oidc_clients(id)); INSERT INTO _sqlx_migrations (version, description, success, checksum, execution_time) VALUES (999998, 'newer', true, '\x00', 0) ON CONFLICT DO NOTHING"
+}
+if [ "$1" = migrate ]; then probe; exit $?; fi
+if [ -n "$DATABASE_MIGRATE_URL" ]; then probe || exit 1; fi
+exec sleep 3600
+SH
+HEALTHCHECK --interval=2s --timeout=2s --start-period=0s --retries=2 CMD ["true"]
+CMD ["core-api"]
+EOF
+docker build -q -t sovrel-test-old-backup - >/dev/null <<'EOF'
+FROM sovrel-test-backup
+COPY --chmod=755 <<'SH' /usr/local/bin/restore.sh
+#!/bin/sh
+echo "the older release's restore program ran" >&2
+exit 1
+SH
+EOF
 docker build -q -f "$REPO/docker/installer/tool.Dockerfile" --build-arg INSTALLER_FEATURES=test-signing \
     -t sovrel-test-installer-tool "$REPO" >/dev/null
 mkdir -p "$WORK/ctx-backup/usr/bin" "$WORK/ctx-tool"
@@ -142,12 +170,12 @@ cid=$(docker create sovrel-test-installer-tool true)
 docker cp "$cid:/sovrel-installer" "$WORK/ctx-tool/sovrel-installer"
 docker rm "$cid" >/dev/null
 
-# release VERSION SOVREL_SOURCE SIGN_SOVREL: pushes the three images under VERSION, signs them,
+# release VERSION SOVREL_SOURCE SIGN_SOVREL [BACKUP_SOURCE]: pushes the three images under VERSION, signs them,
 # writes that release's compose file and builds its installer image.
 release() {
-    local v=$1 app_src=$2 sign_app=$3 app backup cf
+    local v=$1 app_src=$2 sign_app=$3 backup_src=${4:-sovrel-test-backup} app backup cf
     app=$(push "$app_src" sovrel "$v")
-    backup=$(push sovrel-test-backup sovrel-backup "$v")
+    backup=$(push "$backup_src" sovrel-backup "$v")
     cf=$(push sovrel-test-cloudflared sovrel-cloudflared "$v")
     [ "$sign_app" = yes ] && sign "$REG/sovrel@$app"
     sign "$REG/sovrel-backup@$backup"
@@ -173,6 +201,8 @@ release v0.0.3 sovrel-test-broken yes
 printf 'FROM ghcr.io/thrainkrilleve/sovrel:%s\nLABEL org.sovrel.test=unsigned\n' "$SRC_TAG" |
     docker build -q -t sovrel-test-unsigned - >/dev/null
 release v0.0.4 sovrel-test-unsigned no
+release v0.0.5 "ghcr.io/thrainkrilleve/sovrel:$SRC_TAG" yes sovrel-test-old-backup
+release v0.0.6 sovrel-test-newer yes
 
 step "install v0.0.1 and start it"
 mkdir -p "$INSTALL"
@@ -311,6 +341,48 @@ installer v0.0.2 update policy off
 grep -q "^UPDATE_POLICY=off$" "$INSTALL/.env" || fail "the policy was not turned off"
 installer v0.0.2 update auto >"$WORK/auto.log"
 grep -q "off" "$WORK/auto.log" || { cat "$WORK/auto.log"; fail "update auto ran with the policy off"; }
+
+step "an update cut off halfway is finished by running it again"
+installer v0.0.5 update --yes
+# Starts the update to v0.0.6 and kills it as soon as the files have moved, before Sovrel starts.
+cut_off() {
+    INSTALLER_NAME=sovrel-test-cut installer v0.0.6 update --yes >"$WORK/cut.log" 2>&1 &
+    for _ in $(seq 1 1800); do
+        if grep -q "sovrel:v0.0.6@" "$INSTALL/docker-compose.yml"; then break; fi
+        sleep 0.1
+    done
+    docker kill sovrel-test-cut >/dev/null || { cat "$WORK/cut.log"; fail "the update ended before it could be cut off"; }
+    wait || true
+    grep -q '"result": "started"' "$INSTALL/.sovrel/last-update.json" || fail "the cut-off update left no record"
+}
+newer_table() { [ "$(sql "SELECT count(*) FROM pg_tables WHERE tablename = 'newer_probe'")" = 1 ]; }
+healthy_on() { # VERSION
+    compose ps --format '{{.Service}} {{.State}} {{.Health}} {{.Image}}' | tee "$WORK/ps.txt"
+    grep -q "^sovrel running healthy .*sovrel:$1" "$WORK/ps.txt" || fail "Sovrel is not healthy on $1"
+}
+cut_off
+installer v0.0.6 update --check >"$WORK/cut-check.log" 2>&1
+grep -q "was interrupted" "$WORK/cut-check.log" || { cat "$WORK/cut-check.log"; fail "--check does not say the update was interrupted"; }
+installer v0.0.6 update --yes
+healthy_on v0.0.6
+newer_table || fail "the finished update did not run its migration"
+grep -q "v0.0.5 -> v0.0.6: updated" "$INSTALL/updates.log" || fail "updates.log has no finished update"
+installer v0.0.6 update --yes 2>&1 | tee "$WORK/again.log"
+grep -q "Already on v0.0.6" "$WORK/again.log" || fail "a finished update is not reported as done"
+
+step "rollback after an update that added tables"
+sql "INSERT INTO keep_me VALUES (43)"
+BACKUP_KEY=$key installer v0.0.6 rollback --yes
+healthy_on v0.0.5
+if newer_table; then fail "the newer release's table is still there"; fi
+[ "$(sql 'SELECT x FROM keep_me')" = 42 ] || fail "the rollback did not restore the backup taken before the update"
+
+step "rollback of an update cut off halfway"
+cut_off
+BACKUP_KEY=$key installer v0.0.6 rollback --yes
+healthy_on v0.0.5
+if newer_table; then fail "the cut-off update's table is still there"; fi
+[ "$(sql 'SELECT x FROM keep_me')" = 42 ] || fail "undoing the cut-off update lost data"
 
 echo
 echo "installer update: all checks passed"

@@ -196,6 +196,9 @@ fn do_update(ctx: &Ctx, theme: &ColorfulTheme) -> Res<()> {
             "Sovrel is on {}, the newest this installer knows. Run the installer with --pull always to get a newer one.",
             plan.current
         ));
+        if let Some(why) = update::not_running(ctx) {
+            r.warn(&why);
+        }
         return Ok(());
     }
     r.step(&format!("Update {} → {}", plan.current, plan.target));
@@ -235,9 +238,17 @@ fn do_update(ctx: &Ctx, theme: &ColorfulTheme) -> Res<()> {
             ));
         }
     }
-    r.info("A backup and a rollback copy are taken first. If the new release isn't healthy, everything goes back.");
+    if plan.interrupted {
+        r.warn("This update was interrupted. This finishes it; Undo the last update goes back instead.");
+    } else {
+        r.info("A backup and a rollback copy are taken first. If the new release isn't healthy, everything goes back.");
+    }
     if !Confirm::with_theme(theme)
-        .with_prompt("Update now?")
+        .with_prompt(if plan.interrupted {
+            "Finish the update now?"
+        } else {
+            "Update now?"
+        })
         .default(true)
         .interact()
         .map_err(|e| e.to_string())?

@@ -3,7 +3,7 @@
 
 //! What the last update did, and `rollback`, which undoes a finished one.
 //!
-//! A finished update keeps, in `.sovrel/` in the install folder:
+//! An update keeps, from just before it changes anything, in `.sovrel/` in the install folder:
 //!
 //! - `last-update.json`: from and to, when, by hand or automatic, the backup taken just
 //!   before, and the migration count before and after;
@@ -24,8 +24,9 @@ use crate::docker::{self, Ctx, Res};
 use crate::ops;
 use crate::report::Report;
 use crate::restore;
+use crate::update;
 
-pub use sovrel_setup::updates::{LastUpdate, days_from_civil, now_utc, parse_utc};
+pub use sovrel_setup::updates::{LastUpdate, STARTED, days_from_civil, now_utc, parse_utc};
 
 fn dir(ctx: &Ctx) -> PathBuf {
     ctx.work.join(".sovrel")
@@ -35,6 +36,9 @@ fn record_file(ctx: &Ctx) -> PathBuf {
 }
 fn previous(ctx: &Ctx) -> PathBuf {
     dir(ctx).join("previous")
+}
+pub fn previous_compose(ctx: &Ctx) -> PathBuf {
+    previous(ctx).join("docker-compose.yml")
 }
 
 pub fn load(ctx: &Ctx) -> Option<LastUpdate> {
@@ -67,8 +71,7 @@ pub fn keep_previous(ctx: &Ctx, env: &str, compose: &str) -> Res<()> {
     )
 }
 
-/// Saves the record, and hands it to the IT page. Failures only warn: the update itself
-/// is done by then.
+/// Saves the record, and hands it to the IT page. Failures only warn.
 pub fn save(ctx: &Ctx, rec: &LastUpdate, r: &dyn Report) {
     let saved = ensure_dir(ctx, &dir(ctx)).and_then(|_| {
         let text = serde_json::to_string_pretty(rec).map_err(|e| e.to_string())?;
@@ -126,7 +129,9 @@ pub fn rollback_plan(ctx: &Ctx) -> Res<RollbackPlan> {
     let last = load(ctx).ok_or(
         "there's no finished update to undo: rollback needs an update made by this installer",
     )?;
-    if last.result != "updated" || last.undone_at.is_some() {
+    // Cut off after the switch to the new release: undoing it is the same as undoing a finished one.
+    let cut_off = ctx.current_version().is_some_and(|v| last.cut_off(&v));
+    if (last.result != "updated" && !cut_off) || last.undone_at.is_some() {
         return Err(format!(
             "the last update ({} → {}) is {}, so there's nothing to roll back",
             last.from,
@@ -154,7 +159,13 @@ pub fn rollback_plan(ctx: &Ctx) -> Res<RollbackPlan> {
             ));
         }
     }
-    let restores_backup = last.ran_migrations();
+    // What a cut-off update did to the database wasn't recorded, so look. When that can't be
+    // told, restore: nothing was written after the backup but the update's own changes.
+    let restores_backup = if cut_off {
+        update::migrations(ctx).map_or(true, |m| m != last.migrations_before)
+    } else {
+        last.ran_migrations()
+    };
     let mut encrypted = false;
     if restores_backup {
         let name = last.backup.clone().ok_or(
@@ -199,14 +210,22 @@ pub fn rollback(ctx: &Ctx, key: Option<&str>, r: &dyn Report) -> Res<()> {
     let old_compose = ctx.read(&previous(ctx).join("docker-compose.yml"))?;
 
     r.step(&format!("Checking {}'s images", last.from));
-    crate::update::verify_compose(ctx, &previous(ctx).join("docker-compose.yml"), r)?;
+    update::verify_compose(ctx, &previous_compose(ctx), r)?;
+    r.step(&format!("Downloading {}'s images", last.from));
+    let mut pull = ctx.compose_file_cmd(&previous_compose(ctx));
+    pull.env("BACKUP_DIR", ctx.backup_dir()?);
+    docker::run(pull.args(["pull", "--quiet", "--policy", "missing"]), r)?;
 
-    r.step(&format!(
-        "Putting docker-compose.yml and .env back to {}",
-        last.from
-    ));
-    docker::write_file(ctx, &ctx.env_file(), &old_env, true)?;
-    docker::write_file(ctx, &ctx.compose_file(), &old_compose, false)?;
+    // After the database is restored, not before: an older release's restore program may not
+    // know how to remove what this one added.
+    let switch = || -> Res<()> {
+        r.step(&format!(
+            "Putting docker-compose.yml and .env back to {}",
+            last.from
+        ));
+        docker::write_file(ctx, &ctx.env_file(), &old_env, true)?;
+        docker::write_file(ctx, &ctx.compose_file(), &old_compose, false)
+    };
     let put_back = |why: String| -> String {
         let _ = docker::write_file(ctx, &ctx.env_file(), &new_env, true);
         let _ = docker::write_file(ctx, &ctx.compose_file(), &new_compose, false);
@@ -220,24 +239,16 @@ pub fn rollback(ctx: &Ctx, key: Option<&str>, r: &dyn Report) -> Res<()> {
         }
     };
 
-    let pulled = ctx
-        .compose()
-        .and_then(|mut c| docker::run(c.args(["pull", "--quiet", "--policy", "missing"]), r));
-    if let Err(e) = pulled {
-        return Err(put_back(format!(
-            "couldn't download {}'s images: {e}",
-            last.from
-        )));
-    }
-
     let result = if let Some(backup) = &plan.backup {
-        // restore::run backs up the database as it is now, restores, and starts the release
-        // the compose file names, which is the old one by now.
-        restore::run(ctx, backup, key, r).map(|_| ())
+        // Backs up the database as it is now, restores, and starts the release the compose
+        // file names, which is the old one after `switch`.
+        restore::run_then(ctx, backup, key, &switch, r).map(|_| ())
     } else {
         r.info("The update ran no migrations, so the database stays as it is and nothing is lost.");
-        r.step(&format!("Starting {}", last.from));
-        ops::up(ctx, 300, r)
+        switch().and_then(|_| {
+            r.step(&format!("Starting {}", last.from));
+            ops::up(ctx, 300, r)
+        })
     };
     if let Err(e) = result {
         let msg = put_back(format!("the rollback failed: {e}"));

@@ -87,8 +87,8 @@ pub struct LastUpdate {
     pub to: String,
     /// UTC, `2026-12-20T03:12:09Z`.
     pub at: String,
-    /// `updated`, `rolled back` (failed and put back in the same run), or `undone` (a
-    /// rollback afterwards).
+    /// `updated`, `rolled back` (failed and put back in the same run), `undone` (a rollback
+    /// afterwards), or [`STARTED`].
     pub result: String,
     /// `hand` or `auto`.
     pub by: String,
@@ -105,7 +105,22 @@ pub struct LastUpdate {
     pub message: String,
 }
 
+/// Written just before an update changes anything, and replaced when it ends. Finding it later
+/// means the run was cut off, by a reboot or a closed terminal.
+pub const STARTED: &str = "started";
+
 impl LastUpdate {
+    /// The update was cut off after it switched to the new release, `current`.
+    pub fn cut_off(&self, current: &str) -> bool {
+        self.result == STARTED && self.undone_at.is_none() && self.to == current
+    }
+
+    /// The record looks the same while the update still runs. An automatic update keeps away
+    /// for an hour, longer than any update takes.
+    pub fn may_be_running(&self) -> bool {
+        self.result == STARTED && hours_since(&self.at).is_some_and(|h| h < 1)
+    }
+
     /// The update changed the database, so undoing it means restoring the backup.
     pub fn ran_migrations(&self) -> bool {
         self.migrations_before != self.migrations_after
@@ -244,6 +259,26 @@ mod tests {
             ..Default::default()
         };
         assert!(r.ran_migrations());
+        assert!(!r.cut_off(""));
+        let s = LastUpdate {
+            from: "v0.6.9".into(),
+            to: "v0.7.0".into(),
+            result: STARTED.into(),
+            ..Default::default()
+        };
+        assert!(s.cut_off("v0.7.0"));
+        let running = LastUpdate {
+            at: now_utc(),
+            ..s.clone()
+        };
+        assert!(running.may_be_running());
+        let old = LastUpdate {
+            at: "2026-12-20T00:35:24Z".into(),
+            ..s.clone()
+        };
+        assert!(!old.may_be_running());
+        // Killed before the switch: the next update starts over.
+        assert!(!s.cut_off("v0.6.9"));
         let back: LastUpdate = serde_json::from_str(&serde_json::to_string(&r).unwrap()).unwrap();
         assert_eq!(back, r);
         let old: LastUpdate = serde_json::from_str(r#"{"from":"v0.6.8","to":"v0.6.9"}"#).unwrap();

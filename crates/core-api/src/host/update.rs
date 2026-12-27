@@ -174,8 +174,22 @@ fn update(want: Option<&str>, f: &Flags, auto: bool, out: &Out) -> Res<i32> {
     let staged = release::fetch(want, out)?;
     let target = staged.version.clone();
     say(out, format!("    {target}: {}", staged.checked));
+    let last = ops::load_record();
+    if auto && last.as_ref().is_some_and(LastUpdate::may_be_running) {
+        say(out, STILL_RUNNING);
+        return Ok(0);
+    }
     if target == current {
+        if let Some(rec) = last.filter(|l| l.cut_off(&current)) {
+            return finish_update(rec, f, auto, out);
+        }
         say(out, format!("Already on {current}."));
+        if !super::cmd::healthy(ops::local_port()) {
+            say(
+                out,
+                "    warning: Sovrel isn't answering. sovrel doctor says why.",
+            );
+        }
         return Ok(0);
     }
     let older = release::semver_of(&target) < release::semver_of(&current);
@@ -244,8 +258,20 @@ fn update(want: Option<&str>, f: &Flags, auto: bool, out: &Out) -> Res<i32> {
         recreated: vec!["sovrel".into()],
         backup: Some(backup),
         migrations_before: before.clone(),
+        result: updates::STARTED.into(),
+        at: updates::now_utc(),
         ..Default::default()
     };
+    // An earlier run was cut off between migrating and the switch: only its backup is from
+    // before the migrations, so that is the one a rollback needs.
+    if let Some(l) = last.filter(|l| {
+        l.result == updates::STARTED && l.from == current && l.migrations_before != before
+    }) {
+        rec.backup = l.backup;
+        rec.migrations_before = l.migrations_before;
+    }
+    // Kept before anything changes, so a run that is cut off can be finished or undone.
+    ops::save_record(&rec, out);
 
     let applied = apply(&target, port, out);
     let code = match applied {
@@ -323,6 +349,48 @@ fn update(want: Option<&str>, f: &Flags, auto: bool, out: &Out) -> Res<i32> {
         }
     }
     Ok(code)
+}
+
+const STILL_RUNNING: &str =
+    "An update started less than an hour ago and hasn't finished. Looking again later.";
+
+/// Finishes an update that was cut off after the switch to the new release: its services, the
+/// start and the health check. The rollback copy is gone, so a failure here puts nothing back by
+/// itself; `rollback` can, with the backup of the first run.
+fn finish_update(mut rec: LastUpdate, f: &Flags, auto: bool, out: &Out) -> Res<i32> {
+    say(
+        out,
+        format!(
+            "The update {} → {} was interrupted. This finishes it; sovrel rollback undoes it. If another terminal is still running it, wait for that one.",
+            rec.from, rec.to
+        ),
+    );
+    if f.check {
+        return Ok(0);
+    }
+    if !f.yes && !auto && !confirm("Finish the update now?") {
+        say(out, "Nothing changed.");
+        return Ok(3);
+    }
+    let port = ops::pg_port()?;
+    let to = rec.to.clone();
+    os::register(&to)
+        .and_then(|_| ops::start(HEALTHY_WITHIN))
+        .map_err(|e| {
+            format!(
+                "the update to {to} couldn't be finished: {e}\nRun sovrel update {to} to try again, or sovrel rollback to go back to {}.",
+                rec.from
+            )
+        })?;
+    os::restart_others();
+    say(out, format!("Sovrel is on {to} and healthy."));
+    rec.result = "updated".into();
+    rec.migrations_after = ops::migrations(port).unwrap_or_default();
+    rec.at = updates::now_utc();
+    ops::save_record(&rec, out);
+    ops::log_line(&format!("{} -> {to}: updated ({})", rec.from, rec.by));
+    ops::notify(&format!("Sovrel updated from {} to {to}.", rec.from), out);
+    Ok(i32::from(!os::update_components(&to, out)))
 }
 
 /// The update's changes after the backup. Any error rolls back.
@@ -457,6 +525,15 @@ fn auto_launch(out: &Out) -> Res<i32> {
     let current = release::current().ok_or("no current release")?;
     // The signed list first: a release the policy doesn't allow isn't downloaded.
     let staged = release::look(None, out)?;
+    let last = ops::load_record();
+    if last.as_ref().is_some_and(LastUpdate::may_be_running) {
+        say(out, STILL_RUNNING);
+        return Ok(0);
+    }
+    if staged.version == current && last.is_some_and(|l| l.cut_off(&current)) {
+        // It was allowed when it started. This program is the new release already.
+        return update(Some(&current), &flags(&[])?, true, out);
+    }
     if staged.version == current {
         say(out, format!("Already on {current}."));
         return Ok(i32::from(!os::update_components(&current, out)));
@@ -523,7 +600,10 @@ fn rollback_plan() -> Res<RollbackPlan> {
     let last = ops::load_record().ok_or(
         "there's no finished update to undo: rollback needs an update made by sovrel update",
     )?;
-    if last.result != "updated" || last.undone_at.is_some() {
+    let current = release::current().unwrap_or_default();
+    // Cut off after the switch to the new release: undoing it is the same as undoing a finished one.
+    let cut_off = last.cut_off(&current);
+    if (last.result != "updated" && !cut_off) || last.undone_at.is_some() {
         return Err(format!(
             "the last update ({} → {}) is {}, so there's nothing to roll back",
             last.from,
@@ -535,7 +615,6 @@ fn rollback_plan() -> Res<RollbackPlan> {
             }
         ));
     }
-    let current = release::current().unwrap_or_default();
     if current != last.to {
         return Err(format!(
             "this host runs {current}, not {} as the last update left it",
@@ -550,7 +629,15 @@ fn rollback_plan() -> Res<RollbackPlan> {
             last.from
         ));
     }
-    let restore = if last.ran_migrations() {
+    // What a cut-off update did to the database wasn't recorded, so look.
+    let changed_db = if cut_off {
+        ops::pg_port()
+            .and_then(ops::migrations)
+            .map_or(true, |m| m != last.migrations_before)
+    } else {
+        last.ran_migrations()
+    };
+    let restore = if changed_db {
         let name = last.backup.clone().ok_or(
             "the update ran migrations, but which backup was taken before it isn't known. Restore it by hand: sovrel restore",
         )?;
@@ -891,6 +978,13 @@ pub fn checks(v: &mut Vec<Check>) {
             format!(
                 "last update: {} → {} failed and was rolled back at {}: {}",
                 l.from, l.to, l.at, l.message
+            ),
+        ),
+        Some(l) if l.result == updates::STARTED => warn(
+            v,
+            format!(
+                "last update: {} → {} started at {} and hasn't finished. If it isn't running any more, run sovrel update {} again",
+                l.from, l.to, l.at, l.to
             ),
         ),
         Some(l) => ok(

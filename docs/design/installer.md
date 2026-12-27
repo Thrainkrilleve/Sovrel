@@ -97,17 +97,21 @@ the update on failure.
 9. **Record** the result in `updates.log` and, when `OPS_DISCORD_WEBHOOK` is set, send it to
    Discord through the backup container's `curl`.
 
-A finished update also keeps, in `.sovrel/` in the install folder, the compose file and
+An update also keeps, from just before step 6, in `.sovrel/` in the install folder, the compose file and
 `.env` it replaced (`previous/`, the folder mode 700) and `last-update.json`: from and to, when,
 by hand or automatic, the backup from step 4, and the migration count before and after. The
 same record is merged into `system_config` ('update.last') through `psql` in the postgres
 container, which is how the IT page shows the last update and the policy, as the backup
-service reports its own status.
+service reports its own status. Until the update ends, the record's result is `started`. Found
+later with the new compose file in place, it means the run was cut off: `update` then does steps
+6 and 7 again instead of saying it is up to date, and `rollback` works as after a finished update.
 
 ### Rollback after a finished update
 
 `rollback` undoes the last finished update, once. It checks the old release's images, puts the
-kept compose file and `.env` back, and starts the old release. When the migration count changed,
+kept compose file and `.env` back, and starts the old release. The files go back after the database
+is restored, so the newer release's restore program does that: an older one may not remove tables
+it doesn't know. When the migration count changed,
 the old release can't run on the database, so it restores the backup from step 4 with the same
 code as `restore` (a backup of the database as it is now first; the secret key on standard
 input). That loses everything written since the update, and it says so, with the update's age,

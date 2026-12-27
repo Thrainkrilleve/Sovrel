@@ -154,6 +154,9 @@ the new release doesn't start, it puts the database and the old release back by 
 same run, and says why. `sovrel update --check` shows what an update would do without changing
 anything.
 
+**If an update is cut off** by a reboot or a closed terminal, run `sovrel update` again. It finishes the
+update; `sovrel rollback` undoes it.
+
 **Undo an update:** `sovrel rollback`. If the update didn't change the database, the old release
 simply starts again and nothing is lost. If it did, the backup taken just before the update is
 restored, so anything written since is lost; it tells you how long ago that was before it asks.

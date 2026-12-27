@@ -240,6 +240,26 @@ on_box sovrel rollback --yes </dev/null
 [ "$(current)" = releases/v9.9.1 ] || fail "not back on v9.9.1"
 [ "$(marker kept)" = kept ] || fail "a rollback without migrations lost data"
 
+step "an update cut off after the switch is finished by running it again, and can be undone"
+# shellcheck disable=SC2016 # the container's shell expands these
+on_box sh -c 'sovrel update v9.9.2 --yes > /tmp/cut.log 2>&1 & p=$!
+    until [ "$(readlink /opt/sovrel/current)" = releases/v9.9.2 ]; do
+        kill -0 "$p" 2>/dev/null || { cat /tmp/cut.log; exit 1; }
+        sleep 0.02
+    done
+    kill -9 "$p"' || fail "the update ended before it could be cut off"
+[ "$(record result)" = started ] || fail "record after the cut: $(record result)"
+out=$(on_box sovrel update v9.9.2 --check)
+[[ $out == *'was interrupted'* ]] || fail "update --check doesn't say it was interrupted: $out"
+on_box sovrel update v9.9.2 --yes
+[ "$(record result)" = updated ] || fail "record after finishing: $(record result)"
+on_box sovrel status
+has_table || fail "the finished update's migration is missing"
+on_box sovrel rollback --yes --key-file /root/backup.key
+[ "$(current)" = releases/v9.9.1 ] || fail "not back on v9.9.1"
+if has_table; then fail "the rolled-back migration's table is still there"; fi
+[ "$(marker kept)" = kept ] || fail "undoing the finished update lost data"
+
 step "restore round trip"
 on_box systemctl start sovrel-backup.service
 name=$(on_box sh -c 'ls -t /var/lib/sovrel/backups | head -n 1')

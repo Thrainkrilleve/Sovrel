@@ -161,6 +161,9 @@ es antwortet. Startet das neue Release nicht, stellt es Datenbank und altes Rele
 Lauf von selbst wieder her und sagt, warum. `sovrel update --check` zeigt, was ein Update täte,
 ohne etwas zu ändern.
 
+**Bricht ein Update ab**, durch einen Neustart oder ein geschlossenes Terminal, führe `sovrel update`
+noch einmal aus. Das schließt es ab; `sovrel rollback` macht es rückgängig.
+
 **Ein Update zurücknehmen:** `sovrel rollback`. Hat das Update die Datenbank nicht geändert,
 startet einfach das alte Release wieder, und nichts geht verloren. Hat es sie geändert, wird das
 Backup von direkt vor dem Update wiederhergestellt, und alles seither Geschriebene ist weg; es
