@@ -276,11 +276,7 @@ impl AppConfig {
             .map(|v| v.eq_ignore_ascii_case("true"))
             .unwrap_or(false);
 
-        let consent_policy_version = env::var("CONSENT_POLICY_VERSION")
-            .ok()
-            .map(|v| v.trim().to_string())
-            .filter(|v| !v.is_empty())
-            .unwrap_or_else(|| "5".to_string());
+        let consent_policy_version = policy_version(env::var("CONSENT_POLICY_VERSION").ok());
 
         if eve_client_id.is_empty() {
             tracing::warn!(
@@ -563,8 +559,35 @@ pub fn parse_tunnel_metrics_url(raw: Option<String>) -> Result<Option<String>, S
     Ok(Some(raw.trim_end_matches('/').to_string()))
 }
 
+/// The version of the privacy policy text in `web/src/pages/Privacy.tsx`. Raise it when that
+/// text changes.
+const BUILT_IN_POLICY: u32 = 5;
+
+/// `CONSENT_POLICY_VERSION`, but never a number below the built-in text's: templates up to
+/// v0.6.8 wrote the version of their day into `.env`, and pilots agree to the text shown now.
+fn policy_version(set: Option<String>) -> String {
+    let set = set.map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
+    match set {
+        Some(v) if v.parse::<u32>().map_or(true, |n| n >= BUILT_IN_POLICY) => v,
+        _ => BUILT_IN_POLICY.to_string(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn policy_version_rules() {
+        let v = |s: &str| super::policy_version(Some(s.into()));
+        assert_eq!(super::policy_version(None), "5");
+        assert_eq!(v(" "), "5");
+        // Left in `.env` by an older release's template.
+        assert_eq!(v("4"), "5");
+        assert_eq!(v(" 2 "), "5");
+        // The administrator's own text.
+        assert_eq!(v("6"), "6");
+        assert_eq!(v("2027-01"), "2027-01");
+    }
+
     use super::*;
 
     #[test]

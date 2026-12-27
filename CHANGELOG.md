@@ -36,8 +36,9 @@ Install it by naming it; the normal install commands stay on the newest release.
 
   **After updating:** installed add-ons can use the categories you approved for every member who
   shares them, also members who were never asked. Apps and add-ons a pilot had revoked or stopped
-  stay off, going by the audit log. The privacy policy says all this, so its version is now **5**:
-  if your `.env` or settings file sets `CONSENT_POLICY_VERSION`, raise it to 5.
+  stay off, going by the audit log. The privacy policy says all this, so its version is now **5**.
+  You don't have to change `CONSENT_POLICY_VERSION`: an older number in your `.env` or settings
+  file no longer counts.
 - **Change a setting in one place.** On an install without Docker, `sovrel setup --public-url
   https://auth.example.com` now moves the whole install to that address: the settings, Caddy's
   certificate or the tunnel and its DNS record, and the services. `--https`, `--port` and the EVE
@@ -69,7 +70,8 @@ Install it by naming it; the normal install commands stay on the newest release.
   fail, the message names the log that has the reason.
 - **A new Docker install no longer fails on its first backup.** The backup could start while the
   database's tables were still being made, fail, and wait an hour, so the installer reported the
-  whole install as failed. A first failure is now tried again after 30 seconds.
+  whole install as failed. A first failure is now tried again after 30 seconds, and the backup
+  service waits for the tables, so the first backup is never an empty one.
 - **A new database is ready before anything uses it.** On the first start of an empty Docker
   install, PostgreSQL could be reported healthy a moment before its first restart. Restoring a
   backup on a new machine could fail at that moment and had to be run again.
