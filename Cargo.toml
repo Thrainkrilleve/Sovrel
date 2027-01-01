@@ -72,7 +72,7 @@ esf-format = "16.0.0"
 flate2 = "1"
 tar = "0.4"
 # Reads the local admin password on a terminal without echo (core-api admin init).
-rpassword = "7"
+rpassword = "8"
 # Add-ons (docs/design/addons.md): WebAssembly components in a sandbox, signed zip packages.
 wasmtime = { version = "52", default-features = false, features = ["cranelift", "component-model", "runtime", "std", "parallel-compilation"] }
 wasmtime-wasi = { version = "52", default-features = false, features = ["p2"] }
