@@ -388,6 +388,15 @@ public static class SovrelLogon {
         Write-Host "denied: $p"
     }
 
+    Step "asking what 'service remove' does doesn't do it"
+    foreach ($ask in '--help', '-h') {
+        $said = & $exe service remove $ask | Out-String
+        if ($LASTEXITCODE -ne 0 -or $said -notmatch 'usage: sovrel service') { Fail "service remove $ask (exit $LASTEXITCODE): $said" }
+    }
+    foreach ($name in 'Sovrel', 'SovrelBackup') {
+        if (-not (Get-Svc $name)) { Fail "asking for help removed $name" }
+    }
+
     Step "sovrel service remove"
     Invoke-Native 'service remove' { & $exe service remove }
     foreach ($name in 'Sovrel', 'SovrelBackup') {

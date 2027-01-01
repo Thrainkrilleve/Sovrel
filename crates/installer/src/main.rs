@@ -68,6 +68,11 @@ With no command: menus in a terminal (docker run -it), or the browser page witho
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    // Before any command runs: asking what one does never does it.
+    if args.iter().any(|a| a == "-h" || a == "--help") {
+        print!("{HELP}");
+        return ExitCode::SUCCESS;
+    }
     let ctx = Ctx::new();
     let tty = std::io::stdin().is_terminal() && std::io::stdout().is_terminal();
     let cmd = args
@@ -163,7 +168,7 @@ fn main() -> ExitCode {
                 .unwrap_or(200);
             ops::logs(&ctx, tail).map(|t| print!("{t}"))
         }
-        "help" | "--help" | "-h" => {
+        "help" => {
             print!("{HELP}");
             Ok(())
         }

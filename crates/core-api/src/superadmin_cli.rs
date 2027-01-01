@@ -13,7 +13,7 @@ use serde_json::json;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-const USAGE: &str = "\
+pub const USAGE: &str = "\
 usage: core-api superadmin <grant|revoke> <main character name>
 
 The name is the character's main, exactly as in EVE. Sign in with that character first.

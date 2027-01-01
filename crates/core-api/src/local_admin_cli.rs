@@ -24,7 +24,7 @@ use std::io::{BufRead, Write};
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
-const USAGE: &str =
+pub const USAGE: &str =
     "usage: core-api admin <init|status|disable|enable|password|reset-mfa|recovery-codes>
 
 The local admin account signs in at <PUBLIC_URL>/admin-login when EVE sign-in is down or no
@@ -32,7 +32,8 @@ EVE superadmin can sign in. See docs/wiki/Operations.md (Local admin account).";
 
 pub async fn run(args: &[String]) -> i32 {
     dotenvy::dotenv().ok();
-    let Some(command) = args.first().map(String::as_str) else {
+    // Exactly one word: none of these take anything more.
+    let [command] = args else {
         eprintln!("{USAGE}");
         return 2;
     };
@@ -43,7 +44,7 @@ pub async fn run(args: &[String]) -> i32 {
             return 1;
         }
     };
-    let result = match command {
+    let result = match command.as_str() {
         "init" => init(&ctx).await,
         "status" => status(&ctx).await,
         "disable" => disable(&ctx).await,

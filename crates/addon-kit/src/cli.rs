@@ -392,6 +392,11 @@ fn run_inner(args: &[String]) -> Result<(), String> {
 
 /// Runs a command line (without the program name) and returns the exit code.
 pub fn run(args: &[String]) -> i32 {
+    // Before any command runs: asking what one does never does it.
+    if args.iter().any(|a| a == "-h" || a == "--help") {
+        println!("{USAGE}");
+        return 0;
+    }
     match run_inner(args) {
         Ok(()) => 0,
         Err(e) => {
