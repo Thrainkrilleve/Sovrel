@@ -9,7 +9,7 @@ Ein Superadmin, der sich ohne EVE anmeldet, für den Fall, dass die EVE-Anmeldun
 Ein optionaler Superadmin, der sich ohne EVE anmeldet, für den Fall, dass die EVE-Anmeldung ausfällt oder sich kein EVE-
 Superadmin anmelden kann. Es gibt keinen, bis du einen anlegst. Er hat keine Charaktere, kann Discord nicht
 verknüpfen, sich nicht bei externen Apps anmelden und erscheint nicht unter Benutzer. Er kann jede Admin-
-Seite öffnen, und jede seiner Aktionen steht unter seinem Benutzernamen im Audit-Log.
+Seite und jede Add-on-Seite öffnen, und jede seiner Aktionen steht unter seinem Benutzernamen im Audit-Log.
 
 Leg ihn auf dem Server an (einer pro Installation):
 
@@ -26,7 +26,11 @@ Melde dich unter `/admin-login` mit Benutzername, Passwort und einem Code aus de
 funktioniert anstelle des App-Codes, jeder einmal; diese Sitzung kann nur einen neuen Passkey oder
 Authenticator unter **Sicherheit** hinzufügen, bis sie das getan hat. Sitzungen halten höchstens 8 Stunden und enden nach
 15 Minuten Untätigkeit. Jede Admin-Aktion, die einen zweiten Faktor verlangt, verlangt ihn auch vom lokalen Konto,
-ohne Schonfrist. **Sicherheit** erzeugt auch neue Wiederherstellungscodes (die alten funktionieren dann nicht mehr).
+ohne Schonfrist.
+
+Aktionen, die Geheimnisse bewegen oder Rechte vergeben, brauchen einen Passkey; ein Code aus der App reicht dafür nicht.
+Beispiele: ein Add-on installieren, das Secret einer App ändern, den Tunnel ändern, jemanden zum Superadmin machen. Füge
+vorher unter **Sicherheit** einen Passkey hinzu. **Sicherheit** erzeugt auch neue Wiederherstellungscodes (die alten funktionieren dann nicht mehr).
 
 Fünf fehlgeschlagene Anmeldungen für einen Benutzernamen oder zwanzig von einer Adresse in 15 Minuten sperren die Anmeldung für
 15 Minuten. Die Seite zeigt in beiden Fällen dieselbe Meldung.

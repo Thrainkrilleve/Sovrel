@@ -55,7 +55,7 @@ export function useAvailableMenu(): MenuSection[] {
   const { state } = useMe();
   const me = state.status === "ready" ? state.me : null;
   const apps = useMenuApps(!!me && !me.guest);
-  const addonPages = useAddonPages(!!me && !me.guest && !me.local);
+  const addonPages = useAddonPages(!!me && !me.guest);
   const pages = new Map<string, MenuEntry[]>();
   for (const s of LIVE_NAV_SECTIONS) {
     pages.set(

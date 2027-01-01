@@ -10,7 +10,7 @@ A superadmin that signs in without EVE, for when EVE sign-in is down or nobody c
 An optional superadmin that signs in without EVE, for when EVE sign-in is down or no EVE
 superadmin can sign in. There is none until you make one. It has no characters, can't link
 Discord, can't sign in to outside apps, and doesn't show in Users. It can open every admin
-page, and every action it takes is in the audit log under its username.
+page and every add-on page, and every action it takes is in the audit log under its username.
 
 Make it on the server (one per install):
 
@@ -27,7 +27,11 @@ Sign in at `/admin-login` with the username, password and a code from the app. A
 works in place of the app code, once each; that session can only add a new passkey or
 authenticator under **Security** until it does. Sessions last at most 8 hours and end after
 15 idle minutes. Every admin action that asks for a second factor asks the local account too,
-with no grace period. **Security** also makes new recovery codes (the old ones stop working).
+with no grace period.
+
+Actions that move secrets or grant power need a passkey; a code from the app isn't enough for
+them. Examples are installing an add-on, changing an app's secret, changing the tunnel and making
+a superadmin. Add a passkey under **Security** before you need one. **Security** also makes new recovery codes (the old ones stop working).
 
 Five failed sign-ins for a username, or twenty from one address, in 15 minutes lock sign-in for
 15 minutes. The page shows the same message either way.

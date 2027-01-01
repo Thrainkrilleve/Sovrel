@@ -14,7 +14,11 @@ const LANGS: &[(&str, &str)] = &[
     ("ru", include_str!("../ui/lang/ru.js")),
     ("zh-Hans", include_str!("../ui/lang/zh-Hans.js")),
 ];
-const API: &[&str] = &[include_str!("api.rs"), include_str!("settings.rs")];
+const API: &[&str] = &[
+    include_str!("api.rs"),
+    include_str!("digest.rs"),
+    include_str!("settings.rs"),
+];
 
 /// The text of every double-quoted string that follows `opener`.
 fn after(src: &str, opener: &str) -> Vec<String> {
@@ -51,6 +55,7 @@ fn every_language_has_every_text() {
     for src in API {
         keys.extend(after(src, "fail("));
         keys.extend(after(src, "Err("));
+        keys.extend(after(src, "ok_or("));
     }
     assert!(keys.len() > 40, "found only {} texts", keys.len());
     for (code, src) in LANGS {

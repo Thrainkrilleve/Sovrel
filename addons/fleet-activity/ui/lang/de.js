@@ -58,5 +58,7 @@
   "No such page": "Diese Seite gibt es nicht",
   "Couldn't read the settings": "Die Einstellungen konnten nicht gelesen werden",
   "Pick a day of the week and an hour from 0 to 23": "Wähle einen Wochentag und eine Stunde von 0 bis 23",
-  "That page is gone; pick another": "Diese Seite gibt es nicht mehr; wähle eine andere"
+  "That page is gone; pick another": "Diese Seite gibt es nicht mehr; wähle eine andere",
+  "There's no corporation, alliance or coalition page to sum up yet. An admin sets them up under Admin → Organisation.": "Es gibt noch keine Corporation-, Allianz- oder Koalitionsseite, die zusammengefasst werden kann. Ein Admin richtet sie unter Admin → Organisation ein.",
+  "The summary's page is gone; pick another in the settings": "Die Seite der Zusammenfassung gibt es nicht mehr; wähle in den Einstellungen eine andere"
 };
