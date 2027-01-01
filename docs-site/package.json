@@ -14,7 +14,7 @@
     "astro": "7.5.2",
     "astro-mermaid": "2.2.2",
     "github-slugger": "2.0.0",
-    "mermaid": "12.4.1",
+    "mermaid": "13.0.0",
     "starlight-announcement": "2.0.0",
     "starlight-blog": "0.31.1",
     "starlight-changelogs": "0.7.2",
