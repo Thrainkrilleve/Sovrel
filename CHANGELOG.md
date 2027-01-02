@@ -3,6 +3,17 @@
 
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- **Automatic updates no longer retry a release that failed.** When a new release didn't start, the
+  update put the old one back, and the next hourly check tried again, stopping Sovrel each time. A
+  release that failed, or that you rolled back by hand, is now left alone until a newer one is out
+  or you run the update yourself. The Discord message about the failure says so.
+- **Admin → IT always shows whether automatic updates are on,** and where to turn them on. Until
+  now it said nothing before the first time they were set.
+
 ## [0.7.0] - 2027-01-01
 
 Sovrel now also runs without Docker, on Linux and Windows, as a preview. Updates can be undone or

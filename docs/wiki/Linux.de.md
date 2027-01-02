@@ -145,6 +145,9 @@ Das Zeitfenster ist in UTC. Ein stündlicher Timer prüft, ab deinem ersten Upda
 Release mit einem manuellen Schritt wird nie automatisch installiert; Sovrel sagt stattdessen
 deinem Discord-Kanal Bescheid (`OPS_DISCORD_WEBHOOK` in `/etc/sovrel/backup.env`).
 
+Ein Release, das hier fehlgeschlagen ist oder das du zurückgerollt hast, wird nicht noch einmal
+automatisch installiert. Das nächste schon, oder du startest das Update von Hand.
+
 ## Backups
 
 Jeden Tag läuft ein Backup (um 03:00 UTC, wenn du keine andere Stunde gewählt hast),

@@ -110,6 +110,9 @@ in the release notes, a new required setting, a new PostgreSQL major version, or
 `SOVREL_IMAGE` in `.env`. Then it says so once on Discord and waits for you. Automatic updates
 start only after one update has finished by hand on the install.
 
+A release that failed on this install, or that you rolled back, isn't tried again automatically.
+The next release is, or run the update by hand.
+
 To stop them: `update policy off`, and remove the schedule with the command it prints.
 
 ### By hand

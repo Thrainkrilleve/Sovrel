@@ -277,7 +277,15 @@ on_box sovrel update policy patch --window "$(printf '%02d:00-%02d:30' "$away" "
 on_box systemctl is-enabled sovrel-update.timer
 on_box sovrel update auto
 [ "$(current)" = releases/v9.9.1 ] || fail "updated outside the window"
-on_box sovrel update policy patch --window "$(printf '%02d:00-%02d:00' "$now" $(( (10#$now + 1) % 24 )))"
+# Two hours, so the steps below can't run out of it.
+on_box sovrel update policy patch --window "$(printf '%02d:00-%02d:00' "$now" $(( (10#$now + 2) % 24 )))"
+# v9.9.2 was rolled back by hand above, so the timer leaves it alone.
+out=$(on_box sovrel update auto)
+[[ $out == *'rolled back by hand'* ]] || fail "auto doesn't say why it skips v9.9.2: $out"
+[ "$(current)" = releases/v9.9.1 ] || fail "auto installed a release that was rolled back by hand"
+# With another release tried since, v9.9.2 is as good as new.
+on_box sovrel update v9.9.4 --yes
+on_box sovrel rollback --yes </dev/null
 on_box sovrel update auto
 [ "$(current)" = releases/v9.9.2 ] || fail "auto didn't update inside the window: $(current)"
 [ "$(record by)" = auto ] || fail "record by: $(record by)"

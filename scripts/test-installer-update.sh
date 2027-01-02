@@ -4,8 +4,13 @@
 
 # The installer's update, rollback, export, doctor and update policy, end to end, as a pull
 # request can run it. It needs real
-# signed images, so it makes its own: a local registry, a throwaway cosign key, and six fake
+# signed images, so it makes its own: a local registry, a throwaway cosign key, and eight fake
 # releases built from this tree.
+#
+# Automatic updates run as they do on a server: from the schedule the installer wrote, with the
+# command it printed to turn it on, then the newest installer from the registry. On a CI runner
+# that is the real systemd timer's service; elsewhere the service's own command runs without
+# systemd, so this test never adds a unit to a developer's computer.
 #
 #   v0.0.1  the install it starts from
 #   v0.0.2  a good update
@@ -15,6 +20,8 @@
 #           anything changes
 #   v0.0.5  a good update whose own restore program always fails, as an older release's can when
 #           the database has tables it doesn't know
+#   v0.0.7  broken like v0.0.3, for an automatic update
+#   v0.1.0  more than a patch release, which the `patch` policy leaves for a person
 #   v0.0.6  a good update that adds a table linked to an older one. It is cut off halfway, finished,
 #           and rolled back to v0.0.5, which must not run v0.0.5's restore program
 #
@@ -38,10 +45,20 @@ WORK=$(mktemp -d "${SOVREL_TEST_TMP:-$HOME}/.sovrel-test.XXXXXX")
 INSTALL=$WORK/install
 PROJECT=ci-update
 
+# Only a CI runner gets the schedule as systemd units; cleanup removes them.
+SYSTEMD=no
+if [ "${GITHUB_ACTIONS:-}" = true ]; then SYSTEMD=yes; fi
+UNITS=(/etc/systemd/system/sovrel-update.service /etc/systemd/system/sovrel-update.timer)
+
 step() { printf '\n=== %s\n' "$*"; }
 fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 compose() { (cd "$INSTALL" && docker compose "$@"); }
 
+remove_schedule() {
+    sudo systemctl disable --now sovrel-update.timer >/dev/null 2>&1 || true
+    sudo rm -f "${UNITS[@]}"
+    sudo systemctl daemon-reload || true
+}
 cleanup() {
     local rc=$?
     if [ "$rc" -ne 0 ] && [ -f "$INSTALL/docker-compose.yml" ]; then
@@ -51,6 +68,7 @@ cleanup() {
     if [ -f "$INSTALL/docker-compose.yml" ]; then
         compose down -v >/dev/null 2>&1 || true
     fi
+    if [ "$SYSTEMD" = yes ]; then remove_schedule; fi
     docker rm -f sovrel-test-registry sovrel-test-cut >/dev/null 2>&1 || true
     docker run --rm -v "$WORK:/w" --entrypoint sh alpine:3.25 -c 'rm -rf /w/install/backups' >/dev/null 2>&1 || true
     rm -rf "$WORK" "$REPO/docker/installer/release-compose.yml"
@@ -201,8 +219,30 @@ release v0.0.3 sovrel-test-broken yes
 printf 'FROM ghcr.io/thrainkrilleve/sovrel:%s\nLABEL org.sovrel.test=unsigned\n' "$SRC_TAG" |
     docker build -q -t sovrel-test-unsigned - >/dev/null
 release v0.0.4 sovrel-test-unsigned no
+release v0.1.0 "ghcr.io/thrainkrilleve/sovrel:$SRC_TAG" yes
 release v0.0.5 "ghcr.io/thrainkrilleve/sovrel:$SRC_TAG" yes sovrel-test-old-backup
 release v0.0.6 sovrel-test-newer yes
+release v0.0.7 sovrel-test-broken yes
+
+# newest VERSION [unsigned]: makes VERSION's installer the registry's :latest, as a release does.
+# An automatic update starts that image itself, so the test's key and registry are in it.
+newest() {
+    local digest
+    cp "$WORK/keys/cosign.pub" "$WORK/ctx-newest/"
+    docker build -q -t sovrel-test-newest "$WORK/ctx-newest" --build-arg "BASE=sovrel-installer:$1" \
+        --build-arg "REG=$REG" --label "org.sovrel.test=${2:-signed}" >/dev/null
+    digest=$(push sovrel-test-newest sovrel-installer latest)
+    [ "${2:-}" = unsigned ] || sign "$REG/sovrel-installer@$digest"
+}
+mkdir -p "$WORK/ctx-newest"
+cat >"$WORK/ctx-newest/Dockerfile" <<'EOF'
+ARG BASE
+FROM $BASE
+ARG REG
+COPY --chmod=644 cosign.pub /cosign.pub
+ENV SOVREL_TEST_COSIGN_KEY=/cosign.pub SOVREL_TEST_REGISTRY=$REG/ \
+    SOVREL_TEST_INSTALLER=$REG/sovrel-installer SOVREL_TEST_NETWORK=host
+EOF
 
 step "install v0.0.1 and start it"
 mkdir -p "$INSTALL"
@@ -224,6 +264,12 @@ installer v0.0.1 backup
 step "update --check changes nothing"
 installer v0.0.2 update --check
 grep -q "sovrel:v0.0.1@" "$INSTALL/docker-compose.yml" || fail "--check changed the compose file"
+
+step "automatic updates wait for one update by hand"
+installer v0.0.1 update policy patch >/dev/null
+installer v0.0.1 update auto | tee "$WORK/auto.log"
+grep -q "Waiting for one update by hand" "$WORK/auto.log" || fail "update auto didn't wait for an update by hand"
+installer v0.0.1 update policy off >/dev/null
 
 step "a good update"
 installer v0.0.2 update --yes
@@ -342,8 +388,103 @@ grep -q "^UPDATE_POLICY=off$" "$INSTALL/.env" || fail "the policy was not turned
 installer v0.0.2 update auto >"$WORK/auto.log"
 grep -q "off" "$WORK/auto.log" || { cat "$WORK/auto.log"; fail "update auto ran with the policy off"; }
 
+step "automatic updates: the schedule as an operator sets it up"
+on_version() { grep -q "sovrel:$1@" "$INSTALL/docker-compose.yml" || fail "not on $1: $2"; }
+now=$((10#$(date -u +%H)))
+away=$(printf '%02d:00-%02d:30' $(((now + 12) % 24)) $(((now + 12) % 24)))
+# Two hours, so the steps below can't run out of it.
+here=$(printf '%02d:00-%02d:00' "$now" $(((now + 2) % 24)))
+newest v0.0.2
+# As the docs say to run it: the published image, on Docker's own network.
+policy() {
+    docker run --rm -v "$INSTALL:/work" -v /var/run/docker.sock:/var/run/docker.sock \
+        "$REG/sovrel-installer:latest" update policy "$@"
+}
+policy patch --window "$away" | tee "$WORK/policy.log"
+unit=$INSTALL/sovrel-update.service
+# Pinned, so a moved tag can't put something else in the schedule.
+grep -qE "^ExecStart=.* $REG/sovrel-installer@sha256:[0-9a-f]{64} update auto$" "$unit" \
+    || { cat "$unit"; fail "the schedule isn't pinned to the installer's digest"; }
+# The one change for the test: its registry is on this machine's localhost.
+sed -i 's/docker run --rm /docker run --rm --network host /' "$unit"
+# What is set up stays as it is when the policy changes later, as on a server.
+cp "$unit" "$WORK/schedule.service"
+if [ "$SYSTEMD" = yes ]; then
+    for u in "${UNITS[@]}"; do [ ! -e "$u" ] || fail "$u is already there"; done
+    enable=$(grep -o 'sudo cp ".*' "$WORK/policy.log") || fail "no command to turn the schedule on"
+    printf 'Running the printed command: %s\n' "$enable"
+    eval "$enable"
+    systemctl is-enabled sovrel-update.timer
+    systemctl is-active sovrel-update.timer
+    systemctl show -p NextElapseUSecRealtime --value sovrel-update.timer | grep -q . || fail "the timer has no next run"
+    # From here the steps start the service themselves, so the hour turning can't run it twice.
+    sudo systemctl stop sovrel-update.timer
+fi
+# scheduled LOG: one hourly run. Returns its exit code.
+scheduled() {
+    local rc=0
+    if [ "$SYSTEMD" = yes ]; then
+        sudo systemctl start sovrel-update.service || rc=$?
+        sudo journalctl --sync
+        # shellcheck disable=SC2024 # the log is this user's file, on purpose
+        sudo journalctl -q -a -o cat -u sovrel-update.service --cursor-file="$WORK/journal-cursor" >"$1"
+    else
+        sh -c "$(sed -n 's/^ExecStart=//p' "$WORK/schedule.service")" >"$1" 2>&1 || rc=$?
+    fi
+    cat "$1"
+    return "$rc"
+}
+
+step "automatic updates: nothing happens outside the window, or with an unsigned installer"
+newest v0.0.5
+scheduled "$WORK/auto.log" || fail "a run outside the window failed"
+grep -q "Outside the update window" "$WORK/auto.log" || fail "the window was ignored"
+on_version v0.0.2 "updated outside the window"
+policy patch --window "$here" >/dev/null
+newest v0.0.5 unsigned
+if scheduled "$WORK/auto.log"; then fail "an unsigned installer was accepted"; fi
+grep -q "signature check failed" "$WORK/auto.log" || fail "no signature error"
+if grep -q "Handing over" "$WORK/auto.log"; then fail "the unsigned installer was started"; fi
+on_version v0.0.2 "an unsigned installer changed it"
+
+step "automatic updates: more than a patch release waits for a person"
+newest v0.1.0
+scheduled "$WORK/auto.log" || fail "a release that waits for a person is not a failure"
+grep -q "Not updating to v0.1.0 automatically" "$WORK/auto.log" || fail "the patch policy let v0.1.0 through"
+grep -qx v0.1.0 "$INSTALL/.sovrel/auto-notice" || fail "nobody was told about v0.1.0"
+on_version v0.0.2 "the patch policy let v0.1.0 through"
+
+step "automatic updates: a good release is installed with nobody there"
+newest v0.0.5
+files=$(compose exec -T backup sh -c 'ls /backups' | grep -c '\.dump\.age$')
+scheduled "$WORK/auto.log" || fail "the automatic update failed"
+on_version v0.0.5 "the automatic update did nothing"
+compose ps --format '{{.Service}} {{.State}} {{.Health}} {{.Image}}' | tee "$WORK/ps.txt"
+grep -q "^sovrel running healthy .*sovrel:v0.0.5" "$WORK/ps.txt" || fail "Sovrel is not healthy on v0.0.5"
+[ "$(compose exec -T backup sh -c 'ls /backups' | grep -c '\.dump\.age$')" -gt "$files" ] || fail "no backup was taken first"
+[ "$(sql 'SELECT x FROM keep_me')" = 42 ] || fail "data was lost"
+grep -q "v0.0.2 -> v0.0.5: updated" "$INSTALL/updates.log" || fail "updates.log has no automatic update"
+[ "$(sql "SELECT value->'last'->>'by' FROM system_config WHERE key = 'update.last'")" = auto ] \
+    || fail "the IT page doesn't say the update was automatic"
+scheduled "$WORK/auto.log" || fail "a run with nothing to do failed"
+grep -q "Already on v0.0.5" "$WORK/auto.log" || fail "the run after it doesn't say it's up to date"
+
+step "automatic updates: a release that fails is rolled back, and not tried again"
+newest v0.0.7
+if scheduled "$WORK/auto.log"; then fail "the broken update reported success"; fi
+on_version v0.0.5 "the broken update was not rolled back"
+[ -z "$(sql "SELECT 1 FROM pg_tables WHERE tablename = 'rollback_probe'")" ] || fail "the database was not put back"
+[ "$(sql 'SELECT x FROM keep_me')" = 42 ] || fail "data was lost"
+compose ps --format '{{.Service}} {{.State}} {{.Health}}' | tee "$WORK/ps.txt"
+grep -q '^sovrel running healthy' "$WORK/ps.txt" || fail "Sovrel is not healthy after the rollback"
+tries=$(grep -c "v0.0.7: rolled back" "$INSTALL/updates.log")
+scheduled "$WORK/auto.log" || fail "leaving a failed release alone is not a failure"
+grep -q "it failed here and was rolled back" "$WORK/auto.log" || fail "no reason for leaving v0.0.7 alone"
+[ "$(grep -c "v0.0.7: rolled back" "$INSTALL/updates.log")" = "$tries" ] || fail "the failed release was tried again"
+policy off >/dev/null
+if [ "$SYSTEMD" = yes ]; then remove_schedule; fi
+
 step "an update cut off halfway is finished by running it again"
-installer v0.0.5 update --yes
 # Starts the update to v0.0.6 and kills it as soon as the files have moved, before Sovrel starts.
 cut_off() {
     INSTALLER_NAME=sovrel-test-cut installer v0.0.6 update --yes >"$WORK/cut.log" 2>&1 &

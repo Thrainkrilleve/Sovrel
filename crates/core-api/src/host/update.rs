@@ -166,6 +166,12 @@ fn newer_than_newest(current: &str, newest: &str) -> String {
     )
 }
 
+fn tried_before(target: &str, why: &str) -> String {
+    format!(
+        "Not updating to {target} automatically: {why}. Run sovrel update to try it again; a newer release is installed as usual."
+    )
+}
+
 /// An update by hand (`auto` false) or by the timer, in the release being installed.
 fn update(want: Option<&str>, f: &Flags, auto: bool, out: &Out) -> Res<i32> {
     ops::require_install()?;
@@ -228,6 +234,11 @@ fn update(want: Option<&str>, f: &Flags, auto: bool, out: &Out) -> Res<i32> {
                     p.name()
                 ),
             );
+            return Ok(0);
+        }
+        // Also here: the release before may not check it.
+        if let Some(why) = last.as_ref().and_then(|l| l.already_tried(&target)) {
+            say(out, tried_before(&target, why));
             return Ok(0);
         }
     }
@@ -311,7 +322,7 @@ fn update(want: Option<&str>, f: &Flags, auto: bool, out: &Out) -> Res<i32> {
                     "Sovrel is back on {current} and healthy. Nothing was lost: the database is as it was just before the update."
                 ),
             );
-            rec.result = "rolled back".into();
+            rec.result = updates::ROLLED_BACK.into();
             rec.migrations_after = before.clone();
             rec.message = e;
             1
@@ -329,8 +340,13 @@ fn update(want: Option<&str>, f: &Flags, auto: bool, out: &Out) -> Res<i32> {
             format!("Sovrel updated from {current} to {target}.")
         } else {
             format!(
-                "Sovrel update to {target} failed and was rolled back to {current}: {}",
-                rec.message
+                "Sovrel update to {target} failed and was rolled back to {current}: {}{}",
+                rec.message,
+                if auto {
+                    format!(" {}", updates::NOT_AGAIN)
+                } else {
+                    String::new()
+                }
             )
         },
         out,
@@ -530,7 +546,7 @@ fn auto_launch(out: &Out) -> Res<i32> {
         say(out, STILL_RUNNING);
         return Ok(0);
     }
-    if staged.version == current && last.is_some_and(|l| l.cut_off(&current)) {
+    if staged.version == current && last.as_ref().is_some_and(|l| l.cut_off(&current)) {
         // It was allowed when it started. This program is the new release already.
         return update(Some(&current), &flags(&[])?, true, out);
     }
@@ -562,6 +578,10 @@ fn auto_launch(out: &Out) -> Res<i32> {
             ),
             out,
         );
+        return Ok(0);
+    }
+    if let Some(why) = last.and_then(|l| l.already_tried(&staged.version)) {
+        say(out, tried_before(&staged.version, why));
         return Ok(0);
     }
     release::stage(&staged, out)?;
@@ -973,7 +993,7 @@ pub fn checks(v: &mut Vec<Check>) {
     let releases = release::on_disk();
     ok(v, format!("releases on disk: {}", releases.join(", ")));
     match ops::load_record() {
-        Some(l) if l.result == "rolled back" => warn(
+        Some(l) if l.result == updates::ROLLED_BACK => warn(
             v,
             format!(
                 "last update: {} → {} failed and was rolled back at {}: {}",

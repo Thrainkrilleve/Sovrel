@@ -26,7 +26,9 @@ use crate::report::Report;
 use crate::restore;
 use crate::update;
 
-pub use sovrel_setup::updates::{LastUpdate, STARTED, days_from_civil, now_utc, parse_utc};
+pub use sovrel_setup::updates::{
+    LastUpdate, NOT_AGAIN, ROLLED_BACK, STARTED, days_from_civil, now_utc, parse_utc,
+};
 
 fn dir(ctx: &Ctx) -> PathBuf {
     ctx.work.join(".sovrel")

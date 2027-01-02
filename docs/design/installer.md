@@ -131,7 +131,9 @@ when the policy is off, outside the window, or before one update has finished by
 it pulls `sovrel-installer:latest`, verifies that digest with cosign against the release
 identity, and runs it with `update --auto`. That applies the policy (patch: same major and minor)
 and stops for anything that needs a person (a blocked plan, a required new setting,
-`SOVREL_IMAGE`), telling Discord once per release; otherwise it runs the same update as by hand.
+`SOVREL_IMAGE`), telling Discord once per release; otherwise it runs the same update as by hand. A
+release that failed here, or that was rolled back by hand, is left alone until a newer one is
+out: the check is hourly, and each try stops Sovrel for a while.
 
 ### `doctor`
 
@@ -180,10 +182,13 @@ take over its containers and database. A new install without a name is refused u
 - Both use their own Compose project and refuse to start if it already has containers, and
   make their throwaway folder under `$HOME` (or `SOVREL_TEST_TMP`), because Docker Desktop
   doesn't share `/tmp`.
-- `scripts/test-installer-update.sh`: a local registry with a throwaway signing key and four
-  fake releases. A good update; a broken one that must restore the compose file and the
+- `scripts/test-installer-update.sh`: a local registry with a throwaway signing key and
+  eight fake releases. A good update; a broken one that must restore the compose file and the
   database and leave no key behind; an unsigned one that must be refused. Then restores: one
   without a key is refused, one with the wrong key fails and changes nothing, and one with the
   right key brings the backup's data back, with a backup taken before each.
+  Automatic updates run from the schedule the installer wrote, on CI as the real systemd unit:
+  outside the window, an unsigned installer, more than a patch release, a good update, and a
+  broken one that is rolled back and then left alone.
   The program's `test-signing` feature accepts the test key and registry; release builds don't
   have it.

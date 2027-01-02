@@ -104,6 +104,8 @@ sudo sovrel update policy patch --window 03:00-05:00
 
 `patch` 只接受补丁版本（0.7.0 到 0.7.1），`all` 接受所有版本，`off` 关闭自动更新。时间窗口使用 UTC。一个每小时运行的定时器负责检查，从你第一次手动更新之后开始。需要手动步骤的版本永远不会自动安装；Sovrel 会改为通知你的 Discord 频道（`/etc/sovrel/backup.env` 中的 `OPS_DISCORD_WEBHOOK`）。
 
+在此安装上更新失败的版本，或你已回滚的版本，不会再次自动安装。下一个版本会照常安装，你也可以手动运行更新。
+
 ## 备份
 
 每天运行一次备份（除非你选了别的时间，否则在 UTC 03:00），用你的备份密钥加密，最近 14 天的备份保存在 `/var/lib/sovrel/backups`。IT 页面会显示最新的一份。

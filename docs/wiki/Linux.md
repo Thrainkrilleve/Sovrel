@@ -138,6 +138,9 @@ off. The window is in UTC. An hourly timer checks, starting after your first upd
 release that needs a manual step is never installed automatically; Sovrel tells your Discord
 channel (`OPS_DISCORD_WEBHOOK` in `/etc/sovrel/backup.env`) instead.
 
+A release that failed on this install, or that you rolled back, isn't tried again automatically.
+The next release is, or run the update by hand.
+
 ## Backups
 
 A backup runs every day (at 03:00 UTC unless you chose another hour), encrypted to your backup

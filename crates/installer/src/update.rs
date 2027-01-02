@@ -495,7 +495,7 @@ pub fn run(ctx: &Ctx, plan: &Plan, answers: &Answers, r: &dyn Report) -> Res<Out
                 plan.target, plan.current
             );
             r.warn(&outcome.message);
-            rec.result = "rolled back".into();
+            rec.result = history::ROLLED_BACK.into();
             rec.migrations_after = rec.migrations_before.clone();
             rec.message = e;
         }
@@ -503,7 +503,7 @@ pub fn run(ctx: &Ctx, plan: &Plan, answers: &Answers, r: &dyn Report) -> Res<Out
     drop(copy);
     rec.at = history::now_utc();
     history::save(ctx, &rec, r);
-    record(ctx, &outcome, r);
+    record(ctx, &outcome, rec.by == "auto", r);
     Ok(outcome)
 }
 
@@ -537,7 +537,7 @@ fn finish(ctx: &Ctx, plan: &Plan, mut outcome: Outcome, r: &dyn Report) -> Res<O
     rec.migrations_after = migrations(ctx).unwrap_or_default();
     rec.at = history::now_utc();
     history::save(ctx, &rec, r);
-    record(ctx, &outcome, r);
+    record(ctx, &outcome, rec.by == "auto", r);
     Ok(outcome)
 }
 
@@ -591,7 +591,7 @@ fn start_release(ctx: &Ctx, r: &dyn Report) -> Res<()> {
 
 /// Appends the outcome to updates.log in the install folder, and tells the operations Discord
 /// webhook when one is set.
-fn record(ctx: &Ctx, o: &Outcome, r: &dyn Report) {
+fn record(ctx: &Ctx, o: &Outcome, auto: bool, r: &dyn Report) {
     let result = if o.updated {
         "updated"
     } else if o.rolled_back {
@@ -619,8 +619,15 @@ fn record(ctx: &Ctx, o: &Outcome, r: &dyn Report) {
         )
     } else {
         format!(
-            "Sovrel update to {} failed and was rolled back to {}. Run the installer's Status to check. {}",
-            o.to, o.from, o.message
+            "Sovrel update to {} failed and was rolled back to {}. Run the installer's Status to check. {}{}",
+            o.to,
+            o.from,
+            o.message,
+            if auto {
+                format!(" {}", history::NOT_AGAIN)
+            } else {
+                String::new()
+            }
         )
     };
     ops::notify(ctx, &message, r);

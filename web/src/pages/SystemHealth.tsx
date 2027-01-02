@@ -153,16 +153,12 @@ function HealthView({ data }: { data: AdminHealth }) {
         <Row label="Status" value={data.status} good={data.status === "ok"} />
         <Row label="Version" value={update.current_version} />
         <Row label="Latest release" value={latestText(update)} good={update.latest ? !update.update_available : undefined} />
-        {(data.installer_update.policy !== null || data.installer_update.last !== null) && (
-          <>
-            <Row label="Automatic updates" value={policyText(data.installer_update, data.install)} />
-            <Row
-              label="Last update"
-              value={lastUpdateText(data.installer_update.last, data.install)}
-              good={data.installer_update.last ? data.installer_update.last.result === "updated" : undefined}
-            />
-          </>
-        )}
+        <Row label="Automatic updates" value={policyText(data.installer_update, data.install)} />
+        <Row
+          label="Last update"
+          value={lastUpdateText(data.installer_update.last, data.install)}
+          good={data.installer_update.last ? data.installer_update.last.result === "updated" : undefined}
+        />
         <Row label="Database" value={data.database} good={data.database === "connected"} />
         {data.installer_update.postgres && (
           <Row
@@ -237,7 +233,7 @@ function policyText(u: AdminHealth["installer_update"], install: Install): strin
     case "all":
       return `every release${window} (${where})`;
     default:
-      return `off, updates are run by hand (${where})`;
+      return `off, updates are run by hand. Turn them on from the server, with the command under Host commands (${where})`;
   }
 }
 

@@ -15,7 +15,8 @@
 //! - `update --auto` is the update itself, in the newest installer. It applies the policy
 //!   (patch releases only, or all), refuses anything that needs a person (a manual step, a
 //!   new required setting, SOVREL_IMAGE in `.env`) and tells Discord once per release, then
-//!   runs the same update as by hand, with its backup, health check and rollback.
+//!   runs the same update as by hand, with its backup, health check and rollback. A release
+//!   that failed here, or that someone rolled back, is not tried again.
 //!
 //! Automatic updates start only after one update has finished by hand on the install, so the
 //! operator has seen one go through before it happens at night.
@@ -243,7 +244,15 @@ pub fn launch(ctx: &Ctx, r: &dyn Report) -> Res<()> {
     let host_dir = ctx.host_dir()?;
     r.step("Handing over to the newest installer");
     let mut c = Command::new("docker");
-    c.args(["run", "--rm", "-v"])
+    c.args(["run", "--rm"]);
+    // The update test's registry is on the host's localhost.
+    #[cfg(feature = "test-signing")]
+    if let Ok(net) = std::env::var("SOVREL_TEST_NETWORK")
+        && !net.is_empty()
+    {
+        c.args(["--network", &net]);
+    }
+    c.arg("-v")
         .arg(format!("{host_dir}:/work"))
         .args(["-v", "/var/run/docker.sock:/var/run/docker.sock", "-e"])
         .arg(format!("SOVREL_DIR={host_dir}"))
@@ -256,7 +265,8 @@ pub fn launch(ctx: &Ctx, r: &dyn Report) -> Res<()> {
 pub fn apply(ctx: &Ctx, r: &dyn Report) -> Res<()> {
     let env = ctx.read(&ctx.env_file())?;
     let (policy, _) = saved(&env);
-    if history::load(ctx).is_some_and(|l| l.may_be_running()) {
+    let last = history::load(ctx);
+    if last.as_ref().is_some_and(|l| l.may_be_running()) {
         r.info("An update started less than an hour ago and hasn't finished. Looking again later.");
         return Ok(());
     }
@@ -279,6 +289,13 @@ pub fn apply(ctx: &Ctx, r: &dyn Report) -> Res<()> {
         r.info(&format!(
             "Staying on {}: it is newer than the newest release, {}.",
             plan.current, plan.target
+        ));
+        return Ok(());
+    }
+    if let Some(why) = last.as_ref().and_then(|l| l.already_tried(&plan.target)) {
+        r.info(&format!(
+            "Not updating to {} automatically: {why}. Run update by hand to try it again; a newer release is installed as usual.",
+            plan.target
         ));
         return Ok(());
     }

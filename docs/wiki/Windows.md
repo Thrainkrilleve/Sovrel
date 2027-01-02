@@ -174,6 +174,9 @@ starting after your first update by hand. A release that needs a manual step is 
 automatically; Sovrel tells your Discord channel (`OPS_DISCORD_WEBHOOK` in
 `C:\ProgramData\Sovrel\backup.env`) instead.
 
+A release that failed on this install, or that you rolled back, isn't tried again automatically.
+The next release is, or run the update by hand.
+
 Windows Update keeps updating Windows itself. After a restart, Sovrel's services start by
 themselves, before anyone signs in.
 

@@ -838,7 +838,8 @@ The same names and split as PR 136:
   runs the **new** release's `sovrel update --auto`, so the newest code drives the update, as the
   newer installer image does on Docker.
 - **`sovrel update --auto`** is the inner step: the update itself, stopping for anything that
-  needs a person (a manual step, a required new setting) and telling Discord once per release.
+  needs a person (a manual step, a required new setting) and telling Discord once per release. It
+  leaves alone a release that failed here or was rolled back by hand, as on Docker.
 
 ## Easier than Alliance Auth
 

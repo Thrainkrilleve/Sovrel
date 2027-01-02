@@ -109,6 +109,13 @@ pub struct LastUpdate {
 /// means the run was cut off, by a reboot or a closed terminal.
 pub const STARTED: &str = "started";
 
+/// The update failed and was put back in the same run.
+pub const ROLLED_BACK: &str = "rolled back";
+
+/// Added to the Discord message when an automatic update fails.
+pub const NOT_AGAIN: &str =
+    "Automatic updates skip this release from now on. To try it again, run the update by hand.";
+
 impl LastUpdate {
     /// The update was cut off after it switched to the new release, `current`.
     pub fn cut_off(&self, current: &str) -> bool {
@@ -119,6 +126,21 @@ impl LastUpdate {
     /// for an hour, longer than any update takes.
     pub fn may_be_running(&self) -> bool {
         self.result == STARTED && hours_since(&self.at).is_some_and(|h| h < 1)
+    }
+
+    /// Why an automatic update leaves `target` alone, when it was tried here before. The check
+    /// runs every hour and each try stops Sovrel for a while, so a release that failed, or that
+    /// someone rolled back, waits for a person or for a newer release.
+    pub fn already_tried(&self, target: &str) -> Option<&'static str> {
+        if self.to != target {
+            None
+        } else if self.undone_at.is_some() {
+            Some("it was rolled back by hand")
+        } else if self.result == ROLLED_BACK {
+            Some("it failed here and was rolled back")
+        } else {
+            None
+        }
     }
 
     /// The update changed the database, so undoing it means restoring the backup.
@@ -279,6 +301,21 @@ mod tests {
         assert!(!old.may_be_running());
         // Killed before the switch: the next update starts over.
         assert!(!s.cut_off("v0.6.9"));
+        // Tried before: failed, or rolled back by hand. Only that release is skipped.
+        let failed = LastUpdate {
+            result: ROLLED_BACK.into(),
+            ..s.clone()
+        };
+        assert!(failed.already_tried("v0.7.0").is_some());
+        assert!(failed.already_tried("v0.7.1").is_none());
+        let undone = LastUpdate {
+            result: "undone".into(),
+            undone_at: Some(now_utc()),
+            ..s.clone()
+        };
+        assert!(undone.already_tried("v0.7.0").is_some());
+        assert!(undone.already_tried("v0.7.1").is_none());
+        assert!(s.already_tried("v0.7.0").is_none());
         let back: LastUpdate = serde_json::from_str(&serde_json::to_string(&r).unwrap()).unwrap();
         assert_eq!(back, r);
         let old: LastUpdate = serde_json::from_str(r#"{"from":"v0.6.8","to":"v0.6.9"}"#).unwrap();
