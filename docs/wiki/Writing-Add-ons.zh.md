@@ -410,9 +410,10 @@ TypeScript 插件自带 JavaScript 引擎，因此打包后约 4 MB，而 Rust �
 
 1. 每次发布都提高 `addon.toml` 中的 `version`；更新必须比已安装的版本新。
 2. 运行 `sovrel-addon pack --key <key>`。
-3. 把 `.sovrel-addon` 文件放到有 https 地址的地方，例如 GitHub release。
+3. 把 `.sovrel-addon` 文件附加到 GitHub release。之后管理员就可以粘贴你的仓库链接。如果一个仓库里有多个插件，把每个插件放在以其
+   `slug` 命名的文件夹中，让管理员粘贴该文件夹的链接。放在其他地方时，请提供文件本身的 https 地址。
 
-管理员可以从文件或该地址安装它（在 系统管理 → 插件 上使用 **Read from address**）。安装前，他们会看到：
+管理员可以从文件或该链接安装它（在 系统管理 → 插件 上使用 **Read from link**）。安装前，他们会看到：
 
 - 它请求的一切；
 - 其签名密钥的指纹；

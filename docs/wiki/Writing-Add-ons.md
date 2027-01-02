@@ -516,10 +516,11 @@ Requests are as quick either way.
 1. Raise `version` in `addon.toml` for each release; an update must be newer than what is
    installed.
 2. Run `sovrel-addon pack --key <key>`.
-3. Put the `.sovrel-addon` file somewhere with an https address, such as a GitHub release.
+3. Attach the `.sovrel-addon` file to a GitHub release. Admins can then paste your repository's link.
+   With several add-ons in one repository, keep each in a folder named after its `slug`, and have them
+   paste the folder's link. Anywhere else, give them the file's own https address.
 
-Admins can install it from the file or from that address (**Read from address** on Admin →
-Add-ons). Before they install, they see:
+Admins can install it from the file or from that link (**Read from link** on Admin → Add-ons). Before they install, they see:
 
 - everything it asks for;
 - its signing key's fingerprint;

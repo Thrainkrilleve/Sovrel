@@ -14,13 +14,21 @@
 
 ### 安装
 
-1. **上传**一个 `.sovrel-addon` 包，或粘贴指向它的 `https://` 地址（只限公开地址，不跟随重定向，最大 20 MB）。此时还不会安装任何东西。
+1. **粘贴插件的链接**并点击 **Read from link**，或**上传**它的 `.sovrel-addon` 文件。此时还不会安装任何东西。
+   Sovrel 自带插件的链接和分步说明（英文）：[插件文件夹](https://github.com/Thrainkrilleve/Sovrel/tree/main/addons#readme)。
 2. **阅读审查信息**：名称、作者、版本和签名密钥的指纹，然后用平实的语言列出它请求的一切，以及任何问题。签名与文件不符，
    或代码不是 Sovrel 插件的包无法安装。
 3. **安装**。它会要求你的通行密钥。未签名的包需要勾选“I trust this package without a signature”。
 
 第一次安装会记住签名密钥。用不同密钥签名的更新会以红色显示，并需要勾选“Accept the new signing key”；只有作者告诉过你他换了密钥时才接受。
 更新会列出它请求了哪些已安装版本没有请求的内容。
+
+**可用的链接**（自 v0.7.1 起）：
+
+- 插件在 GitHub 上的文件夹、仓库或发布页面：Sovrel 会从该项目的最新版本，或你链接的版本中取出 `.sovrel-addon` 文件；
+- 任何公开网站上指向 `.sovrel-addon` 文件的 `https://` 直接链接。
+
+包最大 20 MB。v0.7.0 及更早版本只接受直接链接。
 
 ### 运行
 
@@ -59,4 +67,4 @@ Sovrel 镜像中也有工具包的命令（`docker compose exec sovrel core-api 
 
 Sovrel 的源代码附带三个插件：[R3V-Coin](../../addons/fleet-rewards)（参加舰队获得代币，在商店中消费）、
 [Fleet Activity](../../addons/fleet-activity)（排行榜，每周发送 Discord 摘要）和
-[Structure Fuel](../../addons/structure-fuel)（在一个页面上显示燃料和计时器，并发送提醒）。各自的 README 说明了如何构建以及它需要哪些权限。
+[Structure Fuel](../../addons/structure-fuel)（在一个页面上显示燃料和计时器，并发送提醒）。各自的 README 说明了它需要哪些权限，并提供可粘贴的链接。

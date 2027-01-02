@@ -17,8 +17,9 @@ Charaktere, die es teilen, **ESI ausleihen** und **in einen Discord-Kanal posten
 
 ### Installieren
 
-1. **Lade** ein `.sovrel-addon`-Paket hoch oder füge eine `https://`-Adresse dazu ein (nur öffentliche
-   Adressen, keine Weiterleitungen, höchstens 20 MB). Noch wird nichts installiert.
+1. **Füge den Link des Add-ons ein** und klicke auf **Read from link**, oder **lade** seine
+   `.sovrel-addon`-Datei hoch. Noch wird nichts installiert. Die Links für Sovrels eigene Add-ons,
+   Schritt für Schritt (auf Englisch): [der Add-on-Ordner](https://github.com/Thrainkrilleve/Sovrel/tree/main/addons#readme).
 2. **Lies die Prüfung:** Name, Autor, Version und der Fingerabdruck des Signaturschlüssels, dann alles,
    was es anfragt, in einfachen Worten, und etwaige Probleme. Ein Paket, dessen Signatur nicht zu seinen Dateien passt
    oder dessen Code kein Sovrel-Add-on ist, lässt sich nicht installieren.
@@ -28,6 +29,14 @@ Charaktere, die es teilen, **ESI ausleihen** und **in einen Discord-Kanal posten
 Die erste Installation merkt sich den Signaturschlüssel. Ein Update, das mit einem anderen Schlüssel signiert ist, wird rot angezeigt
 und braucht „Accept the new signing key“; nimm das nur an, wenn der Autor dir gesagt hat, dass er den Schlüssel gewechselt hat.
 Ein Update listet, was es anfragt, was die installierte Version nicht angefragt hat.
+
+**Welche Links funktionieren** (ab v0.7.1):
+
+- Ordner, Repository oder Release-Seite eines Add-ons auf GitHub: Sovrel nimmt die
+  `.sovrel-addon`-Datei aus dem neuesten Release des Projekts oder aus dem verlinkten Release;
+- ein direkter `https://`-Link zu einer `.sovrel-addon`-Datei, auf jeder öffentlichen Seite.
+
+Ein Paket darf höchstens 20 MB groß sein. v0.7.0 und älter nehmen nur den direkten Link.
 
 ### Betrieb von Add-ons
 
@@ -89,5 +98,5 @@ schreibgeschütztes Dateisystem, also baue und packe Add-ons auf einem anderen R
 Drei Add-ons liegen Sovrels Quellcode bei: [R3V-Coin](../../addons/fleet-rewards) (Coins für Flotten,
 die man in einem Shop ausgibt), [Fleet Activity](../../addons/fleet-activity) (eine Rangliste mit
 wöchentlicher Discord-Zusammenfassung) und [Structure Fuel](../../addons/structure-fuel) (Treibstoff
-und Timer auf einer Seite, mit Warnungen). In der README steht jeweils, wie du es baust und was es
-verlangt.
+und Timer auf einer Seite, mit Warnungen). In der README steht jeweils, was es verlangt, und der Link
+zum Einfügen.

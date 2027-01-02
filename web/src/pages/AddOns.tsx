@@ -84,12 +84,16 @@ interface Review {
   added: string[];
   removed: string[];
   problems: { text: string; blocking: boolean }[];
+  source: string | null;
 }
 interface LogLine {
   at: string;
   level: "debug" | "info" | "warn" | "error";
   line: string;
 }
+
+/** Its README lists Sovrel's own add-ons and how to install them. */
+const OWN_ADDONS = "https://github.com/Thrainkrilleve/Sovrel/tree/main/addons#readme";
 
 const card = "rounded-xl border border-line bg-surface p-5";
 const primaryBtn =
@@ -211,15 +215,24 @@ export function AddOns() {
           <span className="text-xs text-slate-400">or</span>
           <input
             className="min-w-64 flex-1 rounded-lg border border-line bg-canvas px-2.5 py-1.5 text-sm text-slate-100"
-            placeholder="https://example.com/zkill-feed-1.2.0.sovrel-addon"
+            placeholder="https://github.com/…"
+            aria-label="Link to the add-on"
             value={url}
             onChange={(e) => setUrl(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && url.trim() && void fromUrl()}
           />
           <button className={ghostBtn} disabled={busy || !url.trim()} onClick={() => void fromUrl()}>
-            <Link2 className="h-3.5 w-3.5" /> Read from address
+            <Link2 className="h-3.5 w-3.5" /> Read from link
           </button>
         </div>
+        <p className="text-xs text-slate-400">
+          Paste the add-on's GitHub page, one of its releases, or a direct link to its .sovrel-addon file. Sovrel's own add-ons are
+          on{" "}
+          <a className="text-accent hover:underline" href={OWN_ADDONS} target="_blank" rel="noreferrer noopener">
+            GitHub
+          </a>
+          , each with a link to paste here.
+        </p>
         {busy && <p className="text-xs text-slate-400">Checking the package…</p>}
         {error && <p className="text-sm text-crit">{error}</p>}
       </section>
@@ -622,13 +635,14 @@ function ReviewPanel({ review: r, onDone }: { review: Review; onDone: () => void
               {r.homepage}
             </a>
           )}
+          {r.source && <p className="mt-1 text-xs break-all text-slate-400">Read from {r.source}</p>}
         </div>
 
         <div className="text-sm">
           {r.signature === "valid" ? (
-            <p className={`flex items-center gap-2 ${r.key === "changed" ? "text-crit" : "text-ok"}`}>
+            <p className={`flex flex-wrap items-center gap-2 ${r.key === "changed" ? "text-crit" : "text-ok"}`}>
               {r.key === "changed" ? <ShieldAlert className="h-4 w-4" /> : <ShieldCheck className="h-4 w-4" />}
-              Signed by {r.fingerprint}
+              <span className="min-w-0 break-all">Signed by {r.fingerprint}</span>
               {r.key === "new" && <span className="text-slate-400">(a key Sovrel hasn't seen; it will be remembered)</span>}
               {r.key === "same" && <span className="text-slate-400">(the same key as before)</span>}
               {r.key === "changed" && <span>(a different key than before)</span>}
