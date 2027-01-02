@@ -182,6 +182,9 @@ Stunde nach, beginnend nach deinem ersten Update von Hand. Ein Release, das eine
 braucht, wird nie automatisch installiert; Sovrel sagt es stattdessen deinem Discord-Kanal
 (`OPS_DISCORD_WEBHOOK` in `C:\ProgramData\Sovrel\backup.env`).
 
+Ein Release, das hier fehlgeschlagen ist oder das du zurückgerollt hast, wird nicht noch einmal
+automatisch installiert. Das nächste schon, oder du startest das Update von Hand.
+
 Windows Update hält weiterhin Windows selbst aktuell. Nach einem Neustart starten Sovrels
 Dienste von selbst, noch bevor sich jemand anmeldet.
 

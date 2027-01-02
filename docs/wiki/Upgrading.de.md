@@ -114,6 +114,9 @@ den Release Notes, eine neue Pflichteinstellung, eine neue PostgreSQL-Hauptversi
 `SOVREL_IMAGE` in `.env`. Dann sagt es das einmal auf Discord und wartet auf dich. Automatische
 Updates beginnen erst, nachdem ein Update in dieser Installation von Hand durchgelaufen ist.
 
+Ein Release, das hier fehlgeschlagen ist oder das du zurückgerollt hast, wird nicht noch einmal
+automatisch installiert. Das nächste schon, oder du startest das Update von Hand.
+
 Zum Abschalten: `update policy off`, und den Zeitplan mit dem angezeigten Befehl entfernen.
 
 ### Von Hand

@@ -180,8 +180,13 @@ fn main() {
     Publish-Release $New 'v9.9.2'
     Publish-Release $New 'v9.9.3' -broken
     Publish-Release $Old 'v9.9.4'
-    New-Item -ItemType Directory (Join-Path $site 'latest') | Out-Null
-    Copy-Item -Recurse (Join-Path $site 'download\v9.9.2') (Join-Path $site 'latest\download')
+    function Set-Latest([string] $version) {
+        $latest = Join-Path $site 'latest'
+        if (Test-Path $latest) { Remove-Item -Recurse -Force $latest }
+        New-Item -ItemType Directory $latest | Out-Null
+        Copy-Item -Recurse (Join-Path $site "download\$version") (Join-Path $latest 'download')
+    }
+    Set-Latest 'v9.9.2'
     $web = Start-Process -FilePath (Get-Command python).Source -PassThru -WindowStyle Hidden `
         -ArgumentList @('-m', 'http.server', "$WebPort", '--bind', '127.0.0.1', '--directory', "`"$site`"")
 
@@ -334,6 +339,11 @@ fn main() {
     if ((Invoke-Sovrel @('update', 'auto')) -notmatch 'Outside the update window') { Fail 'the window' }
     Assert-Current 'v9.9.1'
     Invoke-Sovrel @('update', 'policy', 'patch', '--window', $here) | Out-Null
+    # v9.9.4 was rolled back by hand above, so it is left alone when it is the newest.
+    Set-Latest 'v9.9.4'
+    if ((Invoke-Sovrel @('update', 'auto')) -notmatch 'rolled back by hand') { Fail "auto doesn't say why it skips v9.9.4" }
+    Assert-Current 'v9.9.1'
+    Set-Latest 'v9.9.2'
     # The task itself, as SYSTEM. Machine-wide, so that it finds the test server.
     [Environment]::SetEnvironmentVariable('SOVREL_RELEASES_URL', $Url, 'Machine')
     Get-Output { & schtasks /Run /TN '\Sovrel\Update' } | Out-Null

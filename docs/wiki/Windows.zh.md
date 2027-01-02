@@ -126,6 +126,8 @@ sovrel update policy patch --window 03:00-05:00
 
 `patch` 只安装补丁版本（0.7.0 到 0.7.1），`all` 安装每个版本，`off` 关闭自动更新。时间段使用 UTC。任务计划程序中的一个任务（`\Sovrel\Update`）每小时检查一次，从你第一次手动更新之后开始。需要手动步骤的版本绝不会自动安装；Sovrel 会改为通知你的 Discord 频道（`C:\ProgramData\Sovrel\backup.env` 中的 `OPS_DISCORD_WEBHOOK`）。
 
+在此安装上更新失败的版本，或你已回滚的版本，不会再次自动安装。下一个版本会照常安装，你也可以手动运行更新。
+
 Windows 本身仍由 Windows 更新负责。重启之后，Sovrel 的服务会自行启动，不需要有人登录。
 
 ### PostgreSQL、Caddy 和 cloudflared
