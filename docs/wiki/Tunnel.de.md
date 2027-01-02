@@ -4,6 +4,8 @@
 
 Was Admin → Tunnel tut, wenn der Tunnel schon steht. Das Anlegen steht in der Installationsanleitung.
 
+**Ohne Docker?** Diese Seite zeigt die Docker-Befehle. [Was du ohne Docker ausführst](Operations.md#without-docker).
+
 ## Tunnel
 
 **Admin → Tunnel** (nur Superadmins) erstellt den Cloudflare-Tunnel und seinen DNS-Eintrag; siehe

@@ -5,6 +5,8 @@
 
 Was vom Server weg muss, bevor ein Backup etwas taugt, und wie du es verschlüsselst, kopierst und wiederherstellst. Die Abschnitte unten tragen die englischen Überschriften von [Backups.md](Backups.md), damit die Links gleich bleiben. Befehle und Variablennamen sind unverändert.
 
+**Ohne Docker?** Diese Seite zeigt die Docker-Befehle. [Was du ohne Docker ausführst](Operations.md#without-docker).
+
 ## What a backup is
 
 Drei Dinge, getrennt aufbewahrt:

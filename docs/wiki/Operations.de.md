@@ -2,9 +2,32 @@
 
 # Betrieb
 
-Der laufende Betrieb einer Sovrel-Installation. Eine gesunde Installation ist das signierte Image, PostgreSQL, ein nächtliches verschlüsseltes Backup und Admin → IT ohne Warnungen. Upgrades, Schlüsselwechsel und Wiederherstellungen sind Befehle auf dem Server. Die Webseite liest nur; sie führt sie nicht aus.
+Der laufende Betrieb einer Sovrel-Installation. Eine gesunde Installation ist ein signiertes Release, PostgreSQL, ein nächtliches verschlüsseltes Backup und Admin → IT ohne Warnungen. Upgrades, Schlüsselwechsel und Wiederherstellungen sind Befehle auf dem Server. Die Webseite liest nur; sie führt sie nicht aus.
 
 Jede Überschrift sagt, wofür der Teil da ist. Die Schritte stehen auf der verlinkten Seite. Die Überschriften bleiben, damit ältere Links weiter aufgehen. `<release>` in einem Upgrade-Befehl ist der Tag auf der [Release-Seite](https://github.com/Thrainkrilleve/Sovrel/releases). Diese Seiten beschreiben `main`; ein Hinweis markiert, was noch nicht im letzten Release ist.
+
+## Ohne Docker
+
+Viele Seiten hier zeigen Docker-Befehle. Auf einer Installation ohne Docker nimmst du stattdessen
+diese. Unter Windows führst du sie in einer als Administrator geöffneten PowerShell aus.
+Die Dateien liegen unter Linux in `/etc/sovrel/` und unter Windows in `C:\ProgramData\Sovrel\`.
+
+| Mit Docker | Unter Linux | Unter Windows |
+|---|---|---|
+| Eine Einstellung in `.env` ändern, dann `docker compose up -d` | In `sovrel.env` ändern, dann `sudo systemctl restart sovrel` | In `sovrel.env` ändern, dann `Restart-Service Sovrel` |
+| Ein Geheimnis in `.env` ändern, etwa den Vault-Schlüssel | Seine Datei in `credentials/` ändern, dann genauso neu starten | Seine Datei in `credentials\sovrel\` ändern, dann genauso neu starten |
+| `BACKUP_S3_*` und `OPS_DISCORD_WEBHOOK` in `.env` | In `backup.env` | In `backup.env`, dann `Restart-Service SovrelBackup` |
+| `docker compose exec sovrel core-api …` | `sudo sovrel …` | `sovrel …` |
+| `docker compose ps` | `sudo sovrel status` | `sovrel status` |
+| `docker compose logs sovrel` | `sudo sovrel logs` | `sovrel logs` |
+| `docker compose logs backup` oder `cloudflared` | `sudo sovrel logs --backup` oder `--tunnel` | `sovrel logs --backup` oder `--tunnel` |
+| `docker compose exec backup backup.sh now` | `sudo sovrel backup` | `sovrel backup` |
+| `docker compose restart cloudflared` | `sudo systemctl restart sovrel-cloudflared` | `Restart-Service SovrelTunnel` |
+| `update`, `rollback`, `restore` und `doctor` des Installers | `sudo sovrel update` und so weiter | `sovrel update` und so weiter |
+
+Die öffentliche Adresse, HTTPS, den Port und die EVE-Anwendung änderst du mit `sovrel setup` statt in
+einer Datei, damit alles mitzieht, was davon abhängt: [Linux](Linux.md#changing-a-setting),
+[Windows](Windows.md#changing-a-setting).
 
 ## Upgrades
 

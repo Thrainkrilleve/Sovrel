@@ -8,6 +8,8 @@
 **Сначала, всегда:** посмотри лог сервера (`docker compose logs --since 15m sovrel`) на строки
 `WARN`/`ERROR` и, если можешь войти, открой **Администрирование → ИТ**.
 
+**Без Docker?** На этой странице команды для Docker. [Что запускать без него](Operations.md#without-docker).
+
 - [Сервер не запускается](#server-wont-start)
 - [Проблемы со входом](#sign-in-problems)
 - [Вошёл, но…](#signed-in-but)

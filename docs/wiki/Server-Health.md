@@ -5,6 +5,8 @@
 
 Where the logs go, what the health check answers, and what Admin → IT shows.
 
+**Without Docker?** This page shows the Docker commands. [What to run without it](Operations.md#without-docker).
+
 ## Logs
 
 Every service logs to standard output, and Docker keeps the logs:
@@ -48,13 +50,6 @@ Point an uptime monitor (UptimeRobot, Uptime Kuma, Healthchecks…) at `https://
 done on the server with the commands in this guide, never from a web page. Its **Host commands**
 section lists the common ones, ready to copy: Docker's, or without Docker the
 `sovrel …` ones for [Linux](Linux.md) or [Windows](Windows.md).
-
-> **v0.6.0.** The build line (version, commit, and whether the image is the signed release), the
-> tunnel connector's connection count, **Recent IT actions**, free space on the backup disk, and
-> whether the last backup is encrypted and copied off-site ship in v0.6.0. The default
-> `SOVREL_IMAGE` in `docker-compose.yml` is
-> `ghcr.io/thrainkrilleve/sovrel:v0.7.0`. An install still on v0.5.1 does not show them. The
-> job queue, static-data check, Discord re-check and maintenance switch are already in v0.5.1.
 
 - **Background jobs:** for each queue, how many jobs are waiting, retrying after a failure,
   running and failed. A job that fails tries again, waiting longer each time. One that runs out of

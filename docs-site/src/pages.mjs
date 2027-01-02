@@ -63,6 +63,8 @@ export const TAGS = {
   'wiki/Home.md': ['operators'],
   'wiki/Requirements.md': ['operators'],
   'wiki/Installation.md': ['operators'],
+  'wiki/Linux.md': ['operators'],
+  'wiki/Windows.md': ['operators'],
   'wiki/Configuration.md': ['operators', 'admins'],
   'wiki/Operations.md': ['operators', 'admins'],
   'wiki/Upgrading.md': ['operators'],

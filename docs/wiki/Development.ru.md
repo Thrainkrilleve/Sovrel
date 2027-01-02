@@ -2,8 +2,8 @@
 
 # Разработка
 
-Для тех, кто работает над самим Sovrel. Сборка из исходников здесь нужна только для разработки: чтобы
-установить и запустить Sovrel, используй Docker Compose, как в [Установке](Installation.md).
+Для тех, кто работает над самим Sovrel. Сборка из исходников здесь нужна только для разработки. Как
+установить и запустить Sovrel, см. [Установку](Installation.md).
 
 ## Структура
 
@@ -17,10 +17,14 @@ crates/
   shared-models/  Shared SQLx / serde types
   addon-kit/      The sovrel-addon kit: templates, build, pack, sign, dev
   installer/      The installer (the sovrel-installer image): setup, update, backups, doctor
+  setup/          The setup questions and generated secrets, shared by both kinds of install
+  backup/         Encrypted backups and restores: the backup image's program, and `sovrel backup`
+  winsvc/         Sovrel's Windows services
   release-verify/ Checks that a file was signed by the release workflow (Sigstore, offline)
 migrations/       SQLx migrations, applied by `core-api migrate`
 web/              React 19 + Vite + Tailwind 4 (built into core-api)
-examples/addons/  Example add-ons (hello, zkill-feed)
+addons/           Add-ons that come with Sovrel: R3V-Coin, Fleet Activity, Structure Fuel
+examples/addons/  Example add-ons (starter, hello, zkill-feed)
 integrations/     The Alliance Auth exporter (MIT)
 docs/             The docs site (wiki/), plus design notes, decisions and threat
                   model, which are kept on GitHub and not published on the site

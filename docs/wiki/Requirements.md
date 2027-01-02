@@ -2,29 +2,24 @@
 
 ## Server
 
-Sovrel runs in Docker. Docker Compose starts Sovrel, PostgreSQL 18 and the backup service for
-you, so there is nothing else to install.
+Sovrel runs in Docker, or without it on Linux or Windows. Docker is the default
+([which one to choose](Installation.md)).
 
+| | Docker | [Linux without Docker](Linux.md) (preview) | [Windows without Docker](Windows.md) (preview) |
+|---|---|---|---|
+| System | 64-bit Linux with Docker Engine or Docker Desktop; Windows 10/11 with Docker Desktop (WSL 2). Recommended: Debian or Ubuntu LTS | Debian 12 or 13, Ubuntu 24.04 or 26.04, in a virtual machine or on a real server | Windows Server 2022 or 2025, Windows 11, Windows 10 22H2 |
+| Processor | `amd64` or `arm64` | `amd64` or `arm64` | x64 |
+| Install first | Docker with Compose v2.24 or newer (`docker compose version`). Older than 2.23.1 can't read the compose file's inline `configs:` entry. | Nothing | Nothing |
+| What setup adds | Nothing outside Docker: Sovrel, PostgreSQL 18, the backup service and HTTPS are containers | PostgreSQL 18, and Caddy or `cloudflared` when you choose them, from their makers' package repositories | PostgreSQL 18, and Caddy or `cloudflared` when you choose them |
 
-**Linux without Docker (preview):** Debian 12 or 13, or Ubuntu 24.04 or 26.04, on `amd64` or
-`arm64`, in a virtual machine or on a real server. Setup installs PostgreSQL 18, and Caddy or
-`cloudflared` when you choose them, from their vendors' package repositories. Memory, disk and
-network are as below, minus Docker. See [Linux without Docker](Linux.md).
-
-**Windows without Docker (preview):** Windows Server 2022 or 2025, Windows 11, or Windows 10
-22H2, on x64. Setup installs PostgreSQL 18, and Caddy or `cloudflared` when you choose them.
-Memory and network are as below, minus Docker; have 20 GB of free disk. See
-[Windows without Docker](Windows.md).
+The size is the same for all three:
 
 | | Minimum | Recommended |
 |---|---|---|
-| OS | 64-bit Linux with Docker Engine or Docker Desktop; Windows 10/11 with Docker Desktop (WSL 2) | Linux (Debian/Ubuntu LTS) |
-| Docker | Docker Compose v2.24 or newer (`docker compose version`). Older than 2.23.1 can't read the compose file's inline `configs:` entry. | The latest Docker release |
-| Architecture | `amd64` or `arm64` (the release image is built for both) | |
 | CPU / RAM | 1 vCPU / 1 GB (plus what PostgreSQL needs) | 2 vCPU / 4 GB |
-| Disk | 2 GB free (the database is about 20 MB after the static data import and grows with pilots), plus room for the daily backups | 20 GB SSD |
+| Disk | 2 GB free, or 3 GB on Windows without Docker (the database is about 20 MB after the static data import and grows with pilots), plus room for the daily backups | 20 GB SSD |
 
-Every image Compose runs is published and signed: Sovrel, the backup service (PostgreSQL's tools
+With Docker, every image Compose runs is published and signed: Sovrel, the backup service (PostgreSQL's tools
 plus `age` and its own backup program) and the `cloudflared` connector. Nothing is compiled or built on the
 server. A git checkout of the repository builds the backup and connector images locally
 instead ([Installation → From a git checkout](Installation.md#from-a-git-checkout)). To build
@@ -41,15 +36,18 @@ handles HTTPS. See [Installation, step 4](Installation.md#4-put-it-behind-https)
 | Host | Used for |
 |---|---|
 | `login.eveonline.com` | EVE SSO sign-in and signing keys |
-| `esi.evetech.net` | Character affiliations, names, later all ESI data |
+| `esi.evetech.net` | Everything Sovrel reads from EVE: names, corporations, and what pilots share |
 | `sde.evetech.net` | CCP's static data (items, systems, regions) at startup and every 6 hours |
 | `www.cloudflare.com` | Only if `TRUST_CLOUDFLARE_IPS=true`: daily refresh of Cloudflare's IP ranges |
 | `discord.com` | Only with the Discord integration: account linking, roles and nicknames |
 | Cloudflare's tunnel network | Only with the Cloudflare Tunnel (`cloudflared` service; outbound port 7844, or 443 as a fallback) |
-| `ghcr.io` | To pull the signed images: the installer, Sovrel, the backup service and the connector |
-| Docker Hub (`registry-1.docker.io`) | To pull the PostgreSQL and Caddy images |
+| `ghcr.io` | With Docker: to pull the signed images: the installer, Sovrel, the backup service and the connector |
+| Docker Hub (`registry-1.docker.io`) | With Docker: to pull the PostgreSQL and Caddy images |
+| `github.com` | Without Docker: to download Sovrel's releases. On Windows, also Caddy and `cloudflared` |
+| `apt.postgresql.org`, `dl.cloudsmith.io`, `pkg.cloudflare.com` | Linux without Docker: the packages of PostgreSQL, Caddy and `cloudflared` |
+| `get.enterprisedb.com` | Windows without Docker: the PostgreSQL installer |
 | `api.cloudflare.com` | Only while creating, changing or removing the tunnel on Admin → Tunnel |
-| `api.github.com` | Daily check for a newer Sovrel release, unless `UPDATE_CHECK=off` (see [Telemetry](Telemetry.md#update-check)) |
+| `api.github.com` | Check for a newer Sovrel release every six hours, unless `UPDATE_CHECK=off` (see [Telemetry](Telemetry.md#update-check)) |
 | The telemetry receiver | Only if a superadmin turns on the daily usage report (see [Telemetry](Telemetry.md)) |
 
 Pilots' browsers also load portraits and logos from `images.evetech.net`.

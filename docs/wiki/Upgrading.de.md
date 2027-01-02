@@ -4,6 +4,10 @@
 
 Eine Installation auf ein neues Sovrel-Release bringen.
 
+**Ohne Docker** ist es `sudo sovrel update` unter [Linux](Linux.md#updates) und `sovrel update` unter
+[Windows](Windows.md#updates). Auf diesen Seiten steht auch, wie du ein Update rückgängig machst und
+automatische Updates einschaltest. Diese Seite gilt für Docker.
+
 ## Upgrades
 
 Lies zuerst die Release Notes auf der [Releases-Seite](https://github.com/Thrainkrilleve/Sovrel/releases).
@@ -91,7 +95,7 @@ docker run --rm -it -v "${PWD}:/work" -v /var/run/docker.sock:/var/run/docker.so
 ```
 
 - `off`: Updates startest du selbst. Admin → IT sagt, wenn eine neue Version da ist.
-- `patch`: nur Patch-Versionen (0.6.8 auf 0.6.9). Alles Größere wartet auf dich.
+- `patch`: nur Patch-Versionen (0.7.0 auf 0.7.1). Alles Größere wartet auf dich.
 - `all`: jede Version.
 
 `--window` legt fest, wann Updates laufen dürfen, 24-Stunden-Uhr in UTC; ohne läuft es, sobald

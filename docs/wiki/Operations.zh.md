@@ -2,9 +2,29 @@
 
 # 运维
 
-Sovrel 安装的日常运行。健康的安装是已签名的镜像、PostgreSQL、每晚的加密备份，以及没有警告的 Admin → IT。升级、更换密钥和恢复都是服务器上的命令。网页只读；它不执行这些命令。
+Sovrel 安装的日常运行。健康的安装是已签名的发布版、PostgreSQL、每晚的加密备份，以及没有警告的 Admin → IT。升级、更换密钥和恢复都是服务器上的命令。网页只读；它不执行这些命令。
 
 每个标题说明这一部分是做什么的。步骤在链接的页面上。标题留着，这样旧链接仍然能打开。升级命令里的 `<release>` 是[发布页](https://github.com/Thrainkrilleve/Sovrel/releases)上的标签。这些页面描述的是 `main`；还没有进入最新发布版的内容会有标注。
+
+## 不用 Docker
+
+这里的很多页面列出的是 Docker 命令。在不用 Docker 的安装上，请改用下面这些。在 Windows 上，请在以管理员身份打开的 PowerShell 中运行。
+这些文件在 Linux 上位于 `/etc/sovrel/`，在 Windows 上位于 `C:\ProgramData\Sovrel\`。
+
+| 使用 Docker | 在 Linux 上 | 在 Windows 上 |
+|---|---|---|
+| 修改 `.env` 中的设置，然后 `docker compose up -d` | 在 `sovrel.env` 中修改，然后 `sudo systemctl restart sovrel` | 在 `sovrel.env` 中修改，然后 `Restart-Service Sovrel` |
+| 修改 `.env` 中的机密，例如保险库密钥 | 修改它在 `credentials/` 中的文件，然后用同样的方式重启 | 修改它在 `credentials\sovrel\` 中的文件，然后用同样的方式重启 |
+| `.env` 中的 `BACKUP_S3_*` 和 `OPS_DISCORD_WEBHOOK` | 在 `backup.env` 中 | 在 `backup.env` 中，然后 `Restart-Service SovrelBackup` |
+| `docker compose exec sovrel core-api …` | `sudo sovrel …` | `sovrel …` |
+| `docker compose ps` | `sudo sovrel status` | `sovrel status` |
+| `docker compose logs sovrel` | `sudo sovrel logs` | `sovrel logs` |
+| `docker compose logs backup` 或 `cloudflared` | `sudo sovrel logs --backup` 或 `--tunnel` | `sovrel logs --backup` 或 `--tunnel` |
+| `docker compose exec backup backup.sh now` | `sudo sovrel backup` | `sovrel backup` |
+| `docker compose restart cloudflared` | `sudo systemctl restart sovrel-cloudflared` | `Restart-Service SovrelTunnel` |
+| 安装程序的 `update`、`rollback`、`restore` 和 `doctor` | `sudo sovrel update` 等等 | `sovrel update` 等等 |
+
+公开地址、HTTPS、端口和 EVE 应用请用 `sovrel setup` 修改，而不是直接改文件，这样依赖它们的一切都会一起更新：[Linux](Linux.md#changing-a-setting)、[Windows](Windows.md#changing-a-setting)。
 
 ## 升级
 

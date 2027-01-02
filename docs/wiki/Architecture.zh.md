@@ -30,6 +30,8 @@ flowchart LR
 | `caddy` | 可选的 Compose 服务（`--profile caddy`），负责获取证书并把 HTTPS 转发给 `core-api`。 |
 | `backup` | 每天转储数据库、用 age 加密、检查并清理旧转储的 Compose 服务。 |
 
+不用 Docker 时，同样的部分以系统服务的形式运行：在 Linux 上是 systemd 单元，在 Windows 上是 Windows 服务。在那里，安装程序的工作也由 `sovrel` 命令完成。
+
 ## 一个请求的流程
 
 1. 边缘终止 TLS 并转发给 `core-api`。只有来自 `TRUSTED_PROXIES` 中所列对端（或在 `TRUST_CLOUDFLARE_IPS=true`

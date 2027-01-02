@@ -5,6 +5,8 @@
 
 What Admin → Tunnel does after the tunnel exists. Creating it is in the installation guide.
 
+**Without Docker?** This page shows the Docker commands. [What to run without it](Operations.md#without-docker).
+
 ## Tunnel
 
 **Admin → Tunnel** (superadmins only) creates the Cloudflare tunnel and its DNS record; see

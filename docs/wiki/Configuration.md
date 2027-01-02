@@ -5,6 +5,10 @@ Sovrel reads its settings from environment variables. With Docker Compose you pu
 Compose recreates the containers whose settings changed; `docker compose restart` does not
 pick up a changed `.env`.
 
+Without Docker, they are in `/etc/sovrel/sovrel.env` on Linux and `C:\ProgramData\Sovrel\sovrel.env`
+on Windows, and each secret is a file of its own. See *Changing a setting* for
+[Linux](Linux.md#changing-a-setting) or [Windows](Windows.md#changing-a-setting).
+
 ## How Compose passes settings
 
 The `sovrel` container doesn't read `.env` itself. Compose reads it and passes the settings
@@ -74,6 +78,7 @@ binary by hand. The same applies to `core-api superadmin`, `mfa-reset` and `admi
 | `OIDC_JWKS_PER_MINUTE` | no | `60` | How many `/oauth/jwks` requests one client IP may make in a minute. 1 to 10000. |
 | `TELEMETRY_URL` | no | the project's receiver | Where the opt-in daily usage report goes. `off` disables it for this install, whatever the switch on the IT page says. Any other value must be an `https://` URL with no username or password, or Sovrel won't start. Nothing is sent until a superadmin turns the report on. See [Telemetry](Telemetry.md). |
 | `UPDATE_CHECK` | no | `on` | Every six hours, and on Refresh on the IT page, Sovrel asks GitHub for the latest Sovrel release, and the IT page says when a newer one is out. Nothing about this install is sent. `off` stops it. See [Telemetry → Update check](Telemetry.md#update-check). |
+| `UPDATE_POLICY`, `UPDATE_WINDOW` | no | `off`, any hour | Docker Compose: automatic updates, written by the installer's `update policy`. `off`, `patch` or `all`, and the hours in UTC when they may run, for example `03:00-05:00`. See [Upgrading → Automatic updates](Upgrading.md#automatic-updates). |
 | `REPORTER_THRESHOLDS_FILE` | no | unset | Optional. Path to a JSON file of background-check thresholds. Set these on Admin → Background Checks instead. See [Background-check thresholds](#background-check-thresholds). |
 | `REPORTER_THRESHOLD_*` | no | unset | Optional. One background-check threshold. The name is `REPORTER_THRESHOLD_` plus the key in capitals, for example `REPORTER_THRESHOLD_CORP_HOP_DAYS`. A variable wins over the file. A value saved on the Admin page wins over both. Empty is unset. |
 | `BACKUP_DIR` | no | `./backups` | Docker Compose: the folder the `backup` service writes daily database backups to. The files are age-encrypted. See [Backups](Backups.md). |

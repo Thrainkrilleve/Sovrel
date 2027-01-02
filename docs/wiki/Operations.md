@@ -1,12 +1,35 @@
 # Operations
 
-Day-to-day running of a Sovrel install. A healthy install is the signed image, PostgreSQL, a nightly encrypted backup, and Admin → IT with no warnings. Upgrades, key changes and restores are commands on the server. The web page reads; it does not apply them.
+Day-to-day running of a Sovrel install. A healthy install is a signed release, PostgreSQL, a nightly encrypted backup, and Admin → IT with no warnings. Upgrades, key changes and restores are commands on the server. The web page reads; it does not apply them.
 
 Each heading below says what that part is for. The steps are on the linked page. The headings stay, so older links still open. `<release>` in an upgrade command is the tag on the [releases page](https://github.com/Thrainkrilleve/Sovrel/releases). These pages describe `main`; a note marks anything that is not in the latest release yet.
 
+## Without Docker
+
+Many pages here show Docker commands. On an install without Docker, use these instead. On Windows,
+run them in PowerShell opened as administrator. The files are in `/etc/sovrel/` on Linux and in
+`C:\ProgramData\Sovrel\` on Windows.
+
+| With Docker | On Linux | On Windows |
+|---|---|---|
+| Change a setting in `.env`, then `docker compose up -d` | Change it in `sovrel.env`, then `sudo systemctl restart sovrel` | Change it in `sovrel.env`, then `Restart-Service Sovrel` |
+| Change a secret in `.env`, such as the vault key | Change its file in `credentials/`, then restart the same way | Change its file in `credentials\sovrel\`, then restart the same way |
+| `BACKUP_S3_*` and `OPS_DISCORD_WEBHOOK` in `.env` | In `backup.env` | In `backup.env`, then `Restart-Service SovrelBackup` |
+| `docker compose exec sovrel core-api …` | `sudo sovrel …` | `sovrel …` |
+| `docker compose ps` | `sudo sovrel status` | `sovrel status` |
+| `docker compose logs sovrel` | `sudo sovrel logs` | `sovrel logs` |
+| `docker compose logs backup` or `cloudflared` | `sudo sovrel logs --backup` or `--tunnel` | `sovrel logs --backup` or `--tunnel` |
+| `docker compose exec backup backup.sh now` | `sudo sovrel backup` | `sovrel backup` |
+| `docker compose restart cloudflared` | `sudo systemctl restart sovrel-cloudflared` | `Restart-Service SovrelTunnel` |
+| The installer's `update`, `rollback`, `restore` and `doctor` | `sudo sovrel update` and so on | `sovrel update` and so on |
+
+Change the public address, HTTPS, the port or the EVE application with `sovrel setup` instead of in
+a file, so everything that depends on them follows: [Linux](Linux.md#changing-a-setting),
+[Windows](Windows.md#changing-a-setting).
+
 ## Upgrading
 
-Move to a new release: back up, check out the tag, check the image, then recreate the containers. Rebuild the backup image or the nightly job keeps the old one. [Upgrading](Upgrading.md#upgrading).
+Move to a new release. The update checks the signatures and backs up first, and puts the old release back if the new one doesn't start. You can also undo an update, or let updates run by themselves. [Upgrading](Upgrading.md#upgrading).
 
 ## Backups
 
@@ -22,7 +45,7 @@ The EVE application's secret key. If it leaks, regenerate it on developers.eveon
 
 ## Logs
 
-Every service logs to Docker. Turn debug logging on for a support request, then turn it off. [Logs](Server-Health.md#logs).
+Where each service's log is, and how to read it. Turn debug logging on for a support request, then turn it off. [Logs](Server-Health.md#logs).
 
 ## Health checks
 

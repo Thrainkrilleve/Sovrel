@@ -10,9 +10,10 @@ brauchen nichts davon; sie melden sich einfach mit EVE Online an.
 | Ich möchte … | Lesen |
 |---|---|
 | Prüfen, ob mein Server Sovrel ausführen kann | [Voraussetzungen](Requirements.md) |
-| Sovrel zum ersten Mal installieren | [Installation](Installation.md) |
+| Auswählen, wie du Sovrel installierst, oder es mit Docker installieren | [Installation](Installation.md) |
 | Unter Linux ohne Docker installieren (Vorschau) | [Linux ohne Docker](Linux.md) |
 | Unter Windows ohne Docker installieren (Vorschau) | [Windows ohne Docker](Windows.md) |
+| Eine Alliance-Auth-Installation umziehen | [Umzug von Alliance Auth](Alliance-Auth.md) |
 | Eine Einstellung nachschlagen | [Konfiguration](Configuration.md) |
 | Aktualisieren, sichern, Schlüssel wechseln, Logs lesen | [Betrieb](Operations.md) |
 | Etwas reparieren, das nicht funktioniert | [Fehlerbehebung](Troubleshooting.md) |
@@ -27,11 +28,11 @@ brauchen nichts davon; sie melden sich einfach mit EVE Online an.
 
 ## Was Sovrel ist, in einem Absatz
 
-Sovrel ist ein Serverprogramm (`core-api`) plus eine PostgreSQL-Datenbank, die zusammen mit
-Docker Compose laufen. Piloten melden sich über das SSO von EVE Online an. Sovrel speichert ihre
+Sovrel ist ein Serverprogramm (`core-api`) plus eine PostgreSQL-Datenbank. Docker Compose startet
+beide zusammen, oder sie laufen direkt als Dienste von Linux oder Windows. Piloten melden sich über das SSO von EVE Online an. Sovrel speichert ihre
 Charaktere und verschlüsselten ESI-Tokens, ermittelt, worauf jedes Konto zugreifen darf, und
 liefert die Weboberfläche aus demselben Programm aus. Es gibt also keinen separaten Webserver
-und keinen Worker-Prozess. Compose startet außerdem einen täglichen Backup-Dienst und optional
+und keinen Worker-Prozess. In beiden Fällen gibt es auch ein tägliches Backup und optional
 Caddy oder einen Cloudflare-Tunnel-Connector für HTTPS. Sovrel spricht mit vier Diensten von
 CCP: EVE SSO, ESI, dem statischen Datenexport (SDE) und dem Bildserver. Discord und der
 Cloudflare Tunnel sind optional.
@@ -44,14 +45,16 @@ Cloudflare Tunnel sind optional.
 
 ## Welche Version
 
-Diese Seiten beschreiben den Branch `main`, der dem letzten Release voraus sein kann. Installiere
-und aktualisiere, indem du einen Release-Tag auscheckst. `<release>` in einem Befehl ist dieser Tag.
-Was nur auf `main` liegt, ist im Abschnitt selbst markiert. Was jedes Release geändert hat, steht im
+Diese Seiten beschreiben den Branch `main`, der dem letzten Release voraus sein kann. Was
+nur auf `main` liegt, ist im Abschnitt selbst markiert. `<release>` in einem Befehl ist der Tag eines
+Releases von der [Releases-Seite](https://github.com/Thrainkrilleve/Sovrel/releases), zum Beispiel `v0.7.0`. Was jedes Release geändert hat, steht im
 [Changelog](https://docs.thrainkrill.space/de/changelog/).
 
 ## Konventionen auf diesen Seiten
 
 - Befehle stehen für **Linux** (bash) und **Windows** (PowerShell) dort, wo sie sich
   unterscheiden.
+- Die meisten Befehle gelten für eine Installation mit Docker. Was du ohne Docker ausführst, steht
+  unter [Betrieb](Operations.md#without-docker).
 - `<like-this>` heißt „durch deinen Wert ersetzen“.
 - Alles, was als **Geheim** markiert ist, darf nie in Discord, ein Ticket oder einen Screenshot.

@@ -23,9 +23,9 @@ Discord проекта: [Sovrel Discord](https://discord.gg/SpJGhxCha2).
 **What I expected:**
 
 **Setup:**
-- Sovrel version: (shown on Admin → IT, or the release tag you checked out)
+- Sovrel version: (shown on Admin → IT, or the release you installed)
 - Image: (the `SOVREL_IMAGE` digest, if set)
-- OS and Docker: (e.g. Ubuntu 24.04 with Docker Engine, Windows 11 with Docker Desktop)
+- OS, and with or without Docker: (e.g. Ubuntu 24.04 with Docker Engine, Windows 11 without Docker)
 - In front of Sovrel: (Cloudflare Tunnel / built-in Caddy / my own proxy / nothing)
 
 **IT page:** (screenshot of Admin → IT, if you can sign in)
@@ -79,6 +79,9 @@ docker compose logs --no-color --since 15m sovrel | sed -E 's/[0-9]+\.[0-9]+\.[0
 ```powershell
 docker compose logs --no-color --since 15m sovrel | ForEach-Object { $_ -replace '\d+\.\d+\.\d+\.\d+','x.x.x.x' } | Set-Content sovrel-log.txt
 ```
+
+Без Docker используй `sudo sovrel logs -n 500` (Linux) или `sovrel logs -n 500` (Windows) вместо
+`docker compose logs --no-color --since 15m sovrel`.
 
 Для подробностей сначала включи отладочные логи ([Эксплуатация → Логи](Server-Health.md#logs)), воспроизведи
 проблему, затем собери лог.

@@ -186,10 +186,10 @@ export default defineConfig({
               {
                 match: '/wiki/Installation/',
                 template: {
-                  en: 'Install Sovrel with Docker Compose',
-                  de: 'Sovrel mit Docker Compose installieren',
-                  ru: 'Установка Sovrel через Docker Compose',
-                  'zh-CN': '用 Docker Compose 安装 Sovrel',
+                  en: 'Install Sovrel, with or without Docker',
+                  de: 'Sovrel installieren, mit oder ohne Docker',
+                  ru: 'Установка Sovrel с Docker или без него',
+                  'zh-CN': '安装 Sovrel：用或不用 Docker',
                 },
               },
             ],

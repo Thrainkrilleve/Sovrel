@@ -5,6 +5,8 @@
 
 Rotate the vault key that encrypts ESI tokens, and the EVE application secret. The backup key is a different key.
 
+**Without Docker?** This page shows the Docker commands. [What to run without it](Operations.md#without-docker).
+
 ## The backup key
 
 Daily dumps are encrypted to an age public recipient (`BACKUP_AGE_RECIPIENT`). The secret key (`AGE-SECRET-KEY-PQ-1…` in the file from `age-keygen`) is what decrypts the file. It is not `VAULT_MASTER_KEYS`. Store it in the password manager, off the server. The running backup service must not have it. Mount it only for `restore.sh`. Both keys are required after a restore: the age key opens the file, and the vault key opens the ESI tokens. Generating and rotating it is in [Backups](Backups.md). A new recipient encrypts new files; keep every old secret key that still has a file.

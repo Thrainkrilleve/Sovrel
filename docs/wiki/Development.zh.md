@@ -2,7 +2,7 @@
 
 # 开发
 
-写给参与开发 Sovrel 本身的人。这里的从源码构建仅用于开发：要安装和运行 Sovrel，请按照[安装](Installation.md)使用 Docker Compose。
+写给参与开发 Sovrel 本身的人。这里的从源码构建仅用于开发：要安装和运行 Sovrel，请看[安装](Installation.md)。
 
 ## 目录结构
 
@@ -16,10 +16,14 @@ crates/
   shared-models/  Shared SQLx / serde types
   addon-kit/      The sovrel-addon kit: templates, build, pack, sign, dev
   installer/      The installer (the sovrel-installer image): setup, update, backups, doctor
+  setup/          The setup questions and generated secrets, shared by both kinds of install
+  backup/         Encrypted backups and restores: the backup image's program, and `sovrel backup`
+  winsvc/         Sovrel's Windows services
   release-verify/ Checks that a file was signed by the release workflow (Sigstore, offline)
 migrations/       SQLx migrations, applied by `core-api migrate`
 web/              React 19 + Vite + Tailwind 4 (built into core-api)
-examples/addons/  Example add-ons (hello, zkill-feed)
+addons/           Add-ons that come with Sovrel: R3V-Coin, Fleet Activity, Structure Fuel
+examples/addons/  Example add-ons (starter, hello, zkill-feed)
 integrations/     The Alliance Auth exporter (MIT)
 docs/             The docs site (wiki/), plus design notes, decisions and threat
                   model, which are kept on GitHub and not published on the site

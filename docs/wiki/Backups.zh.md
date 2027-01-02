@@ -5,6 +5,8 @@
 
 在备份值得保留之前，哪些东西必须放在服务器之外，以及如何加密、复制和恢复。下面的标题与[Backups.md](Backups.md)的英文标题相同，这样链接仍然对得上。命令和变量名不变。
 
+**没有使用 Docker？** 本页列出的是 Docker 命令。[不用 Docker 时该运行什么](Operations.md#without-docker)。
+
 ## What a backup is
 
 三样东西，分开存放：

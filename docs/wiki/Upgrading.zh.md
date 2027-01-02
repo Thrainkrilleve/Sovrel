@@ -4,6 +4,9 @@
 
 把一套安装升级到新的 Sovrel 发布版。
 
+**不用 Docker 时**，在 [Linux](Linux.md#updates) 上运行 `sudo sovrel update`，在 [Windows](Windows.md#updates) 上运行
+`sovrel update`。那两页也说明了如何撤销更新和开启自动更新。本页针对 Docker。
+
 ## 升级
 
 先阅读[发布页面](https://github.com/Thrainkrilleve/Sovrel/releases)上的发布说明。然后在安装程序
@@ -75,7 +78,7 @@ docker run --rm -it -v "${PWD}:/work" -v /var/run/docker.sock:/var/run/docker.so
 ```
 
 - `off`：由你手动更新。有新版本时 Admin → IT 会提示。
-- `patch`：只更新补丁版本（0.6.8 到 0.6.9）。更大的版本等你处理。
+- `patch`：只更新补丁版本（0.7.0 到 0.7.1）。更大的版本等你处理。
 - `all`：每个版本。
 
 `--window` 指定允许更新的时间段，24 小时制，UTC；不设置则一发现新版本就更新。设置保存在 `.env`

@@ -5,6 +5,8 @@
 
 A superadmin that signs in without EVE, for when EVE sign-in is down or nobody can sign in.
 
+**Without Docker?** This page shows the Docker commands. [What to run without it](Operations.md#without-docker).
+
 ## Local admin account
 
 An optional superadmin that signs in without EVE, for when EVE sign-in is down or no EVE

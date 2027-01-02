@@ -42,6 +42,8 @@
 docker compose exec sovrel core-api mfa-reset "Main Character Name"
 ```
 
+不用 Docker 时，运行 `sudo sovrel mfa-reset "Main Character Name"`；在 Windows 上去掉 `sudo`。
+
 它会在审计日志中写入 `mfa.reset`。之后当事人用 EVE 重新登录，并添加新的因素。运行之前请核实是谁在请求：这是绕过该账户 MFA 的途径。
 
 超级管理员也可以在**系统管理 → 用户**的账户面板上完成同样的操作：**Reset two-step sign-in**，并用通行密钥确认。此时审计条目会记录该超级管理员。

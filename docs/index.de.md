@@ -6,8 +6,8 @@
 
 Ein Ort, um deine EVE-Online-Corporation, -Allianz oder -Koalition zu führen. Piloten melden
 sich mit EVE Online an; Leiter sehen ihre Mitglieder; Admins legen auf übersichtlichen Seiten
-fest, wer hineinkommt und was er tun darf. Du betreibst es selbst, auf jedem Rechner mit Docker.
-Es ist kostenlos und quelloffen.
+fest, wer hineinkommt und was er tun darf. Du betreibst es selbst, mit Docker oder direkt auf
+einem Linux- oder Windows-Server. Es ist kostenlos und quelloffen.
 
 ![Die Startseite von Sovrel](screenshots/home-page.png)
 
@@ -24,6 +24,7 @@ Es ist kostenlos und quelloffen.
 - Sieh, wer in deiner Corporation oder Allianz ist und wer noch nicht richtig eingerichtet ist.
 - Sieh, was deine Mitglieder fliegen können, was sie besitzen und wohin ihre ISK fließen.
 - Leiter sehen nur ihre eigenen Mitglieder, und jeder Blick wird protokolliert.
+- Verwalte Strukturen, Timer, Flotten, Doktrinen, Schiffsersatz und Buyback am selben Ort.
 
 **Für Admins**
 
@@ -40,13 +41,17 @@ Es ist kostenlos und quelloffen.
 - Admin-Rechte können einen zweiten Schritt verlangen: einen Passkey, Sicherheitsschlüssel oder
   eine Authenticator-App.
 - Ein Not-Aus sperrt alles, wenn etwas schiefgeht.
-- Releases sind signiert. Siehe das [Bedrohungsmodell](https://github.com/Thrainkrilleve/Sovrel/blob/main/docs/security/threat-model.md).
+- Releases sind signiert, und Updates prüfen zuerst die Signatur. Sie machen auch ein Backup,
+  bevor sie etwas ändern, und du kannst eines rückgängig machen. Wie, steht unter
+  [Aktualisieren](wiki/Upgrading.md).
+- Wie Sovrel Daten schützt, steht im [Bedrohungsmodell](https://github.com/Thrainkrilleve/Sovrel/blob/main/docs/security/threat-model.md).
 
 ## Wo du anfängst
 
 | Ich möchte… | Lies |
 |---|---|
-| Sovrel installieren | [Installation](wiki/Installation.md) (prüfe zuerst die [Voraussetzungen](wiki/Requirements.md)) |
+| Sovrel installieren | [Installation](wiki/Installation.md), mit Docker oder ohne (prüfe zuerst die [Voraussetzungen](wiki/Requirements.md)) |
+| Von Alliance Auth umziehen | [Umzug von Alliance Auth](wiki/Alliance-Auth.md) |
 | Sovrel betreiben, aktualisieren oder sichern | [Betrieb](wiki/Operations.md) |
 | Erfahren, was Piloten, Leiter und Admins tun können | [Sovrel benutzen](wiki/Using-Sovrel.md) |
 | Etwas reparieren | [Fehlerbehebung](wiki/Troubleshooting.md), dann [Hilfe bekommen](wiki/Getting-Help.md) |

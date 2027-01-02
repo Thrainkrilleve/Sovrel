@@ -8,6 +8,8 @@
 **首先，每次都要**：查看服务器日志（`docker compose logs --since 15m sovrel`）中的 `WARN`/`ERROR` 行，
 如果能登录，打开**系统管理 → IT 运维**。
 
+**没有使用 Docker？** 本页列出的是 Docker 命令。[不用 Docker 时该运行什么](Operations.md#without-docker)。
+
 - [服务器无法启动](#server-wont-start)
 - [登录问题](#sign-in-problems)
 - [已登录，但……](#signed-in-but)

@@ -158,6 +158,7 @@ Superadmins ändern. Der erzwungene State wird auf der State-Seite und im Kontob
   ([Installation, Schritt 5](Installation.md#5-become-superadmin-with-the-setup-link)), oder auf dem
   Server, nachdem sich dieser Charakter angemeldet hat:
   `docker compose exec sovrel core-api superadmin grant "Main Name"`
+  (ohne Docker: `sudo sovrel superadmin grant "Main Name"`, unter Windows ohne `sudo`)
   (`revoke` mit demselben Namen nimmt es wieder weg). Ein Apostroph im Namen ist ungefährlich.
 - Jede Statusänderung wird in die Tabelle `audit_logs` geschrieben. Ein Datenbank-Trigger blockiert Änderungen und
   Löschungen bestehender Zeilen, das Log kann also nur wachsen. Lies es unter **Admin → Audit-Log**.
