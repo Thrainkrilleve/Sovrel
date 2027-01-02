@@ -92,6 +92,8 @@ jobs:
           # The release's compose file and installer are made from docker-compose.yml, so its
           # three ghcr.io image tags must name this release too.
           python3 scripts/release_compose.py check "${TAG}"
+          # A full release needs its section in CHANGELOG.md; the release's notes start with it.
+          python3 scripts/release_notes.py "${TAG}"
 
   # Each platform builds on a native runner: no QEMU, so arm64 isn't emulated.
   # Stays on GitHub-hosted runners, so a tag still publishes when the dev PC is off.
@@ -471,6 +473,8 @@ jobs:
           set -euo pipefail
           IMAGE="${REGISTRY}/sovrel"
           DIGEST="${SOVREL}"
+          # What the release is and what to know before updating; empty for a test release.
+          summary=$(python3 scripts/release_notes.py "${TAG}")
           notes=$(printf '%s\n' \
             "Image: ${IMAGE}@${DIGEST}" \
             "Backup: ${REGISTRY}/sovrel-backup@${BACKUP}" \
@@ -482,6 +486,9 @@ jobs:
             "Linux without Docker (preview): the sovrel-${TAG}-linux-*.tar.gz files and install.sh." \
             "Windows without Docker (preview): sovrel-${TAG}-windows-x64.zip and install.ps1. Not Authenticode-signed, so SmartScreen may warn." \
             "SHA256SUMS lists the hashes of all of these; SHA256SUMS.sigstore.json is its cosign bundle.")
+          if [ -n "$summary" ]; then
+            notes=$(printf '%s\n\n### Images and files\n\n%s' "$summary" "$notes")
+          fi
           assets=(release-assets/docker-compose.yml release-assets/docker-compose.yml.sigstore.json release-assets/env.example
             release-assets/sovrel-*-linux-*.tar.gz release-assets/install.sh
             release-assets/sovrel-*-windows-x64.zip release-assets/install.ps1
