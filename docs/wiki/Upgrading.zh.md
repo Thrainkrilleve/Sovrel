@@ -138,6 +138,18 @@ docker compose up -d --build
 > 所以只有用修改过的代码构建的镜像才会遇到这个问题。见
 > [故障排除 → migration was modified](Troubleshooting.md#migration--was-previously-applied-but-has-been-modified)。
 
+### 升级到 0.7.0
+
+从 0.6.x 升级：按上面的步骤运行更新。除非符合下面某一条，否则不需要手动做任何事：
+
+- **你自己构建 Sovrel。** 在你的 `docker-compose.override.yml` 里，给 `migrate` 写上与 `sovrel` 相同的镜像（[安装](Installation.md#building-sovrel-yourself)）。
+- **你使用内置的 Caddy。** 它的域名现在取自 `PUBLIC_URL`；`SOVREL_DOMAIN` 不再使用。
+- **你的 `.env` 设置了 `CONSENT_POLICY_VERSION`。** 可以删掉这一行。较旧的版本号不再生效。
+
+飞行员共享的内容现在会一直保持共享，直到本人关闭：对于共享了你所批准类别的所有成员，已连接的应用和已安装的插件都可以使用这些类别。飞行员已撤销或停止的内容保持关闭。
+
+从 0.5.x 升级：还要做下面的步骤。
+
 ### 升级到 0.6.0、0.6.1、0.6.5、0.6.6、0.6.7 和 0.6.8
 
 从 0.5.x（0.5.1 或 0.5.0）升级到 0.6.0、0.6.1、0.6.5、0.6.6、0.6.7 或 0.6.8。没有单独的 PostgreSQL 升级步骤。先做上面的步骤，再做这些。

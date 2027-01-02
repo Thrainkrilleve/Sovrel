@@ -57,6 +57,9 @@ jobs:
         if: always()
         run: python3 scripts/check_postgres_version.py
 
+      - name: Release notes come from the changelog
+        run: python3 scripts/release_notes.py --self-test
+
   # 0b. A migration that shipped in a release must never change: sqlx checksums applied
   # migrations, so an edited, renamed or deleted one stops every live install at upgrade.
   # Always runs: it is cheap and needs no build.

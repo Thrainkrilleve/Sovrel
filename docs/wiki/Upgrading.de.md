@@ -167,6 +167,23 @@ Eine `docker-compose.override.yml`, die Sovrel baut, braucht eine eigene `image:
 > das aus einem veränderten Checkout gebaut wurde. Siehe
 > [Fehlerbehebung → migration was modified](Troubleshooting.md#migration--was-previously-applied-but-has-been-modified).
 
+### Upgrade auf 0.7.0
+
+Von 0.6.x: Starte das Update wie oben. Von Hand ist nichts zu tun, außer einer dieser Punkte trifft auf dich zu:
+
+- **Du baust Sovrel selbst.** Gib `migrate` in deiner `docker-compose.override.yml` dasselbe Image
+  wie `sovrel` ([Installation](Installation.md#building-sovrel-yourself)).
+- **Du nutzt das eingebaute Caddy.** Seine Domain kommt jetzt aus `PUBLIC_URL`; `SOVREL_DOMAIN`
+  wird nicht mehr verwendet.
+- **Deine `.env` setzt `CONSENT_POLICY_VERSION`.** Du kannst die Zeile löschen. Eine ältere Nummer
+  zählt nicht mehr.
+
+Was ein Pilot teilt, bleibt jetzt geteilt, bis er es ausschaltet: Verbundene Apps und installierte
+Add-ons können die von dir freigegebenen Kategorien bei allen Mitgliedern nutzen, die sie teilen.
+Was ein Pilot widerrufen oder gestoppt hatte, bleibt aus.
+
+Von 0.5.x: Mach zusätzlich die Schritte unten.
+
 ### Upgrade auf 0.6.0, 0.6.1, 0.6.5, 0.6.6, 0.6.7 und 0.6.8
 
 Von 0.5.x (0.5.1 oder 0.5.0). Es gibt keinen PostgreSQL-Upgrade-Schritt. Diese Schritte gelten für 0.6.0, 0.6.1, 0.6.5, 0.6.6, 0.6.7 und 0.6.8. Mach die Schritte oben, und zusätzlich diese.

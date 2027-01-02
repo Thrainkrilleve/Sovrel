@@ -163,6 +163,23 @@ for `migrate` ([Installation](Installation.md#building-sovrel-yourself)).
 > built from a modified checkout. See
 > [Troubleshooting → migration was modified](Troubleshooting.md#migration--was-previously-applied-but-has-been-modified).
 
+### Upgrading to 0.7.0
+
+From 0.6.x, run the update as above. Nothing has to be done by hand, unless one of these is yours:
+
+- **You build Sovrel yourself.** Give `migrate` the same image as `sovrel` in your
+  `docker-compose.override.yml` ([Installation](Installation.md#building-sovrel-yourself)).
+- **You use the built-in Caddy.** Its domain now comes from `PUBLIC_URL`; `SOVREL_DOMAIN` is no
+  longer used.
+- **Your `.env` sets `CONSENT_POLICY_VERSION`.** You can remove the line. An older number no longer
+  counts.
+
+What a pilot shares now stays shared until they turn it off: connected apps and installed add-ons
+can use the categories you approved for every member who shares them. What a pilot had revoked or
+stopped stays off.
+
+From 0.5.x, do the steps below as well.
+
 ### Upgrading to 0.6.0, 0.6.1, 0.6.5, 0.6.6, 0.6.7 and 0.6.8
 
 From 0.5.x (0.5.1 or 0.5.0). There is no PostgreSQL upgrade step. These steps apply to 0.6.0, 0.6.1, 0.6.5, 0.6.6, 0.6.7 and 0.6.8. Do the steps above, and these as well.
