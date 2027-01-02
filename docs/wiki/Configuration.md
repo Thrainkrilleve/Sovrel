@@ -103,7 +103,7 @@ binary by hand. The same applies to `core-api superadmin`, `mfa-reset` and `admi
 | `COMPOSE_PROFILES` | no | — | Docker Compose itself reads it. `caddy` starts the built-in Caddy on every `docker compose up`. |
 | `POSTGRES_PASSWORD` | **yes** | — | Docker Compose: password of the schema owner (`sovrel_owner`) of the bundled PostgreSQL. Letters and digits only. Takes effect only when the database volume is first created. **Secret.** |
 | `POSTGRES_APP_PASSWORD` | **yes** | — | Docker Compose: password of the role Sovrel runs as (`sovrel_app`). Letters and digits only. Takes effect only when the database volume is first created. **Secret.** |
-| `SOVREL_PORT` | no | `8080` | Docker Compose: the port on `127.0.0.1` where Sovrel is published on this machine. |
+| `SOVREL_PORT` | no | `8080` | Docker Compose: the port on `127.0.0.1` where Sovrel is published on the server. |
 
 ## Background-check thresholds
 

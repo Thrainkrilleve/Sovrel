@@ -39,7 +39,8 @@ $Repo = 'Thrainkrilleve/Sovrel'
 $Prefix = if ($env:SOVREL_PREFIX) { $env:SOVREL_PREFIX } else { Join-Path $env:ProgramFiles 'Sovrel' }
 $Identity = '^https://github\.com/Thrainkrilleve/Sovrel/\.github/workflows/release\.yml@refs/(heads/main|tags/v[0-9][^/]*)$'
 $Issuer = 'https://token.actions.githubusercontent.com'
-# Windows 10 22H2 and Windows Server 2022 are the oldest supported (docs: Installation).
+# The oldest builds Sovrel can run on: Windows 10 22H2 and Windows Server 2022. Only Windows
+# Server 2022 and 2025 are tested; setup warns on anything else (docs: Requirements).
 $MinBuild = 19045
 
 function Say([string] $m) { Write-Host "sovrel-install: $m" }
@@ -65,7 +66,7 @@ if ($arch -ne 'AMD64') { Fail "no Windows release for $arch; x64 is built. Docke
 if (-not [Environment]::Is64BitProcess) { Fail 'run it from 64-bit PowerShell.' }
 $build = [Environment]::OSVersion.Version.Build
 if ($build -lt $MinBuild) {
-    Fail "Windows build $build is too old; the release needs Windows 10 22H2, Windows 11 or Windows Server 2022 or newer."
+    Fail "Windows build $build is too old; the release needs Windows Server 2022 or 2025 (Windows 11 and Windows 10 22H2 may work, but are not tested)."
 }
 $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
     [Security.Principal.WindowsBuiltInRole]::Administrator)

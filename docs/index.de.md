@@ -7,7 +7,7 @@
 Ein Ort, um deine EVE-Online-Corporation, -Allianz oder -Koalition zu führen. Piloten melden
 sich mit EVE Online an; Leiter sehen ihre Mitglieder; Admins legen auf übersichtlichen Seiten
 fest, wer hineinkommt und was er tun darf. Du betreibst es selbst, mit Docker oder direkt auf
-einem Linux- oder Windows-Server. Es ist kostenlos und quelloffen.
+einem Server mit Debian, Ubuntu oder Windows Server. Es ist kostenlos und quelloffen.
 
 ![Die Startseite von Sovrel](screenshots/home-page.png)
 

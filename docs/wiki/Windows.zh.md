@@ -10,12 +10,12 @@ Sovrel 也可以作为服务直接运行在 Windows 上，完全不用 Docker。
 
 ## 开始之前
 
-- **受支持的 64 位（x64）Windows：** Windows Server 2022 或 2025、Windows 11，或 Windows 10 22H2。ARM 版 Windows 不能用。其余[要求](Requirements.md)（内存、网络）与 Docker 相同。setup 需要系统盘有 3 GB 可用空间；考虑到数据库和备份，最好从 20 GB 起步。
+- **64 位（x64）的 Windows Server 2022 或 2025。** 我们只测试过这两种。安装程序也能在 Windows 11 和 Windows 10 22H2 上运行，但没有人在上面测试过 Sovrel，所以不要依赖它。ARM 版 Windows 不能用。其余[要求](Requirements.md)（内存、网络）与 Docker 相同。setup 需要系统盘有 3 GB 可用空间；考虑到数据库和备份，最好从 20 GB 起步。
 - **管理员账户。** setup 会添加程序、服务，使用 Caddy 时还会添加防火墙规则。
 - **不能是已经在 Docker 中运行 Sovrel 的电脑。** 要迁移，请参见[从 Docker 迁移](#moving-from-docker)。
 - **一个 EVE 应用，** 按[安装，第 1 步](Installation.md#1-register-an-eve-application)创建。准备好它的 Client ID 和 Secret Key。
-- **飞行员如何访问：** Cloudflare Tunnel（域名在 Cloudflare 上，不用开放端口）、Caddy（开放 80 和 443 端口，DNS 指向这台服务器）、你已有的代理，或者仅限本机，用来试用。
-- **一台一直开着的电脑。** 只有 Windows 在运行时才能访问 Sovrel，所以在台式机上请关闭睡眠。
+- **飞行员如何访问：** Cloudflare Tunnel（域名在 Cloudflare 上，不用开放端口）、Caddy（开放 80 和 443 端口，DNS 指向服务器）、你已有的代理，或者不设地址，只在服务器上试用。
+- **一台一直开着的服务器。** 只有 Windows 在运行时才能访问 Sovrel，所以不要让它进入睡眠。
 
 ## 安装
 
@@ -35,7 +35,7 @@ powershell -ExecutionPolicy Bypass -File install.ps1
 
 脚本会检查这台电脑，下载适合它的最新版本，并与该版本已签名的文件列表核对。如果装有 [`cosign`](https://docs.sigstore.dev/cosign/system_config/installation/)，还会检查签名；设置 `$env:SOVREL_REQUIRE_SIGNATURE = '1'` 后，没有 `cosign` 就会停止。然后它会启动 `sovrel setup`，后者会：
 
-1. **在终端里提问：** 公开地址、EVE 应用，以及飞行员如何访问 Sovrel。`sovrel setup --web` 则改为在这台电脑的浏览器页面上提问。
+1. **在终端里提问：** 公开地址、EVE 应用，以及飞行员如何访问 Sovrel。`sovrel setup --web` 则改为在服务器自己的浏览器页面上提问。
 2. **显示计划：** 将要添加的每个程序、文件、服务和防火墙规则。在你同意之前不会改动任何东西。
 3. **安装并启动**所有组件，进行第一次备份，并检查结果。PostgreSQL 耗时最长，需要几分钟。
 4. **显示备份私钥，仅一次。** 备份用它加密，服务器不会保留它。请现在就把它存入密码管理器或服务器以外的地方：没有它，任何备份都无法恢复。
@@ -50,7 +50,7 @@ irm https://github.com/Thrainkrilleve/Sovrel/releases/latest/download/install.ps
 powershell -ExecutionPolicy Bypass -File install.ps1 --public-url https://auth.example.com --https caddy --yes
 ```
 
-**这台电脑上已经有 PostgreSQL 18？** setup 可以把 Sovrel 的数据库加进去。请先把它的 `postgres` 用户的密码放进 `$env:SOVREL_POSTGRES_PASSWORD`。这个服务器的更新仍由你负责。
+**服务器上已经有 PostgreSQL 18？** setup 可以把 Sovrel 的数据库加进去。请先把它的 `postgres` 用户的密码放进 `$env:SOVREL_POSTGRES_PASSWORD`。这个服务器的更新仍由你负责。
 
 以后再次运行 `sovrel setup` 会修复安装：它会恢复缺失或被改动的服务、文件夹和权限，并且不提任何问题。
 
@@ -193,6 +193,8 @@ sovrel setup --public-url https://auth.example.com
 ## 从 Docker 迁移
 
 两种安装使用相同的数据库、备份格式和保管库密钥，所以迁移就是一次备份加一次恢复。需要迁移到另一台电脑：如果 Sovrel 已在那台电脑的 Docker 中运行，setup 会拒绝。
+
+**我们还没有测试过完整的迁移，** 只在每种安装上分别测试过备份和恢复。在新服务器正常运行之前，请保留 Docker 服务器和它的备份。
 
 在 Docker 服务器的安装文件夹中：
 

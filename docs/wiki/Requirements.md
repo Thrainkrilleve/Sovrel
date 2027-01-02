@@ -2,17 +2,33 @@
 
 ## Server
 
-Sovrel runs in Docker, or without it on Linux or Windows. Docker is the default
+Sovrel runs in Docker, or without it on Debian, Ubuntu or Windows Server. Docker is the default
 ([which one to choose](Installation.md)).
 
 | | Docker | [Linux without Docker](Linux.md) (preview) | [Windows without Docker](Windows.md) (preview) |
 |---|---|---|---|
-| System | 64-bit Linux with Docker Engine or Docker Desktop; Windows 10/11 with Docker Desktop (WSL 2). Recommended: Debian or Ubuntu LTS | Debian 12 or 13, Ubuntu 24.04 or 26.04, in a virtual machine or on a real server | Windows Server 2022 or 2025, Windows 11, Windows 10 22H2 |
+| System | 64-bit Linux with Docker Engine or Docker Desktop, or Windows with Docker Desktop (WSL 2). Recommended: Ubuntu 24.04 or 26.04, where we test | Debian 12 or 13, Ubuntu 24.04 or 26.04 | Windows Server 2022 or 2025 |
 | Processor | `amd64` or `arm64` | `amd64` or `arm64` | x64 |
 | Install first | Docker with Compose v2.24 or newer (`docker compose version`). Older than 2.23.1 can't read the compose file's inline `configs:` entry. | Nothing | Nothing |
 | What setup adds | Nothing outside Docker: Sovrel, PostgreSQL 18, the backup service and HTTPS are containers | PostgreSQL 18, and Caddy or `cloudflared` when you choose them, from their makers' package repositories | PostgreSQL 18, and Caddy or `cloudflared` when you choose them |
 
-The size is the same for all three:
+### What we have tested
+
+One person maintains Sovrel, so the list of systems it has been fully installed and tested on is
+short. Anything under "Not tested" may work, but we don't know that it does. If you try one,
+please tell us how it went on [Discord](https://discord.gg/SpJGhxCha2).
+
+| | Tested | Not tested |
+|---|---|---|
+| Docker | Ubuntu 24.04 and 26.04 on `amd64` | Debian and other Linux systems. Windows with Docker Desktop, which was only used while developing Sovrel. `arm64`: the images are built for every release, but no install on it has been tested |
+| Linux without Docker | Debian 12 and 13, Ubuntu 24.04 and 26.04 on `amd64`. Debian 13 on `arm64` | The other three on `arm64`: the program starts there, but a full install hasn't been tested. Other Debian-based systems |
+| Windows without Docker | Windows Server 2022 and 2025 | Windows 11 and Windows 10 22H2 |
+| Moving from Docker to an install without it | Backing up and restoring, on each kind of install by itself | The whole move, from one to the other |
+
+### Size
+
+These are estimates; we haven't measured how many pilots a given size can handle. They are the
+same for all three:
 
 | | Minimum | Recommended |
 |---|---|---|

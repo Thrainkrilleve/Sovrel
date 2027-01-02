@@ -55,7 +55,7 @@ Sovrel 启动时会检查数据库表结构是否正是其版本构建时所对�
 - **“failed part-way”：** 某个迁移中途停止。请恢复它之前的备份。
 
 ### `Bind for 127.0.0.1:8080 failed: port is already allocated`
-本机上有别的程序占用了 8080 端口，通常是 Sovrel 的第二个副本。停止它，或在 `.env` 中把 `SOVREL_PORT` 设为一个空闲端口
+服务器上有别的程序占用了 8080 端口，通常是 Sovrel 的第二个副本。停止它，或在 `.env` 中把 `SOVREL_PORT` 设为一个空闲端口
 （并让你的代理指向那里）。使用 Caddy 时，80 和 443 端口也必须空闲。
 
 ### `Pool overlaps with other one on this address space`

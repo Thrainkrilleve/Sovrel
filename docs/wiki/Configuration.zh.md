@@ -84,7 +84,7 @@ Sovrel 从环境变量读取设置。使用 Docker Compose 时，把它们写在
 | `COMPOSE_PROFILES` | 否 | — | 由 Docker Compose 自己读取。`caddy` 会在每次 `docker compose up` 时启动内置 Caddy。 |
 | `POSTGRES_PASSWORD` | **是** | — | Docker Compose：内置 PostgreSQL 的表结构所有者（`sovrel_owner`）的密码。只含字母和数字。只在首次创建数据库卷时生效。**机密。** |
 | `POSTGRES_APP_PASSWORD` | **是** | — | Docker Compose：Sovrel 运行时所用角色（`sovrel_app`）的密码。只含字母和数字。只在首次创建数据库卷时生效。**机密。** |
-| `SOVREL_PORT` | 否 | `8080` | Docker Compose：Sovrel 在本机 `127.0.0.1` 上发布的端口。 |
+| `SOVREL_PORT` | 否 | `8080` | Docker Compose：Sovrel 在服务器 `127.0.0.1` 上发布的端口。 |
 
 ## 背景审查阈值
 

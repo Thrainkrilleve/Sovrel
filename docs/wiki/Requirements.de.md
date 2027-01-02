@@ -4,17 +4,34 @@
 
 ## Server
 
-Sovrel läuft in Docker oder ohne Docker unter Linux oder Windows. Docker ist der Standard
+Sovrel läuft in Docker oder ohne Docker unter Debian, Ubuntu oder Windows Server. Docker ist der Standard
 ([was du wählen solltest](Installation.md)).
 
 | | Docker | [Linux ohne Docker](Linux.md) (Vorschau) | [Windows ohne Docker](Windows.md) (Vorschau) |
 |---|---|---|---|
-| System | 64-Bit-Linux mit Docker Engine oder Docker Desktop; Windows 10/11 mit Docker Desktop (WSL 2). Empfohlen: Debian oder Ubuntu LTS | Debian 12 oder 13, Ubuntu 24.04 oder 26.04, in einer virtuellen Maschine oder auf einem echten Server | Windows Server 2022 oder 2025, Windows 11, Windows 10 22H2 |
+| System | 64-Bit-Linux mit Docker Engine oder Docker Desktop, oder Windows mit Docker Desktop (WSL 2). Empfohlen: Ubuntu 24.04 oder 26.04, dort testen wir | Debian 12 oder 13, Ubuntu 24.04 oder 26.04 | Windows Server 2022 oder 2025 |
 | Prozessor | `amd64` oder `arm64` | `amd64` oder `arm64` | x64 |
 | Vorher installieren | Docker mit Compose v2.24 oder neuer (`docker compose version`). Vor 2.23.1 kann Compose den eingebetteten `configs:`-Eintrag der Compose-Datei nicht lesen. | Nichts | Nichts |
 | Was das Setup hinzufügt | Nichts außerhalb von Docker: Sovrel, PostgreSQL 18, der Backup-Dienst und HTTPS sind Container | PostgreSQL 18 und, wenn du sie wählst, Caddy oder `cloudflared`, aus den Paketquellen der Hersteller | PostgreSQL 18 und, wenn du sie wählst, Caddy oder `cloudflared` |
 
-Die Größe ist für alle drei gleich:
+### Was wir getestet haben
+
+Sovrel wird von einer Person gepflegt, daher ist die Liste der Systeme kurz, auf denen es
+vollständig installiert und getestet wurde. Was unter „Nicht getestet“ steht, funktioniert
+vielleicht, aber wir wissen es nicht. Wenn du eines davon ausprobierst, sag uns bitte auf
+[Discord](https://discord.gg/SpJGhxCha2), wie es lief.
+
+| | Getestet | Nicht getestet |
+|---|---|---|
+| Docker | Ubuntu 24.04 und 26.04 auf `amd64` | Debian und andere Linux-Systeme. Windows mit Docker Desktop, das nur beim Entwickeln von Sovrel benutzt wurde. `arm64`: Die Images werden für jedes Release gebaut, aber keine Installation darauf wurde getestet |
+| Linux ohne Docker | Debian 12 und 13, Ubuntu 24.04 und 26.04 auf `amd64`. Debian 13 auf `arm64` | Die anderen drei auf `arm64`: Das Programm startet dort, aber eine volle Installation wurde nicht getestet. Andere auf Debian basierende Systeme |
+| Windows ohne Docker | Windows Server 2022 und 2025 | Windows 11 und Windows 10 22H2 |
+| Umzug von Docker zu einer Installation ohne Docker | Backup und Wiederherstellung, auf jeder Art von Installation für sich | Der ganze Umzug von der einen zur anderen |
+
+### Größe
+
+Das sind Schätzungen; wie viele Piloten eine Größe trägt, haben wir nicht gemessen. Sie gelten für
+alle drei:
 
 | | Minimum | Empfohlen |
 |---|---|---|

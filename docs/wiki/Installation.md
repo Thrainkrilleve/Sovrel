@@ -7,10 +7,11 @@ encrypted backups, and HTTPS through Caddy or a Cloudflare Tunnel if you want it
 |---|---|---|
 | **Docker** | You have Docker, or aren't sure. It's the default and the best tested. | This page |
 | **Linux without Docker** (preview) | You have a Debian or Ubuntu server and don't want Docker on it, for example a small VPS. | [Linux without Docker](Linux.md) |
-| **Windows without Docker** (preview) | Your server runs Windows and you don't want Docker on it. | [Windows without Docker](Windows.md) |
+| **Windows without Docker** (preview) | Your server runs Windows Server 2022 or 2025 and you don't want Docker on it. | [Windows without Docker](Windows.md) |
 
 *Preview* means it is new in v0.7.0 and has been used less than Docker. The Windows programs aren't
-code-signed yet. You can move from Docker to either one later with a backup and a restore.
+code-signed yet. Which systems we have tested is in
+[Requirements](Requirements.md#what-we-have-tested).
 
 **The rest of this page is for Docker.** The installer writes the two files Compose needs, so you
 don't clone anything or generate keys by hand. Plan on about 20 minutes, and check the
@@ -24,11 +25,11 @@ don't clone anything or generate keys by hand. Plan on about 20 minutes, and che
 6. [Final checks](#6-final-checks)
 
 Pick how pilots will reach Sovrel before you start. EVE sends them back to `PUBLIC_URL`, so
-signing in with EVE only works once that address reaches this machine.
+signing in with EVE only works once that address reaches the server.
 
 | Path | You need | `PUBLIC_URL` |
 |---|---|---|
-| Try it on this PC | Nothing | `http://localhost:8080` |
+| Try it on your own PC | Nothing | `http://localhost:8080` |
 | [Cloudflare Tunnel](#option-a-cloudflare-tunnel-no-open-ports) | A domain on Cloudflare. No open ports. | `https://auth.example.com` |
 | [Built-in Caddy](#option-b-caddy-built-in-automatic-certificates) | Ports 80 and 443, and DNS pointing here | `https://auth.example.com` |
 | [A proxy you already run](#option-c-a-reverse-proxy-you-already-run) | That proxy, forwarding to `127.0.0.1:8080` | `https://auth.example.com` |
@@ -78,7 +79,7 @@ It opens a menu in the terminal (arrow keys and Enter). Pick what suits you:
 - **Use the browser page instead.** The installer prints a link. Open it in a browser on this
   computer, on Windows or a Linux desktop. On a server without a screen, run
   `ssh -L 9000:localhost:9000 you@server` on your PC first, then open the link there. The page
-  works only from this computer and only with that link. If something else already uses port
+  works only on the computer the installer runs on, and only with that link. If something else already uses port
   9000, change the first number in `-p 127.0.0.1:9000:9000` (for example `9009:9000`); the
   printed link follows it.
 - **Install Sovrel in this folder,** right there in the terminal.
@@ -88,7 +89,7 @@ Either way it asks for:
 - the EVE application's **Client ID** and **Secret Key** (step 1),
 - the address pilots will use (`PUBLIC_URL`),
 - how HTTPS is provided: Cloudflare Tunnel, the built-in Caddy, your own proxy, or none for a
-  test on this PC,
+  test on your own PC,
 - with the tunnel, the connector token if you already have one (leave it empty to create the
   tunnel from Sovrel later),
 - optionally, who runs the site and how pilots reach them about their data, for the privacy
@@ -107,7 +108,7 @@ Then it shows two secrets **once**:
 - the **vault key** (`VAULT_MASTER_KEYS`, also in `.env`). If it's lost, every pilot has to sign
   in again.
 
-Put both in a password manager, away from this server, and confirm. They are different keys,
+Put both in a password manager, not on the server itself, and confirm. They are different keys,
 and a restore needs both ([Backups](Backups.md)).
 
 **A second, test install on the same computer** (the page's "Test install next to another
@@ -163,7 +164,7 @@ SDE import committed release=… types=… systems=…
 ```
 
 The static data import takes 10–60 seconds. Until it finishes, items and systems show as
-numbers. Sovrel is now on `http://localhost:8080`, on this machine only. The backup service
+numbers. Sovrel is now on `http://localhost:8080`, only on the server itself. The backup service
 takes its first backup right away. `docker compose ps` shows it as `healthy` once it's running.
 
 If it stops with an error instead, the installer shows the error. Look it up in
@@ -173,7 +174,7 @@ most common one: set `SOVREL_PORT` in `.env` and start again.
 ## 4. Put it behind HTTPS
 
 Sovrel speaks plain HTTP, and Compose publishes it on `127.0.0.1` only. Something in front of
-it must provide HTTPS. Skip this step for a test on this PC.
+it must provide HTTPS. Skip this step for a test on your own PC.
 
 ### Option A: Cloudflare Tunnel (no open ports)
 
@@ -212,7 +213,7 @@ server itself, so a broken tunnel can't lock you out. More on the [Tunnel](Tunne
 
 ### Option B: Caddy (built in, automatic certificates)
 
-Point the domain's DNS at this server and open ports 80 and 443 to it. If you chose `caddy` in
+Point the domain's DNS at the server and open ports 80 and 443 to it. If you chose `caddy` in
 the installer, `.env` already has `COMPOSE_PROFILES=caddy`, and `docker compose up -d` started
 Caddy. It gets the certificate for the address in `PUBLIC_URL` on its own. Otherwise set
 `COMPOSE_PROFILES=caddy` in `.env` and run `docker compose up -d`.

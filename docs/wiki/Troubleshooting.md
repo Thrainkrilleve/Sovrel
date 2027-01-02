@@ -62,7 +62,7 @@ refuses to run on any other. The message says which way it's off:
 - **"failed part-way":** a migration stopped in the middle. Restore the backup from before it.
 
 ### `Bind for 127.0.0.1:8080 failed: port is already allocated`
-Something else on this machine uses port 8080, often a second copy of Sovrel. Stop it, or set
+Something else on the server uses port 8080, often a second copy of Sovrel. Stop it, or set
 `SOVREL_PORT` in `.env` to a free port (and point your proxy there). With Caddy, ports 80 and
 443 must be free as well.
 

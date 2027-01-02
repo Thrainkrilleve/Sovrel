@@ -54,10 +54,11 @@ Sovrel is already shaped for it:
 
 | Host | Status in this plan |
 |---|---|
-| Debian 12 (bookworm) and 13 (trixie), amd64 and arm64 | Supported, the main target |
-| Ubuntu 24.04 and 26.04 LTS, amd64 and arm64 | Supported |
-| Other systemd distributions with glibc 2.36 or newer | Works, not tested. `sovrel doctor` says so |
-| Windows Server 2022/2025, Windows 10 22H2 and 11, x64 | Supported. See [Windows](#windows) |
+| Debian 12 (bookworm) and 13 (trixie) | The main target. Tested on amd64; on arm64, Debian 13 is |
+| Ubuntu 24.04 and 26.04 LTS | Tested on amd64. On arm64 CI only starts the program |
+| Other Debian-based systems with glibc 2.36 or newer | Not tested. Setup and `sovrel doctor` say so |
+| Windows Server 2022 and 2025, x64 | Tested. See [Windows](#windows) |
+| Windows 10 22H2 and 11, x64 | Built for them too, but never tested. The docs must say so until a full install has been |
 | Windows on arm64 | Later, once the x64 build has run for a while |
 | RHEL 9/10 and its rebuilds (Rocky, Alma) | Later, if asked for. Same binary; needs `dnf` paths in setup and a test job |
 | Ubuntu 22.04, Debian 11, Alpine (musl) | Not supported (glibc too old, or musl) |
@@ -348,7 +349,8 @@ checks each download's Sigsum proof against age's published keys (age's `SIGSUM.
 
 ## Windows
 
-Same design as Linux; what differs is below. Windows Server 2022/2025 and Windows 10 22H2/11, x64.
+Same design as Linux; what differs is below. Built for Windows Server 2022/2025 and Windows 10 22H2/11, x64; tested
+on the two Server versions only.
 
 ### Files and accounts
 

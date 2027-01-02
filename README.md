@@ -50,7 +50,7 @@ The pilots, corporations and numbers in these pictures are made up. More are in
 | | Sovrel | Alliance Auth | SeAT |
 |---|---|---|---|
 | Stack | A Rust server and a React web UI, with PostgreSQL | Python and Django | PHP and Laravel |
-| How you run it | Docker Compose with a signed image, or straight on Linux or Windows (preview) | A Python application on a Linux server | Docker Compose |
+| How you run it | Docker Compose with a signed image, or straight on Debian, Ubuntu or Windows Server (preview) | A Python application on a Linux server | Docker Compose |
 
 Sovrel is one program for sign-in, who can do what, member pages, and operations (structures, timers, fleets, doctrines, ship replacement and buyback). Alliance Auth handles sign-in and groups, connects Discord, Mumble and more, ships its own fleet, SRP, timer and recruitment apps, and has many community apps. SeAT reads corporation and alliance data from ESI.
 
@@ -75,8 +75,10 @@ own computer, give `http://localhost:8080` as the address. The
 [Installation guide](https://docs.thrainkrill.space/wiki/Installation/) goes through every step.
 
 Don't want Docker? Sovrel also runs straight on
-[Linux](https://docs.thrainkrill.space/wiki/Linux/) or
-[Windows](https://docs.thrainkrill.space/wiki/Windows/). Both are new in v0.7.0 and still a preview.
+[Debian and Ubuntu](https://docs.thrainkrill.space/wiki/Linux/) or on
+[Windows Server 2022 and 2025](https://docs.thrainkrill.space/wiki/Windows/). Both are new in v0.7.0
+and still a preview. [What we have tested](https://docs.thrainkrill.space/wiki/Requirements/#what-we-have-tested)
+lists every system, and what hasn't been tried yet.
 
 ## Documentation
 

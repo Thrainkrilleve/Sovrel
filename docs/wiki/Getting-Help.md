@@ -23,7 +23,7 @@ Post there, **one message per problem**, using this template:
 **Setup:**
 - Sovrel version: (shown on Admin → IT, or the release you installed)
 - Image: (the `SOVREL_IMAGE` digest, if set)
-- OS, and with or without Docker: (e.g. Ubuntu 24.04 with Docker Engine, Windows 11 without Docker)
+- OS, and with or without Docker: (e.g. Ubuntu 24.04 with Docker Engine, Windows Server 2025 without Docker)
 - In front of Sovrel: (Cloudflare Tunnel / built-in Caddy / my own proxy / nothing)
 
 **IT page:** (screenshot of Admin → IT, if you can sign in)

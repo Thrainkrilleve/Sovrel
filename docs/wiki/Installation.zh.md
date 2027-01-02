@@ -9,10 +9,10 @@ Cloudflare Tunnel 提供的 HTTPS。
 |---|---|---|
 | **Docker** | 你已有 Docker，或者不确定该选哪个。这是默认方式，测试也最充分。 | 本页 |
 | **不用 Docker 的 Linux**（预览版） | 你有一台 Debian 或 Ubuntu 服务器，并且不想在上面装 Docker，例如一台小型 VPS。 | [不用 Docker 的 Linux](Linux.md) |
-| **不用 Docker 的 Windows**（预览版） | 你的服务器运行 Windows，并且不想在上面装 Docker。 | [不用 Docker 的 Windows](Windows.md) |
+| **不用 Docker 的 Windows**（预览版） | 你的服务器运行 Windows Server 2022 或 2025，并且不想在上面装 Docker。 | [不用 Docker 的 Windows](Windows.md) |
 
-*预览版*的意思是：它是 v0.7.0 新增的，使用时间不如 Docker 长。Windows 程序还没有代码签名。以后可以通过一次备份和一次恢复，
-从 Docker 迁移到另外两种方式中的任意一种。
+*预览版*的意思是：它是 v0.7.0 新增的，使用时间不如 Docker 长。Windows 程序还没有代码签名。
+我们测试过哪些系统，见[要求](Requirements.md#what-we-have-tested)。
 
 **本页其余内容针对 Docker。**安装程序会写好 Compose 需要的两个文件，所以你不需要克隆任何东西，也不需要手动生成密钥。
 预计需要 20 分钟左右，请先查看[要求](Requirements.md)：Docker 和 Compose 2.24 或更新版本。
@@ -24,12 +24,12 @@ Cloudflare Tunnel 提供的 HTTPS。
 5. [用设置链接成为超级管理员](#5-become-superadmin-with-the-setup-link)
 6. [最终检查](#6-final-checks)
 
-开始之前，先决定飞行员如何访问 Sovrel。EVE 会把他们送回 `PUBLIC_URL`，所以只有当这个地址能到达这台机器时，
+开始之前，先决定飞行员如何访问 Sovrel。EVE 会把他们送回 `PUBLIC_URL`，所以只有当这个地址能到达服务器时，
 用 EVE 登录才能成功。
 
 | 方式 | 你需要 | `PUBLIC_URL` |
 |---|---|---|
-| 在这台电脑上试用 | 什么都不需要 | `http://localhost:8080` |
+| 在自己的电脑上试用 | 什么都不需要 | `http://localhost:8080` |
 | [Cloudflare Tunnel](#option-a-cloudflare-tunnel-no-open-ports) | 一个托管在 Cloudflare 上的域名。无需开放端口。 | `https://auth.example.com` |
 | [内置 Caddy](#option-b-caddy-built-in-automatic-certificates) | 80 和 443 端口，以及指向这里的 DNS | `https://auth.example.com` |
 | [你已有的代理](#option-c-a-reverse-proxy-you-already-run) | 该代理，转发到 `127.0.0.1:8080` | `https://auth.example.com` |
@@ -82,7 +82,7 @@ docker run --rm -it --pull always -p 127.0.0.1:9000:9000 -v "${PWD}:/work" -v /v
 
 - EVE 应用的 **Client ID** 和 **Secret Key**（第 1 步），
 - 飞行员将使用的地址（`PUBLIC_URL`），
-- HTTPS 的提供方式：Cloudflare Tunnel、内置 Caddy、你自己的代理，或者不用（在这台电脑上试用），
+- HTTPS 的提供方式：Cloudflare Tunnel、内置 Caddy、你自己的代理，或者不用（在自己的电脑上试用），
 - 使用隧道时，如果已有连接器令牌则填入（留空可稍后在 Sovrel 中创建隧道），
 - 可选：谁在运营这个网站，以及飞行员如何就自己的数据联系他们，显示在隐私政策页面上（`SITE_OPERATOR`、`SITE_CONTACT`；之后也可以在 `.env` 中添加）。
 
@@ -96,7 +96,7 @@ Caddy 时，它还会设置 `COMPOSE_PROFILES=caddy`。使用隧道时，它会�
 - **备份私钥**（`AGE-SECRET-KEY-PQ-1…`），这是唯一能解密备份的东西。它不会写入任何文件。
 - **保管库密钥**（`VAULT_MASTER_KEYS`，也在 `.env` 中）。如果丢失，每个飞行员都需要重新登录。
 
-把两者都存进密码管理器，不要放在这台服务器上，然后确认。它们是不同的密钥，恢复时两者都需要
+把两者都存进密码管理器，不要放在服务器上，然后确认。它们是不同的密钥，恢复时两者都需要
 （[Backups](Backups.md)）。
 
 **同一台电脑上的第二个测试安装**（页面上的“与另一个安装并存的测试安装”，或在 `init` 时使用
@@ -147,7 +147,7 @@ SDE import committed release=… types=… systems=…
 ```
 
 静态数据导入需要 10–60 秒。完成之前，物品和星系会显示为数字。Sovrel 现在运行在
-`http://localhost:8080`，仅限本机访问。备份服务会立即进行第一次备份。运行后，
+`http://localhost:8080`，只能在服务器上访问。备份服务会立即进行第一次备份。运行后，
 `docker compose ps` 会显示它为 `healthy`。
 
 如果它因错误而停止，安装程序会显示该错误。请在 [Troubleshooting](Troubleshooting.md#server-wont-start)
@@ -156,7 +156,7 @@ SDE import committed release=… types=… systems=…
 ## 4. 放到 HTTPS 后面
 
 Sovrel 使用明文 HTTP，Compose 只在 `127.0.0.1` 上发布它。必须由前面的某个组件提供 HTTPS。
-如果只是在这台电脑上测试，可以跳过这一步。
+如果只是在自己的电脑上测试，可以跳过这一步。
 
 ### 方案 A：Cloudflare Tunnel（无需开放端口）
 
@@ -188,7 +188,7 @@ Sovrel 用保险库密钥加密保存 API 令牌，所以以后更改主机名�
 
 ### 方案 B：Caddy（内置，自动证书）
 
-把域名的 DNS 指向这台服务器，并向它开放 80 和 443 端口。如果你在安装程序中选择了 `caddy`，`.env` 中已经有
+把域名的 DNS 指向服务器，并向它开放 80 和 443 端口。如果你在安装程序中选择了 `caddy`，`.env` 中已经有
 `COMPOSE_PROFILES=caddy`，`docker compose up -d` 也已经启动了 Caddy。它会自己为 `PUBLIC_URL` 中的地址获取证书。
 否则，在 `.env` 中设置 `COMPOSE_PROFILES=caddy`，然后运行 `docker compose up -d`。
 

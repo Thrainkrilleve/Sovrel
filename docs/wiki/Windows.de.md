@@ -15,8 +15,9 @@ Schlüssel, du kannst also [von einem zum anderen umziehen](#moving-from-docker)
 
 ## Bevor du anfängst
 
-- **Ein unterstütztes Windows, 64 Bit (x64):** Windows Server 2022 oder 2025, Windows 11 oder
-  Windows 10 22H2. Windows auf ARM funktioniert nicht. Der Rest der
+- **Windows Server 2022 oder 2025, 64 Bit (x64).** Nur diese haben wir getestet. Der Installer
+  läuft auch unter Windows 11 und Windows 10 22H2, aber dort hat niemand Sovrel getestet, also
+  verlass dich nicht darauf. Windows auf ARM funktioniert nicht. Der Rest der
   [Voraussetzungen](Requirements.md) (Speicher, Netzwerk) ist wie bei Docker. Das Setup braucht
   3 GB frei auf dem Systemlaufwerk; 20 GB sind ein besserer Anfang, für Datenbank und Backups.
 - **Ein Administratorkonto.** Das Setup fügt Programme, Dienste und mit Caddy Firewall-Regeln
@@ -27,10 +28,10 @@ Schlüssel, du kannst also [von einem zum anderen umziehen](#moving-from-docker)
   [Installation, Schritt 1](Installation.md#1-register-an-eve-application). Halte ihre Client ID
   und ihren Secret Key bereit.
 - **Wie Piloten Sovrel erreichen:** ein Cloudflare-Tunnel (eine Domain bei Cloudflare, keine
-  offenen Ports), Caddy (Ports 80 und 443 offen, DNS zeigt auf diesen Server), ein Proxy, den du
-  schon betreibst, oder nur dieser Rechner, zum Ausprobieren.
-- **Ein Rechner, der an bleibt.** Sovrel ist nur erreichbar, solange Windows läuft. Schalte auf
-  einem Desktop-PC also den Energiesparmodus aus.
+  offenen Ports), Caddy (Ports 80 und 443 offen, DNS zeigt auf den Server), ein Proxy, den du
+  schon betreibst, oder gar keine Adresse, zum Ausprobieren auf dem Server selbst.
+- **Ein Server, der an bleibt.** Sovrel ist nur erreichbar, solange Windows läuft. Er darf also nie
+  in den Energiesparmodus gehen.
 
 ## Installieren
 
@@ -77,7 +78,7 @@ irm https://github.com/Thrainkrilleve/Sovrel/releases/latest/download/install.ps
 powershell -ExecutionPolicy Bypass -File install.ps1 --public-url https://auth.example.com --https caddy --yes
 ```
 
-**PostgreSQL 18 ist schon auf diesem Rechner?** Das Setup kann Sovrels Datenbank dort anlegen.
+**PostgreSQL 18 ist schon auf dem Server?** Das Setup kann Sovrels Datenbank dort anlegen.
 Setze vorher das Passwort des Benutzers `postgres` in `$env:SOVREL_POSTGRES_PASSWORD`. Diesen
 Server aktuell zu halten, bleibt deine Aufgabe.
 
@@ -282,6 +283,9 @@ für die Datenschutzseite, steht als `SITE_OPERATOR` und `SITE_CONTACT` in derse
 Beide Installationen nutzen dieselbe Datenbank, dasselbe Backup-Format und denselben
 Vault-Schlüssel; ein Umzug ist also ein Backup und eine Wiederherstellung. Er geht auf einen
 anderen Rechner: das Setup lehnt einen ab, auf dem Sovrel schon in Docker läuft.
+
+**Den ganzen Umzug haben wir noch nicht getestet,** nur Backup und Wiederherstellung auf jeder Art
+von Installation. Behalte den Docker-Server und seine Backups, bis der neue funktioniert.
 
 Auf dem Docker-Server, im Installationsordner:
 

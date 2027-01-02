@@ -54,6 +54,10 @@ pub fn checks() -> Vec<Check> {
             format!("sovrel {} in {}", env!("CARGO_PKG_VERSION"), dir.display()),
         );
     }
+    match win::tested_windows() {
+        Ok(name) => ok(&mut v, format!("host: {name}")),
+        Err(name) => warn(&mut v, format!("host: {}", win::untested(&name))),
+    }
 
     // Permissions and secrets.
     let problems = sovrel_winsvc::layout_problems();

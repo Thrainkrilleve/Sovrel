@@ -70,7 +70,7 @@ läuft auf keinem anderen. Die Meldung sagt, in welche Richtung es abweicht:
 - **„failed part-way“:** Eine Migration brach mittendrin ab. Stelle die Sicherung von davor wieder her.
 
 ### `Bind for 127.0.0.1:8080 failed: port is already allocated`
-Etwas anderes auf diesem Rechner nutzt Port 8080, oft eine zweite Kopie von Sovrel. Stoppe es,
+Etwas anderes auf dem Server nutzt Port 8080, oft eine zweite Kopie von Sovrel. Stoppe es,
 oder setze `SOVREL_PORT` in `.env` auf einen freien Port (und lass deinen Proxy dorthin zeigen).
 Mit Caddy müssen auch die Ports 80 und 443 frei sein.
 

@@ -5,7 +5,7 @@
 
 One place to run your EVE Online corporation, alliance or coalition. Pilots sign in with EVE
 Online; leaders see their members; admins set up who gets in and what they can do from clear
-pages. You run it yourself, with Docker or straight on a Linux or Windows server. It's free and
+pages. You run it yourself, with Docker or straight on a Debian, Ubuntu or Windows Server machine. It's free and
 open source.
 
 ![The Sovrel home page](screenshots/home-page.png)

@@ -3,7 +3,7 @@
 
 # Windows without Docker (preview)
 
-Sovrel can also run straight on Windows as a service, with no Docker. One command installs
+Sovrel can also run straight on Windows Server as a service, with no Docker. One command installs
 Sovrel, PostgreSQL 18, daily encrypted backups and HTTPS (Caddy or a Cloudflare Tunnel), and
 leaves you with a working sign-in page.
 
@@ -14,8 +14,9 @@ don't want Docker on it. Both use the same database, backups and keys, so you ca
 
 ## Before you start
 
-- **A supported Windows, 64-bit (x64):** Windows Server 2022 or 2025, Windows 11, or Windows 10
-  22H2. Windows on ARM doesn't work. The rest of [Requirements](Requirements.md) (memory,
+- **Windows Server 2022 or 2025, 64-bit (x64).** These are the only ones we have tested. The
+  installer also runs on Windows 11 and Windows 10 22H2, but nobody has tested Sovrel there, so
+  don't rely on it. Windows on ARM doesn't work. The rest of [Requirements](Requirements.md) (memory,
   network) is the same as for Docker. Setup needs 3 GB free on the system drive; 20 GB is a
   better start, for the database and backups.
 - **An administrator account.** Setup adds programs, services and, with Caddy, firewall rules.
@@ -24,10 +25,10 @@ don't want Docker on it. Both use the same database, backups and keys, so you ca
 - **An EVE application,** made as in [Installation, step 1](Installation.md#1-register-an-eve-application).
   Keep its Client ID and Secret Key at hand.
 - **How pilots will reach it:** a Cloudflare Tunnel (a domain on Cloudflare, no open ports),
-  Caddy (ports 80 and 443 open, and DNS pointing at this server), a proxy you already run, or
-  this machine only, for trying it out.
-- **A machine that stays on.** Sovrel is only reachable while Windows runs, so turn off sleep on
-  a desktop PC.
+  Caddy (ports 80 and 443 open, and DNS pointing at the server), a proxy you already run, or
+  no address at all, to try it out on the server itself.
+- **A server that stays on.** Sovrel is only reachable while Windows runs, so make sure it never
+  goes to sleep.
 
 ## Install
 
@@ -51,8 +52,8 @@ installed it also checks the signature; `$env:SOVREL_REQUIRE_SIGNATURE = '1'` ma
 without `cosign`. Then it starts `sovrel setup`, which:
 
 1. **Asks its questions** in the terminal: the public address, the EVE application, and how
-   pilots reach Sovrel. `sovrel setup --web` asks them on a page in this machine's browser
-   instead.
+   pilots reach Sovrel. `sovrel setup --web` asks them on a page in the server's own
+   browser instead.
 2. **Shows its plan:** every program, file, service and firewall rule it will add. Nothing
    changes until you say yes.
 3. **Installs and starts** everything, takes the first backup and checks the result. PostgreSQL
@@ -72,7 +73,7 @@ irm https://github.com/Thrainkrilleve/Sovrel/releases/latest/download/install.ps
 powershell -ExecutionPolicy Bypass -File install.ps1 --public-url https://auth.example.com --https caddy --yes
 ```
 
-**PostgreSQL 18 is already on this machine?** Setup can add Sovrel's database to it. Put the
+**PostgreSQL 18 is already on the server?** Setup can add Sovrel's database to it. Put the
 password of its `postgres` user in `$env:SOVREL_POSTGRES_PASSWORD` first. Keeping that server up
 to date stays your job.
 
@@ -269,6 +270,9 @@ page, are `SITE_OPERATOR` and `SITE_CONTACT` in the same file.
 
 Both installs use the same database, backup format and vault key, so a move is a backup and a
 restore. It goes to another machine: setup refuses one where Sovrel already runs in Docker.
+
+**We haven't tested the whole move yet,** only backing up and restoring on each kind of install.
+Keep the Docker server and its backups until the new one works.
 
 On the Docker server, in the install folder:
 

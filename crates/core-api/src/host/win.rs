@@ -231,6 +231,44 @@ pub fn port_taken(port: u16) -> bool {
         || !cmd::port_free("0.0.0.0", port)
 }
 
+/// The Windows versions Sovrel is installed and tested on (docs: Requirements).
+const TESTED: [&str; 2] = ["Windows Server 2022", "Windows Server 2025"];
+
+/// What this Windows is called. Windows 11 still says "Windows 10" in `ProductName`; its build
+/// number tells them apart.
+fn windows_name(product: &str, build: u32) -> String {
+    if build >= 22_000 && product.starts_with("Windows 10") {
+        product.replacen("Windows 10", "Windows 11", 1)
+    } else {
+        product.to_string()
+    }
+}
+
+/// The name of this Windows: `Ok` on a tested version, `Err` on any other.
+pub fn tested_windows() -> Result<String, String> {
+    const KEY: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
+    let value = |name| sovrel_winsvc::registry_value(KEY, name);
+    let build = value("CurrentBuildNumber")
+        .and_then(|b| b.parse().ok())
+        .unwrap_or(0);
+    let name = windows_name(
+        &value("ProductName").unwrap_or_else(|| "this Windows".into()),
+        build,
+    );
+    if TESTED.iter().any(|t| name.starts_with(t)) {
+        Ok(name)
+    } else {
+        Err(name)
+    }
+}
+
+pub fn untested(name: &str) -> String {
+    format!(
+        "Sovrel hasn't been tested on {name}, so it may not work. Tested are {}",
+        TESTED.join(" and ")
+    )
+}
+
 pub fn check_host(dry_run: bool, first: bool, https: Option<Https>, port: u16) -> Checked {
     let mut c = Checked {
         codename: String::new(),
@@ -245,6 +283,9 @@ pub fn check_host(dry_run: bool, first: bool, https: Option<Https>, port: u16) -
             "{} isn't supported on Windows (x64 is)",
             std::env::consts::ARCH
         ));
+    }
+    if let Err(name) = tested_windows() {
+        c.warnings.push(untested(&name));
     }
     let data = root();
     let volume = data.parent().unwrap_or(&data);
@@ -1311,6 +1352,18 @@ pub fn steps(d: &Decided) -> Vec<Step> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn names_of_windows() {
+        assert_eq!(windows_name("Windows 10 Pro", 26_100), "Windows 11 Pro");
+        assert_eq!(windows_name("Windows 10 Pro", 19_045), "Windows 10 Pro");
+        let server = "Windows Server 2025 Datacenter";
+        assert_eq!(windows_name(server, 26_100), server);
+        assert!(untested("Windows 11 Pro").contains("Windows Server 2022 and Windows Server 2025"));
+        // Whatever runs the tests has a name.
+        let (Ok(name) | Err(name)) = tested_windows();
+        assert!(name.contains("Windows"), "{name}");
+    }
 
     fn decided(https: Https) -> Decided {
         Decided {
