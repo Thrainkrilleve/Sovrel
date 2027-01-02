@@ -127,7 +127,8 @@ A container can't register a schedule on its host, so it prints the one command 
 instead of the design's "registers the schedule itself".
 
 The schedule runs `update auto` hourly, with this installer's image pinned by digest. It stops
-when the policy is off, outside the window, or before one update has finished by hand. Otherwise
+when the policy is off, outside the window, before one update has finished by hand, or when
+[the IT page's switch](it-operations.md#the-switch-on-the-it-page) is off. Otherwise
 it pulls `sovrel-installer:latest`, verifies that digest with cosign against the release
 identity, and runs it with `update --auto`. That applies the policy (patch: same major and minor)
 and stops for anything that needs a person (a blocked plan, a required new setting,

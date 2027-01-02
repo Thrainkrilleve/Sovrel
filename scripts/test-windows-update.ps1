@@ -344,6 +344,13 @@ fn main() {
     if ((Invoke-Sovrel @('update', 'auto')) -notmatch 'rolled back by hand') { Fail "auto doesn't say why it skips v9.9.4" }
     Assert-Current 'v9.9.1'
     Set-Latest 'v9.9.2'
+    # What the IT page's switch writes (crates/core-api/src/installer_update.rs).
+    Invoke-Sql "UPDATE system_config SET value = value || jsonb_build_object('paused', true) WHERE key = 'update.last'" | Out-Null
+    if ((Invoke-Sovrel @('update', 'auto')) -notmatch "turned off on Sovrel's IT page") { Fail 'update auto ignored the switch' }
+    Assert-Current 'v9.9.1'
+    # Setting the policy on the server turns them on again.
+    Invoke-Sovrel @('update', 'policy', 'patch', '--window', $here) | Out-Null
+    if ((Invoke-Sql "SELECT value->>'paused' FROM system_config WHERE key = 'update.last'") -ne 'false') { Fail 'update policy left the switch off' }
     # The task itself, as SYSTEM. Machine-wide, so that it finds the test server.
     [Environment]::SetEnvironmentVariable('SOVREL_RELEASES_URL', $Url, 'Machine')
     Get-Output { & schtasks /Run /TN '\Sovrel\Update' } | Out-Null

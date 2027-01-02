@@ -23,7 +23,8 @@ runs an alliance server already has and already protects. So:
   rollback, config checks, rotating keys. No web button does any of these.
 - **The IT page reads.** It shows how the install is doing, and a cheat sheet of the commands.
   It keeps a few low-risk actions that are also useful from a phone: retry a failed job,
-  maintenance mode, run the SDE import, run a Discord sync.
+  maintenance mode, run the SDE import, run a Discord sync, and turn automatic updates off or on
+  again.
 
 What that removes from the old design:
 
@@ -105,6 +106,24 @@ works, and what it leaves to the host tool, is in [Installer](installer.md).
 `sovrel update policy` registers the schedule itself (a systemd timer, or a Task Scheduler task
 on Windows), so nobody writes cron lines. Automatic updates stay off until one update has finished
 by hand on that install.
+
+### The switch on the IT page
+
+Setting automatic updates up stays a command on the host: which releases, which hours, and the
+schedule. The page has one switch on top of that, `paused` in `system_config` ('update.last').
+
+- **It can only hold back.** With no policy on the host there is nothing to switch, and the page
+  says so. It can't pick other releases or hours, start an update, or skip a signature check. So a
+  stolen admin session gains one thing: it can keep a server from updating itself. That leaves an
+  audit row, and the page shows it.
+- **The hourly run reads it** from the database (`SWITCH_SQL` in `crates/setup/src/updates.rs`)
+  before it looks for a release, and the newest release's `update --auto` reads it again, for
+  schedules older than the switch. If the database can't say, nothing is updated and the run fails.
+- **An update that was cut off is still finished** with the switch off: it was allowed when it
+  started, and Sovrel may be down until it ends.
+- **The host wins.** `update policy` on the host clears the switch.
+- **A restore brings back the switch** as it was in the backup, like every other setting in the
+  database.
 
 **Each run:**
 
@@ -213,7 +232,8 @@ audit row:
 | Retry a failed job | `it.retry_job` | Built |
 | Run the SDE import now | `it.trigger_sde_import` | Built: wakes the SDE loop, which imports only a newer release |
 | Run a Discord sync now | `it.trigger_discord_sync` | Built: marks every linked account due and queues the sweep. A per-user re-sync is on Admin → Users |
-| Maintenance mode on or off | `it.maintenance_mode` | Built, with a confirmation. Admin → Emergency keeps its own switch with a typed phrase. In maintenance the page and this switch stay open |
+| Automatic updates off, or on again | `it.auto_updates` | Built, with a confirmation. See [the switch](#the-switch-on-the-it-page) |
+| Maintenance mode on or off | `it.maintenance_mode` | Built, with a confirmation. Admin → Emergency keeps its own switch with a typed phrase. In maintenance the page, this switch and the one for automatic updates stay open |
 | The anonymous usage report switch | superadmin | Built, on Admin → IT |
 
 **Logs stay on the host** (`sovrel logs`). The old plan's in-app log ring needed secrets masked
@@ -238,8 +258,8 @@ is still only the IT page's 36-hour warning. Update and maintenance notices wait
 ## Permissions
 
 - `admin.system.view`: read the IT page (as today).
-- `it.retry_job`, `it.trigger_sde_import`, `it.trigger_discord_sync`, `it.maintenance_mode`: the
-  page's actions. Attached to a State or a hidden group on Access Control, like any other code.
+- `it.retry_job`, `it.trigger_sde_import`, `it.trigger_discord_sync`, `it.auto_updates`,
+  `it.maintenance_mode`: the page's actions. Attached to a State or a hidden group on Access Control, like any other code.
 
 That's all. The old `it.*` codes for backups, restore, export, updates and settings are gone,
 because those things aren't on the web.

@@ -4,8 +4,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, ArrowUpCircle, CheckCircle2, RefreshCw } from "lucide-react";
 import { apiGet, apiSend, errorMessage } from "../lib/api";
-import { useMe } from "../lib/me";
-import { CommandSheet, ItOperations } from "./ItOps";
+import { hasPermission, useMe } from "../lib/me";
+import { Button, CommandSheet, ItOperations } from "./ItOps";
 import { policyCommand, withoutDocker, type Install } from "../lib/hostCommands";
 
 /** Mirrors `AdminHealthResponse` in crates/core-api/src/api.rs. */
@@ -54,6 +54,8 @@ interface AdminHealth {
   installer_update: {
     policy: string | null;
     window: string | null;
+    /** Turned off with the switch on this page; the policy stays set on the server. */
+    paused: boolean;
     last: {
       from: string;
       to: string;
@@ -95,7 +97,7 @@ export function SystemHealth() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-xl font-bold text-slate-100">IT</h1>
-          <p className="text-xs text-slate-400">How this server is doing: backups, background jobs, static data and the network edge.</p>
+          <p className="text-xs text-slate-400">How Sovrel is doing: backups, background jobs, static data and the network edge.</p>
         </div>
         <button
           onClick={() => {
@@ -110,7 +112,13 @@ export function SystemHealth() {
 
       {state.status === "loading" && <p className="text-xs text-slate-400">Checking…</p>}
       {state.status === "error" && <p className="text-xs text-crit">Could not load health: {state.message}</p>}
-      {state.status === "ready" && <HealthView data={state.data} />}
+      {state.status === "ready" && <HealthView
+          data={state.data}
+          onChanged={() => {
+            load();
+            setRound((r) => r + 1);
+          }}
+        />}
       <ItOperations key={round} onChanged={() => load()} />
       {state.status === "ready" && <CommandSheet install={state.data.install} />}
       <TelemetryCard />
@@ -118,7 +126,7 @@ export function SystemHealth() {
   );
 }
 
-function HealthView({ data }: { data: AdminHealth }) {
+function HealthView({ data, onChanged }: { data: AdminHealth; onChanged: () => void }) {
   const edge = data.edge_diagnostics;
   const update = data.update;
   return (
@@ -127,7 +135,7 @@ function HealthView({ data }: { data: AdminHealth }) {
         <p className="flex items-center gap-2 rounded-xl border border-info/40 bg-info/10 p-4 text-xs text-info">
           <ArrowUpCircle className="h-4 w-4 shrink-0" />
           <span>
-            Sovrel {update.latest.version} is available (this server runs {update.current_version}).{" "}
+            Sovrel {update.latest.version} is available (you run {update.current_version}).{" "}
             <a href={update.latest.url} target="_blank" rel="noopener noreferrer" className="underline hover:text-info">
               Release notes
             </a>
@@ -153,7 +161,7 @@ function HealthView({ data }: { data: AdminHealth }) {
         <Row label="Status" value={data.status} good={data.status === "ok"} />
         <Row label="Version" value={update.current_version} />
         <Row label="Latest release" value={latestText(update)} good={update.latest ? !update.update_available : undefined} />
-        <Row label="Automatic updates" value={policyText(data.installer_update, data.install)} />
+        <AutoUpdates update={data.installer_update} install={data.install} onChanged={onChanged} />
         <Row
           label="Last update"
           value={lastUpdateText(data.installer_update.last, data.install)}
@@ -200,7 +208,7 @@ function HealthView({ data }: { data: AdminHealth }) {
           label="Connecting peer"
           value={
             edge.peer_ip ??
-            (edge.listener?.startsWith("unix:") ? "a program on this server (Unix socket)" : "unknown")
+            (edge.listener?.startsWith("unix:") ? "a program on the server (Unix socket)" : "unknown")
           }
         />
         <Row label="Resolved client IP" value={edge.resolved_client_ip ?? "unknown"} />
@@ -224,17 +232,79 @@ function latestText(update: AdminHealth["update"]): string {
   return `${update.latest.version}${update.update_available ? " (update available)" : " (up to date)"}, checked ${checked}`;
 }
 
-function policyText(u: AdminHealth["installer_update"], install: Install): string {
+/** What the server is set to install by itself, or null when nothing is set up there. */
+function policyText(u: AdminHealth["installer_update"]): string | null {
   const window = u.window ? `, between ${u.window} UTC` : "";
-  const where = policyCommand(install);
   switch (u.policy) {
     case "patch":
-      return `patch releases only${window} (${where})`;
+      return `patch releases only${window}`;
     case "all":
-      return `every release${window} (${where})`;
+      return `every release${window}`;
     default:
-      return `off, updates are run by hand. Turn them on from the server, with the command under Host commands (${where})`;
+      return null;
   }
+}
+
+/**
+ * Whether Sovrel updates itself, and the switch (`it.auto_updates`). Which releases, and when, is
+ * set once on the server; the switch turns that off, and on again.
+ */
+function AutoUpdates({
+  update,
+  install,
+  onChanged,
+}: {
+  update: AdminHealth["installer_update"];
+  install: Install;
+  onChanged: () => void;
+}) {
+  const { state } = useMe();
+  const me = state.status === "ready" ? state.me : null;
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const what = policyText(update);
+  const on = what !== null && !update.paused;
+
+  const toggle = async () => {
+    const question = on
+      ? "Turn automatic updates off? New releases then wait until you update by hand, or turn this on again."
+      : `Turn automatic updates on? Sovrel then installs new releases by itself (${what}), with a backup before each one.`;
+    if (!window.confirm(question)) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await apiSend("PUT", "/api/v1/admin/it/auto-updates", { enabled: !on });
+      onChanged();
+    } catch (e) {
+      setError(errorMessage(e));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="py-2">
+      <div className="flex items-center justify-between gap-4">
+        <dt className="shrink-0 text-xs text-slate-400">Automatic updates</dt>
+        <dd className="flex min-w-0 items-center gap-3">
+          <span className={`font-mono-tabular text-right text-xs ${on ? "text-ok" : "text-slate-200"}`}>
+            {what === null ? "off, not set up on the server" : on ? `on: ${what}` : `off. When on: ${what}`}
+          </span>
+          {what !== null && hasPermission(me, "it.auto_updates") && (
+            <Button disabled={busy} onClick={() => void toggle()}>
+              {on ? "Turn off" : "Turn on"}
+            </Button>
+          )}
+        </dd>
+      </div>
+      {what === null && (
+        <p className="pt-1 text-right text-xs text-slate-400">
+          Set them up once on the server, with the command under Host commands ({policyCommand(install)}). After that you
+          can turn them off and on here.
+        </p>
+      )}
+      {error && <p className="pt-1 text-right text-xs text-crit">{error}</p>}
+    </div>
+  );
 }
 
 function lastUpdateText(last: AdminHealth["installer_update"]["last"], install: Install): string {

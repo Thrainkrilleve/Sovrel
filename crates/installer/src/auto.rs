@@ -8,8 +8,8 @@
 //!   host: a systemd service and timer on Linux, a `.cmd` file for Task Scheduler on Windows.
 //!   A container can't register a schedule on its host, so it prints the one command that
 //!   does. The schedule runs `update auto` every hour.
-//! - `update auto` is what the schedule runs. It stops at once when the policy is off or the
-//!   time is outside the window. Otherwise it downloads the newest installer image, checks its
+//! - `update auto` is what the schedule runs. It stops at once when the policy is off, the time
+//!   is outside the window, or automatic updates are turned off on the IT page. Otherwise it downloads the newest installer image, checks its
 //!   signature against the release workflow, and runs that image's `update --auto`, pinned by
 //!   digest. The scheduled image is pinned too, so nothing unsigned ever gets the Docker socket.
 //! - `update --auto` is the update itself, in the newest installer. It applies the policy
@@ -32,6 +32,7 @@ use crate::update;
 
 pub const INSTALLER: &str = "ghcr.io/thrainkrilleve/sovrel-installer";
 
+use sovrel_setup::updates::SWITCHED_OFF;
 pub use sovrel_setup::updates::{Policy, in_window, minute_now_utc, parse_window};
 
 /// The policy and window saved in `.env`.
@@ -104,9 +105,10 @@ pub fn set_policy(ctx: &Ctx, policy: Policy, window: Option<&str>, r: &dyn Repor
     env = envfile::set(&env, "UPDATE_POLICY", policy.name());
     env = envfile::set(&env, "UPDATE_WINDOW", window.as_deref().unwrap_or(""));
     docker::write_file(ctx, &ctx.env_file(), &env, true)?;
-    let _ = history::put_status(
+    // The command on the server wins over the IT page's switch: it turns that on again.
+    let told = history::put_status(
         ctx,
-        &serde_json::json!({ "policy": policy.name(), "window": window }),
+        &serde_json::json!({ "policy": policy.name(), "window": window, "paused": false }),
     );
     let host_dir = ctx.host_dir()?;
     let windows = host_dir.contains('\\') || host_dir.as_bytes().get(1) == Some(&b':');
@@ -139,6 +141,9 @@ pub fn set_policy(ctx: &Ctx, policy: Policy, window: Option<&str>, r: &dyn Repor
         _ => "every release",
     };
     r.ok(&format!("Automatic updates: {what}{when}."));
+    if told.is_err() {
+        r.warn("couldn't tell the IT page: the database didn't take it. If automatic updates are turned off there, they stay off; run this again when Sovrel is running.");
+    }
 
     if windows {
         let cmd = format!(
@@ -225,6 +230,10 @@ pub fn launch(ctx: &Ctx, r: &dyn Report) -> Res<()> {
         r.info("Waiting for one update by hand before updating automatically.");
         return Ok(());
     }
+    if switched_off(ctx, history::load(ctx).as_ref())? {
+        r.info(SWITCHED_OFF);
+        return Ok(());
+    }
     let latest = format!("{}:latest", installer_repo());
     r.step("Looking for a newer release");
     docker::capture(Command::new("docker").args(["pull", "--quiet", &latest]))?;
@@ -261,6 +270,14 @@ pub fn launch(ctx: &Ctx, r: &dyn Report) -> Res<()> {
     docker::run(&mut c, r)
 }
 
+/// The IT page's switch, unless an update is waiting to be finished.
+fn switched_off(ctx: &Ctx, last: Option<&history::LastUpdate>) -> Res<bool> {
+    if last.is_some_and(|l| l.unfinished()) {
+        return Ok(false);
+    }
+    history::switched_off(ctx)
+}
+
 /// `update --auto`, in the newest installer: the policy, then the update.
 pub fn apply(ctx: &Ctx, r: &dyn Report) -> Res<()> {
     let env = ctx.read(&ctx.env_file())?;
@@ -268,6 +285,11 @@ pub fn apply(ctx: &Ctx, r: &dyn Report) -> Res<()> {
     let last = history::load(ctx);
     if last.as_ref().is_some_and(|l| l.may_be_running()) {
         r.info("An update started less than an hour ago and hasn't finished. Looking again later.");
+        return Ok(());
+    }
+    // Also here: a schedule written by an older installer doesn't know the switch.
+    if switched_off(ctx, last.as_ref())? {
+        r.info(SWITCHED_OFF);
         return Ok(());
     }
     let plan = update::plan(ctx)?;

@@ -117,7 +117,9 @@ Updates beginnen erst, nachdem ein Update in dieser Installation von Hand durchg
 Ein Release, das hier fehlgeschlagen ist oder das du zurückgerollt hast, wird nicht noch einmal
 automatisch installiert. Das nächste schon, oder du startest das Update von Hand.
 
-Zum Abschalten: `update policy off`, und den Zeitplan mit dem angezeigten Befehl entfernen.
+Sobald sie eingerichtet sind, kannst du sie unter **Administration → IT** aus- und wieder einschalten
+([so geht es](Server-Health.md#automatic-updates)). Zum Entfernen: `update policy off`, und den
+Zeitplan mit dem angezeigten Befehl entfernen.
 
 ### Von Hand
 

@@ -78,7 +78,7 @@ function buildText(b: ItOverview["build"], install: Install): string {
       : b.kind === "local"
         ? withoutDocker(install)
           ? `${system} build made outside the release workflow`
-          : "image built on this server"
+          : "image built on the server"
         : "built from source";
   const commit = b.commit ? ` from ${b.commit.slice(0, 7)}` : "";
   return `${b.version}, ${kind}${commit}`;
@@ -115,6 +115,8 @@ function actionText(a: NonNullable<ItOverview["recent"]>[number]): string {
       return "checked the static data";
     case "it.discord_sync":
       return `re-checked Discord roles${typeof m.accounts === "number" ? ` (${m.accounts} accounts)` : ""}`;
+    case "it.auto_updates":
+      return `turned automatic updates ${m.enabled === false ? "off" : "on"}`;
     case "it.maintenance":
     case "emergency.maintenance":
       return `turned maintenance ${m.enabled === false ? "off" : "on"}${a.action === "emergency.maintenance" ? " (Emergency page)" : ""}`;
@@ -521,7 +523,7 @@ function Row({
   );
 }
 
-function Button({
+export function Button({
   disabled,
   onClick,
   children,

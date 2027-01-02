@@ -142,6 +142,9 @@ channel (`OPS_DISCORD_WEBHOOK` in `/etc/sovrel/backup.env`) instead.
 A release that failed on this install, or that you rolled back, isn't tried again automatically.
 The next release is, or run the update by hand.
 
+Once they are set up, **Admin → IT** can turn them off and on again
+([how](Server-Health.md#automatic-updates)).
+
 ## Backups
 
 A backup runs every day (at 03:00 UTC unless you chose another hour), encrypted to your backup

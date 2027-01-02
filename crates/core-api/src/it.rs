@@ -3,8 +3,8 @@
 
 //! The IT page (`docs/design/it-operations.md`). It reads how the install is doing and keeps a
 //! few low-risk actions: retry a failed job, check the EVE static data now, re-check everyone's
-//! Discord roles, and maintenance mode. Restore, export and updates are host commands, never
-//! web buttons.
+//! Discord roles, turn automatic updates off or on again, and maintenance mode. Restore, export
+//! and updates are host commands, never web buttons.
 
 use crate::{
     AppState,
@@ -28,6 +28,7 @@ pub const VIEW: &str = "admin.system.view";
 pub const RETRY_JOB: &str = "it.retry_job";
 pub const TRIGGER_SDE_IMPORT: &str = "it.trigger_sde_import";
 pub const TRIGGER_DISCORD_SYNC: &str = "it.trigger_discord_sync";
+pub const AUTO_UPDATES: &str = "it.auto_updates";
 pub const MAINTENANCE_MODE: &str = "it.maintenance_mode";
 
 /// Failed jobs listed on the page, newest first. The count covers all of them.
@@ -45,6 +46,7 @@ pub fn router(state: &AppState) -> Router<AppState> {
             RETRY_JOB,
             TRIGGER_SDE_IMPORT,
             TRIGGER_DISCORD_SYNC,
+            AUTO_UPDATES,
             MAINTENANCE_MODE,
         ],
         Router::new()
@@ -52,15 +54,18 @@ pub fn router(state: &AppState) -> Router<AppState> {
             .route("/admin/it/jobs/{id}/retry", post(retry_job))
             .route("/admin/it/sde-import", post(sde_import))
             .route("/admin/it/discord-sync", post(discord_sync))
+            .route("/admin/it/auto-updates", put(auto_updates))
             .route("/admin/it/maintenance", put(maintenance)),
     )
 }
 
-/// The IT page paths that stay open in maintenance mode: the page itself and the switch that
-/// turns maintenance off. Its other actions wait until maintenance is off.
+/// The IT page paths that stay open in maintenance mode: the page itself, the switch that turns
+/// maintenance off, and the one for automatic updates, so that none starts while someone works on
+/// the server. Its other actions wait until maintenance is off.
 pub fn open_during_maintenance(path: &str) -> bool {
     path == "/api/v1/admin/health"
         || path == "/api/v1/admin/it"
+        || path == "/api/v1/admin/it/auto-updates"
         || path == "/api/v1/admin/it/maintenance"
 }
 
@@ -421,6 +426,44 @@ async fn discord_sync(
 }
 
 #[derive(Deserialize)]
+struct AutoUpdatesInput {
+    enabled: bool,
+}
+
+/// PUT /admin/it/auto-updates: turns automatic updates off, or on again. Which releases, and
+/// when, is set on the server; this can't widen it, or start what isn't set up there.
+async fn auto_updates(
+    State(state): State<AppState>,
+    account: CurrentAccount,
+    ClientIp(ip): ClientIp,
+    headers: HeaderMap,
+    Json(input): Json<AutoUpdatesInput>,
+) -> Result<StatusCode, AdminError> {
+    act(&state, &account, &headers, AUTO_UPDATES)?;
+    let mut tx = state.db.begin().await.map_err(db_error)?;
+    if !crate::installer_update::switch(&mut tx, input.enabled)
+        .await
+        .map_err(db_error)?
+    {
+        return Err(conflict(
+            "Automatic updates aren't set up on the server. Set them up there first, with update policy",
+        ));
+    }
+    audit(
+        &mut tx,
+        account.account_id,
+        ip,
+        "it.auto_updates",
+        "config",
+        "update",
+        serde_json::json!({ "enabled": input.enabled }),
+    )
+    .await?;
+    tx.commit().await.map_err(db_error)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
 struct MaintenanceInput {
     enabled: bool,
 }
@@ -509,9 +552,10 @@ mod tests {
     }
 
     #[test]
-    fn only_the_page_and_its_maintenance_switch_stay_open() {
+    fn only_the_page_and_its_switches_stay_open() {
         assert!(open_during_maintenance("/api/v1/admin/it"));
         assert!(open_during_maintenance("/api/v1/admin/it/maintenance"));
+        assert!(open_during_maintenance("/api/v1/admin/it/auto-updates"));
         assert!(open_during_maintenance("/api/v1/admin/health"));
         assert!(!open_during_maintenance("/api/v1/admin/it/sde-import"));
         assert!(!open_during_maintenance("/api/v1/admin/it/discord-sync"));

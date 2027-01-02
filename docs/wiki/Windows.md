@@ -178,6 +178,9 @@ automatically; Sovrel tells your Discord channel (`OPS_DISCORD_WEBHOOK` in
 A release that failed on this install, or that you rolled back, isn't tried again automatically.
 The next release is, or run the update by hand.
 
+Once they are set up, **Admin → IT** can turn them off and on again
+([how](Server-Health.md#automatic-updates)).
+
 Windows Update keeps updating Windows itself. After a restart, Sovrel's services start by
 themselves, before anyone signs in.
 

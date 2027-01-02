@@ -5,14 +5,22 @@
 
 ## [Unreleased]
 
+### Added
+
+- **A switch for automatic updates on Admin → IT.** Set them up once on the server, as before; then
+  turn them off and on again from the page. It has its own permission, `it.auto_updates` (Access
+  Control; superadmins have it), and every use is in the audit log. The page can't choose other
+  releases or hours, and if the server can't read the switch, it doesn't update
+  ([how it works](docs/wiki/Server-Health.md#automatic-updates)).
+
 ### Fixed
 
 - **Automatic updates no longer retry a release that failed.** When a new release didn't start, the
   update put the old one back, and the next hourly check tried again, stopping Sovrel each time. A
   release that failed, or that you rolled back by hand, is now left alone until a newer one is out
   or you run the update yourself. The Discord message about the failure says so.
-- **Admin → IT always shows whether automatic updates are on,** and where to turn them on. Until
-  now it said nothing before the first time they were set.
+- **Admin → IT always shows whether automatic updates are on,** and how to set them up. Until now
+  it said nothing before the first time they were set.
 - **The docs say what Sovrel was tested on.** They named Windows 10, Windows 11, Docker Desktop on
   Windows and every `arm64` system as supported, but nobody had done a full install on those. What
   was tested, and what wasn't, is now in

@@ -454,8 +454,32 @@ grep -q "Not updating to v0.1.0 automatically" "$WORK/auto.log" || fail "the pat
 grep -qx v0.1.0 "$INSTALL/.sovrel/auto-notice" || fail "nobody was told about v0.1.0"
 on_version v0.0.2 "the patch policy let v0.1.0 through"
 
-step "automatic updates: a good release is installed with nobody there"
+step "automatic updates: the IT page's switch stops them"
 newest v0.0.5
+# What the page's switch writes (crates/core-api/src/installer_update.rs).
+sql "UPDATE system_config SET value = value || jsonb_build_object('paused', true) WHERE key = 'update.last'" >/dev/null
+scheduled "$WORK/auto.log" || fail "a run with the switch off failed"
+grep -q "turned off on Sovrel's IT page" "$WORK/auto.log" || fail "the run ignored the switch"
+if grep -q "Looking for a newer release" "$WORK/auto.log"; then fail "it looked for a release with the switch off"; fi
+on_version v0.0.2 "updated with the switch off"
+# A schedule written by an older installer doesn't know the switch and hands over anyway.
+docker run --rm --network host -v "$INSTALL:/work" -v /var/run/docker.sock:/var/run/docker.sock \
+    -e "SOVREL_DIR=$INSTALL" "$REG/sovrel-installer:latest" update --auto >"$WORK/auto.log" 2>&1 \
+    || { cat "$WORK/auto.log"; fail "update --auto with the switch off failed"; }
+grep -q "turned off on Sovrel's IT page" "$WORK/auto.log" || { cat "$WORK/auto.log"; fail "update --auto ignored the switch"; }
+on_version v0.0.2 "update --auto ignored the switch"
+# When the database can't say, nothing is updated.
+compose stop postgres
+if scheduled "$WORK/auto.log"; then fail "a run that couldn't read the switch reported success"; fi
+grep -q "can't tell whether automatic updates are turned off" "$WORK/auto.log" || fail "no reason for stopping"
+on_version v0.0.2 "updated without knowing about the switch"
+compose up -d --wait postgres
+# Setting the policy on the server turns them on again.
+policy patch --window "$here" >/dev/null
+[ "$(sql "SELECT value->>'paused' FROM system_config WHERE key = 'update.last'")" = false ] \
+    || fail "update policy left the switch off"
+
+step "automatic updates: a good release is installed with nobody there"
 files=$(compose exec -T backup sh -c 'ls /backups' | grep -c '\.dump\.age$')
 scheduled "$WORK/auto.log" || fail "the automatic update failed"
 on_version v0.0.5 "the automatic update did nothing"

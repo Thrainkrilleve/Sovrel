@@ -64,6 +64,15 @@ RUST_LOG=core_api=debug,esi_engine=debug,tower_http=debug,sqlx=warn
 | 对失败任务点 **Retry** | `it.retry_job` | 归还任务的尝试次数并立即运行 |
 | **Check static data now** | `it.trigger_sde_import` | 现在就查找新的 SDE 版本并导入，而不是等下一次每六小时的检查 |
 | **Re-check Discord roles** | `it.trigger_discord_sync` | 为每个已关联 Discord 的飞行员排队检查角色。只有设置了 Discord 才会显示 |
+| **Automatic updates：** Turn off / Turn on | `it.auto_updates` | 停止自动更新，或重新开启。在服务器上设置好之后才会显示（[见下文](#automatic-updates)） |
 | **Turn maintenance on / off** | `it.maintenance_mode` | 维护模式，与系统管理 → Emergency 中的相同，用确认代替输入短语 |
 
-维护模式开启时，IT 运维页面和它的维护开关仍可访问，这样你可以再把它关掉。其他操作要等维护模式关闭后才能用。
+维护模式开启时，IT 运维页面、它的维护开关和自动更新开关仍可访问。其他操作要等维护模式关闭后才能用。
+
+## 自动更新
+
+**Core → Automatic updates** 显示 Sovrel 是否会自动更新，开关也在那里。
+
+先在服务器上设置一次，并在那里选择安装哪些版本以及时间段：[使用 Docker](Upgrading.md#automatic-updates)、[Linux](Linux.md#updates) 或 [Windows](Windows.md#updates)。在此之前，页面显示“off, not set up on the server”，没有按钮。
+
+之后就可以在页面上使用 **Turn off** 和 **Turn on**。服务器每小时在查找新版本之前先检查这个开关，所以已经开始的更新不会被停止。页面不能选择其他版本或时间段，而且始终只会安装已签名的版本。在服务器上再次运行该命令也会重新开启自动更新。

@@ -75,7 +75,23 @@ vergeben, ohne die anderen; ein Superadmin hat alle. Jede Nutzung steht im Audit
 | **Retry** bei einem fehlgeschlagenen Job | `it.retry_job` | Gibt dem Job seine Versuche zurück und startet ihn sofort |
 | **Check static data now** | `it.trigger_sde_import` | Sucht jetzt nach einem neuen SDE-Release statt bei der nächsten sechsstündlichen Prüfung, und importiert es |
 | **Re-check Discord roles** | `it.trigger_discord_sync` | Stellt für jeden Piloten mit verknüpftem Discord eine Rollenprüfung in die Warteschlange. Nur sichtbar, wenn Discord eingerichtet ist |
+| **Automatic updates:** Turn off / Turn on | `it.auto_updates` | Hält automatische Updates an oder startet sie wieder. Sichtbar, sobald sie auf dem Server eingerichtet sind ([unten](#automatic-updates)) |
 | **Turn maintenance on / off** | `it.maintenance_mode` | Wartungsmodus wie unter Admin → Emergency, mit einer Rückfrage statt eines getippten Satzes |
 
-Solange der Wartungsmodus an ist, bleiben die IT-Seite und ihr Wartungsschalter erreichbar, damit
-du ihn wieder ausschalten kannst. Ihre anderen Aktionen warten, bis er aus ist.
+Solange der Wartungsmodus an ist, bleiben die IT-Seite, ihr Wartungsschalter und der Schalter für
+automatische Updates erreichbar. Ihre anderen Aktionen warten, bis er aus ist.
+
+## Automatische Updates
+
+**Core → Automatic updates** zeigt, ob Sovrel sich selbst aktualisiert, und hat den Schalter.
+
+Richte sie einmal auf dem Server ein; dort wählst du, welche Releases und welche Uhrzeiten:
+[mit Docker](Upgrading.md#automatic-updates), [unter Linux](Linux.md#updates) oder
+[unter Windows](Windows.md#updates). Bis dahin zeigt die Seite „off, not set up on the server“ und
+keinen Knopf.
+
+Danach funktionieren **Turn off** und **Turn on** auf der Seite. Der Server schaut jede Stunde auf
+den Schalter, bevor er nach einem Release sucht; ein Update, das schon läuft, wird also nicht
+angehalten. Andere Releases oder Uhrzeiten kann die Seite nicht wählen, und installiert werden immer
+nur signierte Releases. Wer den Befehl auf dem Server noch einmal ausführt, schaltet sie damit auch
+wieder ein.

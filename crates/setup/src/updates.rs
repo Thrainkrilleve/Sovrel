@@ -116,7 +116,33 @@ pub const ROLLED_BACK: &str = "rolled back";
 pub const NOT_AGAIN: &str =
     "Automatic updates skip this release from now on. To try it again, run the update by hand.";
 
+/// Reads the IT page's switch: `true` when someone turned automatic updates off there. Setting a
+/// policy on the server turns them on again.
+pub const SWITCH_SQL: &str = "SELECT coalesce((SELECT value->>'paused' FROM system_config WHERE key = 'update.last'), 'false')";
+
+pub const SWITCHED_OFF: &str = "Automatic updates are turned off on Sovrel's IT page.";
+
+/// Whether the switch is off, from what [`SWITCH_SQL`] answered. No clear answer is an error, so
+/// nothing is installed when it can't be known.
+pub fn switched_off(answer: Result<String, String>) -> Result<bool, String> {
+    let why = match answer.as_ref().map(|a| a.trim()) {
+        Ok("true") => return Ok(true),
+        Ok("false") => return Ok(false),
+        Ok(other) => format!("unexpected answer {other:?}"),
+        Err(e) => e.clone(),
+    };
+    Err(format!(
+        "can't tell whether automatic updates are turned off on the IT page, so nothing was updated: {why}"
+    ))
+}
+
 impl LastUpdate {
+    /// It started and never finished. An automatic update finishes it even with the switch off:
+    /// it was allowed when it started, and the database may be down until it ends.
+    pub fn unfinished(&self) -> bool {
+        self.result == STARTED && self.undone_at.is_none()
+    }
+
     /// The update was cut off after it switched to the new release, `current`.
     pub fn cut_off(&self, current: &str) -> bool {
         self.result == STARTED && self.undone_at.is_none() && self.to == current
@@ -222,6 +248,31 @@ pub fn civil_from_days(days: i64) -> (i64, i64, i64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_switch_fails_closed() {
+        assert_eq!(switched_off(Ok("true\n".into())), Ok(true));
+        assert_eq!(switched_off(Ok("false\r\n".into())), Ok(false));
+        for odd in ["", "off", "true false"] {
+            assert!(switched_off(Ok(odd.into())).is_err(), "{odd:?}");
+        }
+        let e = switched_off(Err("no connection".into())).unwrap_err();
+        assert!(e.contains("nothing was updated") && e.contains("no connection"));
+    }
+
+    #[test]
+    fn only_a_cut_off_update_is_unfinished() {
+        let mut l = LastUpdate {
+            result: STARTED.into(),
+            ..Default::default()
+        };
+        assert!(l.unfinished());
+        l.undone_at = Some("2027-01-01T00:00:00Z".into());
+        assert!(!l.unfinished());
+        l.undone_at = None;
+        l.result = "updated".into();
+        assert!(!l.unfinished());
+    }
 
     fn v(s: &str) -> semver::Version {
         semver::Version::parse(s).unwrap()
