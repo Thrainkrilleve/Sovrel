@@ -6,7 +6,7 @@
 
 一个管理你的 EVE Online 军团、联盟或联合体的地方。飞行员通过 EVE Online 登录；领导可以看到自己的成员；
 管理员在清晰的页面上决定谁能进入、能做什么。你可以自行运行它：用 Docker，
-或者直接装在 Linux 或 Windows 服务器上。它免费且开源。
+或者直接装在 Debian、Ubuntu 或 Windows Server 上。它免费且开源。
 
 ![Sovrel 主页](screenshots/home-page.png)
 

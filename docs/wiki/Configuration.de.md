@@ -94,7 +94,7 @@ systemd-Unit oder ein von Hand gestartetes Programm. Das gilt auch für `core-ap
 | `COMPOSE_PROFILES` | nein | — | Liest Docker Compose selbst. `caddy` startet das eingebaute Caddy bei jedem `docker compose up`. |
 | `POSTGRES_PASSWORD` | **ja** | — | Docker Compose: Passwort des Schema-Besitzers (`sovrel_owner`) des mitgelieferten PostgreSQL. Nur Buchstaben und Ziffern. Wirkt nur, wenn das Datenbank-Volume zum ersten Mal angelegt wird. **Geheim.** |
 | `POSTGRES_APP_PASSWORD` | **ja** | — | Docker Compose: Passwort der Rolle, unter der Sovrel läuft (`sovrel_app`). Nur Buchstaben und Ziffern. Wirkt nur, wenn das Datenbank-Volume zum ersten Mal angelegt wird. **Geheim.** |
-| `SOVREL_PORT` | nein | `8080` | Docker Compose: der Port auf `127.0.0.1`, unter dem Sovrel auf diesem Rechner veröffentlicht wird. |
+| `SOVREL_PORT` | nein | `8080` | Docker Compose: der Port auf `127.0.0.1`, unter dem Sovrel auf dem Server veröffentlicht wird. |
 
 ## Schwellen der Hintergrundprüfungen
 

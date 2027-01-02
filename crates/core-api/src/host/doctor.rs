@@ -65,7 +65,7 @@ pub fn checks() -> Vec<Check> {
         warn(
             &mut v,
             format!(
-                "host: {name}, {} — works, but isn't a tested release",
+                "host: {name}, {}. Sovrel hasn't been tested on it",
                 glibc.trim()
             ),
         );

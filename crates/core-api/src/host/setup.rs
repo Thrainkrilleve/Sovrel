@@ -30,7 +30,7 @@ use super::sys::{self, Res};
 // Checks
 // ---------------------------------------------------------------------------------------------
 
-/// Supported (tested) releases, and the apt.postgresql.org suites that exist.
+/// Tested releases, and the apt.postgresql.org suites that exist.
 const TESTED: [(&str, &str); 4] = [
     ("debian", "12"),
     ("debian", "13"),
@@ -63,11 +63,11 @@ pub fn check_host(dry_run: bool, first: bool, https: Option<Https>, port: u16) -
     let like = sys::os_value(&rel, "ID_LIKE");
     let name = sys::os_value(&rel, "PRETTY_NAME");
     if TESTED.iter().any(|(i, v)| *i == id && *v == ver) {
-        // Supported.
+        // Tested.
     } else if id == "debian" || id == "ubuntu" || like.contains("debian") || like.contains("ubuntu")
     {
         c.warnings.push(format!(
-            "{name} works but isn't tested; supported are Debian 12/13 and Ubuntu 24.04/26.04"
+            "Sovrel hasn't been tested on {name}, so it may not work. Tested are Debian 12/13 and Ubuntu 24.04/26.04"
         ));
     } else if !id.is_empty() {
         c.errors.push(format!(

@@ -10,12 +10,12 @@ Sovrel 也可以作为系统服务直接运行在 Linux 服务器上，完全不
 
 ## 开始之前
 
-- **受支持的服务器：** Debian 12 或 13，或 Ubuntu 24.04 或 26.04，`amd64` 或 `arm64`。其他带 systemd 和 glibc 2.36 或更新版本的 Linux 也可能可用；`sovrel doctor` 会提示它们未经测试。Ubuntu 22.04、Debian 11 和 Alpine 无法使用。[要求](Requirements.md)中的其余部分（内存、磁盘、网络）与 Docker 相同。
+- **测试过的系统：** `amd64` 上的 Debian 12 或 13，或 Ubuntu 24.04 或 26.04。在 `arm64` 上，只完整测试过 Debian 13。其他基于 Debian、带 glibc 2.36 或更新版本的系统也许可用；setup 会提示它们未经测试（[我们测试过什么](Requirements.md#what-we-have-tested)）。Ubuntu 22.04、Debian 11 和 Alpine 无法使用。[要求](Requirements.md)中的其余部分（内存、磁盘、网络）与 Docker 相同。
 - **虚拟机或真实服务器，** 不能是容器。在大多数容器里，systemd 无法把密钥交给 Sovrel；setup 会检查这一点，并在做任何改动之前停止。
 - **`sudo`（root）。** setup 会添加软件包、用户和服务。
 - **不能是已经在 Docker 中运行 Sovrel 的服务器。** 迁移这样的服务器请参见[从 Docker 迁移](#moving-from-docker)。
 - **一个 EVE 应用，** 按[安装，第 1 步](Installation.md#1-register-an-eve-application)创建。准备好它的 Client ID 和 Secret Key。
-- **飞行员如何访问 Sovrel：** Cloudflare Tunnel（Cloudflare 上的域名，无需开放端口）、Caddy（开放 80 和 443 端口，DNS 指向这台服务器）、你已在运行的反向代理，或者仅限本机试用。
+- **飞行员如何访问 Sovrel：** Cloudflare Tunnel（Cloudflare 上的域名，无需开放端口）、Caddy（开放 80 和 443 端口，DNS 指向服务器）、你已在运行的反向代理，或者不设地址，只在服务器上试用。
 
 ## 安装
 
@@ -161,6 +161,8 @@ sudo sovrel setup --public-url https://auth.example.com
 ## 从 Docker 迁移
 
 两种安装使用相同的数据库、备份格式和保险库密钥，所以迁移就是一次备份加一次恢复。迁移目标必须是新服务器：setup 会拒绝在已经用 Docker 运行 Sovrel 的服务器上安装。
+
+**我们还没有测试过完整的迁移，** 只在每种安装上分别测试过备份和恢复。在新服务器正常运行之前，请保留 Docker 服务器和它的备份。
 
 在 Docker 服务器上，进入安装目录：
 

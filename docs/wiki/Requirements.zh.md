@@ -4,16 +4,29 @@
 
 ## 服务器
 
-Sovrel 可以运行在 Docker 中，也可以不用 Docker 直接运行在 Linux 或 Windows 上。默认是 Docker（[该选哪一种](Installation.md)）。
+Sovrel 可以运行在 Docker 中，也可以不用 Docker 直接运行在 Debian、Ubuntu 或 Windows Server 上。默认是 Docker（[该选哪一种](Installation.md)）。
 
 | | Docker | [不用 Docker 的 Linux](Linux.md)（预览版） | [不用 Docker 的 Windows](Windows.md)（预览版） |
 |---|---|---|---|
-| 系统 | 装有 Docker Engine 或 Docker Desktop 的 64 位 Linux；装有 Docker Desktop（WSL 2）的 Windows 10/11。推荐 Debian 或 Ubuntu LTS | Debian 12 或 13，Ubuntu 24.04 或 26.04，运行在虚拟机或真实服务器上 | Windows Server 2022 或 2025、Windows 11、Windows 10 22H2 |
+| 系统 | 装有 Docker Engine 或 Docker Desktop 的 64 位 Linux，或装有 Docker Desktop（WSL 2）的 Windows。推荐 Ubuntu 24.04 或 26.04，我们就在它们上面测试 | Debian 12 或 13，Ubuntu 24.04 或 26.04 | Windows Server 2022 或 2025 |
 | 处理器 | `amd64` 或 `arm64` | `amd64` 或 `arm64` | x64 |
 | 需要先安装 | Docker 和 Compose v2.24 或更新版本（`docker compose version`）。早于 2.23.1 的版本无法读取 compose 文件中内嵌的 `configs:` 条目。 | 无 | 无 |
 | 安装时会添加 | Docker 之外什么都不加：Sovrel、PostgreSQL 18、备份服务和 HTTPS 都是容器 | PostgreSQL 18，以及你选择的 Caddy 或 `cloudflared`，来自各厂商的软件源 | PostgreSQL 18，以及你选择的 Caddy 或 `cloudflared` |
 
-三种方式对配置的要求相同：
+### 我们测试过什么
+
+Sovrel 由一个人维护，所以完整安装并测试过的系统不多。“未测试”一栏中的系统也许可以用，但我们并不确定。如果你试了其中一种，请在 [Discord](https://discord.gg/SpJGhxCha2) 上告诉我们结果。
+
+| | 已测试 | 未测试 |
+|---|---|---|
+| Docker | `amd64` 上的 Ubuntu 24.04 和 26.04 | Debian 和其他 Linux 系统。使用 Docker Desktop 的 Windows：只在开发 Sovrel 时用过。`arm64`：每个版本都会构建镜像，但没有在上面测试过安装 |
+| 不用 Docker 的 Linux | `amd64` 上的 Debian 12 和 13、Ubuntu 24.04 和 26.04；`arm64` 上的 Debian 13 | `arm64` 上的另外三种：程序可以在上面启动，但没有测试过完整安装。其他基于 Debian 的系统 |
+| 不用 Docker 的 Windows | Windows Server 2022 和 2025 | Windows 11 和 Windows 10 22H2 |
+| 从 Docker 迁移到不用 Docker 的安装 | 在每种安装上各自进行的备份和恢复 | 从一种到另一种的完整迁移 |
+
+### 配置大小
+
+以下是估计值；我们没有测量过某种配置能承载多少飞行员。三种方式的要求相同：
 
 | | 最低 | 推荐 |
 |---|---|---|

@@ -50,7 +50,7 @@ IT 运维 → **Anonymous usage report** → **Send the daily report**。只有�
 ## 更新检查
 
 与报告分开，默认开启：每六小时一次，以及你在 IT 页面按 Refresh 时（每分钟最多一次），Sovrel 询问 GitHub，最新的 Sovrel 版本是哪个（`api.github.com/repos/Thrainkrilleve/Sovrel/releases/latest`）。
-IT 运维会显示本服务器的版本，如果有更新的版本，还会显示它和发布说明的链接。
+IT 运维会显示你正在运行的版本，如果有更新的版本，还会显示它和发布说明的链接。
 
 这个请求不会发送任何关于你安装的信息：没有 ID、版本、域名或成员数据。它的 User-Agent 是 `Sovrel-update-check`。
 和任何下载一样，GitHub 能看到你服务器的 IP 地址。答复只保存在内存中。设置 `UPDATE_CHECK=off` 即可停止。

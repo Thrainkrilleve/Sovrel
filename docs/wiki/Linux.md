@@ -14,9 +14,10 @@ so you can [move from one to the other](#moving-from-docker).
 
 ## Before you start
 
-- **A supported server:** Debian 12 or 13, or Ubuntu 24.04 or 26.04, on `amd64` or `arm64`.
-  Other Linux systems with systemd and glibc 2.36 or newer may work; `sovrel doctor` tells you
-  it isn't tested. Ubuntu 22.04, Debian 11 and Alpine don't work. The rest of
+- **A tested system:** Debian 12 or 13, or Ubuntu 24.04 or 26.04, on `amd64`. On `arm64`, only
+  Debian 13 has been fully tested. Other Debian-based systems with glibc 2.36 or newer may work;
+  setup tells you they aren't tested ([what we have tested](Requirements.md#what-we-have-tested)).
+  Ubuntu 22.04, Debian 11 and Alpine don't work. The rest of
   [Requirements](Requirements.md) (memory, disk, network) is the same as for Docker.
 - **A virtual machine or a real server,** not a container. systemd inside most containers can't
   hand Sovrel its secrets; setup checks this and stops before it changes anything.
@@ -26,8 +27,8 @@ so you can [move from one to the other](#moving-from-docker).
 - **An EVE application,** made as in [Installation, step 1](Installation.md#1-register-an-eve-application).
   Keep its Client ID and Secret Key at hand.
 - **How pilots will reach it:** a Cloudflare Tunnel (a domain on Cloudflare, no open ports),
-  Caddy (ports 80 and 443 open, and DNS pointing at this server), a proxy you already run, or
-  this server only, for trying it out.
+  Caddy (ports 80 and 443 open, and DNS pointing at the server), a proxy you already run, or
+  no address at all, to try it out on the server itself.
 
 ## Install
 
@@ -212,6 +213,9 @@ how to reach them, for the privacy page, are `SITE_OPERATOR` and `SITE_CONTACT` 
 
 Both installs use the same database, backup format and vault key, so a move is a backup and a
 restore. It goes to a new server: setup refuses a server where Sovrel already runs in Docker.
+
+**We haven't tested the whole move yet,** only backing up and restoring on each kind of install.
+Keep the Docker server and its backups until the new one works.
 
 On the Docker server, in the install folder:
 

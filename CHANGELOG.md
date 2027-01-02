@@ -13,6 +13,11 @@
   or you run the update yourself. The Discord message about the failure says so.
 - **Admin → IT always shows whether automatic updates are on,** and where to turn them on. Until
   now it said nothing before the first time they were set.
+- **The docs say what Sovrel was tested on.** They named Windows 10, Windows 11, Docker Desktop on
+  Windows and every `arm64` system as supported, but nobody had done a full install on those. What
+  was tested, and what wasn't, is now in
+  [Requirements](docs/wiki/Requirements.md#what-we-have-tested). On a Windows that hasn't been
+  tested, `sovrel setup` and `sovrel doctor` warn about it.
 
 ## [0.7.0] - 2027-01-01
 
@@ -46,15 +51,15 @@ It backs up first, and adds two database changes.
 ### Added
 
 - **Linux without Docker (preview).** One command installs Sovrel, PostgreSQL 18, daily encrypted
-  backups and HTTPS on Debian 12/13 or Ubuntu 24.04/26.04, on `amd64` or `arm64`. Setup asks in the
-  terminal, takes flags for scripts, or serves a page on the server itself (`--web`). It shows its
-  plan before it changes anything, and running it again repairs the install. Sovrel runs as a
-  sandboxed systemd service, and its database needs no passwords. Guide:
-  [Linux without Docker](docs/wiki/Linux.md), with the move from Docker.
-- **Windows without Docker (preview).** The same on Windows Server 2022 and 2025, Windows 10 22H2
-  and Windows 11: Sovrel and its backups run as two Windows services under an account with few
-  rights, and only administrators and those services can read the settings, secrets and backups.
-  Guide: [Windows without Docker](docs/wiki/Windows.md).
+  backups and HTTPS on Debian 12/13 or Ubuntu 24.04/26.04, on `amd64` or `arm64` (on `arm64`, only
+  Debian 13 has been fully tested). Setup asks in the terminal, takes flags for scripts, or serves a
+  page on the server itself (`--web`). It shows its plan before it changes anything, and running it
+  again repairs the install. Sovrel runs as a sandboxed systemd service, and its database needs no
+  passwords. Guide: [Linux without Docker](docs/wiki/Linux.md), with the move from Docker.
+- **Windows without Docker (preview).** The same on Windows Server 2022 and 2025. It may also run on
+  Windows 11 and Windows 10 22H2, but that hasn't been tested. Sovrel and its backups run as two
+  Windows services under an account with few rights, and only administrators and those services can
+  read the settings, secrets and backups. Guide: [Windows without Docker](docs/wiki/Windows.md).
 - **Running an install without Docker.** `sovrel update`, `rollback`, `restore`, `backup`, `status`,
   `logs` and `doctor` work the same on Linux and Windows. An update checks the release's signature
   and backs up first; if the new release doesn't come up, the old one is put back in the same run.

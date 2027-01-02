@@ -16,9 +16,10 @@ Datenbank, dieselben Backups und Schlüssel, du kannst also
 
 ## Bevor du anfängst
 
-- **Ein unterstützter Server:** Debian 12 oder 13 oder Ubuntu 24.04 oder 26.04, auf `amd64`
-  oder `arm64`. Andere Linux-Systeme mit systemd und glibc 2.36 oder neuer können
-  funktionieren; `sovrel doctor` sagt dir, dass sie nicht getestet sind. Ubuntu 22.04,
+- **Ein getestetes System:** Debian 12 oder 13 oder Ubuntu 24.04 oder 26.04, auf `amd64`. Auf
+  `arm64` ist nur Debian 13 vollständig getestet. Andere auf Debian basierende Systeme mit glibc
+  2.36 oder neuer funktionieren vielleicht; das Setup sagt dir, dass sie nicht getestet sind
+  ([was wir getestet haben](Requirements.md#what-we-have-tested)). Ubuntu 22.04,
   Debian 11 und Alpine funktionieren nicht. Der Rest der [Voraussetzungen](Requirements.md)
   (Speicher, Platte, Netzwerk) ist wie bei Docker.
 - **Eine virtuelle Maschine oder ein echter Server,** kein Container. systemd kann Sovrel in den
@@ -31,8 +32,8 @@ Datenbank, dieselben Backups und Schlüssel, du kannst also
   [Installation, Schritt 1](Installation.md#1-register-an-eve-application). Halte ihre Client ID
   und ihren Secret Key bereit.
 - **Wie Piloten Sovrel erreichen:** ein Cloudflare-Tunnel (eine Domain bei Cloudflare, keine
-  offenen Ports), Caddy (Ports 80 und 443 offen, DNS zeigt auf diesen Server), ein Proxy, den du
-  schon betreibst, oder nur dieser Server, zum Ausprobieren.
+  offenen Ports), Caddy (Ports 80 und 443 offen, DNS zeigt auf den Server), ein Proxy, den du
+  schon betreibst, oder gar keine Adresse, zum Ausprobieren auf dem Server selbst.
 
 ## Installieren
 
@@ -225,6 +226,9 @@ betreibt und wie man sie erreicht, für die Datenschutzerklärung, sind `SITE_OP
 Beide Installationen nutzen dieselbe Datenbank, dasselbe Backup-Format und denselben
 Vault-Schlüssel, ein Umzug ist also ein Backup und eine Wiederherstellung. Er geht auf einen neuen
 Server: Das Setup lehnt einen Server ab, auf dem Sovrel schon in Docker läuft.
+
+**Den ganzen Umzug haben wir noch nicht getestet,** nur Backup und Wiederherstellung auf jeder Art
+von Installation. Behalte den Docker-Server und seine Backups, bis der neue funktioniert.
 
 Auf dem Docker-Server, im Installationsordner:
 

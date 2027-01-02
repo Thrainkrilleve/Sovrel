@@ -44,9 +44,9 @@ lists them, so nobody has to guess.
 | Host | Docker | Status |
 |---|---|---|
 | Linux (Ubuntu, Debian and the like) | Docker Engine | Supported, the main target |
-| Linux | Docker Desktop | Supported. Desktop runs the engine in a VM; the host tool talks to it through the Docker CLI's context, as `docker` does |
-| Windows 10/11 or Server | Docker Desktop (WSL 2) | Supported |
-| Windows Server | Docker Engine | Supported where Linux containers run |
+| Linux | Docker Desktop | Meant to work. Desktop runs the engine in a VM; the host tool talks to it through the Docker CLI's context, as `docker` does |
+| Windows 10/11 | Docker Desktop (WSL 2) | Meant to work; used in development, never fully tested |
+| Windows Server | Docker Engine | Not tested |
 | Bare metal (no Docker) | | Later. The wiki's systemd and NSSM installs stay, without the automation below |
 
 The operator picks the host at install. The commands are the same everywhere: `sovrel` on Linux,
