@@ -128,6 +128,8 @@ sovrel update policy patch --window 03:00-05:00
 
 在此安装上更新失败的版本，或你已回滚的版本，不会再次自动安装。下一个版本会照常安装，你也可以手动运行更新。
 
+设置好之后，可以在 **系统管理 → IT 运维** 中关闭和重新开启（[方法](Server-Health.md#automatic-updates)）。
+
 Windows 本身仍由 Windows 更新负责。重启之后，Sovrel 的服务会自行启动，不需要有人登录。
 
 ### PostgreSQL、Caddy 和 cloudflared

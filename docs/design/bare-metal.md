@@ -835,7 +835,8 @@ The same names and split as PR 136:
   itself: a `sovrel-update.timer` (hourly) on Linux, a Task Scheduler task on Windows. That's the
   one difference from Docker, where a container can only print the command.
 - **`sovrel update auto`** is what the schedule runs. It stops when the policy is off, outside
-  the window, or before one update has finished by hand. Otherwise it finds the newer release
+  the window, before one update has finished by hand, or when
+  [the IT page's switch](it-operations.md#the-switch-on-the-it-page) is off. Otherwise it finds the newer release
   the policy allows, downloads and verifies its `SHA256SUMS` bundle and tarball, stages it, and
   runs the **new** release's `sovrel update --auto`, so the newest code drives the update, as the
   newer installer image does on Docker.

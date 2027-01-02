@@ -93,6 +93,13 @@ pub fn put_status(port: u16, value: &serde_json::Value) -> Res<()> {
     .map(|_| ())
 }
 
+/// Whether automatic updates are turned off on the IT page. An error when the database can't say.
+pub fn switched_off() -> Res<bool> {
+    updates::switched_off(
+        pg_port().and_then(|port| psql_owner(port, &format!("{};\n", updates::SWITCH_SQL))),
+    )
+}
+
 pub fn load_record() -> Option<LastUpdate> {
     serde_json::from_str(&std::fs::read_to_string(record_file()).ok()?).ok()
 }

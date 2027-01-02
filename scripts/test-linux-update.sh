@@ -286,6 +286,17 @@ out=$(on_box sovrel update auto)
 # With another release tried since, v9.9.2 is as good as new.
 on_box sovrel update v9.9.4 --yes
 on_box sovrel rollback --yes </dev/null
+# What the IT page's switch writes (crates/core-api/src/installer_update.rs).
+sql "UPDATE system_config SET value = value || jsonb_build_object('paused', true) WHERE key = 'update.last'" >/dev/null
+for run in auto "v9.9.2 --auto"; do
+    # shellcheck disable=SC2086 # two words, on purpose
+    out=$(on_box sovrel update $run)
+    [[ $out == *"turned off on Sovrel's IT page"* ]] || fail "sovrel update $run ignored the switch: $out"
+    [ "$(current)" = releases/v9.9.1 ] || fail "sovrel update $run updated with the switch off"
+done
+out=$(on_box sovrel status)
+[[ $out == *"patch, turned off on the IT page"* ]] || fail "status doesn't show the switch: $out"
+sql "UPDATE system_config SET value = value || jsonb_build_object('paused', false) WHERE key = 'update.last'" >/dev/null
 on_box sovrel update auto
 [ "$(current)" = releases/v9.9.2 ] || fail "auto didn't update inside the window: $(current)"
 [ "$(record by)" = auto ] || fail "record by: $(record by)"

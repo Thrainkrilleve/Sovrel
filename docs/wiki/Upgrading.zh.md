@@ -95,7 +95,7 @@ Windows 上是任务计划程序的任务（`sovrel-update.cmd`）。它每小�
 
 在此安装上更新失败的版本，或你已回滚的版本，不会再次自动安装。下一个版本会照常安装，你也可以手动运行更新。
 
-要停止：运行 `update policy off`，并用它给出的命令删除计划任务。
+设置好之后，可以在 **系统管理 → IT 运维** 中关闭和重新开启（[方法](Server-Health.md#automatic-updates)）。要彻底移除：运行 `update policy off`，并用它给出的命令删除计划任务。
 
 ### 手动操作
 

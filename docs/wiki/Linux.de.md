@@ -149,6 +149,9 @@ deinem Discord-Kanal Bescheid (`OPS_DISCORD_WEBHOOK` in `/etc/sovrel/backup.env`
 Ein Release, das hier fehlgeschlagen ist oder das du zurückgerollt hast, wird nicht noch einmal
 automatisch installiert. Das nächste schon, oder du startest das Update von Hand.
 
+Sobald sie eingerichtet sind, kannst du sie unter **Administration → IT** aus- und wieder einschalten
+([so geht es](Server-Health.md#automatic-updates)).
+
 ## Backups
 
 Jeden Tag läuft ein Backup (um 03:00 UTC, wenn du keine andere Stunde gewählt hast),

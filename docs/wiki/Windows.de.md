@@ -186,6 +186,9 @@ braucht, wird nie automatisch installiert; Sovrel sagt es stattdessen deinem Dis
 Ein Release, das hier fehlgeschlagen ist oder das du zurückgerollt hast, wird nicht noch einmal
 automatisch installiert. Das nächste schon, oder du startest das Update von Hand.
 
+Sobald sie eingerichtet sind, kannst du sie unter **Administration → IT** aus- und wieder einschalten
+([so geht es](Server-Health.md#automatic-updates)).
+
 Windows Update hält weiterhin Windows selbst aktuell. Nach einem Neustart starten Sovrels
 Dienste von selbst, noch bevor sich jemand anmeldet.
 

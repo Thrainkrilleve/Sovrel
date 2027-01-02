@@ -111,6 +111,23 @@ pub fn put_status(ctx: &Ctx, value: &serde_json::Value) -> Res<()> {
     docker::run_input(&mut c, Some(sql.as_bytes()), &crate::report::Quiet)
 }
 
+/// Whether automatic updates are turned off on the IT page. An error when the database can't say.
+pub fn switched_off(ctx: &Ctx) -> Res<bool> {
+    let answer = ctx.compose().and_then(|mut c| {
+        docker::capture(c.args([
+            "exec",
+            "-T",
+            "postgres",
+            "sh",
+            "-c",
+            "psql -X -v ON_ERROR_STOP=1 -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\" -tAc \"$1\"",
+            "sh",
+            sovrel_setup::updates::SWITCH_SQL,
+        ]))
+    });
+    sovrel_setup::updates::switched_off(answer)
+}
+
 /// What `rollback` would do, for the menu, the page and `rollback --check`.
 #[derive(Debug, Serialize)]
 pub struct RollbackPlan {

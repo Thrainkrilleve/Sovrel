@@ -76,7 +76,22 @@ others; a superadmin has them all. Every use is in the audit log.
 | **Retry** a failed job | `it.retry_job` | Gives the job its attempts back and runs it now |
 | **Check static data now** | `it.trigger_sde_import` | Looks for a new SDE release now instead of at the next six-hourly check, and imports it |
 | **Re-check Discord roles** | `it.trigger_discord_sync` | Queues a role check for every pilot with Discord linked. Shown only when Discord is set up |
+| **Automatic updates:** Turn off / Turn on | `it.auto_updates` | Stops automatic updates, or starts them again. Shown once they are set up on the server ([below](#automatic-updates)) |
 | **Turn maintenance on / off** | `it.maintenance_mode` | Maintenance mode, as on Admin → Emergency, after a confirmation instead of a typed phrase |
 
-While maintenance mode is on, the IT page and its maintenance switch stay open, so you can turn it
-off again. Its other actions wait until it's off.
+While maintenance mode is on, the IT page, its maintenance switch and the one for automatic updates
+stay open. Its other actions wait until it's off.
+
+## Automatic updates
+
+**Core → Automatic updates** says whether Sovrel updates itself, and has the switch.
+
+Set them up once on the server, where you choose which releases and the hours:
+[with Docker](Upgrading.md#automatic-updates), [on Linux](Linux.md#updates) or
+[on Windows](Windows.md#updates). Until then the page says "off, not set up on the server" and has
+no button.
+
+After that, **Turn off** and **Turn on** work from the page. The server checks the switch every hour,
+before it looks for a release, so an update that is already running isn't stopped. The page can't
+choose other releases or hours, and only signed releases are ever installed. Running the command on
+the server again also turns them back on.

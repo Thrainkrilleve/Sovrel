@@ -241,6 +241,11 @@ fn update(want: Option<&str>, f: &Flags, auto: bool, out: &Out) -> Res<i32> {
             say(out, tried_before(&target, why));
             return Ok(0);
         }
+        // Also here: the release before may not know the switch.
+        if switched_off(last.as_ref())? {
+            say(out, updates::SWITCHED_OFF);
+            return Ok(0);
+        }
     }
     let plan = format!(
         "Update {current} → {target}{}: back up, take a rollback copy, stop Sovrel, migrate with {target}, switch to it and start it. If it fails, the database and {current} are put back.",
@@ -483,10 +488,17 @@ fn policy(f: &Flags, out: &Out) -> Res<()> {
     let text = serde_json::to_string_pretty(&saved).map_err(|e| e.to_string())?;
     os::write_private(&ops::policy_file(), text.as_bytes())?;
     os::schedule(p != Policy::Off)?;
-    if let Ok(port) = ops::pg_port() {
-        let _ = ops::put_status(
+    // The command on the server wins over the IT page's switch: it turns that on again.
+    let told = ops::pg_port().and_then(|port| {
+        ops::put_status(
             port,
-            &serde_json::json!({ "policy": p.name(), "window": f.window }),
+            &serde_json::json!({ "policy": p.name(), "window": f.window, "paused": false }),
+        )
+    });
+    if told.is_err() && p != Policy::Off {
+        say(
+            out,
+            "    warning: couldn't tell the IT page: the database didn't take it. If automatic updates are turned off there, they stay off; run this again when Sovrel is running.",
         );
     }
     say(
@@ -516,6 +528,14 @@ fn policy(f: &Flags, out: &Out) -> Res<()> {
     Ok(())
 }
 
+/// The IT page's switch, unless an update is waiting to be finished.
+fn switched_off(last: Option<&LastUpdate>) -> Res<bool> {
+    if last.is_some_and(LastUpdate::unfinished) {
+        return Ok(false);
+    }
+    ops::switched_off()
+}
+
 /// `update auto`: decide whether to look, stage the newest release, and hand over to its own
 /// `sovrel update --auto`, so the newest code drives the update.
 fn auto_launch(out: &Out) -> Res<i32> {
@@ -538,10 +558,14 @@ fn auto_launch(out: &Out) -> Res<i32> {
         );
         return Ok(0);
     }
+    let last = ops::load_record();
+    if switched_off(last.as_ref())? {
+        say(out, updates::SWITCHED_OFF);
+        return Ok(0);
+    }
     let current = release::current().ok_or("no current release")?;
     // The signed list first: a release the policy doesn't allow isn't downloaded.
     let staged = release::look(None, out)?;
-    let last = ops::load_record();
     if last.as_ref().is_some_and(LastUpdate::may_be_running) {
         say(out, STILL_RUNNING);
         return Ok(0);
@@ -923,6 +947,9 @@ pub fn status_main(args: &[String]) -> i32 {
     let newest = ops::backups().into_iter().next();
     let last = ops::load_record();
     let (p, w) = saved_policy();
+    let switch = (p != Policy::Off)
+        .then(|| ops::switched_off().ok())
+        .flatten();
     if json {
         let v = serde_json::json!({
             "release": current,
@@ -932,6 +959,8 @@ pub fn status_main(args: &[String]) -> i32 {
             "newest_backup": newest.as_ref().map(|b| &b.name),
             "last_update": last,
             "policy": p.name(),
+            // null when the database can't say, or nothing is set up.
+            "switched_off": switch,
             "postgres": pgmove::summary(),
             "window": w.map(|(a, b)| format!("{:02}:{:02}-{:02}:{:02}", a / 60, a % 60, b / 60, b % 60)),
         });
@@ -956,7 +985,15 @@ pub fn status_main(args: &[String]) -> i32 {
             l.from, l.to, l.result, l.by, l.at
         );
     }
-    println!("  automatic updates           {}", p.name());
+    println!(
+        "  automatic updates           {}{}",
+        p.name(),
+        if switch == Some(true) {
+            ", turned off on the IT page"
+        } else {
+            ""
+        }
+    );
     if let Some(pg) = pgmove::summary() {
         println!("  postgres                    {pg}");
     }
@@ -1023,6 +1060,10 @@ pub fn checks(v: &mut Vec<Check>) {
         (true, true) => warn(
             v,
             format!("automatic updates: off, but {unit} is on (sovrel update policy off)"),
+        ),
+        (false, true) if ops::switched_off() == Ok(true) => ok(
+            v,
+            format!("automatic updates: {p}, turned off on the IT page"),
         ),
         (false, true) => ok(v, format!("automatic updates: {p}")),
         (false, false) => warn(
