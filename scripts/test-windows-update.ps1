@@ -310,23 +310,33 @@ fn main() {
     # The service reads and prunes backups made by hand, so it needs their permissions.
     if ((icacls (Join-Path $Data "backups\$name") | Out-String) -notmatch 'SovrelBackup') { Fail "the backup service can't manage $name" }
 
-    Step 'an older Caddy is updated'
+    # Twice. The second time Caddy hangs, as one did in CI: it is frozen here, so it can't
+    # answer the request to stop.
+    Add-Type -Namespace Sovrel -Name Freeze -MemberDefinition '[DllImport("ntdll.dll")] public static extern int NtSuspendProcess(IntPtr process);'
     $components = Join-Path $Prefix 'components'
-    Stop-Service SovrelCaddy
-    $caddy = @(Get-ChildItem $components -Filter 'caddy-*')[0]
-    Rename-Item $caddy.FullName 'caddy-2.10.0'
-    $svc = Get-CimInstance Win32_Service -Filter "Name='SovrelCaddy'"
-    $changed = Invoke-CimMethod $svc Change -Arguments @{ PathName = $svc.PathName.Replace($caddy.Name, 'caddy-2.10.0') }
-    if ($changed.ReturnValue -ne 0) { Fail "couldn't point SovrelCaddy at the old version ($($changed.ReturnValue))" }
-    Start-Service SovrelCaddy
-    $config = Join-Path $Data 'caddy\Caddyfile'
-    Add-Content $config '# kept by an update'
-    Invoke-Sovrel @('components', 'update', '--yes') | Out-Null
-    if ("$((Get-ChildItem $components).Name)" -ne $caddy.Name) { Fail "components: $((Get-ChildItem $components).Name)" }
-    $svc = Get-CimInstance Win32_Service -Filter "Name='SovrelCaddy'"
-    if ($svc.State -ne 'Running' -or $svc.PathName -notmatch [regex]::Escape($caddy.Name)) { Fail "SovrelCaddy: $($svc.State), $($svc.PathName)" }
-    if ((Get-Content $config -Raw) -notmatch 'kept by an update') { Fail 'the update rewrote the Caddyfile' }
-    Invoke-Sovrel @('doctor') | Out-Null
+    foreach ($hangs in $false, $true) {
+        Step "an older Caddy is updated$(if ($hangs) { ', though it hangs' })"
+        Stop-Service SovrelCaddy
+        $caddy = @(Get-ChildItem $components -Filter 'caddy-*')[0]
+        Rename-Item $caddy.FullName 'caddy-2.10.0'
+        $svc = Get-CimInstance Win32_Service -Filter "Name='SovrelCaddy'"
+        $changed = Invoke-CimMethod $svc Change -Arguments @{ PathName = $svc.PathName.Replace($caddy.Name, 'caddy-2.10.0') }
+        if ($changed.ReturnValue -ne 0) { Fail "couldn't point SovrelCaddy at the old version ($($changed.ReturnValue))" }
+        Start-Service SovrelCaddy
+        $config = Join-Path $Data 'caddy\Caddyfile'
+        Add-Content $config '# kept by an update'
+        if ($hangs) {
+            $id = (Get-CimInstance Win32_Service -Filter "Name='SovrelCaddy'").ProcessId
+            if ([Sovrel.Freeze]::NtSuspendProcess((Get-Process -Id $id).Handle) -ne 0) { Fail "couldn't freeze Caddy" }
+        }
+        $said = Invoke-Sovrel @('components', 'update', '--yes')
+        if ($hangs -and $said -notmatch "didn't stop in time, so it was ended") { Fail "the frozen Caddy wasn't ended" }
+        if ("$((Get-ChildItem $components).Name)" -ne $caddy.Name) { Fail "components: $((Get-ChildItem $components).Name)" }
+        $svc = Get-CimInstance Win32_Service -Filter "Name='SovrelCaddy'"
+        if ($svc.State -ne 'Running' -or $svc.PathName -notmatch [regex]::Escape($caddy.Name)) { Fail "SovrelCaddy: $($svc.State), $($svc.PathName)" }
+        if ((Get-Content $config -Raw) -notmatch 'kept by an update') { Fail 'the update rewrote the Caddyfile' }
+        Invoke-Sovrel @('doctor') | Out-Null
+    }
 
     Step 'automatic updates wait for their window, then update'
     $now = [DateTime]::UtcNow

@@ -61,7 +61,7 @@ use windows_sys::Win32::System::SystemInformation::GetTickCount64;
 use windows_sys::Win32::System::SystemServices::IO_REPARSE_TAG_MOUNT_POINT;
 use windows_sys::Win32::System::Threading::{
     GetCurrentProcess, GetExitCodeProcess, OpenProcess, OpenProcessToken,
-    PROCESS_QUERY_LIMITED_INFORMATION,
+    PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE, TerminateProcess,
 };
 
 use crate::{
@@ -992,6 +992,54 @@ pub fn stop(name: &str, wait: Duration) -> Result<(), String> {
             ));
         }
         std::thread::sleep(Duration::from_millis(500));
+    }
+}
+
+/// Stops Caddy or cloudflared, and ends its program if it hasn't stopped within `wait`. A Caddy in
+/// CI once took over a minute. Neither keeps anything that ending it would lose: Caddy's own
+/// systemd unit gives it 5 seconds. Returns whether it was ended. Not for Sovrel's own services
+/// or PostgreSQL, which must finish what they write.
+pub fn stop_or_end(svc: &External, wait: Duration) -> Result<bool, String> {
+    let name = svc.name;
+    let Err(slow) = stop(name, wait) else {
+        return Ok(false);
+    };
+    let s = open(name, ServiceAccess::QUERY_STATUS)?;
+    let ask = || {
+        s.query_status()
+            .map_err(|e| format!("the {name} service: {}", why(&e)))
+    };
+    let now = ask()?;
+    if now.current_state == ServiceState::Stopped {
+        return Ok(false);
+    }
+    let pid = now.process_id.filter(|p| *p != 0).ok_or(&slow)?;
+    // SAFETY: the process id is the service manager's own for this service; the handle is
+    // checked, and closed once.
+    let ended = unsafe {
+        let h = OpenProcess(PROCESS_TERMINATE, 0, pid);
+        if h.is_null() {
+            false
+        } else {
+            let ok = TerminateProcess(h, 1) != 0;
+            CloseHandle(h);
+            ok
+        }
+    };
+    if !ended {
+        return Err(format!("{slow}, and its program couldn't be ended"));
+    }
+    // Until the service manager has noticed: stopped, or already started again as after any crash.
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    loop {
+        let now = ask()?;
+        if now.current_state == ServiceState::Stopped || now.process_id != Some(pid) {
+            return Ok(true);
+        }
+        if std::time::Instant::now() > deadline {
+            return Err(format!("{slow}, and its program is still there"));
+        }
+        std::thread::sleep(Duration::from_millis(200));
     }
 }
 

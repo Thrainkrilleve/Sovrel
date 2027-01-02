@@ -193,19 +193,25 @@ fn update_edge(svc: &External, d: &win::Download, out: &Out) -> Res<()> {
         if !was_running {
             return Ok(());
         }
-        win::restart(svc.name)?;
+        if win::stop_edge(svc)? {
+            out.say(format!(
+                "    {} didn't stop in time, so it was ended",
+                d.name
+            ));
+        }
+        win::restart_edge(svc)?;
         stays_up(svc.name)
     });
     if let Err(e) = tried {
         // Also so that the next look finds the version that runs.
-        let _ = sovrel_winsvc::stop(svc.name, Duration::from_secs(60));
+        let _ = win::stop_edge(svc);
         if let Some(dir) = new.parent() {
             let _ = std::fs::remove_dir_all(dir);
         }
         if let Some((version, exe)) = before {
             register(&exe)?;
             if was_running {
-                win::restart(svc.name)?;
+                win::restart_edge(svc)?;
             }
             return Err(format!("{e}\n{} {version} is back", d.name));
         }

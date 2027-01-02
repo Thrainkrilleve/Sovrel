@@ -1140,6 +1140,17 @@ pub fn restart(name: &str) -> Res<()> {
     sovrel_winsvc::start(name, Duration::from_secs(60))
 }
 
+/// Restarts Caddy or cloudflared. One that doesn't stop in time is ended.
+pub fn restart_edge(svc: &sovrel_winsvc::External) -> Res<()> {
+    stop_edge(svc)?;
+    sovrel_winsvc::start(svc.name, Duration::from_secs(60))
+}
+
+/// Stops Caddy or cloudflared, or ends it. Returns whether it had to be ended.
+pub fn stop_edge(svc: &sovrel_winsvc::External) -> Res<bool> {
+    sovrel_winsvc::stop_or_end(svc, Duration::from_secs(20))
+}
+
 fn start_step(cx: &mut Ctx, port: u16, https: Https) -> Res<()> {
     let app = sovrel_winsvc::APP;
     let failed = |e: String| format!("{e}\n{}", log_tail(app.key));
@@ -1153,10 +1164,10 @@ fn start_step(cx: &mut Ctx, port: u16, https: Https) -> Res<()> {
     }
     cx.out.say("    Sovrel is up and healthy");
     if https == Https::Caddy {
-        restart(sovrel_winsvc::CADDY.name)?;
+        restart_edge(&sovrel_winsvc::CADDY)?;
     }
     if https == Https::Tunnel && tunnel_token_file().exists() {
-        restart(sovrel_winsvc::TUNNEL.name)?;
+        restart_edge(&sovrel_winsvc::TUNNEL)?;
     }
     let first = newest_backup().is_none();
     let backup = sovrel_winsvc::BACKUP;
