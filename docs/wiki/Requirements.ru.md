@@ -4,29 +4,24 @@
 
 ## Сервер
 
-Sovrel работает в Docker. Docker Compose сам запускает Sovrel, PostgreSQL 18 и службу резервного
-копирования, так что больше ничего ставить не нужно.
+Sovrel работает в Docker или без него, на Linux или Windows. Docker — вариант по умолчанию
+([что выбрать](Installation.md)).
 
+| | Docker | [Linux без Docker](Linux.md) (предварительная версия) | [Windows без Docker](Windows.md) (предварительная версия) |
+|---|---|---|---|
+| Система | 64-битный Linux с Docker Engine или Docker Desktop; Windows 10/11 с Docker Desktop (WSL 2). Рекомендуется Debian или Ubuntu LTS | Debian 12 или 13, Ubuntu 24.04 или 26.04, в виртуальной машине или на настоящем сервере | Windows Server 2022 или 2025, Windows 11, Windows 10 22H2 |
+| Процессор | `amd64` или `arm64` | `amd64` или `arm64` | x64 |
+| Установить заранее | Docker с Compose v2.24 или новее (`docker compose version`). Версии старше 2.23.1 не читают встроенную запись `configs:` в compose-файле. | Ничего | Ничего |
+| Что добавит установка | Ничего вне Docker: Sovrel, PostgreSQL 18, служба резервного копирования и HTTPS — это контейнеры | PostgreSQL 18, а также Caddy или `cloudflared`, если ты их выбрал, из репозиториев их разработчиков | PostgreSQL 18, а также Caddy или `cloudflared`, если ты их выбрал |
 
-**Linux без Docker (предварительная версия):** Debian 12 или 13 либо Ubuntu 24.04 или 26.04, на
-`amd64` или `arm64`, в виртуальной машине или на настоящем сервере. Setup ставит PostgreSQL 18, а
-также Caddy или `cloudflared`, если ты их выбрал, из репозиториев их разработчиков. Память, диск
-и сеть как ниже, только без Docker. См. [Linux без Docker](Linux.md).
-
-**Windows без Docker (предварительная версия):** Windows Server 2022 или 2025, Windows 11 или
-Windows 10 22H2, на x64. Setup ставит PostgreSQL 18, а также Caddy или `cloudflared`, если ты их
-выбрал. Память и сеть как ниже, только без Docker; держи свободными 20 ГБ на диске. См.
-[Windows без Docker](Windows.md).
+Размер одинаков для всех трёх:
 
 | | Минимум | Рекомендуется |
 |---|---|---|
-| ОС | 64-битный Linux с Docker Engine или Docker Desktop; Windows 10/11 с Docker Desktop (WSL 2) | Linux (Debian/Ubuntu LTS) |
-| Docker | Docker Compose v2.24 или новее (`docker compose version`). Версии старше 2.23.1 не читают встроенную запись `configs:` в compose-файле. | Последний релиз Docker |
-| Архитектура | `amd64` или `arm64` (релизный образ собирается для обеих) | |
 | CPU / RAM | 1 vCPU / 1 ГБ (плюс то, что нужно PostgreSQL) | 2 vCPU / 4 ГБ |
-| Диск | 2 ГБ свободного места (после импорта статических данных база занимает около 20 МБ и растёт с числом пилотов), плюс место под ежедневные резервные копии | 20 ГБ SSD |
+| Диск | 2 ГБ свободного места, или 3 ГБ на Windows без Docker (после импорта статических данных база занимает около 20 МБ и растёт с числом пилотов), плюс место под ежедневные резервные копии | 20 ГБ SSD |
 
-Каждый образ, который запускает Compose, опубликован и подписан: Sovrel, служба резервного копирования
+С Docker каждый образ, который запускает Compose, опубликован и подписан: Sovrel, служба резервного копирования
 (инструменты PostgreSQL плюс `age` и собственная программа резервного копирования) и коннектор `cloudflared`. На сервере ничего не
 компилируется и не собирается. Копия git-репозитория вместо этого собирает образы копирования и
 коннектора локально ([Установка → Из копии git-репозитория](Installation.md#from-a-git-checkout)). Чтобы собрать Sovrel самому для работы
@@ -43,15 +38,18 @@ Windows 10 22H2, на x64. Setup ставит PostgreSQL 18, а также Caddy
 | Хост | Для чего |
 |---|---|
 | `login.eveonline.com` | Вход через EVE SSO и ключи подписи |
-| `esi.evetech.net` | Принадлежность персонажей, имена, а дальше все данные ESI |
+| `esi.evetech.net` | Всё, что Sovrel читает из EVE: имена, корпорации и то, чем делятся пилоты |
 | `sde.evetech.net` | Статические данные CCP (предметы, системы, регионы) при запуске и каждые 6 часов |
 | `www.cloudflare.com` | Только если `TRUST_CLOUDFLARE_IPS=true`: ежедневное обновление диапазонов IP Cloudflare |
 | `discord.com` | Только с интеграцией Discord: привязка аккаунтов, роли и ники |
 | Сеть туннелей Cloudflare | Только с Cloudflare Tunnel (служба `cloudflared`; исходящий порт 7844 или 443 как запасной) |
-| `ghcr.io` | Чтобы скачать подписанные образы: установщик, Sovrel, службу копирования и коннектор |
-| Docker Hub (`registry-1.docker.io`) | Чтобы скачать образы PostgreSQL и Caddy |
+| `ghcr.io` | С Docker: чтобы скачать подписанные образы: установщик, Sovrel, службу копирования и коннектор |
+| Docker Hub (`registry-1.docker.io`) | С Docker: чтобы скачать образы PostgreSQL и Caddy |
+| `github.com` | Без Docker: чтобы скачать релизы Sovrel. На Windows также Caddy и `cloudflared` |
+| `apt.postgresql.org`, `dl.cloudsmith.io`, `pkg.cloudflare.com` | Linux без Docker: пакеты PostgreSQL, Caddy и `cloudflared` |
+| `get.enterprisedb.com` | Windows без Docker: установщик PostgreSQL |
 | `api.cloudflare.com` | Только при создании, изменении или удалении туннеля на странице Администрирование → Туннель |
-| `api.github.com` | Ежедневная проверка нового релиза Sovrel, если не задано `UPDATE_CHECK=off` (см. [Телеметрия](Telemetry.md#update-check)) |
+| `api.github.com` | Проверка нового релиза Sovrel каждые шесть часов, если не задано `UPDATE_CHECK=off` (см. [Телеметрия](Telemetry.md#update-check)) |
 | Приёмник телеметрии | Только если суперадмин включит ежедневный отчёт об использовании (см. [Телеметрия](Telemetry.md)) |
 
 Браузеры пилотов также загружают портреты и логотипы с `images.evetech.net`.

@@ -157,7 +157,8 @@ superadmin's State. The forced State is shown on the State page and on the accou
 - The very first superadmin comes from the installer's one-time setup link
   ([Installation, step 5](Installation.md#5-become-superadmin-with-the-setup-link)), or on the
   server, after that character has signed in:
-  `docker compose exec sovrel core-api superadmin grant "Main Name"`.
+  `docker compose exec sovrel core-api superadmin grant "Main Name"`
+  (without Docker: `sudo sovrel superadmin grant "Main Name"`, without `sudo` on Windows).
   `revoke` with the same name removes it. An apostrophe in the name is safe: the name is not
   pasted into SQL.
 - Every state change is written to the `audit_logs` table. A database trigger blocks edits and

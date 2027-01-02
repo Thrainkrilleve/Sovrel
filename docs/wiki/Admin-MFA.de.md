@@ -50,6 +50,8 @@ Verwaltern und OIDC-Admins, und ein Superadmin kann seinen letzten Faktor nicht 
 docker compose exec sovrel core-api mfa-reset "Main Character Name"
 ```
 
+Ohne Docker ist es `sudo sovrel mfa-reset "Main Character Name"`, unter Windows dasselbe ohne `sudo`.
+
 Das schreibt `mfa.reset` ins Audit-Log. Die Person meldet sich dann erneut mit EVE an und fügt einen neuen
 Faktor hinzu. Prüfe, wer fragt, bevor du das ausführst: Es ist der Weg an der MFA dieses Kontos vorbei.
 

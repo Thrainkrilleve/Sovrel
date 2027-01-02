@@ -2,11 +2,20 @@
 
 # 安装
 
-Sovrel 通过 Docker Compose 运行：Sovrel、PostgreSQL 18 和每日备份服务，再加上提供 HTTPS 的 Caddy 或
-Cloudflare Tunnel 连接器。安装程序会写好 Compose 需要的两个文件，所以你不需要克隆任何东西，也不需要手动生成密钥。
-预计需要 20 分钟左右，请先查看[要求](Requirements.md)：Docker 和 Compose 2.24 或更新版本。
+运行 Sovrel 有三种方式。得到的都是同一个 Sovrel，带有 PostgreSQL 18、每日加密备份，以及（如果需要）通过 Caddy 或
+Cloudflare Tunnel 提供的 HTTPS。
 
-如果想不用 Docker 运行 Sovrel，请参见[不用 Docker 的 Linux](Linux.md)或[不用 Docker 的 Windows](Windows.md)（均为预览版）。
+| | 适合你，如果 | 指南 |
+|---|---|---|
+| **Docker** | 你已有 Docker，或者不确定该选哪个。这是默认方式，测试也最充分。 | 本页 |
+| **不用 Docker 的 Linux**（预览版） | 你有一台 Debian 或 Ubuntu 服务器，并且不想在上面装 Docker，例如一台小型 VPS。 | [不用 Docker 的 Linux](Linux.md) |
+| **不用 Docker 的 Windows**（预览版） | 你的服务器运行 Windows，并且不想在上面装 Docker。 | [不用 Docker 的 Windows](Windows.md) |
+
+*预览版*的意思是：它是 v0.7.0 新增的，使用时间不如 Docker 长。Windows 程序还没有代码签名。以后可以通过一次备份和一次恢复，
+从 Docker 迁移到另外两种方式中的任意一种。
+
+**本页其余内容针对 Docker。**安装程序会写好 Compose 需要的两个文件，所以你不需要克隆任何东西，也不需要手动生成密钥。
+预计需要 20 分钟左右，请先查看[要求](Requirements.md)：Docker 和 Compose 2.24 或更新版本。
 
 1. [注册 EVE 应用](#1-register-an-eve-application)
 2. [运行安装程序](#2-run-the-installer)
@@ -235,7 +244,7 @@ docker compose exec sovrel core-api superadmin grant "Your Main Name"
 - [ ] `docker compose ps` 把 `backup` 服务显示为 `healthy`，并且 `backups/` 中有一个 `sovrel-….dump.age` 文件。已配置异地副本，或者你在服务器之外另存了这个加密文件的副本（[备份](Backups.md#off-site-copy)）。
 - [ ] 重启后 Sovrel 能自动恢复。每个服务都设置了 `restart: unless-stopped`，所以只需要 Docker 本身开机启动（在 Docker Desktop 中，打开登录时启动）。
 
-完成。飞行员现在可以在你的公开地址登录了。更新只需要三条命令（[升级](Upgrading.md)）。
+完成。飞行员现在可以在你的公开地址登录了。更新用的还是安装程序那一行命令（[升级](Upgrading.md)）。
 
 ## 高级
 

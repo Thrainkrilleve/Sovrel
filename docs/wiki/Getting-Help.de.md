@@ -23,9 +23,9 @@ Poste dort, **eine Nachricht pro Problem**, mit dieser Vorlage:
 **What I expected:**
 
 **Setup:**
-- Sovrel version: (shown on Admin → IT, or the release tag you checked out)
+- Sovrel version: (shown on Admin → IT, or the release you installed)
 - Image: (the `SOVREL_IMAGE` digest, if set)
-- OS and Docker: (e.g. Ubuntu 24.04 with Docker Engine, Windows 11 with Docker Desktop)
+- OS, and with or without Docker: (e.g. Ubuntu 24.04 with Docker Engine, Windows 11 without Docker)
 - In front of Sovrel: (Cloudflare Tunnel / built-in Caddy / my own proxy / nothing)
 
 **IT page:** (screenshot of Admin → IT, if you can sign in)
@@ -79,6 +79,9 @@ Unter Windows (PowerShell):
 ```powershell
 docker compose logs --no-color --since 15m sovrel | ForEach-Object { $_ -replace '\d+\.\d+\.\d+\.\d+','x.x.x.x' } | Set-Content sovrel-log.txt
 ```
+
+Ohne Docker nimmst du `sudo sovrel logs -n 500` (Linux) oder `sovrel logs -n 500` (Windows) statt
+`docker compose logs --no-color --since 15m sovrel`.
 
 Für mehr Details schalte zuerst das Debug-Logging ein ([Betrieb → Logs](Server-Health.md#logs)),
 stelle das Problem nach und sammle dann das Log.

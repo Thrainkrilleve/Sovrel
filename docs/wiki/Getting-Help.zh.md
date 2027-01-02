@@ -23,9 +23,9 @@
 **What I expected:**
 
 **Setup:**
-- Sovrel version: (shown on Admin → IT, or the release tag you checked out)
+- Sovrel version: (shown on Admin → IT, or the release you installed)
 - Image: (the `SOVREL_IMAGE` digest, if set)
-- OS and Docker: (e.g. Ubuntu 24.04 with Docker Engine, Windows 11 with Docker Desktop)
+- OS, and with or without Docker: (e.g. Ubuntu 24.04 with Docker Engine, Windows 11 without Docker)
 - In front of Sovrel: (Cloudflare Tunnel / built-in Caddy / my own proxy / nothing)
 
 **IT page:** (screenshot of Admin → IT, if you can sign in)
@@ -74,6 +74,8 @@ docker compose logs --no-color --since 15m sovrel | sed -E 's/[0-9]+\.[0-9]+\.[0
 ```powershell
 docker compose logs --no-color --since 15m sovrel | ForEach-Object { $_ -replace '\d+\.\d+\.\d+\.\d+','x.x.x.x' } | Set-Content sovrel-log.txt
 ```
+
+不用 Docker 时，把 `docker compose logs --no-color --since 15m sovrel` 换成 `sudo sovrel logs -n 500`（Linux）或 `sovrel logs -n 500`（Windows）。
 
 如需更多细节，先开启调试日志（[运维 → 日志](Server-Health.md#logs)），重现问题，再收集日志。
 

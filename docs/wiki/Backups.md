@@ -5,6 +5,8 @@
 
 What has to exist off the server before a backup is worth taking, and how to encrypt, copy, and restore one.
 
+**Without Docker?** This page shows the Docker commands. [What to run without it](Operations.md#without-docker).
+
 ## What a backup is
 
 Three things, stored apart:

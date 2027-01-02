@@ -2,14 +2,22 @@
 
 # Installation
 
-Sovrel läuft mit Docker Compose: Sovrel, PostgreSQL 18 und ein täglicher Backup-Dienst, dazu
-Caddy oder ein Cloudflare-Tunnel-Connector für HTTPS. Der Installer schreibt die beiden Dateien,
-die Compose braucht. Du klonst nichts und erzeugst keine Schlüssel von Hand. Plane etwa
-20 Minuten ein und prüfe vorher die [Voraussetzungen](Requirements.md): Docker mit Compose 2.24
-oder neuer.
+Es gibt drei Wege, Sovrel zu betreiben. Du bekommst jedes Mal dasselbe Sovrel, mit PostgreSQL 18,
+täglichen verschlüsselten Backups und, wenn du willst, HTTPS über Caddy oder einen Cloudflare Tunnel.
 
-Um Sovrel stattdessen ohne Docker zu betreiben, siehe [Linux ohne Docker](Linux.md) oder
-[Windows ohne Docker](Windows.md) (beides eine Vorschau).
+| | Nimm das, wenn | Anleitung |
+|---|---|---|
+| **Docker** | du Docker hast oder dir nicht sicher bist. Es ist der Standard und am besten getestet. | Diese Seite |
+| **Linux ohne Docker** (Vorschau) | du einen Debian- oder Ubuntu-Server hast und darauf kein Docker willst, zum Beispiel einen kleinen VPS. | [Linux ohne Docker](Linux.md) |
+| **Windows ohne Docker** (Vorschau) | dein Server unter Windows läuft und du darauf kein Docker willst. | [Windows ohne Docker](Windows.md) |
+
+*Vorschau* heißt: Es ist neu in v0.7.0 und wurde weniger benutzt als Docker. Die Windows-Programme
+sind noch nicht signiert. Von Docker kannst du später mit einem Backup und einer Wiederherstellung zu
+einem der beiden anderen umziehen.
+
+**Der Rest dieser Seite gilt für Docker.** Der Installer schreibt die beiden Dateien, die Compose
+braucht. Du klonst nichts und erzeugst keine Schlüssel von Hand. Plane etwa 20 Minuten ein und prüfe
+vorher die [Voraussetzungen](Requirements.md): Docker mit Compose 2.24 oder neuer.
 
 1. [Eine EVE-Anwendung registrieren](#1-register-an-eve-application)
 2. [Den Installer ausführen](#2-run-the-installer)
@@ -282,8 +290,8 @@ docker compose exec sovrel core-api superadmin grant "Your Main Name"
 - [ ] `docker compose ps` zeigt den Dienst `backup` als `healthy`, und `backups/` enthält eine Datei `sovrel-….dump.age`. Eine Kopie außer Haus ist eingerichtet, oder du hast eine andere Kopie dieser verschlüsselten Datei außerhalb des Servers ([Backups](Backups.md#off-site-copy)).
 - [ ] Sovrel kommt nach einem Neustart wieder. Jeder Dienst hat `restart: unless-stopped`; dafür muss nur Docker selbst beim Booten starten (in Docker Desktop: beim Anmelden starten einschalten).
 
-Fertig. Piloten können sich jetzt unter deiner öffentlichen Adresse anmelden. Updates sind drei
-Befehle ([Aktualisieren](Upgrading.md)).
+Fertig. Piloten können sich jetzt unter deiner öffentlichen Adresse anmelden. Für Updates
+nimmst du dieselbe eine Zeile wie für den Installer ([Aktualisieren](Upgrading.md)).
 
 ## Fortgeschritten
 

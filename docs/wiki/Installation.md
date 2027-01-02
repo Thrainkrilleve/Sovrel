@@ -1,12 +1,20 @@
 # Installation
 
-Sovrel runs with Docker Compose: Sovrel, PostgreSQL 18 and a daily backup service, plus Caddy
-or a Cloudflare Tunnel connector for HTTPS. The installer writes the two files Compose needs,
-so you don't clone anything or generate keys by hand. Plan on about 20 minutes, and check the
-[Requirements](Requirements.md) first: Docker with Compose 2.24 or newer.
+There are three ways to run Sovrel. You get the same Sovrel each time, with PostgreSQL 18, daily
+encrypted backups, and HTTPS through Caddy or a Cloudflare Tunnel if you want it.
 
-To run Sovrel without Docker instead, see [Linux without Docker](Linux.md) or
-[Windows without Docker](Windows.md) (both a preview).
+| | Choose it when | Guide |
+|---|---|---|
+| **Docker** | You have Docker, or aren't sure. It's the default and the best tested. | This page |
+| **Linux without Docker** (preview) | You have a Debian or Ubuntu server and don't want Docker on it, for example a small VPS. | [Linux without Docker](Linux.md) |
+| **Windows without Docker** (preview) | Your server runs Windows and you don't want Docker on it. | [Windows without Docker](Windows.md) |
+
+*Preview* means it is new in v0.7.0 and has been used less than Docker. The Windows programs aren't
+code-signed yet. You can move from Docker to either one later with a backup and a restore.
+
+**The rest of this page is for Docker.** The installer writes the two files Compose needs, so you
+don't clone anything or generate keys by hand. Plan on about 20 minutes, and check the
+[Requirements](Requirements.md) first: Docker with Compose 2.24 or newer.
 
 1. [Register an EVE application](#1-register-an-eve-application)
 2. [Run the installer](#2-run-the-installer)
@@ -267,8 +275,8 @@ docker compose exec sovrel core-api superadmin grant "Your Main Name"
 - [ ] `docker compose ps` shows the `backup` service as `healthy`, and `backups/` has a `sovrel-….dump.age` file. An off-site copy is configured, or you keep another copy of that encrypted file off the server ([Backups](Backups.md#off-site-copy)).
 - [ ] Sovrel comes back after a reboot. Every service has `restart: unless-stopped`, so this only needs Docker itself to start at boot (in Docker Desktop, turn on starting it when you sign in).
 
-Done. Pilots can now sign in at your public address. Updates are three commands
-([Upgrading](Upgrading.md)).
+Done. Pilots can now sign in at your public address. Updates are the
+installer's same one line ([Upgrading](Upgrading.md)).
 
 ## Advanced
 

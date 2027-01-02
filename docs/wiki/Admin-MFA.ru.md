@@ -50,6 +50,8 @@
 docker compose exec sovrel core-api mfa-reset "Main Character Name"
 ```
 
+Без Docker это `sudo sovrel mfa-reset "Main Character Name"`, на Windows то же самое без `sudo`.
+
 Это записывает `mfa.reset` в журнал аудита. Затем человек снова входит через EVE и добавляет новый
 фактор. Прежде чем запускать, проверь, кто просит: это обход MFA для этого аккаунта.
 

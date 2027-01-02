@@ -5,7 +5,8 @@
 
 One place to run your EVE Online corporation, alliance or coalition. Pilots sign in with EVE
 Online; leaders see their members; admins set up who gets in and what they can do from clear
-pages. You run it yourself, on any machine with Docker. It's free and open source.
+pages. You run it yourself, with Docker or straight on a Linux or Windows server. It's free and
+open source.
 
 ![The Sovrel home page](screenshots/home-page.png)
 
@@ -22,6 +23,7 @@ pages. You run it yourself, on any machine with Docker. It's free and open sourc
 - See who's in your corporation or alliance, and who hasn't set up properly.
 - See what your members can fly, what they own and where their ISK goes, only for categories they share.
 - Leaders only see their own members, and every look is recorded.
+- Run structures, timers, fleets, doctrines, ship replacement and buyback in the same place.
 
 **For admins**
 
@@ -37,13 +39,15 @@ pages. You run it yourself, on any machine with Docker. It's free and open sourc
 - EVE logins are stored encrypted.
 - Admin powers can need a second step: a passkey, security key or authenticator app.
 - An emergency stop locks everything down if something goes wrong.
-- Releases are signed. [Check the image](wiki/Installation.md#check-the-images) before you run it. How Sovrel protects data is in the [threat model](https://github.com/Thrainkrilleve/Sovrel/blob/main/docs/security/threat-model.md).
+- Releases are signed, and updates check the signature first. They also back up before they
+  change anything, and you can undo one. [Upgrading](wiki/Upgrading.md) says how.
+- How Sovrel protects data is in the [threat model](https://github.com/Thrainkrilleve/Sovrel/blob/main/docs/security/threat-model.md).
 
 ## Where to start
 
 | I want to… | Read |
 |---|---|
-| Install Sovrel | [Installation](wiki/Installation.md) (check the [Requirements](wiki/Requirements.md) first) |
+| Install Sovrel | [Installation](wiki/Installation.md), with Docker or without it (check the [Requirements](wiki/Requirements.md) first) |
 | Move from Alliance Auth | [Moving from Alliance Auth](wiki/Alliance-Auth.md) |
 | Run, upgrade or back up Sovrel | [Operations](wiki/Operations.md) |
 | Learn what pilots, leaders and admins can do | [Using Sovrel](wiki/Using-Sovrel.md) |

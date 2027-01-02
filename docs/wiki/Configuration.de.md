@@ -7,6 +7,10 @@ Datei `.env` neben `docker-compose.yml` ein und führst nach jeder Änderung
 `docker compose up -d` aus. Compose erstellt die Container neu, deren Einstellungen sich geändert
 haben; `docker compose restart` übernimmt eine geänderte `.env` nicht.
 
+Ohne Docker stehen sie unter Linux in `/etc/sovrel/sovrel.env` und unter Windows in
+`C:\ProgramData\Sovrel\sovrel.env`, und jedes Geheimnis ist eine eigene Datei. Siehe *Eine Einstellung
+ändern* für [Linux](Linux.md#changing-a-setting) oder [Windows](Windows.md#changing-a-setting).
+
 ## Wie Compose Einstellungen weitergibt
 
 Der Container `sovrel` liest `.env` nicht selbst. Compose liest sie und gibt die Einstellungen
@@ -77,6 +81,7 @@ systemd-Unit oder ein von Hand gestartetes Programm. Das gilt auch für `core-ap
 | `OIDC_JWKS_PER_MINUTE` | nein | `60` | Wie viele Anfragen an `/oauth/jwks` eine Client-IP pro Minute stellen darf. 1 bis 10000. |
 | `TELEMETRY_URL` | nein | der Empfänger des Projekts | Wohin der optionale tägliche Nutzungsbericht geht. `off` schaltet ihn für diese Installation ab, egal was der Schalter auf der IT-Seite sagt. Jeder andere Wert muss eine `https://`-URL ohne Benutzername oder Passwort sein, sonst startet Sovrel nicht. Nichts wird gesendet, bis ein Superadmin den Bericht einschaltet. Siehe [Telemetrie](Telemetry.md). |
 | `UPDATE_CHECK` | nein | `on` | Alle sechs Stunden, und bei Refresh auf der IT-Seite, fragt Sovrel GitHub nach dem neuesten Sovrel-Release, und die IT-Seite sagt, wenn ein neueres da ist. Nichts über diese Installation wird gesendet. `off` schaltet es ab. Siehe [Telemetrie → Update-Prüfung](Telemetry.md#update-check). |
+| `UPDATE_POLICY`, `UPDATE_WINDOW` | nein | `off`, jede Stunde | Docker Compose: automatische Updates, geschrieben von `update policy` des Installers. `off`, `patch` oder `all` und die Stunden in UTC, in denen sie laufen dürfen, zum Beispiel `03:00-05:00`. Siehe [Aktualisieren → Automatische Updates](Upgrading.md#automatic-updates). |
 | `REPORTER_THRESHOLDS_FILE` | nein | nicht gesetzt | Optional. Pfad zu einer JSON-Datei mit den Schwellen der Hintergrundprüfungen. Setze sie stattdessen unter Admin → Hintergrundprüfungen. Siehe [Schwellen der Hintergrundprüfungen](#background-check-thresholds). |
 | `REPORTER_THRESHOLD_*` | nein | nicht gesetzt | Optional. Eine Schwelle. Der Name ist `REPORTER_THRESHOLD_` plus der Schlüssel in Großbuchstaben, zum Beispiel `REPORTER_THRESHOLD_CORP_HOP_DAYS`. Eine Variable gewinnt über die Datei. Ein auf der Admin-Seite gespeicherter Wert gewinnt über beide. Leer heißt nicht gesetzt. |
 | `BACKUP_DIR` | nein | `./backups` | Docker Compose: der Ordner, in den der Dienst `backup` die täglichen Datenbank-Backups schreibt. Die Dateien sind mit age verschlüsselt. Kopiere ihn vom Server weg. Siehe [Backups](Backups.md). |

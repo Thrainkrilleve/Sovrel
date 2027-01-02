@@ -4,22 +4,23 @@
 
 ## 服务器
 
-Sovrel 运行在 Docker 中。Docker Compose 会替你启动 Sovrel、PostgreSQL 18 和备份服务，所以不需要再安装别的东西。
+Sovrel 可以运行在 Docker 中，也可以不用 Docker 直接运行在 Linux 或 Windows 上。默认是 Docker（[该选哪一种](Installation.md)）。
 
+| | Docker | [不用 Docker 的 Linux](Linux.md)（预览版） | [不用 Docker 的 Windows](Windows.md)（预览版） |
+|---|---|---|---|
+| 系统 | 装有 Docker Engine 或 Docker Desktop 的 64 位 Linux；装有 Docker Desktop（WSL 2）的 Windows 10/11。推荐 Debian 或 Ubuntu LTS | Debian 12 或 13，Ubuntu 24.04 或 26.04，运行在虚拟机或真实服务器上 | Windows Server 2022 或 2025、Windows 11、Windows 10 22H2 |
+| 处理器 | `amd64` 或 `arm64` | `amd64` 或 `arm64` | x64 |
+| 需要先安装 | Docker 和 Compose v2.24 或更新版本（`docker compose version`）。早于 2.23.1 的版本无法读取 compose 文件中内嵌的 `configs:` 条目。 | 无 | 无 |
+| 安装时会添加 | Docker 之外什么都不加：Sovrel、PostgreSQL 18、备份服务和 HTTPS 都是容器 | PostgreSQL 18，以及你选择的 Caddy 或 `cloudflared`，来自各厂商的软件源 | PostgreSQL 18，以及你选择的 Caddy 或 `cloudflared` |
 
-**不用 Docker 的 Linux（预览版）：** Debian 12 或 13，或 Ubuntu 24.04 或 26.04，`amd64` 或 `arm64`，运行在虚拟机或真实服务器上。setup 会从各厂商的软件源安装 PostgreSQL 18，以及你选择的 Caddy 或 `cloudflared`。内存、磁盘和网络要求与下文相同，只是不需要 Docker。参见[不用 Docker 的 Linux](Linux.md)。
-
-**不用 Docker 的 Windows（预览版）：** x64 上的 Windows Server 2022 或 2025、Windows 11，或 Windows 10 22H2。setup 会安装 PostgreSQL 18，以及你选择的 Caddy 或 `cloudflared`。内存和网络要求与下文相同，只是不需要 Docker；请留出 20 GB 可用磁盘空间。参见[不用 Docker 的 Windows](Windows.md)。
+三种方式对配置的要求相同：
 
 | | 最低 | 推荐 |
 |---|---|---|
-| 操作系统 | 装有 Docker Engine 或 Docker Desktop 的 64 位 Linux；装有 Docker Desktop（WSL 2）的 Windows 10/11 | Linux（Debian/Ubuntu LTS） |
-| Docker | Docker Compose v2.24 或更新版本（`docker compose version`）。早于 2.23.1 的版本无法读取 compose 文件中内嵌的 `configs:` 条目。 | 最新的 Docker 版本 |
-| 架构 | `amd64` 或 `arm64`（发布镜像同时支持两者） | |
 | CPU / 内存 | 1 vCPU / 1 GB（另加 PostgreSQL 所需） | 2 vCPU / 4 GB |
-| 磁盘 | 2 GB 可用空间（导入静态数据后数据库约 20 MB，并随飞行员增多而增长），另加每日备份所需空间 | 20 GB SSD |
+| 磁盘 | 2 GB 可用空间，不用 Docker 的 Windows 为 3 GB（导入静态数据后数据库约 20 MB，并随飞行员增多而增长），另加每日备份所需空间 | 20 GB SSD |
 
-Compose 运行的每个镜像都已发布并签名：Sovrel、备份服务（PostgreSQL 的工具加上 `age` 和它自己的备份程序）以及 `cloudflared` 连接器。服务器上不编译、不构建任何东西。仓库的 git 检出则会在本地构建备份和连接器镜像（[安装 → 从 git 检出安装](Installation.md#from-a-git-checkout)）。如果要为修改代码而自己构建 Sovrel，见[开发](Development.md)。
+使用 Docker 时，Compose 运行的每个镜像都已发布并签名：Sovrel、备份服务（PostgreSQL 的工具加上 `age` 和它自己的备份程序）以及 `cloudflared` 连接器。服务器上不编译、不构建任何东西。仓库的 git 检出则会在本地构建备份和连接器镜像（[安装 → 从 git 检出安装](Installation.md#from-a-git-checkout)）。如果要为修改代码而自己构建 Sovrel，见[开发](Development.md)。
 
 ## 网络
 
@@ -31,15 +32,18 @@ Compose 运行的每个镜像都已发布并签名：Sovrel、备份服务（Pos
 | 主机 | 用途 |
 |---|---|
 | `login.eveonline.com` | EVE SSO 登录和签名密钥 |
-| `esi.evetech.net` | 角色归属、名称，以及之后的所有 ESI 数据 |
+| `esi.evetech.net` | Sovrel 从 EVE 读取的所有内容：名称、军团，以及飞行员分享的数据 |
 | `sde.evetech.net` | CCP 的静态数据（物品、星系、星域），启动时读取，之后每 6 小时检查一次 |
 | `www.cloudflare.com` | 仅当 `TRUST_CLOUDFLARE_IPS=true`：每天刷新 Cloudflare 的 IP 范围 |
 | `discord.com` | 仅在使用 Discord 集成时：账户关联、角色和昵称 |
 | Cloudflare 的隧道网络 | 仅在使用 Cloudflare Tunnel 时（`cloudflared` 服务；出站端口 7844，或以 443 作为备用） |
-| `ghcr.io` | 拉取已签名的镜像：安装程序、Sovrel、备份服务和连接器 |
-| Docker Hub（`registry-1.docker.io`） | 拉取 PostgreSQL 和 Caddy 镜像 |
+| `ghcr.io` | 使用 Docker 时：拉取已签名的镜像：安装程序、Sovrel、备份服务和连接器 |
+| Docker Hub（`registry-1.docker.io`） | 使用 Docker 时：拉取 PostgreSQL 和 Caddy 镜像 |
+| `github.com` | 不用 Docker 时：下载 Sovrel 的发布文件。在 Windows 上还有 Caddy 和 `cloudflared` |
+| `apt.postgresql.org`、`dl.cloudsmith.io`、`pkg.cloudflare.com` | 不用 Docker 的 Linux：PostgreSQL、Caddy 和 `cloudflared` 的软件包 |
+| `get.enterprisedb.com` | 不用 Docker 的 Windows：PostgreSQL 安装程序 |
 | `api.cloudflare.com` | 仅在 系统管理 → 隧道 页面创建、修改或删除隧道时 |
-| `api.github.com` | 每天检查 Sovrel 是否有新版本，除非设置了 `UPDATE_CHECK=off`（见[遥测](Telemetry.md#update-check)） |
+| `api.github.com` | 每六小时检查一次 Sovrel 是否有新版本，除非设置了 `UPDATE_CHECK=off`（见[遥测](Telemetry.md#update-check)） |
 | 遥测接收端 | 仅当超级管理员开启每日使用报告时（见[遥测](Telemetry.md)） |
 
 飞行员的浏览器还会从 `images.evetech.net` 加载头像和徽标。

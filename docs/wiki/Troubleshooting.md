@@ -6,6 +6,8 @@ them, so you can search this page for them (Ctrl+F). Still stuck? See [Getting H
 **First, always:** check the server log (`docker compose logs --since 15m sovrel`) for
 `WARN`/`ERROR` lines, and open **Admin → IT** if you can sign in.
 
+**Without Docker?** This page shows the Docker commands. [What to run without it](Operations.md#without-docker).
+
 - [Server won't start](#server-wont-start)
 - [Sign-in problems](#sign-in-problems)
 - [Signed in, but…](#signed-in-but)

@@ -4,6 +4,8 @@
 
 隧道已经存在之后，系统管理 → 隧道做什么。创建隧道在安装指南里。
 
+**没有使用 Docker？** 本页列出的是 Docker 命令。[不用 Docker 时该运行什么](Operations.md#without-docker)。
+
 ## 隧道
 
 **系统管理 → 隧道**（仅限超级管理员）创建 Cloudflare 隧道及其 DNS 记录；见[安装，方案 A](Installation.md#option-a-cloudflare-tunnel-no-open-ports)。

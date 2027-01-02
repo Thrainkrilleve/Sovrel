@@ -32,6 +32,9 @@ flowchart LR
 | `caddy` | Optionaler Compose-Dienst (`--profile caddy`), der ein Zertifikat holt und HTTPS an `core-api` weiterleitet. |
 | `backup` | Compose-Dienst, der die Datenbank jeden Tag sichert, den Dump mit age verschlüsselt, ihn prüft und alte löscht. |
 
+Ohne Docker sind dieselben Teile Dienste des Systems: systemd-Units unter Linux, Windows-Dienste unter
+Windows. Der Befehl `sovrel` übernimmt dort auch die Arbeit des Installers.
+
 ## Eine Anfrage
 
 1. Die Edge beendet TLS und leitet an `core-api` weiter. Weiterleitungs-Header werden nur von

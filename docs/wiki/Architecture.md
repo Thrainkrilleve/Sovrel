@@ -30,6 +30,9 @@ flowchart LR
 | `caddy` | Optional Compose service (`--profile caddy`) that gets a certificate and forwards HTTPS to `core-api`. |
 | `backup` | Compose service that dumps the database every day, encrypts the dump with age, optionally copies it to an S3-compatible store, checks each dump and prunes old ones. |
 
+Without Docker, the same pieces are services of the system: systemd units on Linux, Windows services
+on Windows. There, the `sovrel` command does the installer's work too.
+
 ## A request
 
 1. The edge terminates TLS and forwards to `core-api`. Forwarding headers are trusted only from

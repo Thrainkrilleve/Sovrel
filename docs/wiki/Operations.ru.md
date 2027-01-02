@@ -2,9 +2,32 @@
 
 # Эксплуатация
 
-Повседневная работа установки Sovrel. Здоровая установка — это подписанный образ, PostgreSQL, ночная зашифрованная копия и страница IT без предупреждений. Обновления, смена ключей и восстановление — команды на сервере. Веб-страница только читает; она их не выполняет.
+Повседневная работа установки Sovrel. Здоровая установка — это подписанный релиз, PostgreSQL, ночная зашифрованная копия и страница IT без предупреждений. Обновления, смена ключей и восстановление — команды на сервере. Веб-страница только читает; она их не выполняет.
 
 Каждый заголовок говорит, для чего эта часть. Шаги на странице по ссылке. Заголовки остаются, чтобы старые ссылки открывались. `<release>` в команде обновления — тег на [странице релизов](https://github.com/Thrainkrilleve/Sovrel/releases). Эти страницы описывают `main`; пометка показывает то, чего ещё нет в последнем релизе.
+
+## Без Docker
+
+На многих страницах здесь показаны команды Docker. В установке без Docker используй вместо них эти. На
+Windows запускай их в PowerShell, открытом от имени администратора. Файлы лежат в `/etc/sovrel/` на Linux
+и в `C:\ProgramData\Sovrel\` на Windows.
+
+| С Docker | На Linux | На Windows |
+|---|---|---|
+| Изменить настройку в `.env`, затем `docker compose up -d` | Изменить её в `sovrel.env`, затем `sudo systemctl restart sovrel` | Изменить её в `sovrel.env`, затем `Restart-Service Sovrel` |
+| Изменить секрет в `.env`, например ключ хранилища | Изменить его файл в `credentials/`, затем перезапустить так же | Изменить его файл в `credentials\sovrel\`, затем перезапустить так же |
+| `BACKUP_S3_*` и `OPS_DISCORD_WEBHOOK` в `.env` | В `backup.env` | В `backup.env`, затем `Restart-Service SovrelBackup` |
+| `docker compose exec sovrel core-api …` | `sudo sovrel …` | `sovrel …` |
+| `docker compose ps` | `sudo sovrel status` | `sovrel status` |
+| `docker compose logs sovrel` | `sudo sovrel logs` | `sovrel logs` |
+| `docker compose logs backup` или `cloudflared` | `sudo sovrel logs --backup` или `--tunnel` | `sovrel logs --backup` или `--tunnel` |
+| `docker compose exec backup backup.sh now` | `sudo sovrel backup` | `sovrel backup` |
+| `docker compose restart cloudflared` | `sudo systemctl restart sovrel-cloudflared` | `Restart-Service SovrelTunnel` |
+| Команды установщика `update`, `rollback`, `restore` и `doctor` | `sudo sovrel update` и так далее | `sovrel update` и так далее |
+
+Публичный адрес, HTTPS, порт и приложение EVE меняй командой `sovrel setup`, а не в файле: тогда
+обновится и всё, что от них зависит: [Linux](Linux.md#changing-a-setting),
+[Windows](Windows.md#changing-a-setting).
 
 ## Обновление
 

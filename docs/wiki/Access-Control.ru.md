@@ -158,6 +158,7 @@ States, их правила и разрешения, а также группы 
   ([Установка, шаг 5](Installation.md#5-become-superadmin-with-the-setup-link)) или на сервере,
   после того как этот персонаж вошёл:
   `docker compose exec sovrel core-api superadmin grant "Main Name"`
+  (без Docker: `sudo sovrel superadmin grant "Main Name"`, на Windows без `sudo`)
   (`revoke` с тем же именем снимает его). Апостроф в имени безопасен.
 - Каждое изменение статуса пишется в таблицу `audit_logs`. Триггер базы данных блокирует правку и
   удаление существующих строк, так что журнал может только расти. Читай его в **Администрирование → Журнал аудита**.

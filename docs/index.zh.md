@@ -5,8 +5,8 @@
 # Sovrel
 
 一个管理你的 EVE Online 军团、联盟或联合体的地方。飞行员通过 EVE Online 登录；领导可以看到自己的成员；
-管理员在清晰的页面上决定谁能进入、能做什么。你可以在任何装有 Docker 的机器上自行运行它。
-它免费且开源。
+管理员在清晰的页面上决定谁能进入、能做什么。你可以自行运行它：用 Docker，
+或者直接装在 Linux 或 Windows 服务器上。它免费且开源。
 
 ![Sovrel 主页](screenshots/home-page.png)
 
@@ -23,6 +23,7 @@
 - 查看谁在你的军团或联盟中，以及谁还没有设置好。
 - 查看你的成员能飞什么、拥有什么，以及他们的 ISK 流向哪里。
 - 领导只能看到自己的成员，每次查看都会被记录。
+- 在同一个地方管理建筑、计时、舰队、配置方案、补损和 buyback。
 
 **管理员**
 
@@ -35,13 +36,15 @@
 - EVE 登录凭据加密存储。
 - 管理员权限可以要求第二步验证：通行密钥、安全密钥或身份验证器应用。
 - 出现问题时，紧急开关可以锁定一切。
-- 发布版本经过签名。参见[威胁模型](https://github.com/Thrainkrilleve/Sovrel/blob/main/docs/security/threat-model.md)。
+- 发布版本经过签名，更新时会先检查签名。更新在改动任何东西之前会先备份，并且可以撤销。做法见[升级](wiki/Upgrading.md)。
+- Sovrel 如何保护数据，见[威胁模型](https://github.com/Thrainkrilleve/Sovrel/blob/main/docs/security/threat-model.md)。
 
 ## 从哪里开始
 
 | 我想… | 阅读 |
 |---|---|
-| 安装 Sovrel | [安装](wiki/Installation.md)（先查看[要求](wiki/Requirements.md)） |
+| 安装 Sovrel | [安装](wiki/Installation.md)，用或不用 Docker（先查看[要求](wiki/Requirements.md)） |
+| 从 Alliance Auth 迁移 | [从 Alliance Auth 迁移](wiki/Alliance-Auth.md) |
 | 运行、更新或备份 Sovrel | [运维](wiki/Operations.md) |
 | 了解飞行员、领导和管理员能做什么 | [使用 Sovrel](wiki/Using-Sovrel.md) |
 | 修复问题 | [故障排除](wiki/Troubleshooting.md)，然后[获取帮助](wiki/Getting-Help.md) |

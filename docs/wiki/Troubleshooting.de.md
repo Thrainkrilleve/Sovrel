@@ -9,6 +9,8 @@ Siehe [Hilfe bekommen](Getting-Help.md).
 **Zuerst, immer:** Prüfe das Server-Log (`docker compose logs --since 15m sovrel`) auf Zeilen mit
 `WARN`/`ERROR` und öffne **Admin → IT**, wenn du dich anmelden kannst.
 
+**Ohne Docker?** Diese Seite zeigt die Docker-Befehle. [Was du ohne Docker ausführst](Operations.md#without-docker).
+
 - [Der Server startet nicht](#server-wont-start)
 - [Probleme bei der Anmeldung](#sign-in-problems)
 - [Angemeldet, aber …](#signed-in-but)
