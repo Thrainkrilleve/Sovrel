@@ -88,7 +88,15 @@ are translated on the page too: fixed ones by their text, ones with a number or 
 patterns in `SERVER_TEMPLATES` in `ui/app.js`. `cargo test` fails if a language is missing a
 text the page or the API uses. Names, reasons and notes people typed are shown as typed.
 
-## Build
+## Install
+
+Paste this on **Admin → Add-ons** (Sovrel v0.7.1 or newer). [Step by step](../README.md#install-one)
+
+```
+https://github.com/Thrainkrilleve/Sovrel/tree/main/addons/fleet-rewards
+```
+
+## Build it yourself
 
 With the [author kit](../../crates/addon-kit) (`cargo install --path crates/addon-kit` from the
 Sovrel repository) and `rustup target add wasm32-wasip2`:

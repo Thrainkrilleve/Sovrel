@@ -18,8 +18,9 @@ ESI** for characters that share it, and **post to a Discord channel** you pick.
 
 ### Installing
 
-1. **Upload** a `.sovrel-addon` package, or paste an `https://` address to one (public addresses
-   only, no redirects, 20 MB at most). Nothing is installed yet.
+1. **Paste the add-on's link** and click **Read from link**, or **upload** its `.sovrel-addon` file.
+   Nothing is installed yet. Links to paste for Sovrel's own add-ons, step by step:
+   [the add-ons folder](https://github.com/Thrainkrilleve/Sovrel/tree/main/addons#readme).
 2. **Read the review:** name, author, version and the signing key's fingerprint, then everything
    it asks for in plain words, and any problem. A package whose signature doesn't match its files,
    or whose code isn't a Sovrel add-on, can't be installed.
@@ -29,6 +30,14 @@ ESI** for characters that share it, and **post to a Discord channel** you pick.
 The first install remembers the signing key. An update signed by a different key is shown in red
 and needs "Accept the new signing key"; only accept it if the author told you they changed keys.
 An update lists what it asks for that the installed version didn't.
+
+**Which links work** (from v0.7.1):
+
+- an add-on's folder, repository or release page on GitHub: Sovrel takes the `.sovrel-addon` file from
+  the project's latest release, or from the release you linked;
+- a direct `https://` link to a `.sovrel-addon` file, on any public site.
+
+A package can be 20 MB at most. v0.7.0 and older take only the direct link.
 
 ### Running
 
@@ -90,4 +99,4 @@ read-only file system, so build and pack add-ons on another machine.
 Three add-ons come with Sovrel's source: [R3V-Coin](../../addons/fleet-rewards) (coins for fleets,
 spent in a store), [Fleet Activity](../../addons/fleet-activity) (a leaderboard with a weekly Discord
 summary) and [Structure Fuel](../../addons/structure-fuel) (fuel and timers on one page, with alerts).
-Each one's README says how to build it and what it asks for.
+Each one's README says what it asks for and has the link to paste.

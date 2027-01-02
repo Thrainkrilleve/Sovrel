@@ -65,8 +65,18 @@ discord = false
 
 ## Installing
 
-**Admin → Add-ons → Install.** Upload a package, or paste an `https` URL to one (fetched with
-the same protections as app manifests: public address only, no redirects, 20 MB at most).
+**Admin → Add-ons → Install.** Upload a package, or paste a link (fetched with the same
+protections as app manifests: public addresses only, checked and pinned at every redirect, five
+redirects and 20 MB at most).
+
+A link to a GitHub page isn't a package, but it is what people have at hand. For a repository, a
+folder in it or a release, Sovrel asks GitHub's API for that release's files (the latest one,
+unless a release was linked) and takes the `.sovrel-addon` file; with several, the one named after
+the folder (`crates/core-api/src/addons/link.rs`). The link only chooses the file. What may be
+installed is decided by the same review and signature check as for an upload.
+
+Every Sovrel release carries the add-ons in `addons/`, signed with one key whose fingerprint is in
+[`addons/README.md`](../../addons/README.md).
 
 Before anything is installed, Sovrel shows:
 

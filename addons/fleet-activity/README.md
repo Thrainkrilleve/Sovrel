@@ -37,7 +37,15 @@ Reading members, pages and fleets, posting to one Discord channel, and 100 MB of
 no network access. It keeps Sovrel account ids with the fleets they were in; names are read from
 Sovrel each time and never stored.
 
-## Build
+## Install
+
+Paste this on **Admin → Add-ons** (Sovrel v0.7.1 or newer). [Step by step](../README.md#install-one)
+
+```
+https://github.com/Thrainkrilleve/Sovrel/tree/main/addons/fleet-activity
+```
+
+## Build it yourself
 
 With the [author kit](../../crates/addon-kit) (`cargo install --path crates/addon-kit` from the
 Sovrel repository) and `rustup target add wasm32-wasip2`:

@@ -38,7 +38,15 @@ are left out.
 Reading structures and pages, posting to one Discord channel, and 10 MB of storage. It has no
 network access and can't change anything in EVE.
 
-## Build
+## Install
+
+Paste this on **Admin → Add-ons** (Sovrel v0.7.1 or newer). [Step by step](../README.md#install-one)
+
+```
+https://github.com/Thrainkrilleve/Sovrel/tree/main/addons/structure-fuel
+```
+
+## Build it yourself
 
 With the [author kit](../../crates/addon-kit) (`cargo install --path crates/addon-kit` from the
 Sovrel repository) and `rustup target add wasm32-wasip2`:

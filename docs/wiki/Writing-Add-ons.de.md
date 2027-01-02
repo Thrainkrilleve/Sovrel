@@ -449,10 +449,12 @@ kompilieren. Anfragen sind in beiden Fällen gleich schnell.
 1. Erhöhe `version` in `addon.toml` für jedes Release; ein Update muss neuer sein als das, was
    installiert ist.
 2. Führe `sovrel-addon pack --key <key>` aus.
-3. Leg die Datei `.sovrel-addon` irgendwo mit einer https-Adresse ab, zum Beispiel in einem
-   GitHub-Release.
+3. Häng die Datei `.sovrel-addon` an ein GitHub-Release an. Admins können dann den Link deines
+   Repositorys einfügen. Bei mehreren Add-ons in einem Repository legst du jedes in einen Ordner, der
+   wie sein `slug` heißt, und sie fügen den Link des Ordners ein. Liegt die Datei woanders, gib ihnen
+   ihre eigene https-Adresse.
 
-Admins können es aus der Datei oder von dieser Adresse installieren (**Read from address** unter
+Admins können es aus der Datei oder über diesen Link installieren (**Read from link** unter
 Admin → Add-ons). Vor dem Installieren sehen sie:
 
 - alles, was es anfragt;

@@ -12,6 +12,7 @@
 //! lockdown, the add-on on) and then handed to its `handle-request` with the caller.
 
 pub mod fleets;
+mod link;
 pub mod net;
 pub mod org;
 pub mod package;
@@ -43,10 +44,13 @@ use crate::{
     oidc::manifest::{self, Fetch},
     session::{self, CurrentAccount},
 };
+use link::Link;
 use package::{Capability, Manifest, Signed};
 
 pub const PERMISSION: &str = "admin.addons.manage";
 const MAX_REQUEST: usize = 1024 * 1024;
+/// GitHub's description of a release, which lists every file and holds the notes.
+const MAX_RELEASE: usize = 2 * 1024 * 1024;
 const MAX_RESPONSE: usize = 1024 * 1024;
 /// Days an uninstalled add-on's data is kept.
 const KEEP_DAYS: i32 = 30;
@@ -229,6 +233,8 @@ struct Review {
     added: Vec<String>,
     removed: Vec<String>,
     problems: Vec<Problem>,
+    /// Where the package was read from, when it came from a link.
+    source: Option<String>,
     /// The compiled code, kept by an install so the first call doesn't compile it again.
     #[serde(skip)]
     compiled: Option<runtime::AddonPre<runtime::Ctx>>,
@@ -390,6 +396,7 @@ async fn review(state: &AppState, upload_id: Uuid, bytes: Vec<u8>) -> Result<Rev
         added,
         removed,
         problems,
+        source: None,
         compiled,
     })
 }
@@ -418,6 +425,7 @@ async fn stage(
     .await
     .map_err(db_error)?;
     review.upload_id = id;
+    review.source = source.map(Url::to_string);
     Ok(Json(review))
 }
 
@@ -443,7 +451,7 @@ struct UrlInput {
 
 /// An https address (or http on localhost for a development install).
 fn package_url(raw: &str, dev: bool) -> Result<Url, AdminError> {
-    let url = Url::parse(raw.trim()).map_err(|_| bad("That isn't a web address"))?;
+    let url = Url::parse(&link::with_scheme(raw)).map_err(|_| bad("That isn't a web address"))?;
     if !url.username().is_empty() || url.password().is_some() {
         return Err(bad("The address must not contain a username"));
     }
@@ -463,7 +471,24 @@ async fn inspect_url(
 ) -> Result<Json<Review>, AdminError> {
     session::require_same_origin(&headers, &state.config.public_origin())?;
     require(&account)?;
-    let url = package_url(&input.url, manifest::dev(&state))?;
+    let url = match link::read(package_url(&input.url, manifest::dev(&state))?) {
+        Link::File(url) => url,
+        Link::Release(r) => {
+            let answer = manifest::fetch_public(
+                &state,
+                &r.api,
+                Fetch {
+                    max_bytes: MAX_RELEASE,
+                    timeout: Duration::from_secs(10),
+                    accept: "application/vnd.github+json",
+                    what: "release",
+                    missing_hint: ": that project has no published release, or it isn't public",
+                },
+            )
+            .await?;
+            link::pick(&answer, r.folder.as_deref()).map_err(bad)?
+        }
+    };
     let bytes = manifest::fetch_public(
         &state,
         &url,
@@ -472,10 +497,16 @@ async fn inspect_url(
             timeout: Duration::from_secs(30),
             accept: "application/zip, application/octet-stream",
             what: "package",
-            missing_hint: "",
+            missing_hint: ": there is no package at that address",
         },
     )
     .await?;
+    if link::is_web_page(&bytes) {
+        return Err(bad(
+            "That address is a web page, not an add-on package. Paste the add-on's GitHub link, or \
+             the address of its .sovrel-addon file.",
+        ));
+    }
     stage(&state, &account, bytes, Some(&url)).await
 }
 
@@ -1069,6 +1100,7 @@ mod tests {
     #[test]
     fn package_addresses_must_be_https() {
         assert!(package_url("https://example.com/a.sovrel-addon", false).is_ok());
+        assert!(package_url("github.com/o/r", false).is_ok());
         assert!(package_url("http://example.com/a.sovrel-addon", false).is_err());
         assert!(package_url("http://localhost:9000/a", false).is_err());
         assert!(package_url("http://localhost:9000/a", true).is_ok());

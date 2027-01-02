@@ -497,6 +497,15 @@ jobs:
             cargo test --locked --manifest-path "${addon}"
           done
 
+      # What a release does with them, without the signing key.
+      - name: Pack the add-ons
+        if: steps.scope.outputs.run == 'true'
+        run: |
+          set -euo pipefail
+          rustup target add wasm32-wasip2
+          scripts/pack-addons.sh "${RUNNER_TEMP}/addons"
+          ls -l "${RUNNER_TEMP}/addons"
+
   # Encrypt, upload, prune, and restore a dump against Postgres 18. GitHub-hosted:
   # the self-hosted runner has no Docker socket. A docs-only diff stays green.
   backup:

@@ -92,6 +92,7 @@ Russian and Chinese.
 | Move from Alliance Auth | [Moving from Alliance Auth](https://docs.thrainkrill.space/wiki/Alliance-Auth/) |
 | Update it or back it up | [Operations](https://docs.thrainkrill.space/wiki/Operations/) |
 | Connect another app | [Connecting apps](https://docs.thrainkrill.space/wiki/Connecting-Apps/) |
+| Install an add-on | [Sovrel's own add-ons, and how to add one](addons/README.md) |
 | Write an add-on | [Writing add-ons](https://docs.thrainkrill.space/wiki/Writing-Add-ons/) |
 | Build it from source | [Development](https://docs.thrainkrill.space/wiki/Development/) |
 | Get help | [Sovrel Discord](https://discord.gg/SpJGhxCha2) |

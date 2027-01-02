@@ -12,6 +12,12 @@
   Control; superadmins have it), and every use is in the audit log. The page can't choose other
   releases or hours, and if the server can't read the switch, it doesn't update
   ([how it works](docs/wiki/Server-Health.md#automatic-updates)).
+- **Install an add-on by pasting its GitHub link** on Admin → Add-ons: its folder, its repository or a
+  release. Sovrel finds the package in the project's release and shows what it asks for first. A link
+  that can't work now says why.
+- **Sovrel's own add-ons come ready to install** with every release, signed: Structure Fuel, Fleet
+  Activity and R3V-Coin. Until now you had to build them yourself.
+  [How to install one](addons/README.md).
 
 ### Fixed
 

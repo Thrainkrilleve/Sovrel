@@ -235,7 +235,7 @@ pub struct Fetch {
     pub accept: &'static str,
     /// What is being read, for messages ("manifest", "package").
     pub what: &'static str,
-    /// Added after "answered 404".
+    /// Added after "answered 404" (and 410), and no other answer.
     pub missing_hint: &'static str,
 }
 
@@ -272,11 +272,13 @@ pub async fn fetch_public(state: &AppState, url: &Url, f: Fetch) -> Result<Vec<u
         url = redirect_target(&url, location, dev)?;
     };
     if !resp.status().is_success() {
-        return Err(bad(format!(
-            "{url} answered {}{}",
-            resp.status().as_u16(),
-            f.missing_hint
-        )));
+        let status = resp.status().as_u16();
+        let hint = match status {
+            404 | 410 => f.missing_hint,
+            403 | 429 => ": it refuses the request for now. Wait a while, then try again",
+            _ => "",
+        };
+        return Err(bad(format!("{url} answered {status}{hint}")));
     }
     let mut body = Vec::new();
     while let Some(chunk) = resp
