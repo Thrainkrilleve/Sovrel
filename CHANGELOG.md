@@ -21,6 +21,9 @@
   or you run the update yourself. The Discord message about the failure says so.
 - **Admin → IT always shows whether automatic updates are on,** and how to set them up. Until now
   it said nothing before the first time they were set.
+- **Windows without Docker: updating Caddy or cloudflared no longer gives up when the old one is slow
+  to stop.** It waited a minute, then put the old version back. Now the program is ended after 20
+  seconds and the update goes on.
 - **The docs say what Sovrel was tested on.** They named Windows 10, Windows 11, Docker Desktop on
   Windows and every `arm64` system as supported, but nobody had done a full install on those. What
   was tested, and what wasn't, is now in
