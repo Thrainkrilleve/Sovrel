@@ -208,7 +208,40 @@ async fn connect_database(config: &AppConfig) -> Result<PgPool, Box<dyn std::err
     Ok(db)
 }
 
+/// What an unknown command and `--help` list.
+const COMMANDS: &str = "serve (the default), setup, doctor, update, rollback, restore, backup, status, logs, upgrade, components, service, migrate, admin, superadmin, mfa-reset, addon, --health, --version";
+
+const SERVICE_USAGE: &str = "usage: sovrel service install | remove\n  install  create C:\\ProgramData\\Sovrel with its permissions and register the Sovrel and\n           SovrelBackup services to run current\\ (doesn't start them)\n  remove   stop and remove Sovrel's services, scheduled task and firewall rules; C:\\ProgramData\\Sovrel and\n           PostgreSQL are kept";
+
+/// What `-h` or `--help` prints, wherever it stands on the command line. Answered before any
+/// command runs, so asking what one does never does it. `None`: no help was asked for, or the
+/// command answers with its own (host/, the add-on kit).
+fn help_text(args: &[String]) -> Option<String> {
+    let command = args.first()?.as_str();
+    if !args.iter().any(|a| a == "-h" || a == "--help") && command != "help" {
+        return None;
+    }
+    Some(match command {
+        "service" => SERVICE_USAGE.into(),
+        "admin" => local_admin_cli::USAGE.into(),
+        "superadmin" => superadmin_cli::USAGE.into(),
+        "mfa-reset" => MFA_RESET_USAGE.into(),
+        "migrate" => "usage: core-api migrate\n\nApplies the database migrations as the schema owner (DATABASE_MIGRATE_URL).".into(),
+        "serve" => "usage: sovrel serve\n\nRuns the server.".into(),
+        "status" => "usage: sovrel status [--json]\n\nThe release, the services, the newest backup and the last update.".into(),
+        "-h" | "--help" | "help" => {
+            format!("usage: sovrel <command>\n\nCommands: {COMMANDS}\n\nsovrel <command> --help says what one does.")
+        }
+        _ => return None,
+    })
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(help) = help_text(&args) {
+        println!("{help}");
+        return Ok(());
+    }
     if std::env::args().nth(1).as_deref() == Some("--health") {
         std::process::exit(container_health());
     }
@@ -244,9 +277,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 | "service"
         )
     {
-        eprintln!(
-            "sovrel: unknown command {other}. Commands: serve (the default), setup, doctor, update, rollback, restore, backup, status, logs, upgrade, components, service, migrate, admin, superadmin, mfa-reset, addon, --health, --version"
-        );
+        eprintln!("sovrel: unknown command {other}. Commands: {COMMANDS}");
         std::process::exit(2);
     }
     if std::env::args().nth(1).as_deref() == Some("service") {
@@ -349,8 +380,9 @@ fn windows_service() -> ! {
 fn service_cli(args: &[String]) -> i32 {
     #[cfg(windows)]
     {
-        let usage = "usage: sovrel service install | remove\n  install  create C:\\ProgramData\\Sovrel with its permissions and register the Sovrel and\n           SovrelBackup services to run current\\ (doesn't start them)\n  remove   stop and remove Sovrel's services, scheduled task and firewall rules; C:\\ProgramData\\Sovrel and\n           PostgreSQL are kept";
-        let done = match args.first().map(String::as_str) {
+        // Exactly one word: anything more is a mistake, not something to ignore.
+        let action = args.first().filter(|_| args.len() == 1);
+        let done = match action.map(String::as_str) {
             Some("install") => host::win::programs().and_then(|dir| sovrel_winsvc::install(&dir)),
             Some("remove") => sovrel_winsvc::remove().map(|mut lines| {
                 if let Err(e) = host::winops::schedule(false) {
@@ -365,7 +397,7 @@ fn service_cli(args: &[String]) -> i32 {
                 lines
             }),
             _ => {
-                eprintln!("{usage}");
+                eprintln!("{SERVICE_USAGE}");
                 return 2;
             }
         };
@@ -725,10 +757,12 @@ fn redacted_uri(uri: &axum::http::Uri) -> String {
 
 /// Docker healthcheck. The image has no shell utilities, so the binary asks itself.
 /// `core-api mfa-reset <main character name>`: see [`mfa::reset`]. Needs only `DATABASE_URL`.
+const MFA_RESET_USAGE: &str = "usage: core-api mfa-reset <main character name>";
+
 async fn mfa_reset(name: String) -> i32 {
     dotenvy::dotenv().ok();
     if name.trim().is_empty() {
-        eprintln!("usage: core-api mfa-reset <main character name>");
+        eprintln!("{MFA_RESET_USAGE}");
         return 2;
     }
     let url = match secrets::var("DATABASE_URL") {
@@ -915,6 +949,39 @@ mod tests {
         SpaAssets::iter()
             .find(|p| p.starts_with("assets/") && p.ends_with(".js"))
             .map(|p| p.to_string())
+    }
+
+    #[test]
+    fn asking_for_help_never_runs_the_command() {
+        let help = |line: &str| {
+            let args: Vec<String> = line.split(' ').map(String::from).collect();
+            super::help_text(&args)
+        };
+        for line in [
+            "service remove --help",
+            "service install -h",
+            "admin disable --help",
+            "admin init -h",
+            "superadmin grant --help",
+            "mfa-reset --help",
+            "migrate --help",
+            "serve --help",
+            "status --json --help",
+            "--help",
+            "help",
+        ] {
+            let text = help(line).unwrap_or_default();
+            assert!(text.starts_with("usage: "), "{line}: {text}");
+        }
+        // Real commands run, and a pilot may be called anything.
+        for line in [
+            "service remove",
+            "admin disable",
+            "migrate",
+            "superadmin grant help",
+        ] {
+            assert_eq!(help(line), None, "{line}");
+        }
     }
 
     #[tokio::test]

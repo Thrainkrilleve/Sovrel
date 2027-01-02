@@ -82,6 +82,11 @@ Install it by naming it; the normal install commands stay on the newest release.
 - **An update that is cut off can be finished.** After a reboot or a closed terminal halfway,
   `update` said Sovrel was already on the new release while the old one still ran, or nothing did.
   Running `update` again now finishes it, and `rollback` undoes it, with and without Docker.
+- **Asking a command for help no longer runs it.** `sovrel service remove --help` removed the Windows
+  services, `sovrel admin disable --help` turned the local admin off, and the backup and installer
+  commands acted too. `--help` and `-h` now only say what a command does.
+- **The local admin account can use add-on pages.** They stayed on "Loading…" and weren't in its
+  menu, so it couldn't change an add-on's settings.
 - **Setup says how to make the EVE application.** It now asks for the address first, then shows
   where to create the application and the exact callback URL for that address. A required answer
   left empty says so instead of asking again without a word. The Docker installer asks in the

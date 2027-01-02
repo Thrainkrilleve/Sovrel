@@ -85,7 +85,7 @@ export function AddonPage() {
   const navigate = useNavigate();
   const { state } = useMe();
   const me = state.status === "ready" ? state.me : null;
-  const pages = useAddonPages(!!me && !me.guest && !me.local);
+  const pages = useAddonPages(!!me && !me.guest);
   const frame = useRef<HTMLIFrameElement>(null);
   const lastDownload = useRef(0);
   const [height, setHeight] = useState(600);

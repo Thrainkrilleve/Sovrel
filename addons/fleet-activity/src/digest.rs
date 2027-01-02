@@ -38,6 +38,9 @@ pub fn run(env: &mut dyn Env) -> Result<(), String> {
 pub fn send(env: &mut dyn Env, s: &Settings) -> Result<(), String> {
     let today = day_of(env.now());
     let pages = env.pages()?;
+    if pages.is_empty() {
+        return Err("There's no corporation, alliance or coalition page to sum up yet. An admin sets them up under Admin → Organisation.".into());
+    }
     let page = pages
         .iter()
         .find(|p| match &s.page {

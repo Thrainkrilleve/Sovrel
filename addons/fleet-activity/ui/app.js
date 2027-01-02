@@ -68,6 +68,10 @@
   let asked = 0;
   async function load() {
     const mine = ++asked;
+    // An admin who is on no page can still open the settings.
+    if (!$("page").value) {
+      return view.replaceChildren(h("p", { class: "note" }, tr("You don't belong to a corporation, alliance or coalition page in Sovrel yet.")));
+    }
     try {
       const b = await api("GET", `/board?page=${encodeURIComponent($("page").value)}&period=${$("period").value}`);
       // An answer to an older choice is dropped.
@@ -173,7 +177,8 @@
         select(tr("Time (EVE)"), String(s.hour), hours, (v) => (s.hour = Number(v))),
       ),
       h("p", { class: "note" }, tr("An admin sets the Discord channel on this add-on's card, under Admin → Add-ons. The summary is in English.")),
-      data.digest_error && h("p", { class: "error" }, tr("The last summary wasn't posted: {error}", { error: data.digest_error })),
+      data.pages.length === 0 && h("p", { class: "note" }, tr("There's no corporation, alliance or coalition page to sum up yet. An admin sets them up under Admin → Organisation.")),
+      data.digest_error && h("p", { class: "error" }, tr("The last summary wasn't posted: {error}", { error: tr(data.digest_error) })),
       h("div", { class: "row" },
         button(tr("Save"), "primary", save),
         button(tr("Save and post it now"), "", async () => {
@@ -189,7 +194,6 @@
 
   try {
     const p = await api("GET", "/pages");
-    if (p.pages.length === 0) throw new Error(tr("You don't belong to a corporation, alliance or coalition page in Sovrel yet."));
     $("page").replaceChildren(...p.pages.map((x) => h("option", { value: x.id }, x.name)));
     if (p.own && p.pages.some((x) => x.id === p.own)) $("page").value = p.own;
     $("page").addEventListener("change", load);

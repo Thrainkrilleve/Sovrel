@@ -58,5 +58,7 @@
   "No such page": "没有这个页面",
   "Couldn't read the settings": "无法读取设置",
   "Pick a day of the week and an hour from 0 to 23": "请选择星期几和 0 到 23 之间的小时",
-  "That page is gone; pick another": "该页面已不存在，请另选一个"
+  "That page is gone; pick another": "该页面已不存在，请另选一个",
+  "There's no corporation, alliance or coalition page to sum up yet. An admin sets them up under Admin → Organisation.": "目前还没有可供汇总的军团、联盟或联合体页面。管理员可在“系统管理 → 组织”下设置。",
+  "The summary's page is gone; pick another in the settings": "汇总所用的页面已不存在，请在设置中另选一个"
 };

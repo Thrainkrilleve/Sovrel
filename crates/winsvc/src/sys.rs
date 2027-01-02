@@ -57,6 +57,7 @@ use windows_sys::Win32::System::Services::{
     ChangeServiceConfigW, SERVICE_AUTO_START, SERVICE_DEMAND_START, SERVICE_DISABLED,
     SERVICE_NO_CHANGE,
 };
+use windows_sys::Win32::System::SystemInformation::GetTickCount64;
 use windows_sys::Win32::System::SystemServices::IO_REPARSE_TAG_MOUNT_POINT;
 use windows_sys::Win32::System::Threading::{
     GetCurrentProcess, GetExitCodeProcess, OpenProcess, OpenProcessToken,
@@ -1178,6 +1179,12 @@ pub fn account() -> Option<(String, String)> {
             String::from_utf16_lossy(&name[..name_len as usize]),
         )
     })
+}
+
+/// How long ago Windows started.
+pub fn uptime() -> Duration {
+    // SAFETY: no arguments; it only reads a counter.
+    Duration::from_millis(unsafe { GetTickCount64() })
 }
 
 /// Free space for this user on the volume that holds `path`, which must exist.

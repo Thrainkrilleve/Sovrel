@@ -27,7 +27,16 @@ $ProgressPreference = 'SilentlyContinue'
 $PgZipUrl = 'https://get.enterprisedb.com/postgresql/postgresql-18.7-1-windows-x64-binaries.zip'
 $PgZipSha256 = 'ead0bbc27fb678fa24dcf86b738981323042abd073c744103bf7f3aed23f9a33'
 $WebPort = 8765
-$PgPort = 55432
+# This port, or a free one: Windows reserves ranges of ports at random (Hyper-V), and binding one
+# of those fails with "Permission denied".
+function Get-UsablePort([int] $preferred) {
+    foreach ($p in @($preferred, 0)) {
+        $l = New-Object System.Net.Sockets.TcpListener ([System.Net.IPAddress]::Loopback), $p
+        try { $l.Start(); return $l.LocalEndpoint.Port } catch { Write-Host "port $p can't be used: $_" } finally { $l.Stop() }
+    }
+    throw 'no free port'
+}
+$PgPort = Get-UsablePort 55432
 # Placeholder credentials for the throwaway database. Not a real account.
 $OwnerPass = 'wintestowner'
 $AppPass = 'wintestapp'

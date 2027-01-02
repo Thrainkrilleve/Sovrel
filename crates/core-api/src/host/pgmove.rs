@@ -781,7 +781,8 @@ pub fn main(args: &[String]) -> i32 {
             .any(|a| a == "-h" || a == "--help" || a == "help")
     {
         print!("{}", os::words(HELP));
-        return if args.first().map(String::as_str) == Some("postgres") {
+        let help = args.iter().any(|a| a == "-h" || a == "--help");
+        return if help || args.first().map(String::as_str) == Some("postgres") {
             0
         } else {
             2

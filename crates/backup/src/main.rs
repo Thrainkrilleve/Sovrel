@@ -35,6 +35,12 @@ fn main() -> ExitCode {
     let cmd = args.first().map(String::as_str).unwrap_or("");
     let env = &process_env;
 
+    // Before any command runs: asking what one does never does it.
+    if args.iter().any(|a| a == "-h" || a == "--help") {
+        println!("{USAGE}");
+        return ExitCode::SUCCESS;
+    }
+
     if cmd == "service" {
         #[cfg(windows)]
         return windows_service();
@@ -161,7 +167,7 @@ fn main() -> ExitCode {
                 ExitCode::from(2)
             }
         },
-        "help" | "--help" | "-h" => {
+        "help" => {
             println!("{USAGE}");
             ExitCode::SUCCESS
         }

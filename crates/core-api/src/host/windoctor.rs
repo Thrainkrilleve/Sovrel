@@ -5,7 +5,7 @@
 //! updates, backups, clock and disk.
 
 use std::process::Command;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use sovrel_setup::Https;
 
@@ -13,6 +13,14 @@ use super::check::{Check, fail, ok, warn};
 use super::cmd;
 use super::win::{self, Pg};
 use super::winrender as r;
+
+/// Sovrel's services start a little after Windows does (delayed start, about two minutes).
+const STARTING: Duration = Duration::from_secs(5 * 60);
+
+/// A stopped service that Windows is about to start by itself.
+fn still_starting(s: sovrel_winsvc::State, uptime: Duration) -> bool {
+    !s.running && s.auto && uptime < STARTING
+}
 
 pub fn checks() -> Vec<Check> {
     let mut v = Vec::new();
@@ -96,8 +104,19 @@ pub fn checks() -> Vec<Check> {
             );
         }
     }
+    let uptime = sovrel_winsvc::uptime();
+    // Sovrel's own service isn't up yet, so it can't answer either.
+    let app_starting =
+        sovrel_winsvc::state(sovrel_winsvc::APP.name).is_some_and(|s| still_starting(s, uptime));
     for name in services {
         match sovrel_winsvc::state(name) {
+            Some(s) if still_starting(s, uptime) => warn(
+                &mut v,
+                format!(
+                    "{name} isn't running yet: Windows started {} s ago, and it starts about two minutes after. Run sovrel doctor again then",
+                    uptime.as_secs()
+                ),
+            ),
             Some(s) if s.running && s.auto => {
                 ok(&mut v, format!("{name}: running, starts with Windows"));
             }
@@ -141,13 +160,15 @@ pub fn checks() -> Vec<Check> {
     let health = format!("http://127.0.0.1:{}/api/v1/health", site.port);
     if cmd::healthy(site.port) {
         ok(&mut v, format!("health: {health} answers 200"));
+    } else if app_starting {
+        warn(&mut v, "health: Sovrel is still starting with Windows");
     } else {
         fail(&mut v, format!("health: {health} doesn't answer 200"));
     }
     if let Some(edge) = r::edge_port(site.https, site.port) {
         if cmd::healthy(edge) {
             ok(&mut v, format!("edge: 127.0.0.1:{edge} answers"));
-        } else {
+        } else if !app_starting {
             fail(
                 &mut v,
                 format!("edge: 127.0.0.1:{edge} doesn't answer (LISTEN in sovrel.env)"),
@@ -208,4 +229,21 @@ pub fn checks() -> Vec<Check> {
         None => warn(&mut v, "disk: can't read the free space"),
     }
     v
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sovrel_winsvc::State;
+
+    #[test]
+    fn a_service_windows_has_not_started_yet_is_no_failure() {
+        let st = |running, auto| State { running, auto };
+        let soon = Duration::from_secs(40);
+        assert!(still_starting(st(false, true), soon));
+        // Long after the start, or never set to start: something is wrong.
+        assert!(!still_starting(st(false, true), STARTING));
+        assert!(!still_starting(st(false, false), soon));
+        assert!(!still_starting(st(true, true), soon));
+    }
 }

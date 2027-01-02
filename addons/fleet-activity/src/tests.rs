@@ -367,6 +367,26 @@ fn the_summary_goes_out_once_on_its_day() {
 }
 
 #[test]
+fn a_new_install_without_pages_says_what_to_do() {
+    let mut f = Fake::new();
+    f.pages.clear();
+    f.roles.insert("root".into(), Roles::default());
+    // An admin on no page still gets to the settings.
+    let (code, p) = f.call("root", true, "GET", "/pages", Value::Null);
+    assert_eq!((code, &p["manage"]), (200, &json!(true)));
+    assert_eq!(p["pages"], json!([]));
+    let (code, e) = f.call("root", true, "POST", "/digest", Value::Null);
+    assert_eq!(code, 502);
+    assert!(
+        e["error"]
+            .as_str()
+            .unwrap()
+            .contains("Admin → Organisation"),
+        "{e}"
+    );
+}
+
+#[test]
 fn settings_are_checked() {
     let mut f = Fake::new();
     for bad in [

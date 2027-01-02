@@ -58,5 +58,7 @@
   "No such page": "Такой страницы нет",
   "Couldn't read the settings": "Не удалось прочитать настройки",
   "Pick a day of the week and an hour from 0 to 23": "Выбери день недели и час от 0 до 23",
-  "That page is gone; pick another": "Этой страницы больше нет; выбери другую"
+  "That page is gone; pick another": "Этой страницы больше нет; выбери другую",
+  "There's no corporation, alliance or coalition page to sum up yet. An admin sets them up under Admin → Organisation.": "Пока нет ни одной страницы корпорации, альянса или коалиции, по которой можно составить сводку. Их настраивает администратор в разделе Администрирование → Организация.",
+  "The summary's page is gone; pick another in the settings": "Страницы для сводки больше нет; выбери другую в настройках"
 };
